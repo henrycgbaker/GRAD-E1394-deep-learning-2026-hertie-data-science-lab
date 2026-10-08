@@ -1,0 +1,411 @@
+# 06 · Sequences to Attention {#sec-06}
+
+## Where we are on the map
+
+::: {.map}
+[01 Orientation]{.node .done} [02 Recap]{.node .done} [03 Training loop]{.node .done .core} [04 Making it work]{.node .done .core} [05 CNNs & vision]{.node .done}
+[**06 Sequences → attention**]{.node .here} [07 Transformers]{.node .core} [08 LLMs in practice]{.node} [09 DL for your thesis]{.node}
+:::
+
+Day 2 is about models that read. This block is the **inductive-bias story for sequences**: what recurrence assumed, why it lost, and what attention assumes instead.
+
+::: {.notes}
+Open Day 2 by placing the block: yesterday was the loop and the first inductive bias (convolution). Today starts with the second one. Say up front that recurrent networks are history in this room — one of two architectures you will meet today that you will almost certainly not train for your thesis — and that we go through them fast because the *reason* they lost is the reason transformers look the way they do. Block 07 is where the time goes.
+:::
+
+## Learning objectives
+
+By the end of this block you can:
+
+- say what makes sequence data different and why a fixed-size model cannot take it as-is
+- explain the recurrent idea in one sentence and name the two reasons it struggled
+- write down attention as a **weighted average of values, weights from query–key similarity** — and recognise it as kernel regression
+- say what self-attention assumes about the data (its inductive bias) and what it costs
+
+[room]{.tier .room} the arc from recurrence to attention · [notebook]{.tier .notebook} `06_sequences-to-attention.ipynb` · [depth]{.tier .depth} BPTT, Bahdanau and the QKV algebra, folded below
+
+::: {.notes}
+Note what is not here: LSTM gates, GRU equations, seq2seq training tricks. They saw a GRU in ML L11; they are not going to need its equations in a 2026 thesis; the handout exists for the few who will. The objective that matters is the third one: attention written down from memory, and recognised as something they met in ML week 5.
+:::
+
+## Sequence data is thesis data
+
+| Kind | Examples near your thesis |
+|---|---|
+| text | manifestos, parliamentary speeches, climate-risk disclosures, court rulings |
+| time series | electricity load, emissions, prices, mobility counts, polling |
+| event sequences | legislative histories, protest events, patient or case trajectories |
+
+In all three, an observation is not a vector $x \in \mathbb{R}^d$ — it is an ordered list $(x_1, x_2, \ldots, x_T)$ whose length $T$ changes from one observation to the next.
+
+::: {.notes}
+Make it concrete with the room: ask for two theses that have text and one that has a time series — there will be several. The 2024 deck used load forecasting, political video and the AI Act text; pick whatever is closest to what this cohort is doing. The sentence to land is the last one: the *unit of observation* is a list, not a vector.
+:::
+
+## What makes a sequence different
+
+- **variable length** — every model so far computed $f: \mathbb{R}^d \to \mathbb{R}^k$ for a fixed $d$
+- **order matters** — "the court overturned the ban" ≠ "the ban overturned the court"; bag-of-words throws this away
+- **long-range dependencies** — the word that resolves "it" may be forty tokens back; the demand spike may depend on last winter
+
+::: {.fragment}
+Fixed-length tricks (pad, truncate, $n$-grams, hand-made lags) work until the dependency is further away than the window. Then you need a model built for sequences.
+:::
+
+::: {.notes}
+Two minutes. The bag-of-words line is the 2024 example and it still works: show the two sentences with identical word counts. Then the honest caveat: for many thesis problems a bag-of-words plus logistic regression, or lagged features plus gradient boosting, is the right baseline — block 09 comes back to this. The three bullets are the three things any sequence architecture has to solve, and the next slides score recurrence and attention against them.
+:::
+
+## The recurrent idea, in one slide
+
+:::: {.columns}
+::: {.column width="55%"}
+Carry a [hidden state]{.emph} along the sequence and update it with the same function at every step:
+
+$$h_t = f_\theta(h_{t-1}, x_t), \qquad t = 1, \ldots, T$$
+
+- $h_t$ is a compressed summary of $x_1, \ldots, x_t$
+- the **same $\theta$** is used at every step — that is what makes any $T$ possible
+- read off a prediction from $h_T$ (one label per sequence) or from every $h_t$ (one per step)
+:::
+::: {.column width="45%"}
+<!-- FIGURE: an RNN cell drawn once with the loop arrow, then unrolled over x_1 … x_4 with the same box repeated and h passed along. -->
+
+**Inductive bias.** A convolution shares weights across *space*: the same filter everywhere in the image. A recurrent network shares weights across *time*: the same update everywhere in the sequence.
+:::
+::::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the vanilla (Elman) RNN and its shapes"}
+The simplest $f_\theta$ is one affine map and a $\tanh$:
+
+$$h_t = \tanh\!\left(W_{hh}\, h_{t-1} + W_{xh}\, x_t + b_h\right), \qquad o_t = W_{hy}\, h_t + b_y$$
+
+with $W_{hh} \in \mathbb{R}^{d_h \times d_h}$, $W_{xh} \in \mathbb{R}^{d_h \times d_x}$, $W_{hy} \in \mathbb{R}^{d_y \times d_h}$; stacking $[h_{t-1}; x_t]$ gives the single-matrix form $h_t = \tanh(W[h_{t-1}; x_t] + b_h)$ with $W \in \mathbb{R}^{d_h \times (d_h + d_x)}$ — the 2024 partner question "how many weight matrices, and what shape?" has answer *one, $d_h \times (d_h + d_x)$*. For a batch, $H_t = \phi(X_t W_{xh} + H_{t-1} W_{hh} + b_h) \in \mathbb{R}^{n \times d_h}$. Architectures differ only in where outputs are read: one-to-one (tagging), many-to-one (classification), many-to-many (translation). *Companion notes: W6 §4.*
+:::
+
+::: {.notes}
+This is the whole of recurrence for our purposes. They saw this slide in ML L11, so do not linger on the equation; spend the time on the right-hand column. The inductive-bias sentence is the link back to block 05 and forward to self-attention: each architecture is a bet about which weights can be shared, and the bet is what gives the model its data-efficiency and its blind spots. Recurrence bets that the right way to summarise the past is a fixed-size state updated left to right.
+:::
+
+## Unrolled, a 100-token sentence is a 100-layer network
+
+:::: {.columns}
+::: {.column width="50%"}
+Training is ordinary backprop on the unrolled graph — **backprop through time**. The gradient from a loss at step $T$ to the state at step $k$ is a product of the same Jacobian, over and over:
+
+$$\frac{\partial h_T}{\partial h_k} = \prod_{j=k+1}^{T} \frac{\partial h_j}{\partial h_{j-1}}$$
+
+Block 04 told you what a long product of similar matrices does: it **vanishes** or **explodes**, exponentially in the distance $T - k$.
+:::
+::: {.column width="50%"}
+```{python}
+#| echo: false
+#| fig-width: 4.6
+#| fig-height: 3.0
+import numpy as np, matplotlib.pyplot as plt
+k = np.arange(0, 61)
+fig, ax = plt.subplots()
+ax.semilogy(k, 0.9**k, label=r"$\|J\| = 0.9$")
+ax.semilogy(k, 1.1**k, label=r"$\|J\| = 1.1$")
+ax.set_xlabel("distance in time  $T-k$"); ax.set_ylabel("gradient scale")
+ax.set_title("the same factor, 60 times"); ax.legend(frameon=False)
+plt.tight_layout()
+```
+:::
+::::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: BPTT and the bound on the Jacobian product"}
+Total loss $\mathcal{L} = \sum_t \mathcal{L}_t$. For the shared matrix $W_{hh}$ the gradient sums over every step it was used and, inside each, over every earlier step it influenced:
+
+$$\frac{\partial \mathcal{L}}{\partial W_{hh}} = \sum_{t=1}^{T} \sum_{k=1}^{t} \frac{\partial \mathcal{L}_t}{\partial h_t} \left( \prod_{j=k+1}^{t} \frac{\partial h_j}{\partial h_{j-1}} \right) \frac{\partial^{+} h_k}{\partial W_{hh}}$$
+
+For the $\tanh$ cell, $\partial h_j / \partial h_{j-1} = \mathrm{diag}(1 - h_j^2)\, W_{hh}$, so with $\sigma_{\max}$ the largest singular value of $W_{hh}$ and $|\tanh'| \le 1$,
+
+$$\left\| \frac{\partial h_t}{\partial h_k} \right\| \le \sigma_{\max}^{\,t-k}.$$
+
+$\sigma_{\max} < 1$ gives vanishing, $> 1$ gives exploding; at $0.9$ the signal from 50 steps back is scaled by $0.005$. The backward pass itself is the block-03 recipe run right-to-left in time with the accumulator $\delta_t = \partial \mathcal{L}_t / \partial h_t + \delta_{t+1}\, \partial h_{t+1} / \partial h_t$. It is $O(T)$ sequential steps and stores every $h_t$. *Truncated BPTT* cuts the backward pass at $k$ steps and therefore cannot learn anything longer. *Companion notes: W6 §5.*
+:::
+
+::: {.notes}
+The one piece of mathematics in the recurrent half, and it is a sentence they already own from block 04: a product of many Jacobians. The new twist is that here the Jacobians are all the *same map*, so there is no averaging out — the ML-26 slide made exactly this point. Read the plot: at $0.9$ per step, forty tokens back the gradient is a thousandth of what it was; the model cannot learn that dependency even if it is the one that matters. The full derivation is folded; nobody in the room needs it live.
+:::
+
+## The fixes, and why they were not enough
+
+- **Gating (LSTM 1997, GRU 2014):** let the state pass through *additively*, with learned gates deciding per dimension what to keep — a residual connection through time, so the product has a path that is not squashed (you saw the GRU equations in ML L11)
+- plus clipping for explosions, truncation for memory — block-04 tools
+
+::: {.fragment}
+What gating does **not** fix:
+
+- the computation is still **sequential**: step $t$ needs step $t-1$; a GPU with 10 000 cores waits
+- information still travels **one step at a time**: 40 tokens apart means 40 hops, and a 100-word input must fit in one vector
+- pretrained recurrent models never transferred well across tasks
+:::
+
+::: {.notes}
+Give gating its due in one breath: the LSTM kept the field alive for twenty years, and the trick — an additive path so the gradient survives — is the same trick as ResNet from block 05. Then the two sentences that matter for 2026: sequential means slow and un-scalable, and the state is a bottleneck. These two are the problems attention was invented to solve, and the next slides are that story.
+:::
+
+## We're skipping this: recurrent internals
+
+::: {.callout-note .skipped title="We're skipping this: LSTM and GRU internals, and BPTT by hand"}
+**Skipped:** the forget/input/output gates and cell state of the LSTM, the update/reset gates of the GRU, why the additive cell update preserves gradients, deep and bidirectional RNNs, and deriving backprop through time on paper.
+
+**Why:** no 2026 thesis in this room will be improved by a hand-derived LSTM gradient; what you need is the failure mode (previous slides) and the idea that replaced it. **You would still want this** if your thesis is a small time-series forecasting problem — a few thousand observations of one or a few series — where a one-layer GRU is still a sensible, cheap and well-understood baseline. You would also want it to read the 2015–2019 applied literature in your field, which is full of LSTMs.
+
+**Full handout:** `extras/rnn-lstm-gru/` — the gate equations, the gradient-preservation argument, BPTT with a numerical example, and a from-scratch PyTorch implementation of all three cells (adapted from the 2025 lab 6).
+:::
+
+::: {.notes}
+Say it plainly: this is in the handout at the depth the semester course had, and the Clinic will support anyone who opens it. The time-series caveat is honest and important — for a small single-series forecasting thesis a GRU is still a fine choice, after the benchmarks block 09 insists on.
+:::
+
+## Encoder–decoder: one vector has to carry the sentence
+
+To translate, summarise or answer, the model has to **read all of the input before writing any output**:
+
+$$(x_1, \ldots, x_T) \xrightarrow{\ \text{encoder}\ } c = h_T \xrightarrow{\ \text{decoder}\ } (y_1, \ldots, y_{T'})$$
+
+- encoder: a recurrent network over the source; its final state $c$ is the *context*
+- decoder: a second recurrent network that starts from $c$ and emits the output one token at a time
+- the **bottleneck**: everything the decoder will ever know about the source is in one fixed-size vector, used identically for every output word
+
+::: {.fragment}
+Sutskever et al. (2014): quality fell off a cliff past ~20 words. Reversing the input helped. That was the state of the art.
+:::
+
+::: {.notes}
+This is the setting in which attention was invented, and it is worth one slide because the *shape* of the fix is what became the transformer. The analogy from the companion notes: read the paragraph, close your eyes, write the translation from memory. Keep the historical detail to the one line about the cliff at 20 words — the point is that a single vector cannot do the job.
+:::
+
+## The first attention: let the decoder look back
+
+At each output step $t'$, instead of the one fixed $c$, build a **different context** by looking at *every* encoder state and weighting it by relevance:
+
+$$c_{t'} = \sum_{t=1}^{T} \alpha_{t't}\, h_t, \qquad \alpha_{t't} = \frac{\exp(e_{t't})}{\sum_{s} \exp(e_{t's})}, \qquad e_{t't} = \mathrm{score}(s_{t'-1}, h_t)$$
+
+- $e_{t't}$: how well does source state $h_t$ match what the decoder currently needs, $s_{t'-1}$?
+- softmax turns the scores into weights that are positive and sum to one
+- $c_{t'}$ is a **weighted average of the encoder states** — a different one for every output word
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: Bahdanau's score, and the weights on a three-word example"}
+Bahdanau, Cho and Bengio (2015) used an *additive* score, a one-hidden-layer MLP on the pair: $e_{t't} = v^\top \tanh(W_s\, s_{t'-1} + W_h\, h_t)$ with $W_s, W_h, v$ learned jointly with everything else. The decoder update then takes the context in: $s_{t'} = f_{\text{dec}}(y_{t'-1}, c_{t'}, s_{t'-1})$.
+
+Translating "I love cats" → "J'aime les chats": at the first output step the scores against $h_{\text{I}}, h_{\text{love}}, h_{\text{cats}}$ come out around $1.2, 2.8, 0.5$, so $\alpha \approx (0.15, 0.77, 0.08)$ and $c_1$ is mostly $h_{\text{love}}$ — "J'aime" is the verb. By the third output step, generating "chats", the weights have moved to $\approx (0.05, 0.10, 0.85)$. No alignment was ever labelled; the weights are learned from translation loss alone. Encoders are usually bidirectional so each $h_t$ already sees the whole sentence. *Companion notes: W8 §3–§4.*
+:::
+
+::: {.notes}
+This is the slide where the formula first appears, and it is the only formula they need from the whole block — everything after is relabelling. Walk the three pieces left to right: a score, a softmax, a weighted sum. Then the consequence: the path from any source word to any output word is now *one hop*, not $T$. That is what kills the bottleneck and, later, what kills the recurrence too.
+:::
+
+## Attention weights are a picture of what the model used
+
+:::: {.columns}
+::: {.column width="50%"}
+<!-- FIGURE: attention heatmap for a short German→English pair, source words on the x-axis, generated English words on the y-axis, bright cells roughly on the diagonal with one off-diagonal jump where word order differs. The demo produces the real one. -->
+
+Rows: output words. Columns: input words. Cell: $\alpha_{t't}$.
+:::
+::: {.column width="50%"}
+- near-diagonal for similar word order; **jumps** where order differs (German verbs at the end)
+- many-to-one and one-to-many cells where languages do not align word for word
+- the first time a deep model came with a built-in, readable account of *which inputs it looked at*
+:::
+::::
+
+Block 09 returns to the caveat: attention weights show what was **used**, not what was **decisive** — "attention is not explanation".
+
+::: {.notes}
+Say that the demo will produce this picture live on a model trained for a few minutes. The interpretability point is the reason attention was welcomed in the social sciences; plant the block-09 caveat now so nobody writes "the model attended to X, therefore X caused the prediction" in a thesis.
+:::
+
+## We're skipping this: seq2seq training
+
+::: {.callout-note .skipped title="We're skipping this: seq2seq, teacher forcing, beam search"}
+**Skipped:** building and training an encoder–decoder recurrent translator — tokenising pairs, start/end tokens, teacher forcing versus free-running decoding and the exposure-bias gap between them, greedy decoding versus beam search, BLEU.
+
+**Why:** the pretrained transformer models of blocks 07–08 do all of this better out of the box, and the training tricks are specific to recurrent decoders. **You would still want this** if your thesis builds on a legacy model from the literature — a 2016–2019 seq2seq system for, say, summarising legislative text or forecasting with an encoder–decoder — and you need to reproduce or extend it. It is also the cleanest small setting in which to see attention weights learned from scratch.
+
+**Full handout:** `extras/seq2seq-attention/` — the full GRU encoder, attention decoder, teacher-forced training loop and attention visualiser (adapted from the 2025 lab 8), plus a short note on BLEU and beam search.
+:::
+
+::: {.notes}
+One minute. The sentence to say: the ideas survive (encoder, decoder, attention between them — a T5-style model is exactly this with transformers inside), the recurrent plumbing does not.
+:::
+
+## Attention, generalised: query, key, value
+
+Strip the translation story away and three objects remain:
+
+| Name | In the translator | Role |
+|---|---|---|
+| **query** $q$ | the decoder state $s_{t'-1}$ | *what am I looking for?* |
+| **keys** $k_1, \ldots, k_n$ | the encoder states $h_t$ | *what is available to match against?* |
+| **values** $v_1, \ldots, v_n$ | the same encoder states $h_t$ | *what do I retrieve if it matches?* |
+
+$$\mathrm{Attn}(q, \{(k_i, v_i)\}) = \sum_{i=1}^{n} \alpha_i\, v_i, \qquad \alpha = \mathrm{softmax}\big(\mathrm{score}(q, k_1), \ldots, \mathrm{score}(q, k_n)\big)$$
+
+A [soft dictionary lookup]{.emph}: like `d[q]`, except the key need not match exactly — you get a blend of all the values, weighted by how well each key matches.
+
+::: {.notes}
+This is the vocabulary of every transformer paper they will read, so spend a minute on the table. The dictionary analogy is the one from ML L12 and it is the right one: a Python dict returns the one value whose key equals the query; attention returns a weighted average of *all* values, weights by similarity. In the translator keys and values happened to be the same vectors; from here on they are separate learned projections.
+:::
+
+## You already know this: it is kernel regression
+
+:::: {.columns}
+::: {.column width="50%"}
+**Nadaraya–Watson** (ML week 5). Predict at a new point $x$ by averaging the training $y_i$, weighted by a kernel:
+
+$$\hat{y}(x) = \sum_i \frac{K(x, x_i)}{\sum_j K(x, x_j)}\, y_i$$
+
+query $x$ · keys $x_i$ · values $y_i$ · similarity $K$
+:::
+::: {.column width="50%"}
+**Attention.** Same formula, three relabelled ingredients:
+
+$$\mathrm{Attn}(q) = \sum_i \frac{\phi(q, k_i)}{\sum_j \phi(q, k_j)}\, v_i$$
+
+query $q$ · keys $k_i$ · values $v_i$ · similarity $\phi$
+:::
+::::
+
+::: {.fragment}
+What is new in 2017 is only this: the similarity $\phi$ and the things being compared are **learned**, and the operation is **stacked**.
+:::
+
+::: {.notes}
+This is the ML-26 framing verbatim — "kernel regression in a hat and trenchcoat" — and it is the single best thing the ML course gave us for Day 2. Put the two formulas side by side and let them see it is the same expression. The fragment is the honest statement of the innovation: not the averaging, which is 1964, but learning what to compare and comparing it many layers deep.
+:::
+
+## Scaled dot-product attention: the matrix form
+
+Pick the dot product as the similarity, batch $n$ queries against $m$ key–value pairs, and the whole thing is three matrix multiplies and one softmax:
+
+$$\mathrm{Attn}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^{\top}}{\sqrt{d_k}}\right) V, \qquad Q \in \mathbb{R}^{n \times d_k},\ K \in \mathbb{R}^{m \times d_k},\ V \in \mathbb{R}^{m \times d_v}$$
+
+- $QK^\top$ is the $n \times m$ table of every query against every key
+- softmax is applied **row-wise**: each query gets its own distribution over the keys
+- $\sqrt{d_k}$ stops the dot products growing with dimension and saturating the softmax
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why √d, and the operation in four lines of PyTorch"}
+If the entries of $q$ and $k$ are independent with unit variance, $q^\top k$ has variance $d_k$; its scale grows with $\sqrt{d_k}$, and a softmax over inputs of scale 10 or 20 is almost one-hot with vanishing gradients everywhere else. Dividing by $\sqrt{d_k}$ restores unit variance. Additive (Bahdanau) scoring avoids the issue with a small MLP, at the price of being slower; dot-product scoring won because it is one `matmul`.
+
+```python
+scores = Q @ K.transpose(-2, -1) / math.sqrt(d_k)   # (n, m): every query vs every key
+alpha  = scores.softmax(dim=-1)                       # row-wise: weights sum to 1 per query
+out    = alpha @ V                                    # (n, d_v): weighted average of values
+```
+
+Hard attention ($\alpha_i \in \{0, 1\}$, pick one) is not differentiable; soft attention is, which is why it trains by the ordinary loop. *Companion notes: W6 §10; W8 §3.*
+:::
+
+::: {.notes}
+One equation, and it is the one they will see printed in every paper. Make them read the shapes: $n$ rows of queries, $m$ keys, so the score table is $n \times m$ and the output has one row per query. The scaling is a footnote; the code in the fold shows there is nothing hidden. The demo prints exactly these three lines.
+:::
+
+## Self-attention: the sequence attends to itself
+
+Drop the encoder–decoder split. Take **one** sequence $X \in \mathbb{R}^{n \times d}$ and let every position play all three roles, through learned projections:
+
+$$Q = X W_Q, \qquad K = X W_K, \qquad V = X W_V, \qquad \mathrm{SelfAttn}(X) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V$$
+
+- every position looks at every other position (and itself) in **one step**
+- each output row is a new representation of that token: a learned blend of the whole sequence
+- $W_Q, W_K, W_V$ learn *which aspect* of a token to compare, to match against, and to pass on
+
+<!-- FIGURE: a four-token sequence with arrows from one token to all four, labelled with weights that sum to one; the output token drawn as the weighted blend. -->
+
+::: {.notes}
+The move is small on the page and enormous in consequence: there is no left-to-right any more. "The court overturned the ban" — the representation of "overturned" is built from all four words at once, with learned weights. Point back at the recurrent slide: there, "overturned" knew about "court" only through a state that had been updated once in between; here it reads it directly.
+:::
+
+## What self-attention assumes, buys and costs
+
+| | Recurrence | Self-attention |
+|---|---|---|
+| path between positions $i$ and $j$ | $|i - j|$ steps | **1** step |
+| computation over the sequence | sequential in $T$ | **fully parallel** |
+| what it assumes about order | left-to-right, built in | **nothing** — a set, not a sequence |
+| cost in sequence length | $O(T)$ | $O(T^2)$ |
+
+::: {.callout-important}
+Attention replaced recurrence because it makes **every position one hop from every other** and **every position computable at once**. The price is that it is blind to order and quadratic in length — block 07 pays both.
+:::
+
+::: {.notes}
+This is the inductive-bias ledger for sequences and the sentence they should remember. Recurrence assumed the past is best summarised left to right in a fixed-size state; it was cheap in length but hopeless at distance and at parallelism. Self-attention assumes nothing about order — which is why positional encodings have to be added back, block 07 — and pays quadratically, which is why context windows are a thing and why "long-context" is a research area. Neither bet is free; the second one won because GPUs reward parallel work and data rewards long paths.
+:::
+
+## The same story, told three times
+
+| Architecture | Weights shared across | The bet | Breaks when |
+|---|---|---|---|
+| MLP | nothing | any feature can matter to any other | inputs have structure it must relearn |
+| CNN (block 05) | **space** | what matters is local and position-independent | the relevant pattern is global |
+| RNN | **time** | the past is a state updated left to right | the dependency is far away; you want parallelism |
+| self-attention | **pairs of positions** | relevance is a learned similarity, anywhere to anywhere | sequences are long; order must be added back |
+
+::: {.notes}
+Thirty seconds, and the slide that justifies the word "core" for this block. Each row is a weight-sharing decision and the decision is the inductive bias. When they meet a new architecture in a paper, this is the table to place it in: what does it share, what does it therefore assume, when will that assumption be wrong for my data?
+:::
+
+## The hand-off: a transformer is self-attention plus an MLP, stacked
+
+- one **block** = self-attention (tokens exchange information) → a position-wise MLP (each token is processed on its own) → with residual connections and normalisation around both
+- stack $N$ blocks: each layer is a kernel regression on top of the last
+- that is the body of every model in blocks 07 and 08 — BERT, GPT, ViT, the model behind the chat window
+
+::: {.fragment}
+Block 07: multiple heads, positional encodings, the causal mask, and what "pretrained" means.
+:::
+
+::: {.notes}
+Do not teach the transformer here; name its two ingredients so block 07 starts from a known place. The ML-26 line is useful: a single attention layer is one kernel, like a feed-forward layer with one hidden unit — the fix is the same as it always was, more units in parallel (heads) and more layers in series. Break after this block; the demo and try-it come first.
+:::
+
+## Live demo — `06_sequences-to-attention.ipynb` [notebook]{.tier .notebook}
+
+What to show (10 minutes):
+
+1. a character-level RNN on a small text corpus: the four-line loop from block 03, unchanged; train for about two minutes, sample text from the prompt `"the "` at epoch 1 and at the end — gibberish becomes almost-words
+2. `print` the shapes going in and out of `nn.RNN` — `(batch, steps, features)` → one hidden state per step
+3. lengthen the training window from 16 to 128 characters: time per epoch grows in step, and the loss curve goes nowhere — sequential cost and vanishing gradient in one cell
+4. a pretrained attention translator on a probe sentence pair; print the $\alpha$ matrix and plot it as a heatmap — near-diagonal with a jump at the verb
+5. the three-line scaled dot-product function from the fold, applied to the try-it vectors
+
+::: {.notes}
+The RNN half is there to make "the same loop, a different model" true one more time and to show the failure rather than describe it. The attention half is there for the picture. Do not debug live: the translator is pretrained and loaded from `data/`, as it was in the 2025 lab. Finish on the three-line function so the try-it has something to check against.
+:::
+
+## Try it [room]{.tier .room}
+
+::: {.callout-tip .try-it title="Try it — 8 minutes, in pairs"}
+Four tokens: **the · bill · passed · narrowly**. We compute the attention of the query word **passed** over the *other three* tokens (we leave out its own key to keep it to three numbers, and ignore the $\sqrt{d}$ scaling). Toy two-dimensional vectors:
+
+$$q_{\text{passed}} = (2, 1), \qquad k_{\text{the}} = (0, 1), \quad k_{\text{bill}} = (2, 0), \quad k_{\text{narrowly}} = (1, -1)$$
+
+1. Compute the three scores $q^\top k_i$.
+2. Softmax them: $\alpha_i = e^{s_i} / \sum_j e^{s_j}$ (you will need $e^1 \approx 2.72$ and $e^4 \approx 54.6$).
+3. Which word does "passed" attend to, and what would the output row be in terms of the $v_i$?
+:::
+
+::: {.fragment}
+*Answer:* scores $1, 4, 1$. Softmax: $\alpha \approx (0.045, 0.909, 0.045)$. "passed" attends to **bill** — its subject — and its new representation is $\approx 0.05\, v_{\text{the}} + 0.91\, v_{\text{bill}} + 0.05\, v_{\text{narrowly}}$. Note that nothing is exactly zero: attention is a weighted average, not a selection.
+:::
+
+::: {.notes}
+The exercise is deliberately arithmetic: three dot products and a softmax, so that the formula stops being notation. When revealing, make two points. First, a difference of 3 in the scores already gives a 20:1 weight — softmax is sharp. Second, the projections $W_Q, W_K$ are what would have *learned* to put the verb's query near the subject's key; here we wrote them by hand. Adapted from the 2024 problem-set style of small hand calculations.
+:::
+
+## Where this sits
+
+- **Block 07 is this block's last three slides, taken seriously:** multi-head attention, positional encodings to restore the order we just discarded, the causal mask that turns self-attention into a language model, and the encoder/decoder split (BERT vs GPT) that is the encoder–decoder idea with the recurrence removed.
+- **Blocks 08 and 09 inherit the costs:** quadratic length is why context windows and chunking exist (RAG, block 08); "attention is not explanation" is a block-09 argument; and the small-time-series case where a GRU is still the right tool is on block 09's *when not to use DL* list.
+
+**Go deeper** [depth]{.tier .depth}: the fold-outs in this block; notebook `06_sequences-to-attention.ipynb` (char-RNN, sequence shapes, the attention heatmap, the three-line attention function); companion notes W6 §4–§5 (RNNs, BPTT, vanishing gradients), §10 (attention introduced, self-attention preview) and W8 §1, §3–§4 (encoder–decoder, QKV and kernel-regression view, Bahdanau); handouts `extras/rnn-lstm-gru/` and `extras/seq2seq-attention/`. Further reading: `readings/02_day-2/READINGS.md#06`.
+
+::: {.notes}
+Close on the map: the second inductive bias is now in place, and the thing that replaced it is a formula they can write down. Block 07 builds the model around that formula.
+:::

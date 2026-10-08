@@ -7,8 +7,8 @@ Components the decks use:
 
 | Syntax | What |
 |---|---|
-| `::: {.callout-note .go-deeper collapse="true" title="Go deeper: …"}` | the collapsed formal/technical tier |
-| `::: {.callout-note .skipped title="We're skipping this"}` | dropped topic → points to `extras/` |
+| `::: {.callout-note .go-deeper title="Go deeper: …"}` | the formal/technical tier; collapsed by default in the deck, click the title to open (theme + include.html) |
+| `::: {.callout-note .skipped title="We’re skipping this: …"}` | dropped topic → points to `extras/` |
 | `::: {.callout-tip .try-it title="Try it"}` | the 10-minute active element |
 | `::: {.callout-important}` | centred "key idea" box (same as ML-26) |
 | `[room]{.tier .room}` `[notebook]{.tier .notebook}` `[depth]{.tier .depth}` | tier badges |

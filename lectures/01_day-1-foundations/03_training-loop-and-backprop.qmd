@@ -1,0 +1,293 @@
+# 03 · The Training Loop and Backprop {#sec-03}
+
+## Where we are on the map
+
+::: {.map}
+[01 Orientation]{.node .done} [02 Recap]{.node .done} [**03 Training loop**]{.node .here .core} [04 Making it work]{.node .core} [05 CNNs & vision]{.node}
+[06 Sequences → attention]{.node} [07 Transformers]{.node .core} [08 LLMs in practice]{.node} [09 DL for your thesis]{.node}
+:::
+
+Every model on this map — MLP, CNN, transformer, LLM — is trained by the **same four-step loop**. This block is that loop.
+
+::: {.notes}
+Frame it: this is the one block that everything else depends on. If they take one mental model home from Day 1, it is this loop. Every architecture we meet later only changes step 1 (the model); steps 2–4 never change.
+:::
+
+## Learning objectives
+
+By the end of this block you can:
+
+- draw the training loop — **forward, loss, backward, update** — and say what each step computes
+- explain what backpropagation *is* (the chain rule, run right-to-left) and why it is cheap
+- read a PyTorch training loop and point to each of the four steps
+- say what `loss.backward()` does and what `optimizer.step()` does
+
+[room]{.tier .room} the loop as a mental model · [notebook]{.tier .notebook} `03_training-loop-and-backprop.ipynb` · [depth]{.tier .depth} the full derivation, folded below
+
+::: {.notes}
+Note what is *not* an objective: deriving backprop by hand. The derivation is here, complete, in the fold-outs and the notebook, for anyone whose thesis needs it. In the room we are after the picture, not the algebra.
+:::
+
+## You have already done this once
+
+In the ML course you trained logistic regression by gradient descent — in numpy, by hand:
+
+```python
+y_hat = sigmoid(X @ theta)                       # forward
+loss  = -np.mean(y*np.log(y_hat) + (1-y)*np.log(1-y_hat))   # loss
+grad  = X.T @ (y_hat - y) / m                    # backward (one line, by hand)
+theta -= lr * grad                               # update
+```
+
+::: {.fragment}
+A neural network is the same loop. Only one line gets harder: the **gradient**.
+:::
+
+::: {.notes}
+Pull on ML Lab 3 explicitly — they wrote exactly this code six months ago. The reassurance is that nothing structural changes: the four lines are the four steps. For a one-layer model the gradient is a closed-form line; for a deep model it is not, and that is the whole reason backprop exists.
+:::
+
+## The loop
+
+:::: {.columns}
+::: {.column width="55%"}
+1. **Forward**: push a batch through the model → predictions $\hat{y} = f(x;\theta)$
+2. **Loss**: score the predictions against the targets → one number $\mathcal{L}(\hat{y}, y)$
+3. **Backward**: compute $\nabla_\theta \mathcal{L}$ — how much each parameter contributed to the error
+4. **Update**: nudge every parameter against its gradient → $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$
+
+Repeat over batches; a full pass over the data is an **epoch**.
+:::
+::: {.column width="45%"}
+<!-- FIGURE: the four-step loop as a cycle diagram (forward → loss → backward → update → forward …); will be drawn as an SVG in _theme/figures. For now the list carries it. -->
+
+::: {.callout-important}
+The model changes from block to block. **Steps 2–4 never do.**
+:::
+:::
+::::
+
+::: {.notes}
+Walk the cycle once slowly. Emphasise that step 3 is the only step with any real machinery in it; steps 1, 2 and 4 are a function call, a formula, and a subtraction. Then: for the rest of this block we look at each step just closely enough to recognise it in code.
+:::
+
+## Step 1 — forward: the model is a composition
+
+An MLP is a stack of linear maps with a non-linearity between each pair:
+
+$$
+h^{[1]} = \phi\!\left(W^{[1]} x + b^{[1]}\right), \qquad
+h^{[2]} = \phi\!\left(W^{[2]} h^{[1]} + b^{[2]}\right), \qquad
+\hat{y} = W^{[3]} h^{[2]} + b^{[3]}
+$$
+
+- each layer turns a vector into a new vector — a new **representation** of the input
+- the non-linearity $\phi$ (ReLU, almost always) is what stops the stack collapsing into one matrix
+- the parameters $\theta = \{W^{[\ell]}, b^{[\ell]}\}$ are what we learn
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: notation, shapes and the forward pass in matrix form"}
+For a batch of $n$ examples with $d_{\ell-1}$ inputs and $d_\ell$ outputs at layer $\ell$:
+
+| Quantity | Shape | Computation |
+|---|---|---|
+| $H^{[\ell-1]}$ | $(n, d_{\ell-1})$ | input to the layer (for $\ell=1$: the data $X$) |
+| $W^{[\ell]}$, $b^{[\ell]}$ | $(d_{\ell-1}, d_\ell)$, $(d_\ell,)$ | parameters |
+| $Z^{[\ell]} = H^{[\ell-1]}W^{[\ell]} + b^{[\ell]}$ | $(n, d_\ell)$ | pre-activation |
+| $H^{[\ell]} = \phi(Z^{[\ell]})$ | $(n, d_\ell)$ | activation |
+
+The whole forward pass is a handful of matrix multiplies — which is why GPUs matter. Without $\phi$, $W^{[3]}W^{[2]}W^{[1]}$ is a single matrix $M$ and the "deep" network is linear regression with extra steps. *Companion notes: W2 §1–§3.*
+:::
+
+::: {.notes}
+They know this from ML L10 ("stack them"). Keep it to the one idea: composition plus non-linearity. The shapes table is folded for whoever wants it.
+:::
+
+## Step 2 — loss: one number that says how wrong we are
+
+The loss is chosen by the **output type**, and almost always comes from maximum likelihood:
+
+| Task | Output layer | Loss |
+|---|---|---|
+| regression | linear | mean squared error |
+| binary classification | sigmoid | binary cross-entropy |
+| $K$-class classification | softmax | cross-entropy |
+
+Cross-entropy with a softmax output: $\mathcal{L} = -\sum_k y_k \log \hat{y}_k$ — "how surprised was the model by the true label".
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: losses from maximum likelihood, and the gradient that falls out"}
+Choosing a likelihood for $y \mid x$ and taking the negative log gives the loss: a Gaussian gives MSE, a Bernoulli gives binary cross-entropy, a categorical gives cross-entropy. The pay-off at the output layer is the same in all three cases: the gradient of the loss with respect to the pre-activation $z$ is simply
+
+$$\frac{\partial \mathcal{L}}{\partial z} = \hat{y} - y,$$
+
+prediction minus target. For softmax + cross-entropy this uses the softmax Jacobian $\partial \hat{y}_k / \partial z_j = \hat{y}_k(\delta_{kj} - \hat{y}_j)$ and $\sum_k y_k = 1$; the full derivation is in the notebook and *companion notes W2 §4 and §7.6*. This is why these pairings are the defaults: the error signal that starts the backward pass is the residual.
+:::
+
+::: {.notes}
+MLE is familiar from ML L02; one sentence suffices. The useful fact for the room is the "prediction minus target" gradient, because it is the starting value for the backward pass and it is the same residual they saw in logistic regression.
+:::
+
+## Step 3 — backward: credit assignment
+
+The question backprop answers: *the loss was 0.72 — which of the 2 million parameters are to blame, and by how much?*
+
+- the loss depends on an early weight only **through** everything downstream of it
+- so its gradient is a **product of local derivatives** along the path — the chain rule
+- "backpropagation" = apply the chain rule **right-to-left**, from the loss back to the inputs, **reusing** the shared factors
+
+::: {.callout-important}
+Backprop is not a new kind of maths. It is the chain rule, organised so that every parameter's gradient costs about one forward pass in total.
+:::
+
+::: {.notes}
+This is the conceptual heart. Two things to land: (1) it is the chain rule, nothing more; (2) the cleverness is in the *order* — right-to-left, caching — which makes it cheap. The "personalised nudge for every parameter at the cost of one forward pass" line from ML L10 is worth repeating verbatim; they have heard it.
+:::
+
+## The chain rule, on the smallest network that has a hidden layer
+
+:::: {.columns}
+::: {.column width="50%"}
+One input, one hidden unit, one output, squared loss:
+
+$$z = w_1 x, \quad h = \sigma(z), \quad \hat{y} = w_2 h, \quad \mathcal{L} = (y - \hat{y})^2$$
+
+To nudge $w_1$ we need $\partial\mathcal{L}/\partial w_1$. The loss reaches $w_1$ through $\hat{y}$, $h$ and $z$:
+
+$$
+\frac{\partial\mathcal{L}}{\partial w_1} =
+\underbrace{\frac{\partial\mathcal{L}}{\partial \hat{y}}}_{-2(y-\hat y)}\cdot
+\underbrace{\frac{\partial \hat{y}}{\partial h}}_{w_2}\cdot
+\underbrace{\frac{\partial h}{\partial z}}_{\sigma'(z)}\cdot
+\underbrace{\frac{\partial z}{\partial w_1}}_{x}
+$$
+:::
+::: {.column width="50%"}
+Read it **right-to-left** and notice the first factors are shared with $\partial\mathcal{L}/\partial w_2$:
+
+$$\frac{\partial\mathcal{L}}{\partial w_2} = \frac{\partial\mathcal{L}}{\partial \hat{y}}\cdot h$$
+
+Compute $\partial\mathcal{L}/\partial\hat{y}$ once, pass it backwards, multiply by each local derivative as you go. That is the entire algorithm.
+:::
+::::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the same example with numbers"}
+Take $x = 2$, $w_1 = 0.5$, $w_2 = 1$, $y = 1$.
+
+*Forward:* $z = 1$, $h = \sigma(1) \approx 0.731$, $\hat{y} = 0.731$, $\mathcal{L} = (1 - 0.731)^2 = 0.072$.
+
+*Backward:* $\partial\mathcal{L}/\partial\hat{y} = -2(1 - 0.731) = -0.538$; $\partial\mathcal{L}/\partial w_2 = -0.538 \times 0.731 = -0.393$; $\partial\mathcal{L}/\partial h = -0.538 \times 1 = -0.538$; $\sigma'(1) = 0.731 \times 0.269 = 0.197$; $\partial\mathcal{L}/\partial z = -0.538 \times 0.197 = -0.106$; $\partial\mathcal{L}/\partial w_1 = -0.106 \times 2 = -0.212$.
+
+*Update* with $\eta = 0.1$: $w_1 \leftarrow 0.521$, $w_2 \leftarrow 1.039$. Both weights grow, pushing $\hat{y}$ up towards the target. The notebook runs this and then asks `torch.autograd` for the same numbers.
+:::
+
+::: {.notes}
+This is the one worked example in the room, and it is deliberately scalar. Five minutes. Point at the four factors, then at the shared prefix, then say "a real network has matrices where these have numbers, and that is the only difference". If the room is comfortable, show the numeric fold; if not, leave it for the notebook.
+:::
+
+## From one path to a whole layer
+
+For a full layer the same three moves repeat, now with matrices:
+
+1. **through the activation**: $\Delta^{[\ell]} = \dfrac{\partial\mathcal{L}}{\partial H^{[\ell]}} \odot \phi'(Z^{[\ell]})$ — the layer's *error signal*
+2. **to the parameters**: $\dfrac{\partial\mathcal{L}}{\partial W^{[\ell]}} = (H^{[\ell-1]})^\top \Delta^{[\ell]}$ — same shape as $W^{[\ell]}$
+3. **to the previous layer**: $\dfrac{\partial\mathcal{L}}{\partial H^{[\ell-1]}} = \Delta^{[\ell]} (W^{[\ell]})^\top$ — and repeat for $\ell - 1$
+
+Where the forward pass multiplied by $W$, the backward pass multiplies by $W^\top$. Where it applied $\phi$, the backward pass applies $\phi'$.
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the full backward pass for an MLP, and what it costs"}
+*Forward:* compute and **store** every $Z^{[\ell]}, H^{[\ell]}$; compute the loss.
+
+*Backward:* start from $\delta^{[L]} = \partial\mathcal{L}/\partial z^{[L]}$ (for softmax + CE, $\hat{y} - y$). For $\ell = L, \dots, 1$: weight gradient $(H^{[\ell-1]})^\top \delta^{[\ell]}$; bias gradient $\mathbf{1}^\top\delta^{[\ell]}$ (sum over the batch); propagate $\delta^{[\ell-1]} = \left(\delta^{[\ell]} (W^{[\ell]})^\top\right) \odot \phi'(Z^{[\ell-1]})$.
+
+*Cost:* the same order as the forward pass — $O(n \cdot P)$ for $P$ parameters — because every intermediate stays the size of a layer's activations (the loss is a scalar, so multiplying right-to-left never forms a Jacobian). *Memory:* the stored activations are the price; for very deep models, gradient checkpointing recomputes them instead (block 08). The multivariate chain rule — sum over all paths from a parameter to the loss — is what the $\odot$ and the matrix products are quietly doing. *Companion notes: W2 §7.3–7.6; W3 §1 for multiple outputs and vectorisation.*
+:::
+
+::: {.notes}
+This slide is the bridge between the scalar example and real code, and it is where you decide how far to go in the room: the three bullets are enough for the picture; the fold is the real thing. The transpose/derivative mirroring line is the memorable one.
+:::
+
+## Autograd: you write the forward pass, the framework writes the backward pass
+
+- PyTorch hard-codes the local derivative of every primitive op (`+`, `*`, `matmul`, `exp`, `relu`, …)
+- as your forward code runs, it **records** every op into a computation graph
+- `loss.backward()` walks that graph **in reverse**, multiplying local derivatives — exactly the chain rule above — and leaves $\partial\mathcal{L}/\partial\theta$ in each parameter's `.grad`
+- exact gradients, at about the cost of one forward pass, with no derivation by you
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why not finite differences, and what autograd does not do"}
+Numerical differentiation $(f(\theta + h) - f(\theta))/h$ needs one forward pass *per parameter* (millions of passes) and fights two errors — truncation for large $h$, floating-point cancellation for small $h$. Reverse-mode autodiff gets all parameters in one backward pass and is exact to floating point. What autograd does *not* do: choose the loss, choose the step size, or protect you from vanishing or exploding gradients — those are the subject of block 04. Note also that gradients **accumulate** in `.grad` by default, hence `optimizer.zero_grad()` at the top of every step.
+:::
+
+::: {.notes}
+Land the sentence: the chain rule we just did by hand is what `loss.backward()` does for 2 million parameters. The graph-recording idea is the one thing to explain; the finite-difference contrast is folded.
+:::
+
+## Step 4 — update: the optimiser
+
+$$\theta \leftarrow \theta - \eta\, \nabla_\theta \mathcal{L}$$
+
+- $\eta$ is the **learning rate** — the single most important hyperparameter you will set
+- we use a **mini-batch** (32–512 examples) per step: a noisy but cheap estimate of the full gradient — *stochastic* gradient descent
+- in practice the update is Adam, not plain SGD: SGD plus momentum plus per-parameter step scaling (block 04)
+
+::: {.notes}
+Do not open the optimiser can of worms here — block 04 is entirely about making this step work. State the three facts and move on.
+:::
+
+## The loop, in PyTorch
+
+```python
+for epoch in range(n_epochs):
+    for xb, yb in train_loader:                 # a mini-batch
+        optimizer.zero_grad()                   # clear last step's gradients
+        y_hat = model(xb)                       # 1. forward
+        loss  = loss_fn(y_hat, yb)              # 2. loss
+        loss.backward()                         # 3. backward  (autograd runs the chain rule)
+        optimizer.step()                        # 4. update    (theta -= lr * grad, roughly)
+```
+
+Four lines you will write for every model in this workshop, and for every model in your thesis.
+
+::: {.notes}
+Read the four commented lines against the four steps. Then say: that is literally all a training loop is; everything else in a real script is logging, evaluation and data handling. They saw this loop in ML Lab 10 — now they can say what each line computes.
+:::
+
+## Live demo — `03_training-loop-and-backprop.ipynb` [notebook]{.tier .notebook}
+
+What to show (10 minutes):
+
+1. the tiny network from the worked example, by hand in numpy → the same gradients from `torch.autograd` — identical to four decimals
+2. a two-layer MLP on MNIST: the four-line loop, loss falling over the first epoch
+3. `print(model[0].weight.grad.shape)` — the gradient has the same shape as the parameter
+4. forget `zero_grad()` once, watch the loss misbehave, put it back
+
+::: {.notes}
+The point of the demo is recognition, not coding. Narrate each cell as one of the four steps. The `zero_grad` mistake is the most common bug they will make in their own work; showing it once saves a Clinic visit.
+:::
+
+## Try it [room]{.tier .room}
+
+::: {.callout-tip .try-it title="Try it — 8 minutes, in pairs"}
+For the tiny network $z = w_1 x,\; h = \mathrm{ReLU}(z),\; \hat{y} = w_2 h,\; \mathcal{L} = (y - \hat{y})^2$ with $x = 1,\; w_1 = -0.5,\; w_2 = 2,\; y = 1$:
+
+1. Run the forward pass. What is $\mathcal{L}$?
+2. What is $\partial\mathcal{L}/\partial w_1$? (Hint: what is $\mathrm{ReLU}'(z)$ here?)
+3. So which of $w_1, w_2$ will this gradient step change — and does that worry you?
+:::
+
+::: {.fragment}
+*Answer:* $z = -0.5$, $h = 0$, $\hat{y} = 0$, $\mathcal{L} = 1$. $\mathrm{ReLU}'(-0.5) = 0$, so $\partial\mathcal{L}/\partial w_1 = 0$: $w_1$ never moves. The unit is "dead" — block 04 picks this up.
+:::
+
+::: {.notes}
+Adapted from the 2024 problem set's ReLU-gradient question. It is short enough to do on paper and it plants the seed for block 04 (dead ReLUs, vanishing gradients). Reveal the answer on the fragment.
+:::
+
+## Where this sits
+
+- **Everything downstream reuses this loop unchanged.** A CNN (block 05) changes the model; a transformer (block 07) changes the model; fine-tuning an LLM (block 08) changes which parameters get updated. Steps 2–4 are the same code.
+- Block 04 is about what goes wrong inside the loop — and the handful of fixes that make up modern training practice.
+
+**Go deeper** [depth]{.tier .depth}: the fold-outs in this block; notebook `03_training-loop-and-backprop.ipynb` (numpy backprop vs autograd; MNIST from scratch); companion notes W2 §6–§7 (gradient descent, computational graphs, matrix backprop, worked examples) and W3 §1 (multiple outputs, vectorisation). Further reading: `readings/01_day-1/READINGS.md#03`.
+
+::: {.notes}
+Close by pointing back at the map: three blocks done, and the one the whole course rests on is now in place.
+:::

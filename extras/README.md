@@ -8,3 +8,4 @@ Some topics are deliberately not covered in the room (see the "we're skipping th
 | Encoder–decoder, Bahdanau attention, teacher forcing, beam search | Day 2, block 06 | `seq2seq-attention/` (tbd) |
 | Object detection and segmentation (R-CNN family, YOLO, U-Net) | Day 1, block 05 | `detection-segmentation/` (tbd) |
 | Python / numpy / pandas / PyTorch foundations | not a workshop topic | `python-foundations/` (tbd) |
+| Uncertainty quantification in DL (MC dropout, ensembles, Bayesian NNs, conformal on top) | Day 2, block 09 (overview only) | `uncertainty/` (tbd; from Henry's 2024 tutorial group work) |
