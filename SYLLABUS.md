@@ -33,7 +33,7 @@ Final-year MDS students who have completed the Machine Learning course (hertie-m
 
 ## 3. Structure
 
-Session blocks are listed under `lectures/`, with a complementary notebook under `labs/` and readings under `readings/` for each. Optional interim work between the two days lives in `interim/`.
+Two sessions under `lectures/` (one deck per day, nine blocks as sections), with further-work notebooks under `labs/` and reference material under `readings/`, one folder per day. Optional interim work between the two days lives in `interim/`.
 
 ## 4. Sessions and readings
 

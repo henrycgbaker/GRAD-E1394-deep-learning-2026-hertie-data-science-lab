@@ -7,14 +7,9 @@ This repo is laid out as a [DSL teaching toolkit](https://github.com/hertie-data
 - `quarto preview` renders a standalone preview site (`_quarto.yml`); delivery to students goes through the toolkit.
 - Design: see the workspace `planning/01-design-brief.md`.
 
-| Block | Day | Title |
+Layout: `lectures/` holds the two decks (one per day; the nine blocks are sections within them). `labs/` and `readings/` hold the further-work notebooks and reference material, one session folder per day, one file per block.
+
+| Day | Deck | Blocks |
 |---|---|---|
-| 01 | 1 | Orientation and the map |
-| 02 | 1 | From ML to DL |
-| 03 | 1 | The training loop and backprop |
-| 04 | 1 | Making training work |
-| 05 | 1 | CNNs and vision |
-| 06 | 2 | Sequences to attention |
-| 07 | 2 | Transformers |
-| 08 | 2 | LLMs in practice |
-| 09 | 2 | DL for your thesis |
+| 1 | `lectures/01_day-1-foundations/` | 01 Orientation & the map · 02 From ML to DL · 03 Training loop & backprop · 04 Making training work · 05 CNNs & vision |
+| 2 | `lectures/02_day-2-sequences-to-practice/` | 06 Sequences to attention · 07 Transformers · 08 LLMs in practice · 09 DL for your thesis |

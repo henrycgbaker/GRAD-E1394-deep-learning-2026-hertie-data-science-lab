@@ -1,0 +1,42 @@
+# Day 1 — reference material
+
+## 01 orientation and map {#01}
+
+**Companion notes:** <!-- DL notes chapter -->
+
+**Papers / chapters:** <!-- optional -->
+
+**Other:** <!-- videos, blog posts, docs -->
+
+## 02 from ml to dl {#02}
+
+**Companion notes:** <!-- DL notes chapter -->
+
+**Papers / chapters:** <!-- optional -->
+
+**Other:** <!-- videos, blog posts, docs -->
+
+## 03 training loop and backprop {#03}
+
+**Companion notes:** <!-- DL notes chapter -->
+
+**Papers / chapters:** <!-- optional -->
+
+**Other:** <!-- videos, blog posts, docs -->
+
+## 04 making training work {#04}
+
+**Companion notes:** <!-- DL notes chapter -->
+
+**Papers / chapters:** <!-- optional -->
+
+**Other:** <!-- videos, blog posts, docs -->
+
+## 05 cnns and vision {#05}
+
+**Companion notes:** <!-- DL notes chapter -->
+
+**Papers / chapters:** <!-- optional -->
+
+**Other:** <!-- videos, blog posts, docs -->
+
