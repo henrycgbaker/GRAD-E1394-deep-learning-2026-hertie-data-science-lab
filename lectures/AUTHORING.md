@@ -73,3 +73,21 @@ Read what you need, not everything; the `.tex` files are long — grep section h
 ## Output
 
 Write exactly one file: `/mnt/user-data/outputs/blocks/NN_slug.qmd`. Then report in ≤ 150 words: slide count, what you cut, what you folded, and anything you were unsure about.
+
+## Layering model (added after the first full draft)
+
+Five places information can live. Each has one job; nothing essential lives in two.
+
+| Layer | What goes there | Rule |
+|---|---|---|
+| **Slide surface** — what is visible at a glance | one idea; ≤ 1 displayed equation; a picture or ≤ 5-row table; ≤ 4 one-line bullets | must make sense alone when a student revisits it a month later: it states *what*, not *why* |
+| **Temporal layer** — fragments, as the room clicks through | the *unpacking* of formalism and the build-up of an argument | every slide that introduces a formula gets a **three-stage build**: (1) what it computes, in words; (2) the symbols; (3) the pieces annotated (underbraces, a coloured term, or a one-line gloss per term). Problem → fix pairs are two fragments. Answers to try-its are a fragment. Nothing else is a fragment: no decorative bullet-by-bullet reveals |
+| **Fold layer** — `.go-deeper`, collapsed by default, click the title | the complete formal detail: derivations, shape tables, proofs, algorithm boxes | never needed to follow the room; ends with a *Companion notes* pointer; opens in the handout |
+| **Narration** — `::: {.notes}` | what Henry says: the connective argument, the analogy, the anticipated confusion, the one sentence that makes the formula obvious | written as **prose a student can read** (it is published as the narrated handout), never stage directions ("click", "pause", "ask them") — put timing/stagecraft in an HTML comment `<!-- 5 min; reveal answer on fragment -->` if needed. 3–6 sentences. Every slide has one |
+| **Links** — notebook, `extras/`, `readings/` | implementation, skipped topics, further reading | named at the demo slide and the closing slide; not inline on concept slides |
+
+Two renders from one source: `quarto render slides.qmd` gives the **deck** (`slides.html`: fragments play, folds collapsed, notes behind S) and the **narrated handout** (`handout.html`: everything visible, notes shown as "Narration" boxes under each slide). Write for both at once.
+
+Fragment syntax: wrap each stage in `::: {.fragment}` … `:::` (block) or `[…]{.fragment}` (inline). For an equation built in stages, show the words first, then the equation as a fragment, then an annotated copy as a further fragment (or a fragment paragraph glossing each term) — prefer the gloss paragraph to re-displaying the equation. Keep the slide within the frame with every fragment shown: run `lectures/check_block.sh NN` (needs quarto + playwright; it reports slides that overflow and the fragment count).
+
+Pop-ups: none. A projector and a PDF cannot show them.

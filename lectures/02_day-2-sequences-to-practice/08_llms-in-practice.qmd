@@ -1,5 +1,9 @@
 # 08 · LLMs in Practice {#sec-08}
 
+::: {.notes}
+This is the last method block of the workshop, and it changes the question. Up to now we have asked how a network is built and trained; from here on the question is how to use a language model that someone else has already trained, and how to use it in a way a thesis committee will accept. Most of what follows is judgement rather than mechanics, and almost all of the mechanics reuse things we have already built.
+:::
+
 ## Where we are on the map
 
 ::: {.map}
@@ -10,7 +14,7 @@
 Block 07 showed you what a transformer *is*. This block is what you **do** with one that someone else has already trained — which is what almost every 2026 thesis that touches text will do.
 
 ::: {.notes}
-Frame the shift: from here on nobody in this room will train a language model from scratch. The question becomes how to use a pretrained one well — and, for a thesis, how to use it *defensibly*. This is a map block: breadth, with the depth folded. The one thing that is not optional is the evaluation slide near the end.
+Nobody in this room will train a language model from scratch, and nobody needs to. The useful skill is using a pretrained one well and, for a thesis, defensibly: being able to say which model, why this approach rather than another, and how we know the outputs are right. This block is a map: it covers a lot of ground at the level of "what it is and when to use it", with the formal depth folded away for anyone who wants it. The one part that is not optional is evaluation near the end, because that is what turns an LLM output into a research result.
 :::
 
 ## Learning objectives
@@ -25,7 +29,7 @@ By the end of this block you can:
 [room]{.tier .room} the landscape and the decision · [notebook]{.tier .notebook} `08_llms-in-practice.ipynb` · [depth]{.tier .depth} SFT/RLHF/DPO objectives, LoRA maths, metric definitions, folded below
 
 ::: {.notes}
-Point out the shape of the objectives: the first is vocabulary, the second and fourth are judgement, the third is mechanics. The judgement objectives are the ones a thesis supervisor will test. The equations for post-training and LoRA exist and are folded; nobody needs them in the room.
+The four objectives have different shapes. The first is vocabulary, the third is mechanics, and the second and fourth are judgement — and the judgement ones are what a supervisor will actually test you on. The equations behind post-training and LoRA exist, and they are in the folds for anyone whose thesis needs them, but none of them is required to make a good decision about which approach to use.
 :::
 
 ## The landscape: three kinds of model, two ways to get one
@@ -37,19 +41,17 @@ Every LLM you can use is one of three things:
 1. a [base model]{.emph} — pretrained on next-token prediction; continues text, does not answer questions
 2. an **instruction-tuned** model — the base, taught to follow instructions
 3. a **chat** model — instruction-tuned, then tuned on human preferences; what the apps expose
-
-Suffixes on the Hub tell you which: `-base`, `-Instruct`, `-Chat`.
 :::
 ::: {.column width="45%"}
 And two ways to get one:
 
-- **open weights** — you download the parameters: the Llama, Mistral, Qwen and Gemma families, among others. Run them, fine-tune them, pin them forever.
-- **API models** — you send text to a provider and get text back; no weights, no local control, stronger at the frontier, and they get retired.
+- **open weights** — you download the parameters (Llama, Mistral, Qwen, Gemma families) and control them
+- **API models** — text in, text out from a provider; stronger at the frontier, no local control, and they get retired
 :::
 ::::
 
 ::: {.notes}
-Two axes, and both matter for a thesis. The base/instruct/chat distinction explains behaviour you will otherwise find baffling — a base model asked "classify this sentence" will happily write three more sentences. The open/API distinction is a reproducibility question before it is a quality question; we come back to it. Name families, not versions: the versions will have changed by the time they write.
+There are two axes here and both matter for a thesis. The base/instruct/chat axis explains behaviour that is otherwise baffling: ask a base model to "classify this sentence" and it will happily write three more sentences, because continuing text is all it was trained to do. The model's suffix on the Hub tells you which kind you have — `-base`, `-Instruct`, `-Chat`. The open/API axis is a reproducibility question before it is a quality question: open weights can be run, fine-tuned and pinned forever, while an API model can change or disappear underneath you. We name families rather than versions on purpose, because the versions will have moved on by the time you write.
 :::
 
 ## Where models live: the Hugging Face Hub
@@ -83,21 +85,27 @@ The model generates after the final `assistant` header until it emits an end-of-
 :::
 
 ::: {.notes}
-Land the continuity: block 05's `from_pretrained` for ResNet is the same call. The `revision` argument is the reproducibility hook — a hash, not a tag. `do_sample=False` is greedy decoding, which is what "temperature 0" means. Then say: the demo runs exactly this on 50 policy sentences.
+This is the same `from_pretrained` call we used to load a ResNet in block 05; loading a language model is not a new skill. The `revision` argument is the reproducibility hook: it pins a commit hash, not a tag like "latest", so the model you used is the model anyone can reload. `do_sample=False` means greedy decoding — always take the most probable token — which is what people mean by "temperature 0". The chat template is the only genuinely new piece: it wraps our messages in the role tokens this particular model was trained on, and the fold shows what that string looks like.
+<!-- Then: the demo runs exactly this on 50 policy sentences. -->
 :::
 
 ## How a chat model is made (1): pretraining
 
-The base model is the transformer decoder of block 07, trained on one objective over trillions of tokens:
+The base model is the transformer decoder of block 07, trained to make each next token as probable as possible given everything before it.
 
+::: {.fragment}
 $$\max_\theta \sum_t \log P_\theta(x_t \mid x_{<t})$$
+:::
 
-- data: web crawl, books, code, papers — whatever can be found; compute: thousands of GPUs for months
+::: {.fragment}
+$\theta$: all the weights · $x_t$: the token at position $t$ · $x_{<t}$: every token before it · the sum runs over trillions of tokens of web, books, code and papers.
+:::
+
 - result: a model that can **continue any text** fluently, with broad knowledge and no idea that you want an answer
 - this stage is 90–99% of the compute and almost none of the "personality"
 
 ::: {.notes}
-They know next-token prediction from ML L12 and from block 07; the only news is scale and the consequence — a base model is a continuation engine. The compute asymmetry is the key fact for the next two slides: everything that makes a model usable is cheap relative to this, which is why the same base is turned into many products.
+We know next-token prediction already, from ML L12 and from block 07; the objective is just the log-likelihood of each token given its left context, summed over the corpus. What is new is the scale — trillions of tokens, thousands of GPUs for months — and its consequence: a base model is a continuation engine, not an assistant. The compute asymmetry is the key fact for the next two slides. Everything that makes a model usable costs very little compared with pretraining, which is why one base model is turned into many products.
 :::
 
 ## How a chat model is made (2): supervised fine-tuning
@@ -115,16 +123,21 @@ The sum excludes the prompt and system tokens: we want the model to learn to gen
 :::
 
 ::: {.notes}
-One idea: SFT is ordinary supervised learning with the loss masked to the answer. This is also exactly what *you* will do when you fine-tune a model on your own labelled data later in the block — so the mechanism is not exotic. The ceiling point sets up preference tuning.
+Supervised fine-tuning is ordinary supervised learning with the loss masked so that only the answer counts: we do not want the model to learn to write prompts, only to respond to them. It is worth noticing that this is exactly what we will do later in the block when we fine-tune a model on our own labelled data, so the mechanism is not exotic. The limitation is in the last bullet. A model trained by imitation can be no better than the people who wrote the demonstrations, and it never learns which of two answers is better — which is the gap the next stage fills.
 :::
 
 ## How a chat model is made (3): preference tuning
 
 It is easier to say *which of two answers is better* than to write the best one. So:
 
+::: {.fragment}
 1. sample two responses, have a human pick the better one — thousands of times
 2. learn from the comparisons: either train a **reward model** and optimise against it with RL ([RLHF]{.emph}), or optimise the policy on the preference pairs directly (**DPO**)
+:::
+
+::: {.fragment}
 3. keep the result close to the SFT model (a KL penalty) so it does not drift into gaming the reward
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: reward model, RLHF objective, DPO"}
 *Reward model* (Bradley–Terry on preferred $y_w$ vs dispreferred $y_l$):
@@ -139,7 +152,7 @@ Simpler pipeline, no RL, and the method most open-weights releases now use. Rela
 :::
 
 ::: {.notes}
-Keep this to the comparison insight plus the three steps. The equations are folded and complete for anyone whose thesis is about alignment. Mention in passing that most open families now use DPO-style methods, so "RLHF" in a 2026 paper often means "preference tuning" loosely. The labour-conditions point belongs in block 09's responsible-use discussion; flag it in one sentence here.
+The whole stage rests on one observation: judging is easier than writing. A person who could not write the perfect answer can still reliably say which of two answers is better, and thousands of such comparisons are a training signal that goes beyond imitation. The catch is in step 3: a model optimised hard against a learned notion of "good" will find the reward's blind spots, so we tether it to the SFT model with a penalty on how far it moves. In practice most open families now use DPO-style methods, so when a 2026 paper says "RLHF" it often just means preference tuning in general. The fold also notes the human cost of the annotation work, which we pick up in block 09's discussion of responsible use.
 :::
 
 ## What "aligned" means — and does not
@@ -155,7 +168,7 @@ An aligned model has been shaped to produce answers people *prefer*: helpful, ha
 :::
 
 ::: {.notes}
-This slide exists because "aligned" gets read as "trustworthy". For a thesis the consequences are concrete: an LLM classifier's errors are systematic, so you must measure them (evaluation, later); and a chat model may decline to classify the manifestos you are studying, which is a reason to prefer an instruction-tuned open model with a plain system prompt.
+"Aligned" is easily misread as "trustworthy", and this slide is here to stop that. Alignment optimises for what people prefer, and people often prefer a fluent, confident answer whether or not it is true. For a thesis this has two concrete consequences. First, an LLM classifier's errors are systematic rather than random, so we have to measure them, which is what the evaluation slides are for. Second, a chat model may decline to classify the very manifestos or speeches we are studying, which is one reason to prefer an instruction-tuned open model with a plain system prompt.
 :::
 
 ## Two words you will meet in papers: reasoning models, the bitter lesson
@@ -166,11 +179,15 @@ This slide exists because "aligned" gets read as "trustworthy". For a thesis the
 Both tell you where the field is going; neither changes what you do with 5,000 labelled sentences.
 
 ::: {.notes}
-Thirty seconds each. The point is to inoculate: they will meet these terms in every 2026 paper and should know that neither one invalidates the workflow of this block. The companion notes (W9 §4–5) have the full treatment, including the counterarguments to the bitter lesson.
+These two terms appear in almost every 2026 paper, so it is worth knowing what they mean and, more importantly, what they do not change. A reasoning model spends extra computation thinking before it answers; that pays off on multi-step problems and is wasted on a simple labelling task. The bitter lesson is an argument about the long-run direction of the field, not a recipe for a thesis with a few thousand labelled examples. The companion notes (W9 §4–5) treat both properly, including the counterarguments to Sutton.
+<!-- Thirty seconds each. -->
 :::
 
 ## The decision: prompt, retrieve, or fine-tune
 
+Ask what is missing: the task **format**, the **knowledge**, or **consistency** at scale.
+
+::: {.fragment}
 | | **Prompt** | **RAG** | **Fine-tune** |
 |---|---|---|---|
 | what it changes | the input | the input, with your documents | the weights |
@@ -178,13 +195,17 @@ Thirty seconds each. The point is to inoculate: they will meet these terms in ev
 | what it fixes | task format, simple labels | missing knowledge; citations | consistent task behaviour at scale |
 | cost | per query | index once, then per query | one GPU for hours, then cheap |
 | reproducibility | fragile unless pinned | fragile + retrieval variance | an artefact you own |
+:::
 
+::: {.fragment}
 ::: {.callout-important}
 Start with a prompt and a hand-labelled evaluation set. Move right in the table only when the evaluation tells you to.
 :::
+:::
 
 ::: {.notes}
-This is the slide to photograph. Walk the rows, not the columns: the question is never "which is best" but "what is missing" — format, knowledge, or consistency. Then the rule: prompt first, measure, escalate. Most theses end at a few-shot prompt with a good evaluation; some need fine-tuning; RAG is right when the answer lives in documents the model has never seen. Block 09 returns to this table with cost and compute attached.
+This is the most useful slide in the block. Read it by rows, not columns: the question is never "which approach is best" but "what is my model missing" — the format of the task, knowledge it has never seen, or consistent behaviour across tens of thousands of items. Each column fixes one of those, at a rising cost in data, compute and effort. Hence the rule: start with a prompt, measure it against hand labels, and move right only when the measurement says the cheaper option is not good enough. Most theses end at a few-shot prompt with a good evaluation; some need fine-tuning; RAG is right when the answer lives in documents the model has never seen. Block 09 returns to this table with compute and cost attached.
+<!-- The slide to photograph. -->
 :::
 
 ## Prompting as a method
@@ -193,7 +214,7 @@ A prompt is a specification. Treat it like one.
 
 - [zero-shot]{.emph}: instruction + label set + the item
 - **few-shot**: add 3–10 worked examples — the model learns the *format* and the label vocabulary from them, not new facts
-- **chain-of-thought**: ask for the reasoning before the label; helps on multi-step judgements, costs tokens, and the reasoning is not an explanation of the model
+- **chain-of-thought**: ask for the reasoning before the label — helps on multi-step judgements, costs tokens
 - **structured output**: demand JSON that matches a schema, so the answer parses every time
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: few-shot sensitivity, and how structured outputs are enforced"}
@@ -212,7 +233,7 @@ A `Literal` field is how you stop the model inventing a fourth category. *Compan
 :::
 
 ::: {.notes}
-"A prompt is a specification" is the attitude to teach: write it, version it, test it. Few-shot is the most useful tool on this slide for a thesis; the fold explains why it is also the most fragile. Structured outputs are what turn an LLM into a column in a dataframe — the demo uses one.
+"A prompt is a specification" is the attitude we want: we write it, version it and test it, exactly as we would a coding scheme for human annotators. Few-shot examples are the most useful tool on this slide for a thesis, and the fold explains why they are also the most fragile — which examples we choose, and their order, can move the results a lot. Chain-of-thought often improves multi-step judgements, but the reasoning the model writes out is not an explanation of how it actually reached the label; treat it as more output, not as insight into the model. Structured output is what turns an LLM into a column in a dataframe, and the demo uses it.
 :::
 
 ## Reproducibility hygiene
@@ -225,25 +246,29 @@ If a committee cannot re-run it, it is not a method. For every LLM result in a t
 - **never tune the prompt on the test set** — prompt iteration is training; it needs its own dev split
 
 ::: {.notes}
-The API point deserves emphasis: a provider's model can be retired mid-thesis, and then the result is unrepeatable by anyone, including you. Open weights pinned by hash do not have this problem. The last bullet is the one students violate without noticing — fiddling with the prompt while watching test accuracy is exactly the leakage they learned about in ML L08.
+An API model can be retired by its provider halfway through a thesis, and at that point the result cannot be repeated by anyone, including us; open weights pinned by a hash do not have this problem. Greedy decoding removes deliberate randomness, but hardware and batching can still introduce small differences, which is why we check that repeated runs agree. The last bullet is the one most often violated without noticing. Adjusting the prompt while watching test accuracy is the same leakage we met in ML L08: the prompt is being fitted to the test set, so the test set needs a separate development split in front of it.
 :::
 
 ## RAG: give the model the documents
 
-Retrieval-augmented generation answers the question *"how do I get the model to know about my 2,000 pages?"*
+The problem: *"how do I get the model to know about my 2,000 pages?"* — without retraining it.
 
+::: {.fragment}
 1. **chunk and embed** every document once — a sentence-embedding model turns each chunk into a vector
 2. at query time, **embed the question and retrieve** the $k$ nearest chunks (cosine similarity; often combined with keyword search)
 3. **stuff the context**: put the chunks in the prompt, ask the model to answer *from them* and to say when they do not contain the answer
+:::
 
+::: {.fragment}
 The model's weights never change. You update knowledge by updating the documents.
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: retrieval is the bottleneck"}
 Dense retrieval scores $\cos(\mathbf{q}, \mathbf{d}) = \mathbf{q}\cdot\mathbf{d} / (\|\mathbf{q}\|\|\mathbf{d}\|)$ between query and chunk embeddings and captures paraphrase; sparse retrieval (BM25) scores exact term overlap and wins on names, codes and technical terms; hybrid retrieval mixes the two scores. The pieces: a corpus, chunked (size matters: too small loses context, too large dilutes it); an embedding model; a vector store (FAISS or Chroma are enough for a thesis); a prompt template with the retrieved context. The best generator cannot repair a bad retriever — evaluate retrieval on its own (did the right chunk come back?) before evaluating answers. *Companion notes: W9 §6.*
 :::
 
 ::: {.notes}
-Walk the three steps with a concrete corpus: 190 countries' climate plans. The embedding model is the same idea as the pretrained encoders of block 07, used as a fixed feature extractor. Stress that nothing is trained, which is why RAG is the fast route to "the model knows my documents". The fold has the retrieval detail and the warning that retrieval quality, not the LLM, is usually the problem.
+Retrieval-augmented generation answers one specific problem: the model has never seen our documents, and we cannot or do not want to retrain it. Picture a concrete corpus, such as 190 countries' climate plans. We cut each plan into chunks, turn every chunk into a vector once with an embedding model — the same idea as block 07's pretrained encoders, used as a fixed feature extractor — and at query time fetch the chunks closest to the question and hand them to the model as context. Nothing is trained, which is why RAG is the fast route to "the model knows my documents". The fold carries the warning that matters in practice: when RAG fails, it is usually the retrieval, not the language model.
 :::
 
 ## RAG: what it fixes and what it does not
@@ -257,24 +282,29 @@ Walk the three steps with a concrete corpus: 190 countries' climate plans. The e
 - updates without retraining
 :::
 ::: {.column width="50%"}
+::: {.fragment fragment-index=1}
 **Does not fix**
 
 - reasoning: a model that misjudges a sentence will misjudge it with context attached
 - hallucination: it is reduced, not removed — the model can ignore or misread the context
 - retrieval misses: if the right chunk is not retrieved, the answer is confidently wrong
 :::
+:::
 ::::
 
+::: {.fragment fragment-index=1}
 So: RAG is for *questions whose answer is in a document*. It is not a way to make a classifier better.
+:::
 
 ::: {.notes}
-The last line is the common confusion: students propose RAG for a classification problem. Ask what is missing: if the model lacks facts, retrieve; if it lacks the task, prompt or fine-tune. The citation property is what makes RAG attractive for policy research — a traceable answer is worth more than a slightly better one.
+The citation property is what makes RAG attractive for policy research: an answer that points to the paragraph it came from can be checked by a reader, and a traceable answer is worth more than a slightly better untraceable one. But retrieval only supplies facts. If the model misjudges what a sentence means, giving it more text does not change its judgement. The common confusion is to propose RAG for a classification problem; the right question is again what is missing — if the model lacks facts, retrieve them; if it lacks the task, prompt or fine-tune.
 :::
 
 ## Fine-tuning: full versus parameter-efficient
 
-Fine-tuning changes the weights with your labelled data — the SFT mechanism, on your task. Block 03's loop, unchanged. The problem is memory:
+Fine-tuning changes the weights with your labelled data — the SFT mechanism, on your task, in block 03's loop. The problem is memory:
 
+::: {.fragment}
 | for a 7B-parameter model | memory |
 |---|---|
 | weights (fp16) | ~14 GB |
@@ -283,28 +313,37 @@ Fine-tuning changes the weights with your labelled data — the SFT mechanism, o
 | **full fine-tuning, before activations** | **~56 GB** |
 
 - **full** fine-tuning: every parameter moves; needs multiple large GPUs; risks forgetting what pretraining learned
+:::
+
+::: {.fragment}
 - [parameter-efficient]{.emph} fine-tuning (PEFT): freeze the model, train a small add-on — under 1% of the parameters, one GPU, comparable accuracy on most tasks
+:::
 
 ::: {.notes}
-Connect to block 04: the optimiser state they learned about is what makes full fine-tuning expensive — Adam doubles the memory again. The table is the argument for PEFT. Mention the alternatives (freezing layers, adapters, prompt tuning) in one breath; the one that won is on the next slide.
+The training loop is block 03's, unchanged; what changes is the bill. Every trainable parameter needs its weight, its gradient and, with Adam from block 04, two more numbers for the running moments — so the optimiser state alone doubles the memory again, and a 7B model needs around 56 GB before we store a single activation. That is the problem, and parameter-efficient fine-tuning is the fix: if only a tiny add-on is trainable, gradients and optimiser state exist only for the add-on. There were several candidates — freezing most layers, adapter modules, prompt tuning — and the one that won is on the next slide.
 :::
 
 ## LoRA: a low-rank update on frozen weights
 
-For a weight matrix $W_0$ in the model, do not learn a full update. Learn two thin matrices:
+Freeze each weight matrix $W_0$; learn only a small correction to it, built from two thin matrices.
 
+::: {.fragment}
 $$W = W_0 + BA, \qquad B \in \mathbb{R}^{d \times r},\; A \in \mathbb{R}^{r \times k},\; r \ll d, k$$
+:::
 
+::: {.fragment}
 - $W_0$ is frozen; only $A$ and $B$ get gradients — a $4096 \times 4096$ matrix needs 16.8M parameters to update fully, **65k** with $r = 8$
 - it works because the *change* a task needs is low-dimensional, even though $W_0$ is not
 - $B$ starts at zero, so training starts exactly at the pretrained model; afterwards you can merge $BA$ into $W_0$ or keep it as a swappable adapter
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: LoRA arithmetic, placement, QLoRA"}
 *Forward pass:* $h = W_0 x + BAx$ — the frozen path plus a rank-$r$ correction, scaled by $\alpha / r$ in practice. *Parameters:* $r(d + k)$ instead of $dk$; for $d = k$ the ratio is $\approx r / d$. *Placement:* applied to the attention projections (query, value; sometimes key and output) in every layer. With 32 layers and four $4096\times4096$ matrices each, $r = 8$ gives $32 \times 4 \times 65{,}536 \approx 8$M trainable parameters against 7B — an 800× reduction, and gradients and optimiser states exist only for those 8M. *Initialisation:* $A \sim \mathcal{N}(0, \sigma^2)$, $B = 0$. *Rank:* 4–64; $r = 8$ reaches 97–99% of full fine-tuning on most benchmarks. *QLoRA:* store the frozen $W_0$ in 4-bit (NF4) and keep the adapters in 16-bit — a 7B model fine-tunes in about 6 GB with a 2–5% accuracy cost. *Other memory levers* (block 03's fold mentioned the first): gradient checkpointing, mixed precision, gradient accumulation. *Companion notes: W9 §7.3–7.4.*
 :::
 
 ::: {.notes}
-The equation is the one displayed equation of the slide and it is the whole idea. Draw the two thin matrices if there is a whiteboard. The "why it works" bullet is an empirical claim from the LoRA paper and deserves to be stated as such. QLoRA is one line: quantise the frozen part, keep the adapters in full precision, fit a 7B model on the Hertie GPU.
+The equation is the whole idea. Instead of learning a full $d \times k$ update to a weight matrix, we learn a tall thin $B$ and a short wide $A$ whose product has the right shape but only rank $r$, so the number of trainable parameters falls from $dk$ to $r(d+k)$. Why should such a restricted update be enough? The LoRA paper's empirical finding is that the change a downstream task needs is low-dimensional even though the pretrained weights are not — this is an observation, not a theorem, and it holds well for classification-style tasks. Starting $B$ at zero means the adapted model is exactly the pretrained one on step zero, so training can only move it away from a known good place. QLoRA adds one trick: store the frozen part in 4-bit, keep the small adapters in full precision, and a 7B model fits on the Hertie GPU.
+<!-- Draw the two thin matrices if there is a whiteboard. -->
 :::
 
 ## Fine-tuning a classifier with `peft` and the `Trainer`
@@ -327,7 +366,8 @@ Trainer(model=model, args=args, train_dataset=train, eval_dataset=dev,
 ```
 
 ::: {.notes}
-Twelve lines, and the only genuinely new ones are the two `peft` calls. The `Trainer` is block 03's four-step loop with logging and evaluation attached. Note `dev`, not `test`: the test set stays untouched until the end. The classification head is randomly initialised and trained fully; the body is adapted through LoRA. The demo shows this configuration and the parameter count; the actual training is interim work on the GPU.
+Twelve lines, and only the two `peft` calls are genuinely new: one describes the adapters (rank, scaling, which projections), the other freezes the model and attaches them. The `Trainer` is block 03's four-step loop with logging and evaluation built in. Note that it evaluates on `dev`, not `test`; the test set stays untouched until the very end. One detail that surprises people: the classification head on top is new and randomly initialised, so it is trained in full, while the body of the model is adapted only through LoRA.
+<!-- Demo shows this config and the parameter count; actual training is interim work on the GPU. -->
 :::
 
 ## Evaluation (1): a classifier is a classifier
@@ -339,26 +379,28 @@ Whatever produced the labels — prompt, RAG or fine-tune — evaluate it like a
 - **agreement with human coders** (Cohen's $\kappa$) — and report the human–human agreement next to it, because that is the ceiling
 
 ::: {.notes}
-Nothing new here, which is the point: the LLM is a classifier with an unusual training procedure, and ML L06's evaluation toolkit applies unchanged. The two things students skip are the second half of the first bullet (prompt iteration leaks) and the human–human agreement baseline. An LLM at 0.78 kappa against coders who agree with each other at 0.80 is a different finding from one at 0.78 against coders at 0.95.
+Nothing on this slide is new, and that is the point: an LLM used for labelling is a classifier with an unusual training procedure, and the evaluation toolkit from ML L06 applies unchanged. Two things are routinely skipped. The first is that prompt iteration counts as training, so any item we looked at while adjusting the prompt cannot be in the test set. The second is the human–human agreement baseline: an LLM at 0.78 kappa against coders who agree with each other at 0.80 is near the ceiling, while the same 0.78 against coders at 0.95 is a long way short of it.
 :::
 
 ## Evaluation (2): when the output is text
 
 | metric | what it measures | where it breaks |
 |---|---|---|
-| exact match | string equality with a reference | any paraphrase is wrong |
-| ROUGE / BLEU | n-gram overlap with a reference (recall / precision) | rewards the wording, not the meaning |
-| LLM-as-judge | another model scores the output | the judge shares the biases of the judged; prefers long, confident answers |
-| human evaluation | people rate outputs against a rubric | slow and expensive — but it is the ground truth |
+| exact match | string equality with a reference | [any paraphrase is wrong]{.fragment fragment-index=1} |
+| ROUGE / BLEU | n-gram overlap with a reference (recall / precision) | [rewards the wording, not the meaning]{.fragment fragment-index=1} |
+| LLM-as-judge | another model scores the output | [the judge shares the biases of the judged; prefers long, confident answers]{.fragment fragment-index=1} |
+| human evaluation | people rate outputs against a rubric | [slow and expensive — but it is the ground truth]{.fragment fragment-index=1} |
 
+::: {.fragment fragment-index=2}
 Use automatic metrics to iterate; validate the judge against humans on a sample before trusting it; report human evaluation for the claim that matters.
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: ROUGE-N, BLEU and the brevity penalty"}
 ROUGE-N is n-gram **recall** against the reference: matched n-grams over reference n-grams (ROUGE-L uses the longest common subsequence instead). BLEU is clipped n-gram **precision** — candidate n-grams that appear in the reference, counts clipped at the reference maximum — combined as a geometric mean over $n = 1..4$ and multiplied by a brevity penalty $\mathrm{BP} = \min(1, e^{1 - r/c})$ so a one-word candidate cannot score perfectly. Recall suits summarisation (did the content get covered?), precision suits translation (is what was said right?). Embedding-based scores (BERTScore) match on meaning rather than surface, at the cost of a model in the loop. The notebook implements ROUGE and BLEU from scratch. *Companion notes: W9 §7; lab notebook part 3.*
 :::
 
 ::: {.notes}
-The circularity of LLM-as-judge is the thing to say out loud: a model grading a model inherits its blind spots, and a thesis that reports only judge scores has measured the judge. The honest protocol is the last line of the slide. The metric definitions are folded; the notebook has the code.
+When the output is free text there is no single right label to compare against, and every metric is a compromise. Reading down the table, each metric fixes the previous one's limit and introduces its own: overlap metrics tolerate paraphrase better than exact match but still reward wording over meaning; a judge model reads for meaning but brings its own biases, including a taste for long, confident answers. The circularity of LLM-as-judge deserves to be said plainly — a model grading a model inherits its blind spots, so a thesis that reports only judge scores has measured the judge. The honest protocol is the last line: iterate cheaply, validate the judge on a human-rated sample, and rest the main claim on human evaluation.
 :::
 
 ## Validate, validate, validate
@@ -372,7 +414,7 @@ An LLM's label is a **measurement**, and like every measurement in social scienc
 - read the errors: systematic failure on one class (sarcasm, negation, a minority language) is a finding, not noise
 
 ::: {.notes}
-If there is one slide from this block that a thesis supervisor will quote back, it is this one. "Validate, validate, validate" is Grimmer and Stewart's phrase, and it predates LLMs; the new thing is only that the measurement instrument is cheaper. The labelling-budget point is practical: 300 hand-coded sentences is a validation set, 3,000 is a fine-tuning set, and students should decide which they are collecting before they start.
+If a supervisor quotes one slide from this block back to you, it will be this one. "Validate, validate, validate" is Grimmer and Stewart's phrase and it predates LLMs by a decade; the only new thing is that the measurement instrument has become much cheaper, which makes it tempting to skip the validation. The labelling-budget point is practical: around 300 hand-coded sentences make a validation set, around 3,000 make a fine-tuning set, and we should decide which we are collecting before we start. Reading the errors matters because they are rarely random — a model that fails on sarcasm or on one language is telling us something about the instrument that belongs in the thesis.
 :::
 
 ## The running example: coding policy text with an open LLM
@@ -380,13 +422,13 @@ If there is one slide from this block that a thesis supervisor will quote back, 
 Tasks from the 2024–25 courses that are exactly thesis-shaped:
 
 - **national climate targets**: does this sentence state a quantified emissions target, a conditional one, or none?
-- **TCFD disclosures**: is this paragraph of an annual report a climate-risk disclosure? (Friedrich et al., 2021: BERT on >5,000 reports)
-- **party manifestos**: which of the seven Manifesto Project domains does this sentence belong to? (Bilbao-Jayo & Almeida, 2018: CNNs in seven languages)
+- **TCFD disclosures**: is this paragraph of an annual report a climate-risk disclosure?
+- **party manifestos**: which of the seven Manifesto Project domains does this sentence belong to?
 
 All three have a fixed label set and hand-coded data — the conditions under which an LLM is a classifier you can validate.
 
 ::: {.notes}
-These come from the 2024 NLP session and the 2025 problem set on LLMs for policy analysis; the citations are for the notes, not for the students to read. The commonality to point at: each is sentence- or paragraph-level, a small fixed label set, and an existing human-coded corpus. That makes each one a textbook case for the ladder on the next slide — and a bad case for RAG.
+These tasks come from the 2024 NLP session and the 2025 problem set on LLMs for policy analysis, and each has a published precedent: Friedrich et al. (2021) trained BERT on more than 5,000 annual reports for the TCFD task, and Bilbao-Jayo and Almeida (2018) used CNNs in seven languages for manifesto coding. What they share is the point: each works at the level of a sentence or paragraph, has a small fixed label set, and comes with an existing human-coded corpus. That makes each a textbook case for the prompt-to-fine-tune ladder on the next slide, and a poor case for RAG, since the answer is not a fact stored in some document.
 :::
 
 ## The accuracy ladder: zero-shot → few-shot → fine-tuned
@@ -412,7 +454,8 @@ plt.tight_layout()
 - the ceiling is human agreement, not 1.0
 
 ::: {.notes}
-The chart is the story of the block in one picture, and it is deliberately labelled illustrative: the demo produces the zero-shot and few-shot bars live on 50 sentences, and the fine-tuned bar is the interim work. The shape is what to remember — few-shot is a big cheap step, fine-tuning is a big expensive step, and the grey bar on the right is where you stop. Replace the numbers with the cohort's own once the notebook has run.
+The chart tells the story of the block in one picture, and it is deliberately labelled illustrative: the numbers show the typical shape, not a measurement. Few-shot prompting is usually a large step for almost no cost; fine-tuning is another large step that costs labels and a GPU; and the grey bar on the right is where we stop, because no model can be measured as better than the humans who made the labels. Each rung is justified only by having measured the one below it — which is the decision table's rule drawn as bars.
+<!-- Demo produces the zero-shot and few-shot bars live on 50 sentences; the fine-tuned bar is interim work. Replace the numbers with the cohort's own once the notebook has run. -->
 :::
 
 ## Tool calling and agents, honestly
@@ -424,7 +467,7 @@ The chart is the story of the block in one picture, and it is deliberately label
 If you find yourself proposing an agent to classify sentences, go back to the decision table.
 
 ::: {.notes}
-One slide, said plainly. Students will have used agentic tools by November 2026 and some will want to build one for a thesis. The honest answer: a pipeline of fixed, logged, evaluated LLM calls is a method; an autonomous loop is a system, and a thesis about a system has to evaluate the system. The companion notes (W9 §10–11) have the five-step tool-calling flow and the agent taxonomy for anyone whose thesis is in fact about this.
+By November 2026 most of us will have used agentic tools, and some will want to build one for a thesis. The distinction that matters is between a pipeline and a system. A pipeline of fixed, logged, evaluated LLM calls is a method: we can re-run it and measure it. An autonomous loop in which the model chooses its own next step is a system, and a thesis about a system has to evaluate the system itself. The companion notes (W9 §10–11) have the five-step tool-calling flow and an agent taxonomy for anyone whose thesis really is about this.
 :::
 
 ## Live demo — `08_llms-in-practice.ipynb` [notebook]{.tier .notebook}
@@ -438,7 +481,7 @@ What to show (10 minutes):
 5. log the run — model hash, prompt, outputs, metrics — in one `mlflow` block
 
 ::: {.notes}
-Recognition again: every cell is a slide they have just seen. Narrate step 2 as the evaluation slide made concrete — the 50 labels were hand-coded before anyone touched the prompt. Step 3 is the ladder's second rung happening live. Step 5 is two minutes and is the reproducibility slide in code; students who bring the interim work to the Clinic should arrive with such a log.
+Every cell of the notebook is a slide we have just seen. The 50 evaluation sentences were hand-coded before anyone touched the prompt, so step 2 is the evaluation slide made concrete, and step 3 is the ladder's second rung happening in front of us. Step 4 shows how little of the model LoRA actually trains. Step 5 is the reproducibility slide in code: one block that records the model hash, the prompt, the raw outputs and the metrics, which is exactly the kind of log worth bringing to the Clinic with your interim work.
 :::
 
 ## Try it [room]{.tier .room}
@@ -458,7 +501,8 @@ Then: for your choice, what is the *held-out set*, and where do its labels come 
 :::
 
 ::: {.notes}
-The scenarios are built so that each lands on a different column, but accept defensible alternatives — few-shot for (1) is reasonable if the 1,500 labels turn out to be noisy, and (2) could be a classifier if the question were fixed. The second question is the one to insist on: a pair that cannot say where the held-out labels come from has not finished designing the method. Reveal on the fragment.
+The three scenarios are built so that each lands in a different column of the decision table, but other answers can be defended: few-shot prompting for the first is reasonable if the 1,500 labels turn out to be noisy, and the second could be a classifier if the question were fixed in advance. The second question in the exercise matters more than the first. A design that cannot say where its held-out labels come from is not yet a method, however sensible the choice of approach.
+<!-- 8 minutes in pairs; reveal the reading on the fragment. -->
 :::
 
 ## Where this sits
@@ -469,5 +513,5 @@ The scenarios are built so that each lands on a different column, but accept def
 **Go deeper** [depth]{.tier .depth}: the fold-outs in this block (chat template; SFT, RLHF and DPO objectives; alignment failure modes; few-shot and constrained decoding; retrieval; LoRA arithmetic and QLoRA; ROUGE/BLEU); notebook `08_llms-in-practice.ipynb` (pinned model, zero- and few-shot classification with structured output, LoRA config, ROUGE/BLEU from scratch, MLflow logging); companion notes W9 §1–§3 (alignment, post-training, RLHF), §6 (RAG), §7 (fine-tuning, PEFT, LoRA), §8–§9 (few-shot, structured outputs), §10–§11 (tools, agents). Further reading: `readings/02_day-2/READINGS.md#08`.
 
 ::: {.notes}
-Close on the map: this was the last method block. What remains is block 09, which is about judgement — when not to do any of this — and it starts from the decision table they just used.
+This was the last method block. Almost nothing in it was new machinery: loading a model is block 05's call, the model is block 07's decoder, and fine-tuning is block 03's loop with fewer parameters allowed to move. What remains is block 09, which is about judgement — including when not to use any of this — and it starts from the decision table we have just used.
 :::

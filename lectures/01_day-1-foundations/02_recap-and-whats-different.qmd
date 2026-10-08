@@ -10,7 +10,8 @@
 You met all of the ingredients in the ML course, six months ago. This block puts them back on the table, fixes the **vocabulary** we will use for two days, and then asks the real question: what is actually *different* about deep learning?
 
 ::: {.notes}
-Say it plainly: nothing in the first half is new. It is a brisk tour, one idea per slide, so that everyone is using the same words by 10:30. Resist re-teaching; if someone looks lost, point them to the fold-outs and the Clinic. The second half is where the block earns its place — representation learning, scale, what the universal approximation theorem does and does not buy, and when DL is the wrong tool.
+Nothing in the first half of this block is new to you. It is a brisk tour of the ML course, one idea per slide, so that we all use the same words for the rest of the weekend. If any of it feels shaky, the fold-outs hold the detail and the drop-in Clinic is the place to rebuild it; we will not re-teach it here. The second half is where the block earns its place: representation learning, scale, what the universal approximation theorem does and does not buy you, and when deep learning is simply the wrong tool.
+<!-- Brisk: aim to have the vocabulary fixed by 10:30. Point lost students to folds and Clinic. -->
 :::
 
 ## Learning objectives
@@ -25,19 +26,24 @@ By the end of this block you can:
 [room]{.tier .room} the recap and the "what's different" argument · [notebook]{.tier .notebook} `02_from-ml-to-dl.ipynb` · [depth]{.tier .depth} formal statements (UAT, depth separation, curse of dimensionality), folded below
 
 ::: {.notes}
-The fourth objective is the one that matters for a thesis cohort: block 09 returns to it in depth, but the question should be planted on Day 1 morning. The first two objectives are "you can already do this, now say it crisply".
+The first two objectives are things you can already do; the aim is to say them crisply, in shared notation. The third is the real content of the block: what actually separates deep learning from the models you already know. The fourth is the one that matters most for a thesis: whether deep learning is the right tool for your problem at all. Block 09 returns to that question in depth, but we want it in your head from the first morning, so that you read everything in between with it in mind.
 :::
 
 ## What you know, 1 — the supervised setup
 
-Data $\{(x_i, y_i)\}_{i=1}^n$, a model $\hat{y} = f(x;\theta)$, and a loss $\mathcal{L}$ that scores a prediction against a target. Learning is:
+Learning = choose the parameters that make the model's predictions, on average over the training data, score best against the targets.
 
+::: {.fragment}
 $$
 \hat{\theta} = \arg\min_\theta \; \frac{1}{n}\sum_{i=1}^n \ell\!\left(y_i, f(x_i;\theta)\right)
 $$
+:::
 
-- the loss comes from a likelihood (ML L02): squared error ↔ Gaussian, cross-entropy ↔ Bernoulli / categorical
+::: {.fragment}
+- $\{(x_i, y_i)\}_{i=1}^n$ the data; $\hat{y} = f(x;\theta)$ the model; $\ell$ the loss per example
+- $\ell$ comes from a likelihood (ML L02): squared error ↔ Gaussian, cross-entropy ↔ Bernoulli / categorical
 - *everything* on the map is an instance of this line; only $f$ changes
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the vocabulary we will use for two days"}
 | ML-course word | Our word | Symbol |
@@ -52,35 +58,43 @@ We write $H^{[\ell]}$ for the activations of layer $\ell$ for a whole batch, $h^
 :::
 
 ::: {.notes}
-One slide, one equation: empirical risk minimisation, which they met as ERM in ML L02. The point is the vocabulary table in the fold: the ML course said beta and coefficients, we say theta and parameters; we will say forward pass, loss, update, epoch. Read the table aloud once if the room is quiet.
+This is empirical risk minimisation, which you met as ERM in ML L02: average a per-example loss over the training data and pick the parameters that make the average smallest. The loss is not arbitrary; it is a negative log-likelihood, so choosing squared error is quietly assuming Gaussian noise, and choosing cross-entropy is assuming a categorical outcome. The reason to put this line first is that every model on the map, from logistic regression to a transformer, is an instance of it with a different $f$. What changes between the ML course and this workshop is mostly vocabulary, and the fold translates it: the ML course said coefficients and $\beta$, we say parameters and $\theta$, and we will talk about forward passes, updates and epochs.
+<!-- Read the vocabulary table aloud once if the room is quiet. -->
 :::
 
 ## What you know, 2 — gradient descent, by hand
 
-In ML Lab 3 you trained logistic regression in numpy, with no library doing the work:
+In ML Lab 3 you trained logistic regression in numpy, with no library doing the work: predict, measure the slope of the loss, take a small step downhill, repeat.
 
+::: {.fragment}
 ```python
 y_hat = sigmoid(X @ theta)                 # forward
 grad  = X.T @ (y_hat - y) / m              # gradient, derived on paper
 theta -= lr * grad                         # update
 ```
+:::
 
-- the update is always $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$: follow the slope downhill
-- $\eta$ is the [learning rate]{.emph}; too big diverges, too small crawls — you saw both
-- in practice we use a **mini-batch** per step (stochastic GD) and, almost always, **Adam** (ML L10: "in practice, use Adam")
+::: {.fragment}
+- the update is always $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$: $\nabla_\theta \mathcal{L}$ is the slope, $\eta$ the [learning rate]{.emph}
+- $\eta$ too big diverges, too small crawls — you saw both
+- in practice: a **mini-batch** per step (stochastic GD) and, almost always, **Adam**
+:::
 
 ::: {.notes}
-They wrote this code. The three lines are the whole algorithm; a neural network changes only how the middle line is computed, which is block 03. Mention mini-batches and Adam as names only — block 04 owns them.
+You wrote this code six months ago, and the three lines are the whole algorithm: a forward pass, a gradient, an update. A neural network changes only how the middle line is computed; for logistic regression you could derive the gradient on paper, for a deep network you cannot, and that gap is exactly what block 03 fills. The update rule itself never changes: move the parameters a step of size $\eta$ against the slope. The learning rate is the one dial you have already felt the consequences of, diverging when too large and crawling when too small. Mini-batches and Adam (the ML L10 advice was simply "in practice, use Adam") are named here only so the words are familiar; block 04 owns them.
 :::
 
 ## What you know, 3 — the loss you minimise is not the loss you care about
 
 - training loss falls forever; **test** loss turns back up — overfitting (ML L03–L04)
-- the fixes you know: a penalty ($\ell_2$ ridge, $\ell_1$ lasso), **early stopping**, and *validation / cross-validation* to choose between them
-- in deep learning the same three ideas are called **weight decay**, early stopping, and a held-out **validation set**; plus one new one, **dropout** (ML L10)
+
+::: {.fragment}
+- the fixes you know: a penalty ($\ell_2$ ridge, $\ell_1$ lasso), **early stopping**, *validation / cross-validation*
+- in deep learning: **weight decay**, early stopping, a held-out **validation set** — plus **dropout** (ML L10)
+:::
 
 ::: {.notes}
-Keep it to the correspondence: ridge is weight decay, CV is a validation split, early stopping is early stopping. The one genuinely new regulariser they met is dropout. Block 04 covers all of these in practice; here we only want the words aligned.
+The problem is the one you already know: we minimise training loss, but what we care about is performance on data the model has not seen, and the two come apart as the model gets more flexible. The fixes also carry over almost word for word. Ridge regression becomes weight decay, cross-validation becomes a single held-out validation split (because training a network many times is expensive), and early stopping keeps its name. The one genuinely new regulariser you met is dropout, which randomly switches off units during training. Block 04 covers all of these in practice; here we only want the two vocabularies aligned.
 :::
 
 ## What you know, 4 — the perceptron, XOR, and the hidden layer
@@ -89,7 +103,10 @@ Keep it to the correspondence: ridge is weight decay, CV is a validation split, 
 ::: {.column width="55%"}
 - a perceptron is logistic regression with a hard threshold: a line
 - XOR cannot be separated by any line — a **linear model** cannot represent it
+
+::: {.fragment}
 - a hidden layer is like *drawing new axes* (ML L10): in $(h_1, h_2)$ the four XOR points *are* linearly separable
+:::
 :::
 ::: {.column width="45%"}
 <!-- FIGURE: the two-panel XOR picture from ML L10 — input space (no line works) and hidden space (h1 = ReLU(x1+x2), h2 = ReLU(x1+x2−1), separable by h1 − 2h2). -->
@@ -99,20 +116,24 @@ Earlier layers warp the input space until the last layer's job becomes easy.
 ::::
 
 ::: {.notes}
-This is their own picture from ML L10 and the sentence in the right column is lifted from it. Do not re-derive the hand-set weights; the point is the idea that a hidden layer changes the coordinates, which is the seed of "representation learning" in the second half.
+A perceptron draws one line through the input space, and XOR is the classic case where no line works: the two classes sit on opposite corners of a square. The fix from ML L10 is not a cleverer line but a change of coordinates. A hidden layer maps each point to new axes $(h_1, h_2)$, and in those coordinates the same four points can be split by a single line. We will not re-derive the hand-set weights; what matters is the idea that earlier layers reshape the space so that the final, linear layer has an easy job. That idea is the seed of representation learning in the second half of the block.
 :::
 
 ## What you know, 5 — the MLP: $\phi$ learned instead of chosen
 
-In the ML course every model was a linear model on a **fixed** feature map — polynomials, kernels, Fourier features:
+In the ML course every model was a linear model on a **fixed** feature map — polynomials, kernels, Fourier features. An MLP keeps the linear model and learns the feature map.
 
+::: {.fragment}
 $$
 f(x;\theta) = \theta_2^{\top}\,\phi(x) \qquad\longrightarrow\qquad f(x;\theta) = \theta_2^{\top}\,\phi(x;\theta_1)
 $$
+:::
 
-- the right-hand side *learns* $\phi$ from data: one hidden layer of $k$ units is linear regression on $k$ learned features
+::: {.fragment}
+- $\theta_1$ inside $\phi$: one hidden layer of $k$ units is linear regression on $k$ learned features
 - stack them: $f = f_L \circ \cdots \circ f_1$ — each layer's output is the next layer's input
 - without a non-linearity between layers the stack collapses to one matrix: "a very expensive linear regression"
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the MLP in our notation"}
 For $\ell = 1, \dots, L$ with $H^{[0]} = X$:
@@ -121,19 +142,20 @@ and the output is $\hat{y} = H^{[L]}$ (identity, sigmoid or softmax at the top d
 :::
 
 ::: {.notes}
-Three ideas lifted straight from ML L10, in their own words: learn phi instead of choosing it; composition; non-linearity or it collapses. This is the most important recap slide because the whole of part two is "what happens when phi is learned, deep, and large".
+This is the most important recap slide, and it is three ideas from ML L10 in their own words. First, the only difference between the two sides of the arrow is where $\phi$ comes from: on the left you chose it (squares, interactions, a kernel), on the right it has its own parameters $\theta_1$ and is fitted along with the head. Second, composition: a deep network is the same move repeated, each layer building features out of the previous layer's features. Third, the non-linearity is not optional, because a product of matrices is just another matrix, so without $\phi$ between layers depth buys nothing. The whole second half of this block asks what happens when $\phi$ is learned, deep and large.
 :::
 
 ## What you know, 6 — training it: backprop and autograd
 
 - training an MLP is the same gradient descent; the only hard part is the **gradient** of a composed function
+
+::: {.fragment}
 - backprop = the chain rule applied **right-to-left**, reusing shared factors; cost about one forward pass (ML L10)
 - you never derive it: *you write the forward pass; the framework writes the gradient* — `loss.backward()`
-
-Block 03 opens this up properly. For now the sentence to keep is the one in italics.
+:::
 
 ::: {.notes}
-Their ML lecturer's line, "you write the forward pass; the framework writes the gradient", is worth quoting verbatim because they have heard it. Do not go further here; block 03 is forty minutes on exactly this.
+Nothing about the training algorithm changes when the model becomes a network; what changes is that the gradient of a deeply composed function is no longer something you would derive by hand. Backpropagation is the answer, and it is less mysterious than its reputation: it is the chain rule, applied from the loss backwards through the layers, storing and reusing the pieces that several parameters share, so that the whole gradient costs roughly one extra forward pass. In practice you never write it yourself. The sentence to keep is the one your ML lecturer used: you write the forward pass, and the framework writes the gradient. Block 03 opens this up properly; for now that sentence is enough.
 :::
 
 ## What you know, 7 — the PyTorch loop and your MNIST CNN
@@ -153,7 +175,7 @@ for xb, yb in train_loader:
 - the CNN swapped `nn.Linear` for `nn.Conv2d` and the loop did not change
 
 ::: {.notes}
-Recognition, not instruction: they have typed this. The second bullet is the hook for the rest of the workshop, and it is the mental model block 03 makes explicit — the model changes, the loop does not.
+This slide is for recognition, not instruction: you have typed this loop, and every name on it is a tool you have already used. Read the four lines in the loop as the four steps from the previous slides: clear old gradients, forward pass and loss, backward pass, update. The second bullet is the hook for the rest of the workshop. When you moved from an MLP to a CNN, you changed one line in the model definition and the loop did not change at all, and the same will be true of transformers and fine-tuned language models. The model changes; the loop does not, and block 03 makes that mental model explicit.
 :::
 
 ## That was the recap. Now the question
@@ -170,7 +192,8 @@ Four answers, in order of importance:
 Then the pragmatic question: when is any of this the right tool for *your* problem?
 
 ::: {.notes}
-Transition slide. Make the point that "deep learning" is not a different kind of statistics; it is the same ERM line with a particular choice of model family, and the differences are consequences of that choice at scale. The four items are the next ten minutes.
+Having put the recap on the table, it is fair to ask what is left. Deep learning is not a different kind of statistics: it is the same empirical-risk line with a particular choice of model family, a learned and composed $\phi$. The differences that matter are consequences of that choice, especially once it is made at scale. We take them in order of importance, and then turn to the question a thesis actually has to answer: whether any of this is the right tool for your data.
+<!-- Transition; the four items take about ten minutes. -->
 :::
 
 ## Different, 1 — features learned, not engineered
@@ -185,6 +208,7 @@ raw data → *feature engineering* → features → model → prediction
 - the features set a **ceiling** on performance; domain expertise is the bottleneck
 :::
 ::: {.column width="50%"}
+::: {.fragment}
 **Deep learning pipeline**
 
 raw data → *network* → learned features → prediction
@@ -192,18 +216,25 @@ raw data → *network* → learned features → prediction
 - the network discovers the features the task needs, jointly with the predictor
 - "notice how we didn't have to do any feature engineering" — your own observation in Lab 2
 :::
+:::
 ::::
 
 ::: {.notes}
-This is the ML-vs-DL distinction in one slide, from the companion notes. The left column is what a 2010 thesis on text or images looked like; the right is what a 2026 one looks like. The honest caveat — some preprocessing never goes away — gets its own slide shortly.
+This is the ML-versus-DL distinction in one picture. In the classical pipeline a person decides what the model gets to see, and however good the model, it can never do better than those hand-built features allow; the bottleneck is domain expertise. In the deep learning pipeline the feature extractor is part of the model and is fitted to the task along with the predictor, which is why you did not have to engineer anything in Lab 2. The left column is roughly what a 2010 thesis on text or images looked like; the right column is what a 2026 one looks like. The honest caveat, that some preprocessing never goes away, gets its own slide shortly.
 :::
 
 ## Different, 1 — a representation at every layer
 
-- a **representation** is a map $\phi: \mathcal{X} \to \mathbb{R}^m$; in a network, layer $\ell$'s output $h^{[\ell]}(x)$ *is* a representation of $x$
-- the layers build on each other: pixels → edges → textures → parts → objects; characters → words → phrases → meaning
-- the last layer is a linear model on the last representation — the network's job is to make that linear model's job easy
-- ML L11 called this **body and head**: the body learns $\phi$, the head reads it off — and bodies can be reused (transfer learning, block 05; pretrained models, block 08)
+A [representation]{.emph} is a new description of the input, as a vector of numbers; every layer of a network produces one.
+
+::: {.fragment}
+- formally a map $\phi: \mathcal{X} \to \mathbb{R}^m$; layer $\ell$'s output $h^{[\ell]}(x)$ *is* a representation of $x$
+:::
+
+::: {.fragment}
+- layers build on each other: pixels → edges → parts → objects; characters → words → meaning
+- the last layer is a linear model on the last representation: the **head** reads off what the **body** learned (ML L11)
+:::
 
 <!-- FIGURE: layer-by-layer representation schematic — four stacked panels labelled edges / textures / parts / objects, with an arrow "linear head" at the top. -->
 
@@ -212,7 +243,7 @@ A representation $\phi$ is useful when it is *informative* ($I(Y;\phi(X)) \appro
 :::
 
 ::: {.notes}
-Land the idea that "layer" and "representation" are the same word, and that the stack is a hierarchy of increasingly abstract features. The body-and-head language is theirs from ML L11 and it pays off twice later (transfer learning; fine-tuning). The fold holds the information-theoretic desiderata and the curse-of-dimensionality argument for those who want the why.
+The idea to take away is that "layer" and "representation" are the same thing seen from two sides: each layer's output is a re-description of the input, and the stack is a hierarchy from raw signal (pixels → edges → textures → parts → objects; characters → words → phrases → meaning) to increasingly abstract features. The network's whole job is to make the final linear model's job easy, exactly as the hidden layer did for XOR. The body-and-head language comes from ML L11 and pays off twice later: a body trained on one task can be reused for another (transfer learning, block 05), and the pretrained models of block 08 are bodies someone else has already trained. A common confusion is to think of a representation as something stored separately; it is just the activations, computed afresh for each input. The fold explains what makes a representation good and why high-dimensional inputs are not fatal.
 :::
 
 ## Different, 2 — scale
@@ -223,37 +254,47 @@ Land the idea that "layer" and "representation" are the same word, and that the 
 | AlexNet | 2012 | ~62 million | 1.2M labelled images |
 | GPT-3 | 2020 | 175 billion | ~500 billion words |
 
-- the methods are from the 1980s–90s; what changed around 2010 was **GPUs** (fast matrix multiplication), **large labelled datasets** (ImageNet), open frameworks, and fixes for vanishing gradients
-- the empirical fact nobody predicted: performance keeps improving, smoothly, as data, parameters and compute grow together — **scaling laws**
+- old methods, new resources: **GPUs**, **large labelled datasets**, open frameworks (around 2010)
+
+::: {.fragment}
+- performance keeps improving, smoothly, as data, parameters and compute grow together — **scaling laws**
+:::
 
 <!-- FIGURE: training compute of notable models over time, log scale (the ML L01 "epoch-training-compute" style plot). -->
 
 ::: {.notes}
-The table is lifted from their ML L01 and the 2024 opening session; the numbers are the story. The second bullet is the one to dwell on: scaling is an empirical regularity, not a theorem, and it is why the field looks the way it does in 2026 — and why block 08 is about using pretrained models rather than training your own.
+The table, from ML L01 and the 2024 opening session, is the story: six orders of magnitude in parameters in about twenty years. The methods themselves are mostly from the 1980s and 90s; what changed around 2010 was GPUs that make matrix multiplication cheap, large labelled datasets such as ImageNet, open frameworks, and practical fixes for vanishing gradients. The empirical fact nobody predicted is the second bullet: performance keeps improving, smoothly and predictably, as data, parameters and compute grow together. That is a regularity observed in practice, not a theorem, but it explains why the field looks the way it does in 2026. It is also why block 08 is about using pretrained models rather than training your own: very few of us can afford to sit on the right-hand end of that curve.
 :::
 
 ## Different, 2 — why does scale not just overfit?
 
-- in ML L04 you saw the classical picture — more parameters than data points should mean memorisation — *and* the modern one: **benign overfitting**, test error falling again past the interpolation point
-- deep networks live on the far side of that curve: they can fit random labels, and still generalise on real ones
-- the honest answer is that this is **not fully understood**; the working explanations are implicit regularisation from SGD, the inductive bias of the architecture, and the structure of real data (the manifold hypothesis)
+- classical picture (ML L04): more parameters than data points should mean memorisation
+- deep networks can fit random labels — and still generalise on real ones
+
+::: {.fragment}
+- the modern picture: **benign overfitting** — test error falls again past the interpolation point
+- why is **not fully understood**: implicit regularisation from SGD, architecture, structure of real data
+:::
 
 ::: {.callout-important}
 Deep learning is not exempt from the bias–variance trade-off; it is a regime in which the classical *counting* argument (parameters vs. observations) stops being the right diagnostic. You still need a held-out set, and you will still overfit.
 :::
 
 ::: {.notes}
-Pick up ML L04's double-descent picture explicitly; they have seen the plot. The important box is the practical consequence: the diagnostic changes, the discipline does not. Block 04 is about the discipline.
+You saw this in ML L04 as double descent: test error first rises as a model gains parameters, as the classical counting argument predicts, then falls again once the model has enough capacity to interpolate the training data. Deep networks live on the far side of that curve; they are flexible enough to memorise random labels, yet on real labels they generalise. The honest answer to why is that it is not fully understood. The working explanations are that stochastic gradient descent prefers simple solutions among the many that fit, that the architecture builds in useful assumptions, and that real data lies on a low-dimensional structure (the manifold hypothesis). The practical consequence is in the box: the diagnostic changes, the discipline does not, and block 04 is about that discipline.
 :::
 
 ## Different, 3 — the universal approximation theorem, stated once
 
-A network with **one** hidden layer and enough units can approximate *any* continuous function on a bounded domain to any accuracy:
+A network with **one** hidden layer and enough units can approximate *any* continuous function on a bounded domain to any accuracy.
 
+::: {.fragment}
 $$
 g(x) = \sum_{j=1}^{N} \alpha_j\, \sigma\!\left(w_j^{\top} x + b_j\right), \qquad \sup_{x} |f(x) - g(x)| < \epsilon
 $$
+:::
 
+::: {.fragment}
 ```{python}
 #| echo: false
 #| fig-width: 8
@@ -275,7 +316,8 @@ for ax, k in zip(axes, [2, 8, 32, 128]):
 plt.tight_layout()
 ```
 
-Each unit is one sigmoid step; enough steps make a staircase under any curve.
+Each unit $\sigma(w_j^{\top}x + b_j)$ is one soft step, $\alpha_j$ its height; $N$ steps make a staircase under any curve, worst-case gap $\epsilon$.
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the theorem, its extensions, and the proof idea"}
 **Cybenko (1989).** For a continuous sigmoidal $\sigma$, any $f \in C([0,1]^d)$ and any $\epsilon > 0$, there exist $N$, $\{w_j, b_j, \alpha_j\}$ such that $\sup_{x \in [0,1]^d} |f(x) - g(x)| < \epsilon$: single-hidden-layer networks are dense in $C([0,1]^d)$. **Hornik (1991)** extends this to any bounded non-constant continuous activation, and to derivatives and $L^p$ norms. **Leshno et al. (1993)**: density holds if and only if $\sigma$ is not a polynomial — so ReLU qualifies. **Lu et al. (2017)**: width $d + 4$ suffices for ReLU networks if depth may grow.
@@ -284,7 +326,7 @@ Each unit is one sigmoid step; enough steps make a staircase under any curve.
 :::
 
 ::: {.notes}
-Say the theorem once, in English, and show the staircase. They saw this plot in ML L10; here it is in service of the next slide, which is the one that matters. The formal statement and the extensions are folded.
+The theorem is easiest to believe as a picture. A single sigmoid unit is a soft step; by choosing its weight and bias you choose where the step sits and how sharp it is, and by choosing $\alpha_j$ you choose its height. Add enough of these steps together and you can build a staircase that follows any continuous curve as closely as you like, which is all the equation says. You saw this plot in ML L10; here it is in service of the next slide, which is the one that matters, because the theorem is far more often misread than used. The formal statement, its extensions to ReLU and the proof idea are in the fold.
 :::
 
 ## Different, 3 — what the theorem does *not* say
@@ -298,22 +340,21 @@ The UAT is an **existence** result, not a learning algorithm.
 | expressive power | generalisation to new data, or tractable training |
 
 - the same is true of polynomials (Weierstrass): "a polynomial exists" never made polynomial regression a good idea
-- the 2024 course put it well: a learning algorithm that *finds* the parameters is not promised; deep networks work well in practice because of the **structure** we give them — which is the next slide
 
 ::: {.notes}
-Existence, not learnability. Three misreadings to kill: "networks can learn anything", "shallow is as good as deep", "more units is always better". The polynomial analogy lands with this cohort because they fitted polynomial features in ML L03.
+The theorem says that suitable weights exist; it says nothing about whether gradient descent will find them, how many units you will need, or whether the result will generalise. Three misreadings follow from forgetting this: that networks can learn anything, that shallow is as good as deep, and that more units is always better. The polynomial analogy is the quickest antidote, since you fitted polynomial features in ML L03 and know that "some polynomial fits" is not a reason to use a degree-50 one. As the 2024 course put it, a learning algorithm that finds the parameters is not promised; deep networks work in practice because of the structure we give them, which is where the next two slides go.
 :::
 
 ## Different, 4 — why depth, if one layer suffices?
 
 :::: {.columns}
 ::: {.column width="55%"}
-- **efficiency**: some functions need $2^n$ units in one layer but $O(n)$ units across $n$ layers — depth *reuses* intermediate computation
-- **compositionality**: real data is hierarchical (pixels → edges → objects; characters → words → meaning), and a stack of layers matches that shape
-- **transfer**: intermediate representations are reusable across tasks — the body-and-head story again
-- ML L10's demo: the cheapest near-best model is rarely the widest; depth turns sigmoids into *learned* features
+- **efficiency**: depth *reuses* intermediate computation — $2^n$ units in one layer vs $O(n)$ across $n$ layers
+- **compositionality**: real data is hierarchical, and a stack of layers matches that shape
+- **transfer**: intermediate representations are reusable across tasks — body and head again
 :::
 ::: {.column width="45%"}
+::: {.fragment}
 ```{python}
 #| echo: false
 #| fig-width: 4
@@ -333,6 +374,7 @@ plt.tight_layout()
 ```
 Composing one tent function $k$ times gives $2^{k-1}$ oscillations: $k$ layers, $O(k)$ units.
 :::
+:::
 ::::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: depth-separation results"}
@@ -340,7 +382,7 @@ Composing one tent function $k$ times gives $2^{k-1}$ oscillations: $k$ layers, 
 :::
 
 ::: {.notes}
-The sawtooth is the one concrete example worth showing: each extra layer doubles the wiggles, for two more units. The right column's plot is deterministic numpy. The bullets are the four reasons from the companion notes, with the fourth (optimisation landscape) deferred to block 04 because it is really about training, not representation.
+If one wide layer can approximate anything, depth has to earn its place, and the main reason is efficiency: a deep network can reuse what earlier layers computed, where a shallow one must build everything from scratch. The sawtooth on the right is the one concrete example worth seeing; each extra layer doubles the number of wiggles for the price of two more units, while a single layer would need exponentially many. Compositionality is the same point applied to data: images and text are hierarchical (pixels → edges → objects; characters → words → meaning), so a stack of layers fits their shape. Transfer is the body-and-head story again, and ML L10's demo made the practical version of the argument: the cheapest near-best model is rarely the widest, because depth turns sigmoids into learned features. The companion notes give a fourth reason, the optimisation landscape, which we defer to block 04 because it is about training rather than representation.
 :::
 
 ## Architecture is the assumption you make about the data
@@ -355,60 +397,48 @@ The UAT says an MLP could do everything. In practice we build the data's structu
 | Transformer | sequence / set | any position may attend to any other | 07–08 |
 
 ::: {.notes}
-This is the map's spine stated as one sentence: an architecture is an assumption. Convolutions assume locality and translation; attention assumes nothing about position and learns the relevant pairs. It previews the whole of Day 1 afternoon and Day 2 morning in one table. GNNs exist (graphs, permutation equivariance) and are mentioned in the notes; they are off the map for this workshop.
+This is the spine of the map stated as one sentence: an architecture is an assumption about the data. An MLP assumes nothing, which is exactly why it needs so much data; a convolution assumes that a useful pattern is local and can appear anywhere in an image; attention assumes nothing fixed about position and learns which pairs of elements matter. The more correct the assumption, the less data and compute you need to reach the same accuracy. The table previews Day 1 afternoon and Day 2 morning in four rows. Graph neural networks, which assume the data is a graph and that the order of nodes does not matter, exist and follow the same logic, but they are off the map for this workshop.
 :::
 
 ## When is deep learning the right tool?
 
-:::: {.columns}
-::: {.column width="50%"}
-**Reach for DL when**
-
-- the input is **unstructured**: images, text, audio, video, sequences
-- feature engineering is impossible or is the bottleneck
-- $n$ is large — *or* a **pretrained model** exists for your modality (then $n$ can be small)
-- predictive accuracy matters more than a parametric story
-:::
-::: {.column width="50%"}
-**Reach for something else when**
-
-- the data is **tabular** with meaningful columns: gradient boosting (XGBoost, LightGBM) wins, even at millions of rows
-- $n$ is in the hundreds to low thousands with no pretrained model to lean on
-- the question is **causal** or inferential — DL is at most a nuisance-function estimator
-- you need calibrated uncertainty, interpretability, or a model you can defend to a regulator (block 09)
-:::
-::::
+| | Reach for DL | Reach for something else |
+|---|---|---|
+| Data | **unstructured**: images, text, audio, sequences | **tabular**, meaningful columns: gradient boosting |
+| Size | large $n$ — *or* a **pretrained model** for your modality | hundreds to low thousands, nothing pretrained |
+| Question | prediction; features are the bottleneck | **causal** / inferential: DL at most a nuisance estimator |
+| Needs | accuracy over a parametric story | calibration, interpretability, a regulator (block 09) |
 
 ::: {.callout-important}
 Deep learning is representation learning at scale. If your features are already good columns in a table and your $n$ is small, the ML course already gave you the better tool.
 :::
 
 ::: {.notes}
-This is the slide most theses need. Two things to stress: the tabular point is not a historical accident — tree ensembles still beat networks on structured data in 2026 and the ML course taught them boosting in L07 — and the pretrained-model exception to "large n" is why text and image theses with a few thousand labels are feasible (block 08). Block 09 spends a full segment on this decision; here we plant it.
+This is the slide most theses need. Deep learning pays off when the input is unstructured, when feature engineering is impossible or is the bottleneck, and when predictive accuracy matters more than a parametric story. The tabular row is not a historical accident: gradient-boosted trees such as XGBoost and LightGBM still beat networks on structured data in 2026, even at millions of rows, and the ML course taught you boosting in L07. The pretrained-model exception to "large $n$" is the other thing to hold on to, because it is why text and image theses with a few thousand labels are feasible (block 08). For a causal question, or when you need calibrated uncertainty, interpretability or a model you can defend to a regulator, deep learning is at best one component; block 09 spends a full segment on this decision, and here we only plant it.
 :::
 
 ## What has *not* changed
 
-- **preprocessing**: standardise inputs (Lab 2 — the unstandardised net was worse than predicting the mean); tokenise text; compute spectrograms for audio; augment images
-- **data discipline**: train / validation / test splits, leakage, label quality — the hundreds of failed COVID-19 chest-X-ray models (2024 S1) failed on *data*, not on architecture: duplicates, mixed sources, hospital artefacts, patients lying down because they were sicker
+- **preprocessing**: standardise inputs (Lab 2); tokenise text; spectrograms for audio; augment images
+- **data discipline**: splits, leakage, label quality — the failed COVID-19 X-ray models failed on *data* (2024 S1)
 - **evaluation**: the metric must match the decision, and the test set must look like deployment (ML L06, L08)
 
 ::: {.notes}
-A deliberately deflating slide. The COVID x-ray story is from the 2024 opening session and it is the best cautionary tale for this cohort: representation learning will happily learn the hospital's watermark. Everything they learned about leakage and evaluation in ML L06 and L08 carries over unchanged, and matters more, because the model is better at finding shortcuts.
+This is a deliberately deflating slide. Learned features do not remove preprocessing: in Lab 2 the network trained on unstandardised inputs did worse than simply predicting the mean. The best cautionary tale for this cohort is the hundreds of COVID-19 chest-X-ray models from 2020, which failed not on architecture but on data: duplicated images, mixed sources, hospital-specific artefacts, and patients photographed lying down because they were sicker. Representation learning will happily learn a hospital's watermark if that predicts the label. Everything you learned about leakage and evaluation in ML L06 and L08 carries over unchanged, and matters more, because a more powerful model is better at finding shortcuts.
 :::
 
 ## Live demo — `02_from-ml-to-dl.ipynb` [notebook]{.tier .notebook}
 
 What to show (10 minutes):
 
-1. California housing, eight tabular features: `MLPRegressor(hidden_layer_sizes=[1024, 128, 32])` in three lines of scikit-learn — "a neural network is just another estimator"
-2. the same net as `nn.Sequential` in PyTorch with the four-line loop; same $R^2$, now with every step visible
-3. unstandardised vs standardised inputs: the first is worse than predicting the mean after five epochs; the second is not
-4. the **learned features**: pull the 32 activations of the last hidden layer, fit ordinary least squares on them — it matches the network; colour two of them by latitude/longitude and by income to see what the body learned
-5. the punchline: on *this* tabular data a gradient-boosted model gets there in two seconds with less fuss — the comparison is in the notebook, and block 09 returns to it
+1. California housing: an MLP in scikit-learn, then the same net in PyTorch — same $R^2$
+2. unstandardised vs standardised inputs: worse than the mean vs fine
+3. the **learned features**: OLS on the last hidden layer's 32 activations matches the network
+4. the punchline: on *this* tabular data, gradient boosting gets there faster
 
 ::: {.notes}
-The demo is the bridge from Lab 2 to the representation-learning idea. Step 4 is the point: the hidden layer is a feature map and the head is linear regression on it, so "learned phi" is not a metaphor. Step 5 keeps the room honest about tabular data; do not skip it. Students run the notebook in their own time; it is the gentlest of the five.
+The demo is the bridge from Lab 2 to the representation-learning idea. It starts with `MLPRegressor(hidden_layer_sizes=[1024, 128, 32])` in three lines of scikit-learn, to make the point that a neural network is just another estimator, and then rebuilds the same network as `nn.Sequential` with the four-line loop so every step is visible. The standardisation comparison repeats the Lab 2 lesson: after five epochs the unstandardised network is worse than predicting the mean. Step 3 is the heart of it: if we take the 32 activations of the last hidden layer and fit ordinary least squares on them, we recover the network's predictions, and colouring two of those features by latitude, longitude and income shows what the body has learned, so "learned $\phi$" is not a metaphor. The last step keeps us honest: on this tabular data a gradient-boosted model gets there in two seconds with less fuss, and block 09 returns to that comparison.
+<!-- 10 minutes. Do not skip step 4. Students run the notebook in their own time; it is the gentlest of the five. -->
 :::
 
 ## Try it [room]{.tier .room}
@@ -429,7 +459,8 @@ Six thesis-shaped problems. For each: **DL, or not DL — and why?** (Name the t
 :::
 
 ::: {.notes}
-The exercise is the "when is DL the right tool" slide applied. Items 2, 3 and 5 are lifted from the 2024 course's own policy examples (manifestos, satellite crop and forest maps, climate-risk disclosure). Item 5 is the twist: small labelled n is fine when a pretrained body exists. Item 4 is there because at least a third of the room is writing a causal thesis. Reveal on the fragment; take one dissent from the room on item 6 if there is time.
+This exercise applies the "when is deep learning the right tool" table to problems that look like real theses. Items 2, 3 and 5 come from the 2024 course's own policy examples: manifesto coding, satellite maps of crops and forests, and climate-risk disclosure. Item 5 is the twist, because 2,000 labels sounds too few for deep learning until you remember that a pretrained body does most of the work. Item 4 is there because many of you are writing causal theses, and for those the honest answer is that the ML course's tools, not a network, carry the argument. Item 6 is genuinely debatable; with many more series and rich covariates the answer could flip.
+<!-- 8 minutes in pairs; reveal answers on the fragment; take one dissent on item 6 if time. -->
 :::
 
 ## Where this sits
@@ -440,5 +471,6 @@ The exercise is the "when is DL the right tool" slide applied. Items 2, 3 and 5 
 **Go deeper** [depth]{.tier .depth}: the fold-outs in this block (vocabulary; the MLP in our notation; good representations and the curse of dimensionality; the UAT and its extensions; depth separation); notebook `02_from-ml-to-dl.ipynb` (sklearn vs PyTorch; the learned feature map; a boosting baseline); companion notes W1 §3 (ML vs DL, when to use which), §4 (universal approximation, why depth), §5 (representation learning, manifold hypothesis), §6 (architectures as inductive bias) and W2 §1–§3 (the MLP). Further reading: `readings/01_day-1/READINGS.md#02`.
 
 ::: {.notes}
-Point back at the map: orientation and recap done, vocabulary fixed, and the one open question — how the gradient of a deep model is computed — is the next block.
+With orientation and recap done, the vocabulary is fixed and the map has its spine: a learned, composed $\phi$, trained by gradient descent, with the architecture encoding our assumptions about the data. One question from the recap is still open, and it is the one everything else rests on: how the gradient of a deep model is actually computed. That is block 03. The folds, the notebook and the companion-notes chapters listed here are the place to fill any gaps the brisk recap left.
+<!-- Point back at the map before moving on. -->
 :::

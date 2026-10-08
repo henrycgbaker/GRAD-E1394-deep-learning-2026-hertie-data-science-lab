@@ -10,7 +10,7 @@
 The first time the **model** in the loop changes. The convolution is the first *inductive bias* on the map — and the pretrained-model workflow it leads to is how a thesis actually uses vision.
 
 ::: {.notes}
-Blocks 03–04 were about the loop. From here on only step 1 changes: the model. Say the word "inductive bias" now and promise it will come back in 06 (recurrence) and 07 (attention). The second half of the block is the practical part — what you do with an image dataset in 2026 — and that is the half a thesis will reuse.
+Blocks 03 and 04 were about the loop; from here on only step 1 of that loop changes, the model. This block introduces the idea that will organise the rest of the map: an *inductive bias*, an assumption about the data that we build into the architecture. The convolution is the first one, recurrence in block 06 and attention in block 07 are the next two, and we will compare them in the same table. The second half of the block is the practical part — what we actually do with an image dataset in 2026 — and that is the half a thesis is most likely to reuse.
 :::
 
 ## Learning objectives
@@ -25,21 +25,26 @@ By the end of this block you can:
 [room]{.tier .room} the inductive-bias story and the workflow · [notebook]{.tier .notebook} `05_cnns-and-vision.ipynb` · [depth]{.tier .depth} the formulas, the equivariance proof, backprop through a convolution, folded below
 
 ::: {.notes}
-Not an objective: learning what a convolution is. They did that in ML L11 and built one in ML Lab 11. We recap it in one slide and spend the time on *why* it works and *how* it is used. Detection and segmentation are explicitly not here — there is a skipped box near the end.
+Learning what a convolution is is deliberately not on this list: we covered it in ML L11 and built one in ML Lab 11. We recap it in a single slide and spend our time on *why* the operation works so well on images and *how* it is used in practice. The shape and parameter arithmetic is here because it is what lets us read code and architecture tables; the proofs behind it are folded for whoever wants them. Detection and segmentation are explicitly out of scope, and a box near the end says why and where the full material lives.
 :::
 
 ## Convolution, in one slide — you built this in ML Lab 11
 
 :::: {.columns}
 ::: {.column width="52%"}
-A small kernel $W$ slides over the image; each output is a local dot product:
-
-$$(X \star W)_{ij} = \sum_{p,q} X_{i+p,\,j+q}\; W_{p,q}$$
+A small kernel $W$ slides over the image; each output is a local dot product.
 
 - a kernel is a **template**: the output is large where the patch looks like the kernel
-- ML L11 put it as a *sparse, weight-tied matrix multiply* — same weights on every row
 - one kernel → one **feature map**; then ReLU, as in any layer
 - PyTorch computes this cross-correlation and calls it `Conv2d`
+
+::: {.fragment}
+$$(X \star W)_{ij} = \sum_{p,q} X_{i+p,\,j+q}\; W_{p,q}$$
+:::
+
+::: {.fragment}
+$(i,j)$: where the output sits · $(p,q)$: runs over the $k\times k$ window · $W_{p,q}$: the kernel — the *same* weights at every $(i,j)$
+:::
 :::
 ::: {.column width="48%"}
 ```{python}
@@ -64,7 +69,8 @@ A kernel learned by a 2024 student's network: negative top row, positive bottom 
 ::::
 
 ::: {.notes}
-One slide, two minutes, and only to re-anchor the vocabulary: kernel, feature map, template. The figure is the kernel from the 2024 problem set applied to a square — the top edge lights up red, the bottom edge blue. Everyone in the room has written `nn.Conv2d` before; what they have not been asked is *why* this operation and not a dense layer. That is the next three slides.
+<!-- 2 min; equation then gloss on fragments -->
+This slide only re-anchors the vocabulary we already share from ML L11: kernel, feature map, template. The formula says nothing more than "lay the kernel over a patch, multiply, add up, move one step"; the important detail is in the gloss — the same $W$ is used at every output position. In ML L11 we put the same thing as a sparse, weight-tied matrix multiply: a dense layer whose weight matrix is mostly zeros and whose rows all repeat the same few numbers. The figure is the kernel from the 2024 problem set applied to a bright square: the top edge lights up one colour and the bottom edge the other, because the kernel responds where brightness changes from top to bottom. We have all written `nn.Conv2d` before; the question for the next three slides is *why* this operation beats a dense layer on images.
 :::
 
 ## An MLP on pixels is hopeless
@@ -76,30 +82,39 @@ Flatten a modest photo and feed it to the MLP from block 03:
 | $224 \times 224 \times 3$ image | 150 million parameters | 1 792 parameters |
 | shuffle all the pixels the same way | nothing changes | everything breaks |
 
-- the dense layer has no idea that pixel $(0,1)$ is next to pixel $(0,0)$ — it treats every pixel as an independent column
-- it must learn "an edge in the top-left" and "an edge in the bottom-right" as **separate facts**, from separate examples
-- parameters scale with *image size × width*; data would have to scale with it too
+::: {.fragment}
+$$\underbrace{d_{\text{in}}\, d_{\text{out}} + d_{\text{out}}}_{\text{dense}} \qquad \text{vs.} \qquad \underbrace{C_{\text{out}}\,(C_{\text{in}}\, k^2 + 1)}_{\text{conv}}$$
+:::
+
+::: {.fragment}
+$d_{\text{in}} = 224\cdot224\cdot3 = 150{,}528$ — grows with the image · $C_{\text{in}} k^2 + 1 = 28$ weights per kernel, reused at every position — *independent of image size*
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the parameter arithmetic"}
 A dense layer from $d_{\text{in}}$ inputs to $d_{\text{out}}$ units has $d_{\text{in}} d_{\text{out}} + d_{\text{out}}$ parameters. For a $224\times224$ RGB image, $d_{\text{in}} = 150{,}528$; with 1 000 units that is $1.5\times10^8$; a 1-megapixel photo and 1 000 units is $3\times10^9$ — 12 GB of weights for one layer, and ImageNet's 1.2 million images could not constrain it. A conv layer with $C_{\text{out}}$ kernels of size $k\times k$ over $C_{\text{in}}$ channels has $C_{\text{out}}(C_{\text{in}} k^2 + 1)$ parameters — $64 \times (3\cdot 9 + 1) = 1{,}792$ — *independent of image size*, because the same 27 weights are reused at every one of the $\approx 50{,}000$ positions. The second row of the table is the deeper point: a dense layer is **permutation-blind** — it has no notion of neighbourhood, so you could permute the pixels consistently and it would train identically. *Companion notes: W4 §2 (Challenges 1–3).*
 :::
 
 ::: {.notes}
-Two failures, and it is worth separating them. The parameter count is the obvious one and they have seen the number in ML L11. The second row is the one to dwell on: the MLP is permutation-blind, so it does not *know* that images have neighbourhoods — it has to discover locality from data, at every position separately. A convolution is what you get when you refuse to make it do that.
+<!-- formula, then gloss, on fragments; dwell on row 2 of the table -->
+There are two failures here and it pays to separate them. The first is the parameter count, which we saw in ML L11: a dense layer's weights scale with image size times width, so the data needed to pin them down would have to scale too, whereas a conv layer's count does not depend on the image at all, because the same 28 numbers per kernel are reused everywhere. The second row of the table is the deeper point: the dense layer has no idea that pixel $(0,1)$ sits next to pixel $(0,0)$ — every pixel is an independent column, so shuffling them consistently changes nothing. That means it must learn "an edge in the top-left" and "an edge in the bottom-right" as separate facts, from separate examples. A convolution is what we get when we refuse to make the network rediscover locality at every position.
 :::
 
 ## What a convolution assumes — and what it buys
 
-The convolution builds three beliefs about images into the architecture:
+The convolution builds three beliefs about images into the architecture.
 
+::: {.fragment}
 | Assumption | Built in as | Buys |
 |---|---|---|
 | **locality** — a feature is a small neighbourhood | a $k \times k$ kernel, not a full row of $W$ | far fewer parameters |
 | **stationarity** — the same feature can appear anywhere | **weight sharing**: one kernel, every position | one example teaches every position |
-| **translation equivariance** — shift the input, the feature map shifts with it | falls out of the two above | no need to see an object at every location |
+| **translation equivariance** — shift the input, the feature map shifts with it | falls out of the two above: $T_\tau[X] \star W = T_\tau[X \star W]$ | no need to see an object at every location |
+:::
 
+::: {.fragment}
 ::: {.callout-important}
 An [inductive bias]{.emph} is an assumption about the data baked into the model. It is a *trade*: you give up flexibility (an MLP could represent any of this) and get data efficiency in return — **if the assumption is true**. Every architecture on the map is a different trade.
+:::
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: equivariance, stated and proved"}
@@ -111,7 +126,8 @@ so cross-correlation commutes with translation (up to the border). Note what it 
 :::
 
 ::: {.notes}
-This is the core slide of the block and the one that recurs. Read the table left to right: a belief about images, how it is encoded, what it buys. Then land the callout: a bias is a trade, and it pays off exactly when the belief holds — satellite tiles and photos, yes; a table of survey responses, no. In block 06 the same table will have "recurrence" in it, in block 07 "attention", and in 07 we will see what happens when you remove the bias and buy it back with data (ViT). The proof is folded; it is three lines and worth a glance for whoever likes it.
+<!-- core slide; table then callout on fragments -->
+This is the core slide of the block and the one that comes back. Each row reads left to right: a belief about images, how the architecture encodes it, and what it buys us in data efficiency. Equivariance is the one people mix up with invariance: it means "shift the input and the feature map shifts with it", which the one-line identity in the table states — shifting then convolving equals convolving then shifting. The callout is the sentence to keep: a bias is a trade, and it pays off exactly when the belief is true of the data — for satellite tiles and photographs, yes; for a table of survey responses, where column order means nothing, no. In block 06 the same table gets a row for recurrence and in block 07 one for attention, where we will see what happens when the bias is removed and bought back with data; the three-line proof of equivariance is in the fold.
 :::
 
 ## Equivariance in, invariance out
@@ -125,28 +141,33 @@ A classifier wants a *position-free* answer ("there is a solar panel") from *pos
 | one vector per channel | **invariant** — position gone | global average pooling |
 | label | — | linear head + softmax |
 
-Each layer also *sees more*: the [receptive field]{.emph} — the input patch a unit depends on — grows with depth, so edges → textures → parts → objects.
-
 ::: {.notes}
-This slide is the bridge from the bias to the architectures. Equivariance is what the convolution gives; invariance is what the task wants; pooling and the head are the conversion. The receptive-field line matters for reading architectures: depth is how a network built from 3×3 windows ends up seeing a whole object. The hierarchy edges → textures → parts → objects is what the first-layer filter visualisation in the demo will show the bottom of.
+This slide is the bridge from the bias to the architectures. Equivariance is what the convolution gives us, invariance is what a classification task wants, and pooling plus the head are the conversion from one to the other, stage by stage down the table. Along the way each layer also *sees more*: the receptive field — the patch of input a unit depends on — grows with depth, which is how a network built entirely from $3\times3$ windows ends up seeing a whole object. That growth is why we get the familiar hierarchy of edges, then textures, then parts, then objects. The demo shows the bottom of that hierarchy when we plot first-layer kernels, and the receptive-field formula is in the fold after the next slide.
 :::
 
 ## The mechanics you need to read code and papers
 
-| Term | Meaning | In `nn.Conv2d` / `nn.MaxPool2d` |
+| Term | Meaning | In `nn.Conv2d` |
 |---|---|---|
 | kernel size $k$ | window the dot product covers | `kernel_size=3` |
 | stride $s$ | step between windows; $s=2$ halves the map | `stride=2` |
-| padding $p$ | zeros added at the border; $p = \lfloor k/2 \rfloor$ keeps the size | `padding=1` |
-| channels $C_{\text{in}} \to C_{\text{out}}$ | one kernel *per output channel*, summed over input channels | `Conv2d(3, 64, 3)` |
-| pooling | max (or mean) over a window; no parameters | `MaxPool2d(2)` |
+| padding $p$ | zeros at the border; $p = \lfloor k/2 \rfloor$ keeps the size | `padding=1` |
+| channels $C_{\text{in}} \to C_{\text{out}}$ | one kernel per output channel | `Conv2d(3, 64, 3)` |
 
-Output size, the one formula to carry:
+::: {.fragment}
+Output size: slide a $k$-wide window in steps of $s$ across the padded input and count the positions.
+:::
 
+::: {.fragment}
 $$n_{\text{out}} = \left\lfloor \frac{n_{\text{in}} + 2p - k}{s} \right\rfloor + 1$$
+:::
+
+::: {.fragment}
+$n_{\text{in}} + 2p - k$: room left for the window to move · $\lfloor\,\cdot/s\rfloor$: how many steps fit · $+1$: the starting position. AlexNet: $\lfloor(227 - 11)/4\rfloor + 1 = 55$
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the formulas, with the 2024 worked example"}
-*Parameters of a conv layer:* $C_{\text{out}}\,(C_{\text{in}}\, k^2 + 1)$ — the $+1$ is one bias per output channel. *Pooling* has none. *Multi-channel:* a kernel is a $C_{\text{in}} \times k \times k$ tensor; its output is the sum over input channels; $C_{\text{out}}$ such kernels give $C_{\text{out}}$ feature maps, so the weight tensor is $(C_{\text{out}}, C_{\text{in}}, k, k)$ — that is the shape you see in `model.conv1.weight.shape`. A *$1\times1$ convolution* is a per-pixel linear map across channels, used to change $C$ cheaply (Inception, ResNet bottlenecks).
+*Parameters of a conv layer:* $C_{\text{out}}\,(C_{\text{in}}\, k^2 + 1)$ — the $+1$ is one bias per output channel. *Pooling* — max (or mean) over a window, `nn.MaxPool2d(2)` — has none; its output size follows the same formula. *Multi-channel:* a kernel is a $C_{\text{in}} \times k \times k$ tensor; its output is the sum over input channels; $C_{\text{out}}$ such kernels give $C_{\text{out}}$ feature maps, so the weight tensor is $(C_{\text{out}}, C_{\text{in}}, k, k)$ — that is the shape you see in `model.conv1.weight.shape`. A *$1\times1$ convolution* is a per-pixel linear map across channels, used to change $C$ cheaply (Inception, ResNet bottlenecks).
 
 *Receptive field* after $\ell$ layers: $\mathrm{RF}_\ell = \mathrm{RF}_{\ell-1} + (k_\ell - 1)\prod_{i<\ell} s_i$, with $\mathrm{RF}_0 = 1$. With stride 1 and $3\times3$ kernels, $\mathrm{RF}_\ell = 2\ell + 1$: two $3\times3$ layers see $5\times5$ with $18C^2$ weights where one $5\times5$ layer would use $25C^2$ — and get an extra ReLU. That is the VGG argument for small kernels. Pooling with stride 2 doubles the growth of every layer after it.
 
@@ -154,7 +175,8 @@ $$n_{\text{out}} = \left\lfloor \frac{n_{\text{in}} + 2p - k}{s} \right\rfloor +
 :::
 
 ::: {.notes}
-This is reference material, delivered fast: the table is for reading `nn.Conv2d` calls and the formula is for reading architecture diagrams. Do the formula once on the board with the AlexNet numbers — 227, 11, stride 4 → 55 — because the try-it asks them to do the next layer. Everything else, including backprop through a convolution, is folded; nobody in this room will implement it, but a thesis that uses a custom layer might need to know it exists.
+<!-- fast; words, formula, gloss on three fragments; work AlexNet 227 → 55 on the board, the try-it asks for the next layer -->
+This is reference material: the table is what we need to read an `nn.Conv2d` call, and the formula is what we need to read an architecture diagram. The formula is less mysterious than it looks — after padding, the window has $n_{\text{in}} + 2p - k$ pixels of room to travel, it travels in steps of $s$, and we count the starting position too. A common confusion is the channel row: a kernel always spans *all* input channels and sums over them, so `Conv2d(3, 64, 3)` holds 64 kernels of shape $3\times3\times3$, not $3\times64$ separate ones. Pooling follows the same size formula with no parameters at all. Everything else — parameter counts, receptive fields, the full AlexNet walk-through and backprop through a convolution — is in the fold; few of us will implement it, but a thesis with a custom layer may need to know it exists.
 :::
 
 ## Reading a CNN in code
@@ -177,7 +199,8 @@ class SmallCNN(nn.Sequential):
 - this is the from-scratch model in the demo; it will lose to a pretrained ResNet by a wide margin
 
 ::: {.notes}
-Walk the shape comments; they are the output-size formula applied six times. Point out that nothing about training changed — that is the block-03 promise being kept. And plant the demo's lesson now: this network, trained honestly for a few epochs, will be beaten badly by a pretrained model fine-tuned for two. The rest of the block explains why and what to do about it.
+<!-- walk the shape comments line by line -->
+The shape comments are the output-size formula applied six times: with $k=3$ and $p=1$ a convolution keeps height and width, each max-pool halves them, and the channel count is ours to choose. Reading top to bottom, channels go up while height and width go down, which is the pattern of almost every CNN we will meet. The last two layers are the previous slide's table in code: global average pooling throws position away, and the linear head turns 64 numbers into class scores. Nothing about training changed — the loop from block 03 runs this model unchanged, which is the promise that only the model would differ. This is also the from-scratch model in the demo, and it will be beaten badly by a pretrained network fine-tuned for the same two epochs; the rest of the block explains why.
 :::
 
 ## The architecture story, as a map
@@ -197,20 +220,24 @@ Between VGG and ResNet a wall: plain networks deeper than ~20 layers got **worse
 :::
 
 ::: {.notes}
-A map, not a zoo: five rows, one idea each. They saw LeNet/AlexNet/ResNet pictures in ML L11; here the point is the *sequence of ideas* — convolution, scale, depth, trainable depth, and then no convolution at all. The wall line sets up the ResNet slide: deeper plain networks had higher *training* error, so it cannot be overfitting, and in block 04 we saw the reason — products of Jacobians shrink.
+This is a map, not a zoo: five rows, one idea each. We saw pictures of LeNet, AlexNet and ResNet in ML L11; what matters here is the *sequence of ideas* — convolution, then scale, then depth, then depth that actually trains, and finally no convolution at all. The line under the table is the puzzle that sets up the next slide. Plain networks deeper than about twenty layers had higher error on the *training* set, so the problem cannot be overfitting; it is optimisation. Block 04 already gave us the reason: the gradient reaching early layers is a product of many Jacobians, and a product of small factors shrinks towards zero.
 :::
 
 ## ResNet — why residual connections matter
 
 :::: {.columns}
 ::: {.column width="55%"}
-A residual block learns the *change*, not the whole map:
+A residual block learns the *change*, not the whole map: copy the input, add a correction.
 
+::: {.fragment}
 $$H^{[\ell+1]} = H^{[\ell]} + g\!\left(H^{[\ell]}\right)$$
+:::
 
-- if the best thing a layer can do is nothing, $g \approx 0$ is **easy** — zero weights; copying the input exactly is not
-- backward: the local Jacobian is $I + \partial g/\partial H^{[\ell]}$ — the identity term keeps the gradient alive through 150 layers (block 04's vanishing-gradient product no longer collapses)
-- a network that is *identity by default* and only adds refinements
+::: {.fragment}
+- $H^{[\ell]}$: the skip — a free copy of the input
+- $g$: two conv + ReLU layers; "do nothing" is $g \approx 0$ — zero weights, **easy**
+- backward, the local Jacobian is $I + \partial g/\partial H^{[\ell]}$: the $I$ keeps the gradient alive through 150 layers
+:::
 :::
 ::: {.column width="45%"}
 <!-- FIGURE: a residual block — input x splits, one path through two 3×3 conv + ReLU (g), the other a bare skip; summed, then ReLU. -->
@@ -224,7 +251,8 @@ The same trick is in every transformer block (07) and in the LSTM's cell state (
 :::
 
 ::: {.notes}
-Tie it to block 04 explicitly: this morning's product of Jacobians is the thing the skip connection defeats, because $I + J$ cannot be small when $J$ is. Then the "identity by default" framing, which is the one they will meet again: every transformer block is two residual blocks in a trench coat. Do not go into bottlenecks or projection shortcuts in the room; they are in the fold for whoever reads a ResNet-50 diagram.
+<!-- equation, then annotated pieces, on fragments; bottlenecks and projections stay in the fold -->
+The residual block answers the puzzle from the previous slide. In a plain stack, a layer that should do nothing has to learn the identity map exactly, which is surprisingly hard; in a residual block it only has to set $g$ to zero, which is where small weights already sit. On the backward pass, block 04's product of Jacobians becomes a product of $I + J$ terms, and $I + J$ cannot be small just because $J$ is, so the gradient survives through a hundred and fifty layers. The framing worth keeping is a network that is *identity by default* and only adds refinements — every transformer block in block 07 is two of these residual blocks in a trench coat, and the LSTM's cell state in block 06 is the same idea. Bottleneck blocks and projection shortcuts are in the fold for whoever needs to read a ResNet-50 diagram.
 :::
 
 ## And then the convolution was dropped: ViT
@@ -235,16 +263,12 @@ Tie it to block 04 explicitly: this morning's product of Jacobians is the thing 
 - for you: a pretrained ViT or DINOv2 from Hugging Face is just another backbone to fine-tune — the workflow on the next slides is the same
 
 ::: {.notes}
-One slide, to close the inductive-bias story and point at Day 2. The lesson is the trade from the callout earlier, run in reverse: remove the bias, lose data efficiency, win it back with scale. Nobody in this room will pretrain a ViT; everybody can download one. Block 07 opens the box.
+This slide closes the inductive-bias story and points at Day 2. The lesson is the trade from the earlier callout, run in reverse: remove the locality and weight-sharing assumptions, lose data efficiency, and win it back with scale. That is why the comparison between ViTs and CNNs flips with dataset size — on a few thousand images a CNN from scratch wins, after pretraining on hundreds of millions the ViT does. None of us will pretrain a ViT, but all of us can download one, and from the outside it is just another backbone. Block 07 opens the box and shows the transformer it is built from.
 :::
 
 ## Transfer learning is the default workflow
 
-You will almost never train a vision model from scratch. A network trained on ImageNet has already learned:
-
-- **early layers**: edges, colour blobs, textures — useful for any image, including satellite tiles and scanned forms
-- **middle layers**: corners, patterns, parts
-- **late layers**: ImageNet-specific — dog faces, car wheels; the bit you replace
+You will almost never train a vision model from scratch. A network trained on ImageNet has already learned features that are useful for any image — except in its last layers.
 
 The procedure: download a pretrained **backbone** → cut off its **head** → attach a new head for *your* classes → train on *your* data, updating some or all of the backbone.
 
@@ -253,7 +277,7 @@ With a thousand labelled images, a pretrained ResNet fine-tuned for a few epochs
 :::
 
 ::: {.notes}
-This is the practical heart of the block and the sentence to remember is in the box. The hierarchy bullets are the *reason* it works: the bias you built in (locality, equivariance) means the first layers learn something close to universal, and that is what transfers. ML L11 said "fork the weights too" in one line; here we make it the workflow. "Bodies and heads" was their vocabulary in L11 — reuse it.
+This is the practical heart of the block, and the sentence to remember is in the box. The reason it works is the hierarchy from earlier: the early layers of an ImageNet network have learned edges, colour blobs and textures, which are useful for any image including satellite tiles and scanned forms; the middle layers have learned corners, patterns and parts; only the late layers are ImageNet-specific — dog faces, car wheels — and those are the part we replace. The bias built into the convolution is what makes those early features close to universal, so they transfer to domains ImageNet never saw. In ML L11 this appeared as a single line, "fork the weights too", using the vocabulary of bodies and heads; here we make it the default workflow.
 :::
 
 ## Freeze what? Feature extraction vs fine-tuning
@@ -265,16 +289,12 @@ This is the practical heart of the block and the sentence to remember is in the 
 | ~10 K – 100 K | **fine-tune everything**, small learning rate | all parameters |
 | far more, and a very different domain | fine-tune all; from-scratch becomes thinkable | all |
 
-- fine-tuning uses a **small** learning rate ($10^{-4}$, not $10^{-2}$): you are nudging good weights, not finding them
-- freezing is regularisation: fewer trainable parameters, less to overfit — and much faster on a laptop
-- the head is random at the start: give it a step or two alone before unfreezing, or the first gradients wreck the backbone
-
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the framework, discriminative learning rates, and domain shift"}
 *Formally:* pretrain $\theta^\star = \arg\min_\theta \mathcal{L}_S(\theta)$ on the source data (ImageNet, done for you); initialise at $\theta^\star$ (backbone) plus a fresh head; minimise $\mathcal{L}_T$ on the target data from there. The assumption is that the source features are useful on the target — true for anything that is an image in the ordinary sense, weaker for radar, hyperspectral or microscopy, but still usually better than random. *Discriminative learning rates:* give early layers a smaller $\eta$ than late layers (e.g. $10^{-5}$, $10^{-4}$, $10^{-3}$ for stem, stages, head) — in PyTorch, parameter groups in the optimiser. *Batch-norm layers* hold running statistics from ImageNet; with tiny batches, keep them in `eval()` mode while fine-tuning. *Domain shift:* when $P_T(x) \ne P_S(x)$ (studio photos → phone photos; one satellite → another) the usual answer is simply fine-tuning on target data, plus augmentation that simulates the target; domain-adversarial training and self-training on unlabelled target images exist for larger gaps. *Beyond ImageNet:* self-supervised backbones (DINOv2, CLIP) transfer at least as well and need no labels at source; for satellite work, backbones pretrained on Sentinel-2 exist. *Companion notes: W5 §3.*
 :::
 
 ::: {.notes}
-The table is the decision they will actually make. The numbers are rough and overlap; the shape is what matters: less data, freeze more. Two practical traps worth saying aloud — the small learning rate, and warming up the random head before unfreezing — because both show up in the Clinic as "my fine-tuned model is worse than the frozen one".
+The table is the decision we will actually make with a thesis dataset. The numbers are rough and overlap; the shape is what matters — the less data we have, the more we freeze, because freezing is regularisation: fewer trainable parameters, less to overfit, and much faster on a laptop. Fine-tuning needs a **small** learning rate, around $10^{-4}$ rather than $10^{-2}$, because we are nudging good weights, not searching for them. And the new head starts random, so it should train for a step or two on its own before we unfreeze anything; otherwise its first large, noisy gradients flow back and wreck the pretrained backbone. Both traps show up in the Clinic every year as "my fine-tuned model is worse than the frozen one".
 :::
 
 ## In code: a pretrained backbone, a new head
@@ -294,7 +314,7 @@ loss_fn = nn.CrossEntropyLoss(weight=class_weights)        # class imbalance: we
 - the training loop is the four lines from block 03 — nothing else changes
 
 ::: {.notes}
-Eight lines, and they are the whole workflow. Read the freeze loop and the head replacement; mention that the optimiser only sees parameters with `requires_grad`. The Hugging Face line is there deliberately: in block 08 they will write exactly the same call for a text model, and the sameness is the point.
+These eight lines are the whole workflow. The loop over parameters freezes the body by switching off its gradients; replacing `model.fc` attaches a new, randomly initialised head with the right number of outputs; and the optimiser is handed only the parameters that still require gradients, so the frozen ones never move. Switching from feature extraction to fine-tuning is a matter of unfreezing `layer4`, or everything, and lowering the learning rate. The weighted loss is the first line of defence against class imbalance, which the next slide takes up. The Hugging Face line is there deliberately: in block 08 we will write exactly the same `.from_pretrained` call for a text model, and that sameness is the point.
 :::
 
 ## Your data: augmentation and imbalance
@@ -305,14 +325,16 @@ Eight lines, and they are the whole workflow. Read the freeze loop and the head 
 
 - flips, crops, small rotations, colour jitter — a free multiplier on a small dataset, and a way to *teach* invariances the convolution lacks
 - what is label-preserving is a **domain question**: rotating a satellite tile by 90° is fine; flipping a digit is not; a colour shift on a histology slide may change the diagnosis
-- never at prediction time
 :::
 ::: {.column width="50%"}
 **Class imbalance** — the thesis case (3 % deforested patches, 1 % PV panels):
 
 - a plain cross-entropy learns to say "no" and reports 97 %
+
+::: {.fragment}
 - fixes, in order of effort: weighted loss (`weight=`), oversampling the rare class, a threshold tuned on the validation set
 - evaluate with precision/recall, PR curves, per-class accuracy — never the headline accuracy (ML L06)
+:::
 :::
 ::::
 
@@ -321,7 +343,8 @@ Eight lines, and they are the whole workflow. Read the freeze loop and the head 
 :::
 
 ::: {.notes}
-The two things that go wrong with real thesis data, as opposed to CIFAR. The domain-question line on augmentation is the one to stress — the invariances you add must be ones the label actually has. On imbalance, point back at ML L06: they know the metrics; the new thing is that the loss can be told about the class frequencies directly.
+<!-- imbalance fixes on a fragment, after the 97 % problem -->
+These are the two things that go wrong with real thesis data, as opposed to CIFAR. Augmentation applies random, label-preserving transforms during training only — never at prediction time — and it is how we *teach* the network invariances the convolution does not have, such as rotation. The point to hold on to is that "label-preserving" is a question about the domain, not about the code: the invariances we add must be ones the label genuinely has. On imbalance, a model trained with plain cross-entropy on 3 % positives can reach 97 % accuracy by never predicting the rare class, which is why the fixes come after the problem. We know the right metrics from ML L06; what is new is that the loss itself can be told about class frequencies, and that the decision threshold is ours to set on the validation set.
 :::
 
 ## Labels are the science
@@ -330,10 +353,9 @@ The two things that go wrong with real thesis data, as opposed to CIFAR. The dom
 - a 2019 satellite-truck study: > 5 000 examples hand-labelled by one PhD student; a codebook, pilots, double-labelled subsets, inter-annotator agreement
 - fix the scheme before you label at scale; you cannot change it half-way
 - model-assisted labelling and active learning cut the cost: label what the current model is unsure about
-- publish the labels if you can — they outlive the model
 
 ::: {.notes}
-Quarried from the 2024 session-5 labelling slides, and more useful for a thesis than any architecture detail. The point for a public-policy audience is that the labelling scheme *is* the measurement instrument, with all the validity questions that implies. Active learning they met in ML L08.
+For a thesis, this slide is more useful than any architecture detail. For a public-policy audience the key move is to see the labelling scheme as the measurement instrument, with all the validity and reliability questions that implies — which is why codebooks, pilots and inter-annotator agreement matter as much here as in a survey. The scheme has to be fixed before labelling at scale, because changing the definition half-way means relabelling everything already done. Active learning, which we met in ML L08, makes labelling cheaper by spending human effort on the examples the current model is least sure about. And if we can, we should publish the labels: a well-made labelled dataset outlives the model trained on it, often by years.
 :::
 
 ## What a vision thesis could look like
@@ -349,7 +371,8 @@ Quarried from the 2024 session-5 labelling slides, and more useful for a thesis 
 Each row is: a pretrained backbone, a few hundred to a few thousand labels you made, the four-line loop.
 
 ::: {.notes}
-Five rows from the 2024 course's policy examples, reframed as thesis designs. Read one or two aloud and name the pattern in the last line — the architecture is never the interesting choice; the question, the labels, and the evaluation are. The third row is the hook for the skipped box: when the quantity of interest is an *area* you need segmentation, and that is the one case the room does not cover.
+<!-- read one or two rows aloud -->
+These five rows come from the 2024 course's policy examples, reframed as thesis designs. The pattern is in the line under the table: in every row the architecture is the least interesting choice, and the real decisions are the question, the labels and the evaluation. Stacking two dates as input channels, as in the deforestation row, is a good example of how far a standard backbone can be stretched by thinking about the input rather than the model. The third row is the exception that motivates the skipped box: when the quantity of interest is an *area*, a classifier per image is not enough and we need segmentation, which this block does not cover.
 :::
 
 ## The same model, the other way round
@@ -360,7 +383,8 @@ Five rows from the 2024 course's policy examples, reframed as thesis designs. Re
 - → block 09: interpretability (saliency), evaluation under shift, responsible use
 
 ::: {.notes}
-Two minutes, deliberately placed after the enthusiasm. The X-ray story is the best cautionary tale in the course because every failure was a data failure the training loop could not see. Leave the ethics of surveillance for block 09; here it is enough to note that the technology in this block is that technology.
+<!-- 2 min; deliberately placed after the enthusiasm -->
+This slide sits deliberately after the enthusiasm. The COVID chest-X-ray story is the best cautionary tale in the course because every failure was a data failure the training loop could not see: the models scored well by learning which hospital, which age group or which patient position went with which label. That is the general lesson — a CNN finds the easiest signal that separates the classes, and checking that it is the signal we meant is our job, not the optimiser's. The ethics of surveillance belong to block 09; here it is enough to recognise that facial recognition is the same backbone and the same fine-tuning recipe we have just learned.
 :::
 
 ## Not in this room: detection and segmentation
@@ -370,7 +394,7 @@ Two minutes, deliberately placed after the enthusiasm. The X-ray story is the be
 :::
 
 ::: {.notes}
-Say it plainly: these are real and useful, and the semester course spent most of a session on them; the room does not, because a classifier on a pretrained backbone answers most thesis questions and the time is better spent on the workflow. The two triggers — a count or an area — are the test for whether a student should open the handout. The PV-inventory row on the applications slide is the example of a project that needed it.
+Detection and segmentation are real and useful, and the semester course spent most of a session on them. We skip them because a classifier on a pretrained backbone answers most thesis questions, and the time is better spent on that workflow. The test for whether you need the handout is simple: is the quantity of interest a *count* of things or an *area*, rather than a label per image? If so, start from a pretrained detector or segmenter and fine-tune it exactly as in this block, with a different head. The solar-PV inventory on the applications slide is the example of a project that needed it.
 :::
 
 ## Live demo — `05_cnns-and-vision.ipynb` [notebook]{.tier .notebook}
@@ -384,7 +408,8 @@ What to show (10 minutes):
 5. ResNet's pretrained first-layer kernels next to ours: the same edge detectors, cleaner — this is what transferred
 
 ::: {.notes}
-The demo has one punchline: the same loop, the same two epochs, and the pretrained model is far ahead. Narrate why using the slides just shown — the backbone arrives already knowing edges and textures. The filter plots make the hierarchy visible at its bottom layer; point at a vertical-edge kernel and recall the problem-set kernel from the first slide. If time is short, skip step 3 and keep step 5.
+<!-- 10 min; if short of time, skip step 3 and keep step 5 -->
+The demo has one punchline: the same loop, the same two epochs, and the pretrained model is far ahead. The explanation is the transfer-learning slide — the backbone arrives already knowing edges and textures, so its two epochs are spent adapting rather than discovering. The filter plots make the bottom of the feature hierarchy visible: after only two epochs our small network's kernels are already rough edge and colour detectors, and ResNet's are the same kinds of detectors, only cleaner. Among them is a horizontal-edge kernel much like the problem-set kernel from the first slide. What we see in step 5 is, quite literally, what transferred.
 :::
 
 ## Try it [room]{.tier .room}
@@ -402,7 +427,8 @@ From the 2024 problem set.
 :::
 
 ::: {.notes}
-Three questions, each a different skill: reading a kernel, applying the size formula, and the parameter comparison that closes the loop back to the first slides. The last ratio — thirty-five thousand against forty-five billion — is the number to leave on the screen. Reveal on the fragment.
+<!-- 8 min in pairs; reveal answers on the fragment and leave the ratio on screen -->
+The three questions each exercise a different skill: reading what a kernel detects from its numbers, applying the output-size formula, and the parameter comparison that closes the loop back to the start of the block. For the kernel, the negative top row and positive bottom row mean it responds where the image gets brighter going downwards. For the shapes, the formula is applied twice, once for the convolution and once for the pool. The last ratio — about thirty-five thousand parameters against forty-five billion for the same outputs — is the inductive bias expressed as a single number.
 :::
 
 ## Where this sits
@@ -413,5 +439,6 @@ Three questions, each a different skill: reading a kernel, applying the size for
 **Go deeper** [depth]{.tier .depth}: the fold-outs in this block (parameter arithmetic, the equivariance proof, dimension and receptive-field formulas with the 2024 worked example, the ResNet gradient highway, the transfer-learning framework, augmentation and imbalance options); notebook `05_cnns-and-vision.ipynb` (small CNN vs fine-tuned ResNet-18 on CIFAR-10; first-layer filters); companion notes W4 §2 (why convolutions), §5–§11 (dimensions, padding, pooling, channels, equivariance, receptive field, backprop through convolutions), §12–§15 (LeNet, design principles, feature visualisation) and W5 §1–§3 (data and augmentation, modern architectures, transfer learning); W5 §4–§5 and `extras/detection-segmentation/` for what we skipped. Further reading: `readings/01_day-1/READINGS.md#05`.
 
 ::: {.notes}
-Close Day 1 on the map: four blocks of foundations and one architecture, understood as a trade. Tomorrow starts with the same table and a different bias. Remind them of the interim prompt — apply one thing from today to data near your thesis and bring it to the Clinic — and that for most of them "one thing" will be the eight lines on the transfer-learning slide.
+<!-- close Day 1; remind them of the interim prompt -->
+Day 1 ends here: four blocks of foundations and one architecture, understood as a trade between built-in assumptions and data. Day 2 starts with the same inductive-bias table and a different bias, recurrence, and then attention, which assumes almost nothing. The transfer-learning workflow is the part that stays with us: block 08 repeats it for text, and block 09 asks when we should not use it at all. Between the two days, the task is to apply one thing from today to data close to your thesis and bring it to the Clinic — and for most of us that one thing will be the eight lines on the pretrained-backbone code slide.
 :::
