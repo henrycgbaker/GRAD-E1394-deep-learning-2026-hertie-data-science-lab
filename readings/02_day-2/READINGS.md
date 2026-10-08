@@ -1,4 +1,7 @@
-# Day 2 — reference material
+# Day 2 — further reading (optional)
+
+
+Nobody is expected to read primary texts for this workshop. The mathematical detail is folded into the slides; this is where to go *after* that if your thesis needs more.
 
 ## 06 sequences to attention {#06}
 

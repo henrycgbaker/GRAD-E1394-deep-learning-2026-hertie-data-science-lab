@@ -7,7 +7,7 @@ This repo is laid out as a [DSL teaching toolkit](https://github.com/hertie-data
 - `quarto preview` renders a standalone preview site (`_quarto.yml`); delivery to students goes through the toolkit.
 - Design: see the workspace `planning/01-design-brief.md`.
 
-Layout: `lectures/` holds the two decks (one per day; the nine blocks are sections within them). `labs/` and `readings/` hold the further-work notebooks and reference material, one session folder per day, one file per block.
+Layout: `lectures/` holds the two decks (one per day; the nine blocks are sections within them). `labs/` and `readings/` hold the further-work notebooks and optional further reading; `extras/` holds previous-year material at full depth for the topics we skip, one session folder per day, one file per block.
 
 | Day | Deck | Blocks |
 |---|---|---|
