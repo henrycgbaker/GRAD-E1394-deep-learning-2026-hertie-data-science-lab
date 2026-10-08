@@ -8,7 +8,7 @@
 
 **Other:** <!-- videos, blog posts, docs -->
 
-## 02 from ml to dl {#02}
+## 02 recap and what's different {#02}
 
 **Companion notes:** <!-- DL notes chapter -->
 

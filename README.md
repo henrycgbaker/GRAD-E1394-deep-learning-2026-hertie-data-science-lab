@@ -11,5 +11,5 @@ Layout: `lectures/` holds the two decks (one per day; the nine blocks are sectio
 
 | Day | Deck | Blocks |
 |---|---|---|
-| 1 | `lectures/01_day-1-foundations/` | 01 Orientation & the map · 02 From ML to DL · 03 Training loop & backprop · 04 Making training work · 05 CNNs & vision |
+| 1 | `lectures/01_day-1-foundations/` | 01 Orientation & the map · 02 Recap & what's different · 03 Training loop & backprop · 04 Making training work · 05 CNNs & vision |
 | 2 | `lectures/02_day-2-sequences-to-practice/` | 06 Sequences to attention · 07 Transformers · 08 LLMs in practice · 09 DL for your thesis |
