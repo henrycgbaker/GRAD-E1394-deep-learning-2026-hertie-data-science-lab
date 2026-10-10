@@ -68,8 +68,28 @@ Word-level vocabularies are huge (>100k) and still meet unseen words; character-
 On the toy corpus `low low low lower lower lowest`: merge `l o` → `lo`, then `lo w` → `low`, then `low </w>`; afterwards `lowest` → `[low, est]` and the unseen `lowering` → `[low, er, ing]`. WordPiece (BERT) uses a likelihood criterion for the merge and marks continuations with `##`; SentencePiece (T5, Llama) runs on raw Unicode and marks spaces with `▁`. Two consequences for your thesis: (a) token count ≠ word count — budget context length in tokens, and non-English text often costs 2–3× more tokens; (b) always load the tokeniser that shipped with the checkpoint. *Companion notes: W7 §Text Preprocessing → Tokenisation Strategies.*
 :::
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: what a tokeniser returns — padding, attention masks, and a glossary"}
+*Glossary.* A **string** is raw text; a **token** is the unit the model reads (word, subword or character); a **sequence** is one input's list of tokens; a **corpus** is the collection of documents; the **vocabulary** is the set of distinct tokens the model knows, each with an integer id; an **$n$-gram** is a run of $n$ adjacent tokens; an **embedding** is any representation of text as a vector of numbers (step 2).
+
+*What comes back.* A batch of texts has different lengths, but a tensor must be rectangular, so the tokeniser returns a dictionary of equal-length rows:
+
+```python
+batch = tok(["The minister resigned.", "Parliament passed the budget bill today."],
+            padding=True, truncation=True, max_length=512, return_tensors="pt")
+batch["input_ids"]       # ids, with [CLS] … [SEP] added and [PAD] = 0 at the end of the short row
+batch["attention_mask"]  # 1 = real token, 0 = padding
+batch["token_type_ids"]  # BERT only: 0 for segment A, 1 for segment B
+```
+
+- **padding** fills short rows up to the longest in the batch (*dynamic padding*); **truncation** cuts long ones at `max_length` — 512 tokens for BERT, so long documents must be split into paragraphs or chunks;
+- the **attention mask** is applied inside every attention layer exactly like the causal mask: scores for padding keys get $-\infty$, so their weights are zero and padding never changes the result;
+- **token type ids** mark the two halves of a *sentence pair*, `[CLS] A [SEP] B [SEP]` — the input format for question answering and for natural-language-inference classifiers (block 08).
+
+Classical text-as-data preprocessing (stop-word removal, stemming, bag of words, tf-idf) is in `extras/text-as-data/index.html`; transformers want the raw text. *Companion notes: W7 §3–§4 (Text as Data; Text Preprocessing).*
+:::
+
 ::: {.notes}
-The model never sees words; it sees integer ids, and the mapping from text to ids is fixed by the checkpoint we download. Subwords are the compromise between whole words (huge vocabularies that still meet unseen words) and single characters (tiny vocabularies but very long, meaningless sequences). Two practical consequences matter far more for a thesis than the merge algorithm: context limits are counted in tokens, not words, and non-English text often costs two to three times as many tokens; and a tokeniser must always be loaded together with the model it shipped with, because the same id means different things in different models. The byte-pair-encoding mechanics are in the fold.
+The model never sees words; it sees integer ids, and the mapping from text to ids is fixed by the checkpoint we download. Subwords are the compromise between whole words (huge vocabularies that still meet unseen words) and single characters (tiny vocabularies but very long, meaningless sequences). Two practical consequences matter far more for a thesis than the merge algorithm: context limits are counted in tokens, not words, and non-English text often costs two to three times as many tokens; and a tokeniser must always be loaded together with the model it shipped with, because the same id means different things in different models. The byte-pair-encoding mechanics are in the first fold; the second shows what a tokeniser actually hands the model — ids, attention masks, padding — which we need to read any batching code.
 <!-- Keep brisk; the demo opens by running a tokeniser. -->
 :::
 
@@ -89,8 +109,24 @@ $t$: the token id · $E[t,:]$: row $t$, **learned by backprop** like any weight 
 Write the token as a one-hot vector $o_t \in \{0,1\}^V$. Then $x_t = o_t^\top E$ is an ordinary matrix multiply, and $\partial \mathcal{L}/\partial E$ is non-zero only in the rows of tokens that appeared in the batch. So "lookup table" and "linear layer with a one-hot input" are the same thing, and the training loop treats $E$ like any other $W^{[\ell]}$. For GPT-2-small, $E$ has $50{,}257 \times 768 \approx 38.6$M entries — nearly a third of the model; most decoders reuse $E^\top$ as the output head (*weight tying*). In ML L11 you saw this as "embeddings as a learned input head"; word2vec and GloVe (*companion notes W7 §Word Embeddings II–III*) are the same matrix trained on its own with a self-supervised objective, before transformers made it part of the model.
 :::
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: word2vec and GloVe — embeddings before transformers"}
+*Why not one-hot?* One-hot vectors are mutually orthogonal: with cosine similarity $\cos(a, b) = a^\top b / (\lVert a \rVert\, \lVert b \rVert)$, every pair of distinct words scores 0, so "hotel" is as far from "motel" as from "tractor". We want a dense space where words used in similar contexts are close — the **distributional hypothesis**: you know a word by the company it keeps. In a good space $\cos(\text{hotel}, \text{motel})$ is high and directions carry meaning: $v_{\text{king}} - v_{\text{man}} + v_{\text{woman}}$ lands nearest to $v_{\text{queen}}$.
+
+*Skip-gram* (Mikolov et al. 2013) learns such a space with a shallow network and a **pretext task**: from a centre word, predict the words around it. Each word $i$ has two vectors, $v_i$ as centre and $u_i$ as context, and
+$$P(w_o \mid w_c) = \frac{\exp(u_o^\top v_c)}{\sum_{i \in \mathcal{V}} \exp(u_i^\top v_c)}.$$
+With window $m$ and the context words assumed independent given the centre, the likelihood is $\prod_{t} \prod_{-m \le j \le m,\, j \ne 0} P(w_{t+j} \mid w_t)$, and the loss is its negative log. Worked case: in "the man loves his son" with $m = 2$ and centre "loves", the training pairs are (loves, the), (loves, man), (loves, his), (loves, son), and the model is asked to make $P(\text{the} \mid \text{loves})\,P(\text{man} \mid \text{loves})\,P(\text{his} \mid \text{loves})\,P(\text{son} \mid \text{loves})$ large.
+
+*Where is the probability, if the target is one-hot?* The target is the observed context word, written one-hot; the model's distribution is the softmax above. Cross-entropy between a one-hot target and the softmax is exactly $-\log P(w_o \mid w_c)$, so maximising the likelihood and minimising cross-entropy are the same thing — the setup of block 03, with $V$ classes. Nobody cares about the predictions afterwards: the product is the learned matrix of centre vectors.
+
+*Gradient and its cost.* $\partial \log P(w_o \mid w_c) / \partial v_c = u_o - \sum_{j \in \mathcal{V}} P(w_j \mid w_c)\, u_j$ — the observed context vector minus the model's expected one. The sum runs over the whole vocabulary (often $10^5$ words) for every training pair. **Negative sampling** replaces the softmax by $K$ binary questions: maximise $\log \sigma(u_o^\top v_c) + \sum_{k=1}^{K} \log \sigma(-u_{n_k}^\top v_c)$, where the $n_k$ are $K \approx 5$–$20$ random "noise" words; the cost is now linear in $K$, not $V$.
+
+*CBOW* reverses the task: average the context vectors, $\bar{v} = \frac{1}{2m}\sum_{j \ne 0} v_{w_{t+j}}$, and predict the centre word with $\mathrm{softmax}(u^\top \bar{v})$. It trains faster and suits smaller corpora; skip-gram is better for rare words. In both, the embedding is the **input-side** matrix $W \in \mathbb{R}^{V \times N}$ (one row per word); the output matrix $W'$ is usually discarded. *GloVe* (Pennington et al. 2014) instead fits global co-occurrence counts $X_{ij}$ with a weighted least-squares loss $\sum_{ij} f(X_{ij})\,(u_j^\top v_i + b_i + c_j - \log X_{ij})^2$; centre and context vectors play symmetric roles and are summed at the end.
+
+*Static versus contextual.* word2vec and GloVe give **one** vector per word type, so "bank" has the same vector next to "river" and "loan"; the transformer's step 3 makes the vector depend on the sentence. <!-- FIGURE: a 2-D projection of word2vec vectors with countries, capitals and the king/queen/man/woman parallelogram; and the skip-gram two-matrix diagram V×N → N×V. --> The block notebook (§7.1) projects BERT's own embedding rows to 2-D with PCA and plots labelled words. *Companion notes: W7 §7–§10 (One-Hot Encoding; Word2Vec; GloVe; Contextual Embeddings).*
+:::
+
 ::: {.notes}
-The vectors that token ids become are not hand-made: they are parameters, trained by exactly the same loop as every other weight. A useful way to see this is that a lookup in $E$ is the same thing as multiplying a one-hot vector by a matrix, so the embedding is just a linear layer with a very sparse input. In ML Lecture 11 we met this as "embeddings as a learned input head", and word2vec and GloVe are the same matrix trained on its own before transformers made it part of the model. The output of this step, an $n \times d$ matrix with one row per token, is what every transformer block takes in and gives back.
+The vectors that token ids become are not hand-made: they are parameters, trained by exactly the same loop as every other weight. A useful way to see this is that a lookup in $E$ is the same thing as multiplying a one-hot vector by a matrix, so the embedding is just a linear layer with a very sparse input. In ML Lecture 11 we met this as "embeddings as a learned input head", and word2vec and GloVe are the same matrix trained on its own before transformers made it part of the model. The output of this step, an $n \times d$ matrix with one row per token, is what every transformer block takes in and gives back. The second fold tells the story before transformers: why one-hot vectors cannot express similarity, and how word2vec and GloVe learned a space in which they can — still the right tool when we need cheap, fixed word vectors.
 :::
 
 ## Step 3, ingredient one — self-attention, from block 06
@@ -165,7 +201,7 @@ Without the MLP, a stack of attentions is a stack of weighted averages — linea
 :::
 
 ::: {.notes}
-The table answers "why is each piece there", and the two sentences under it are the two ablations worth remembering; the notebook's exercises run both. A fact that surprises most people is that roughly two-thirds of a transformer's parameters sit in the MLPs, not in attention — attention decides where information flows, but the MLPs do most of the computing on it. Layer norm differs from block 04's batch norm in one way that matters here: it normalises across the features of a single token, so it needs no batch statistics and copes with sequences of any length. The pre-norm versus post-norm distinction and the parameter arithmetic are in the fold.
+The table answers "why is each piece there", and the two sentences under it are the two ablations worth remembering; the notebook's exercises run them on a small copy task — remove the residuals, remove layer norm, remove the MLP — and compare training stability, final loss and gradient sizes. A fact that surprises most people is that roughly two-thirds of a transformer's parameters sit in the MLPs, not in attention — attention decides where information flows, but the MLPs do most of the computing on it. Layer norm differs from block 04's batch norm in one way that matters here: it normalises across the features of a single token, so it needs no batch statistics and copes with sequences of any length. The pre-norm versus post-norm distinction and the parameter arithmetic are in the fold.
 <!-- Five minutes at most. -->
 :::
 
@@ -189,9 +225,9 @@ $\text{head}_i$: an attention with its own $W^Q_i, W^K_i, W^V_i$, each $h$ times
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the equations, the head dimension, and why the √d_k"}
 $$\text{head}_i = \text{softmax}\!\left(\frac{(XW_i^Q)(XW_i^K)^\top}{\sqrt{d_k}}\right) XW_i^V, \qquad \mathrm{MHA}(X) = [\text{head}_1; \dots; \text{head}_h]\,W^O$$
 
-with $W_i^Q, W_i^K \in \mathbb{R}^{d \times d_k}$, $W_i^V \in \mathbb{R}^{d \times d_v}$, $W^O \in \mathbb{R}^{h d_v \times d}$ and, by convention, $d_k = d_v = d/h$ (BERT-base: $768/12 = 64$). Because each head is $h$ times narrower, the total projection parameters stay at $4d^2$ regardless of $h$ — the "split into heads" is a reshape, not extra capacity in parameters; what multiplies is the number of *different similarity functions* the layer can express. ML L12 put it as: one head is a layer with one hidden unit; heads are the hidden units.
+with $W_i^Q, W_i^K \in \mathbb{R}^{d \times d_k}$, $W_i^V \in \mathbb{R}^{d \times d_v}$, $W^O \in \mathbb{R}^{h d_v \times d}$ and, by convention, $d_k = d_v = d/h$ (BERT-base: $768/12 = 64$). Because each head is $h$ times narrower, the total projection parameters stay at $4d^2$ regardless of $h$ — the "split into heads" is a reshape, not extra capacity in parameters; what multiplies is the number of *different similarity functions* the layer can express. ML L12 put it as: one head is a layer with one hidden unit; heads are the hidden units. Why heads rather than simply more attention layers: heads are several similarity functions applied to the **same** input **in parallel**, each in its own subspace; extra layers apply one function to the output of the last, in series. Transformers use both — width through heads, depth through blocks.
 
-*Why divide by $\sqrt{d_k}$:* if the entries of $q$ and $k$ are independent with mean 0 and variance 1, then $\mathrm{Var}(q^\top k) = \sum_{i=1}^{d_k}\mathrm{Var}(q_i k_i) = d_k$. For $d_k = 64$ the raw scores have standard deviation 8, the softmax saturates towards a one-hot, and its gradient — $\alpha_j(\delta_{jk} - \alpha_k)$, the same Jacobian as in block 03's fold — goes to zero. Dividing by $\sqrt{d_k}$ restores unit variance and keeps the softmax in the regime where it still learns. Forgetting the scale factor is the classic from-scratch bug: training stalls with spiky attention maps. *Companion notes: W7 §Self-Attention Mechanism (Why Scale by √d_k); W8 §Multi-Head Attention.*
+*Why divide by $\sqrt{d_k}$:* if the entries of $q$ and $k$ are independent with mean 0 and variance 1, then $\mathrm{Var}(q^\top k) = \sum_{i=1}^{d_k}\mathrm{Var}(q_i k_i) = d_k$. For $d_k = 64$ the raw scores have standard deviation 8, the softmax saturates towards a one-hot, and its gradient — $\alpha_j(\delta_{jk} - \alpha_k)$, the same Jacobian as in block 03's fold — goes to zero. Dividing by $\sqrt{d_k}$ restores unit variance and keeps the softmax in the regime where it still learns. Dividing by $d_k$ instead would overshoot: the variance becomes $1/d_k$, the scores all sit near zero, and the attention is almost uniform — a plain average again. Forgetting the scale factor is the classic from-scratch bug: training stalls with spiky attention maps. *Companion notes: W7 §Self-Attention Mechanism (Why Scale by √d_k); W8 §Multi-Head Attention.*
 :::
 
 ::: {.notes}
@@ -228,7 +264,7 @@ This is the one piece the ML course did not cover. The argument takes a sentence
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the sinusoidal encoding, drawn"}
 $$P_{\text{pos},\,2i} = \sin\!\left(\frac{\text{pos}}{10000^{2i/d}}\right), \qquad P_{\text{pos},\,2i+1} = \cos\!\left(\frac{\text{pos}}{10000^{2i/d}}\right)$$
 
-Each pair of dimensions is a wave of a different frequency: low dimensions vary fast with position, high dimensions slowly, so every position gets a unique fingerprint — a smooth analogue of a binary counter. The useful property: for a fixed offset $k$, $P_{\text{pos}+k}$ is a *linear* function of $P_{\text{pos}}$ (a rotation, by the angle-addition identities), so a head can learn "attend three tokens back" with a single matrix. Learned embeddings drop this and cannot extrapolate beyond the training length; RoPE applies the rotation inside the attention score instead of adding to $X$, which is why it extrapolates better and is the current default.
+Each pair of dimensions is a wave of a different frequency: low dimensions vary fast with position, high dimensions slowly, so every position gets a unique fingerprint — a smooth analogue of a binary counter. The useful property: for a fixed offset $k$, $P_{\text{pos}+k}$ is a *linear* function of $P_{\text{pos}}$ (a rotation, by the angle-addition identities), so a head can learn "attend three tokens back" with a single matrix. Learned embeddings drop this and cannot extrapolate beyond the training length; RoPE applies the rotation inside the attention score instead of adding to $X$, which is why it extrapolates better and is the current default. Why *add* $P$ rather than concatenate it: concatenation would widen every vector and every weight matrix; adding keeps $d$ fixed, and in a high-dimensional space the model can learn to keep position and content in nearly separate directions anyway.
 
 ```{python}
 #| echo: false
@@ -318,8 +354,27 @@ Since $e^{-\infty} = 0$, position $i$'s row of attention weights is supported on
 The **encoder–decoder** (original transformer, T5, BART, Whisper) keeps both stacks: the decoder block gains a third sub-layer, *cross-attention*, whose queries come from the decoder and whose keys and values come from the encoder output — exactly the Bahdanau attention of block 06, inside a transformer. It is the natural fit when input and output are different sequences (translation, speech → text, document → summary). Decoder-only models now do most of those jobs too, by concatenating input and output into one sequence, which is why the encoder–decoder family has become the minority. *Companion notes: W8 §Masked Self-Attention; §The Transformer Decoder; §Transformer Architectural Variants.*
 :::
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: an encoder classifier end to end — sentiment, logits, id2label"}
+*The task.* Sentiment analysis labels short texts as negative, neutral or positive — tweets about a firm, open survey answers, statements about an institution. Before transformers this was a many-to-one RNN (block 06): read the text, classify from the last state $h_T$. With an encoder, the classifier reads the final-layer `[CLS]` vector $z_{\text{CLS}} \in \mathbb{R}^{d}$ and applies one linear layer, $\text{logits} = z_{\text{CLS}} W + b$ with $W \in \mathbb{R}^{d \times 3}$, then a softmax.
+
+*Worked numbers.* For "I believe that the EU is trustworthy." suppose the logits are $(-1.2,\ 0.3,\ 2.1)$. Then $e^{-1.2} = 0.30$, $e^{0.3} = 1.35$, $e^{2.1} = 8.17$, the sum is $9.82$, and the probabilities are $(0.03,\ 0.14,\ 0.83)$. The model's `config.id2label` maps index 2 to `"positive"`.
+
+```python
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, pipeline
+name  = "distilbert-base-uncased-finetuned-sst-2-english"      # fine-tuned; two classes, NEGATIVE/POSITIVE
+tok   = AutoTokenizer.from_pretrained(name)
+model = AutoModelForSequenceClassification.from_pretrained(name)
+x     = tok("I believe that the EU is trustworthy.", return_tensors="pt")
+probs = model(**x).logits.softmax(dim=-1)                       # logits → probabilities
+print(model.config.id2label[int(probs.argmax())], probs)        # index → label name
+pipeline("text-classification", model=name)("I believe that the EU is trustworthy.")  # all of it, one line
+```
+
+The `pipeline` one-liner is the quickest way to try a checkpoint; the explicit version is what you need to batch, evaluate and fine-tune. Standard practice sets are SST-2 (movie-review sentences) and IMDB (25,000 training and 25,000 test reviews). *Companion notes: W7 §12 (Sentiment Analysis with RNNs); W8 §9 (Fine-tuning BERT for Downstream Tasks).*
+:::
+
 ::: {.notes}
-ML Lecture 12 mentioned the causal mask in one bullet; here it becomes the organising distinction. The sentence to remember is that the difference between BERT and GPT is a triangle of minus-infinities. An encoder's output is one contextual vector per token, plus a `[CLS]` summary vector for the whole input; a decoder's output at position $t$ is a probability distribution over the next token. Everything else — bidirectional versus causal, understanding versus generation, which pretraining objective — follows from whether each token is allowed to look to its right. The encoder–decoder family (T5, Whisper) is the third option, in the fold; it is still common in theses, but we do not need to draw it.
+ML Lecture 12 mentioned the causal mask in one bullet; here it becomes the organising distinction. The sentence to remember is that the difference between BERT and GPT is a triangle of minus-infinities. An encoder's output is one contextual vector per token, plus a `[CLS]` summary vector for the whole input; a decoder's output at position $t$ is a probability distribution over the next token. Everything else — bidirectional versus causal, understanding versus generation, which pretraining objective — follows from whether each token is allowed to look to its right. The encoder–decoder family (T5, Whisper) is the third option, in the fold; it is still common in theses, but we do not need to draw it. The second fold walks one encoder classification from text to label — logits, softmax, `id2label` — which is the whole of what a fine-tuned classifier does at prediction time.
 :::
 
 ## How it is trained: the label is the data
@@ -353,8 +408,35 @@ hide 15% of tokens; cross-entropy on the hidden ones only; the model may look bo
 
 Same loop as block 03: forward, cross-entropy, backward, Adam. Only the model and the data are new.
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why encoders look right, what BERT read, and perplexity"}
+*Why look both ways?* Fill the gap: "I am ___." — almost anything fits (happy, tired). "I am ___ hungry." — now it must be an adverb (very, not). "I am ___ hungry, and I could eat half a pig." — now it is "so" or "very", never "not". The words **after** the gap carried most of the information. In forecasting the future is unknown, so a model may only look left; in understanding a finished text the right-hand context is available and informative, which is why encoders (and bidirectional RNNs before them) read both ways.
+
+*BERT's pretraining.* BooksCorpus plus English Wikipedia (about 3.3 billion words), no labels. 15% of tokens are chosen for prediction; of those, 80% are replaced by `[MASK]`, 10% by a random token and 10% left unchanged, so the model cannot learn that only `[MASK]` positions matter (at fine-tuning time there are none).
+
+*The decoder's targets* are the input shifted by one: for the sequence `the committee rejected the amendment`, the inputs are its first four tokens and the targets its last four, one prediction per position. The same construction — slide a window along a long text, target = window shifted by one — produces the training pairs of the block-06 character RNN.
+
+*Perplexity* is how language-model loss is reported: the exponential of the average next-token cross-entropy,
+$$\mathrm{PPL} = \exp\!\Big(-\frac{1}{T}\sum_{t} \log \hat{p}_\theta(x_{t+1} \mid x_{\le t})\Big).$$
+Read it as "the model is as unsure as if it chose uniformly among PPL tokens at each step". A perfect model has PPL 1; a model that guesses uniformly over a vocabulary of $V$ tokens has PPL $V$ (28 for the 2025 lab's character model; 50,257 for GPT-2's tokens), so a character model going from 27 to 10 has learned a lot. Perplexities are only comparable between models with the **same tokeniser** and test text. In bits, $\log_2 \mathrm{PPL}$ is the cross-entropy per token (*bits per character* for a character model). *Companion notes: W7 §12 (Bidirectional RNNs; Pretraining Task: Masked Language Modelling); W8 §9 (Architecture and Pretraining).*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: generating text, one token at a time"}
+A decoder writes autoregressively. Given a prompt $x_{1:t}$:
+
+1. run the model, take the logits $z \in \mathbb{R}^V$ at the last position;
+2. turn them into a distribution, $p = \mathrm{softmax}(z / \tau)$, with **temperature** $\tau$;
+3. choose the next token $x_{t+1}$ from $p$; append it to the input;
+4. repeat until an end-of-sequence token or a length limit.
+
+*Choosing the token.* **Greedy**: the arg-max ($\tau \to 0$, `do_sample=False`) — deterministic and the right default for annotation, but prone to repetition. **Sampling**: draw from $p$; $\tau < 1$ sharpens the distribution, $\tau > 1$ flattens it. **Top-$k$**: sample only among the $k$ most likely tokens. **Nucleus (top-$p$)**: sample among the smallest set of tokens whose probabilities sum to $p$, e.g. 0.9. **Beam search**: keep the $b$ highest-scoring partial outputs (sum of log-probabilities) and extend each — the standard for translation and summarisation, rare for chat.
+
+*Worked numbers.* Logits $(2, 1, 0)$ give $p = (0.67, 0.24, 0.09)$ at $\tau = 1$, $(0.87, 0.12, 0.02)$ at $\tau = 0.5$ and $(0.51, 0.31, 0.19)$ at $\tau = 2$.
+
+This *generation-time* temperature is a sampling knob; it is not the calibration *temperature scaling* of block 09, which divides the logits of a trained classifier by a fitted constant. Training feeds the model the true previous tokens (teacher forcing, block 06); generation feeds it its own. *Companion notes: W9 §1 (Temperature and Variability); W8 §1 (beam search).*
+:::
+
 ::: {.notes}
-Three things we already have meet here: cross-entropy from block 03, self-supervision from ML Lecture 12's "the label is the data", and the causal mask from the previous slide. The mask is what makes next-token training a single parallel forward pass rather than $T$ sequential ones: every position predicts its successor at once, and none can peek at its own answer. Because the labels come for free, the training set can be most of the public internet — and that, more than the architecture, is where the capability comes from. That sets up the scale and pretraining slides.
+Three things we already have meet here: cross-entropy from block 03, self-supervision from ML Lecture 12's "the label is the data", and the causal mask from the previous slide. The mask is what makes next-token training a single parallel forward pass rather than $T$ sequential ones: every position predicts its successor at once, and none can peek at its own answer. Because the labels come for free, the training set can be most of the public internet — and that, more than the architecture, is where the capability comes from. Two folds complete the picture: why an encoder is allowed to look right, and perplexity, the number in which language-model loss is usually reported; then how a trained decoder actually writes text, one sampled token at a time. That sets up the scale and pretraining slides.
 :::
 
 ## Three families, one table
@@ -367,8 +449,40 @@ Three things we already have meet here: cross-entropy from block 03, self-superv
 
 For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.** Block 08 is about the second row.
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the BERT family, domain checkpoints, and distillation"}
+Most encoders you will meet are BERT with one thing changed:
+
+| Variant | What it changes |
+|---|---|
+| RoBERTa | same architecture, ten times more data, longer training, no next-sentence task, dynamic masking |
+| ALBERT | shares parameters across layers and factorises the embedding: far fewer parameters |
+| SpanBERT | masks contiguous spans rather than single tokens: better for question answering and coreference |
+| DistilBERT | a 6-layer student trained to imitate BERT-base: 40% smaller, 60% faster, ~97% of its accuracy |
+| DeBERTa | separates content and position in attention: strong default for classification |
+| domain models | the same recipe on domain text: SciBERT (papers), BioBERT / ClinicalBERT / BlueBERT (biomedical), ClimateBERT (climate disclosures), legal and financial BERTs; mBERT and XLM-R for many languages |
+
+*Knowledge distillation* trains a small **student** on the soft output probabilities of a large **teacher** (often with a softened softmax, $\mathrm{softmax}(z/\tau)$ with $\tau > 1$) as well as on the true labels; the soft targets carry more information per example than one-hot labels ("this is mostly positive, a little neutral"). It is how most small, fast checkpoints are made.
+
+*Picking one for a thesis:* the domain model if one exists for your text and language, otherwise a multilingual or general encoder of the right size; check the model card for training data, language coverage and licence (block 08). *Companion notes: W8 §9 (BERT Variants and Legacy).*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: T5's text-to-text framing, and the NLP task zoo by family"}
+T5 (Raffel et al. 2020) casts **every** task as text in, text out, with the task named by a prefix: `"translate English to German: …"`, `"summarize: …"`, `"cola sentence: …"` (answer `acceptable`), even regression as a number written in text. One encoder–decoder, one loss (cross-entropy on the output tokens), one training loop for all tasks; pretrained by *span corruption* — delete random spans, reconstruct them. The task prefix is an early form of prompting (block 08).
+
+| Task | Typical family |
+|---|---|
+| document / sentence classification, sentiment, natural-language inference (does sentence B follow from A?) | encoder |
+| token tagging: named-entity recognition, part-of-speech | encoder |
+| extractive question answering (find the answer span) | encoder |
+| translation, summarisation, speech → text | encoder–decoder (or decoder) |
+| open-ended generation, dialogue, zero/few-shot anything | decoder |
+| text ↔ image: captioning, retrieval, text-to-image | a text encoder paired with a vision model (ViT slide) |
+
+*Companion notes: W7 §2 (Common NLP Tasks); W8 §8 (Transformer Architectural Variants).*
+:::
+
 ::: {.notes}
-This is the decision table the try-it exercise uses, and it is best read by the "use it for" column. The rule of thumb at the bottom comes with a caveat: with a few thousand labels, a fine-tuned encoder is still usually the cheapest and most reproducible classifier for policy text. With few or no labels, a decoder LLM, prompted or lightly tuned, wins. The thesis clinic sees both situations every week, and the right choice usually follows from what labels we have rather than from which model is newest.
+This is the decision table the try-it exercise uses, and it is best read by the "use it for" column. The rule of thumb at the bottom comes with a caveat: with a few thousand labels, a fine-tuned encoder is still usually the cheapest and most reproducible classifier for policy text. With few or no labels, a decoder LLM, prompted or lightly tuned, wins. The thesis clinic sees both situations every week, and the right choice usually follows from what labels we have rather than from which model is newest. The two folds are reference material for reading model cards: which BERT variant changes what, how distillation makes small models, T5's text-to-text trick, and which family serves which NLP task.
 :::
 
 ## Scale: what the numbers on a model card mean
@@ -420,7 +534,7 @@ But it is all **matrix multiplies with no sequential dependency** — the RNN's 
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the complexity table, memory, and what long-context models do about it"}
-Per block, for sequence length $n$ and width $d$: projections $O(nd^2)$, scores and weighted sum $O(n^2 d)$, MLP $O(nd^2)$ — total $O(n^2 d + nd^2)$. Compared with an RNN ($O(nd^2)$ but $O(n)$ sequential steps, path length $O(n)$ between distant tokens) and a 1-D CNN ($O(knd^2)$, path length $O(\log_k n)$), self-attention has path length $O(1)$ and sequential depth $O(1)$: any two tokens interact in one step, and all steps run in parallel. That is the inductive-bias story of block 06 in cost terms.
+Per block, for sequence length $n$ and width $d$: projections $O(nd^2)$, scores and weighted sum $O(n^2 d)$, MLP $O(nd^2)$ — total $O(n^2 d + nd^2)$. Compared with an RNN ($O(nd^2)$ but $O(n)$ sequential steps, path length $O(n)$ between distant tokens) and a 1-D CNN ($O(knd^2)$, path length $O(n/k)$ with ordinary kernels, $O(\log_k n)$ with dilated ones — block 06's convolution fold), self-attention has path length $O(1)$ and sequential depth $O(1)$: any two tokens interact in one step, and all steps run in parallel. That is the inductive-bias story of block 06 in cost terms.
 
 *Memory* is usually the binding constraint, not time: the $n \times n$ attention weights must be kept for backprop. For a 12-layer, 12-head model at $n = 2{,}048$ in 16-bit, that is $12 \times 12 \times 2048^2 \times 2$ bytes ≈ 1.2 GB before activations and gradients. **FlashAttention** computes exact attention in tiles without ever materialising the full matrix, and is why `torch.nn.functional.scaled_dot_product_attention` is the thing to call. Sparse, sliding-window and linear-attention variants trade exactness for $O(n)$; current 100k+-context models combine FlashAttention, RoPE and very large GPUs. For your thesis the practical limits are the checkpoint's trained context length and your GPU's memory, in that order. *Companion notes: W8 §Properties of Self-Attention (complexity table); §Computational Considerations.*
 :::
@@ -442,8 +556,19 @@ So the workflow for *every* applied project is two-stage:
 You will not train a transformer. You will choose one and adapt it. The skill is choosing well and adapting cheaply — and that is the same transfer-learning move as block 05's pretrained ResNet.
 :::
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the transformer training recipe"}
+What the pretraining runs — and any from-scratch block in the notebook — use on top of block 04's defaults:
+
+- **Warm-up, then decay.** The original paper's schedule is $\eta(s) = d^{-1/2} \min\big(s^{-1/2},\ s \cdot w^{-3/2}\big)$ for step $s$: linear increase for $w$ warm-up steps (4,000 in the paper), then decay as $1/\sqrt{s}$. Most current runs use linear warm-up then cosine decay. Warm-up matters because at the start Adam's second-moment estimates rest on very few gradients and are noisy, and post-norm transformers in particular diverge if the first updates are large; pre-norm (fold on "What each piece is for") makes them less sensitive but not immune.
+- **Dropout placement**, $p = 0.1$: on the attention weights, on the output of each sub-layer before the residual add, and on the embeddings. Many large decoders now train with no dropout at all — with one pass over trillions of tokens, there is little to overfit.
+- **Label smoothing**, $\epsilon = 0.1$: replace the one-hot target by $1 - \epsilon$ on the true token and $\epsilon/(K-1)$ spread over the others (with $K = 5$: $(0.025, 0.025, 0.9, 0.025, 0.025)$). It discourages extreme logits; it hurts perplexity a little and helped translation quality in the original paper.
+- **AdamW** with $\beta_2 = 0.95$–$0.98$, weight decay ~0.1, gradient clipping at norm 1.0, Xavier-style initialisation, mixed precision (block 09).
+
+Transformers are unusually sensitive to the learning rate: a value that is fine for a CNN can make the loss spike and never recover. When fine-tuning (block 08) the typical rate is $10^{-5}$–$5 \times 10^{-5}$, with a short warm-up. *Companion notes: W7 §13 (Label Smoothing; Dropout in NLP); W8 §8 (The Transformer Architecture).*
+:::
+
 ::: {.notes}
-This should feel like a relief, not a limitation. In block 05 we already accepted that we download a pretrained ResNet and swap its head; this is the same decision for text, with more adaptation options because the models are bigger and labelled data is scarcer. To give a sense of the floor: fine-tuning BERT-base on 5,000 labelled paragraphs takes minutes on the Hertie GPU. Block 08 is about choosing among the adaptation options.
+This should feel like a relief, not a limitation. In block 05 we already accepted that we download a pretrained ResNet and swap its head; this is the same decision for text, with more adaptation options because the models are bigger and labelled data is scarcer. To give a sense of the floor: fine-tuning BERT-base on 5,000 labelled paragraphs takes minutes on the Hertie GPU. Block 08 is about choosing among the adaptation options. The fold collects the training recipe the pretrained checkpoints were made with — warm-up, dropout, label smoothing — because the same learning-rate sensitivity bites when we fine-tune.
 :::
 
 ## Images are sequences too: the vision transformer
@@ -455,7 +580,9 @@ Cut a $224 \times 224$ image into $16 \times 16$ patches → 196 patches → fla
 - the point: **the same block works on pixels, audio, proteins, time series** — tokenise, then transform
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: ViT numbers, data hunger, and the hybrids"}
-Patch extraction: $N = HW/P^2$ patches, each flattened to $P^2 C$ numbers and projected by $E \in \mathbb{R}^{P^2 C \times d}$ — a strided $P \times P$ convolution, the one convolution the model keeps. ViT-B/16 is BERT-base's shape (12 blocks, $d = 768$, 86M parameters). Pretrained on ImageNet-1k (1.3M images) ViT-L/16 trails ResNet-152 (77.9% vs 79.6% top-1); on JFT-300M it leads (87.8% vs 86.4%). DeiT closes the gap with heavy augmentation and distillation from a CNN; Swin brings locality back with windowed attention; DINO and MAE pretrain ViTs self-supervised (MAE masks 75% of patches and reconstructs them — BERT for pixels). For a satellite-imagery thesis the practical advice has not changed: start from a pretrained backbone, CNN or ViT, and fine-tune. *Companion notes: W8 §Vision Transformer (ViT).*
+Patch extraction: $N = HW/P^2$ patches, each flattened to $P^2 C$ numbers and projected by $E \in \mathbb{R}^{P^2 C \times d}$ — a strided $P \times P$ convolution, the one convolution the model keeps. ViT-B/16 is BERT-base's shape (12 blocks, $d = 768$, 86M parameters). Pretrained on ImageNet-1k (1.3M images) ViT-L/16 trails ResNet-152 (77.9% vs 79.6% top-1); on JFT-300M it leads (87.8% vs 86.4%). DeiT closes the gap with heavy augmentation and distillation from a CNN; Swin brings locality back with windowed attention; DINO and MAE pretrain ViTs self-supervised (MAE masks 75% of patches and reconstructs them — BERT for pixels). For a satellite-imagery thesis the practical advice has not changed: start from a pretrained backbone, CNN or ViT, and fine-tune.
+
+The same block reaches beyond single modalities. **CLIP** (2021) trains a ViT image encoder and a text encoder together on 400 million image–caption pairs, pulling matching pairs together and pushing mismatched ones apart (a *contrastive* loss); the shared space gives zero-shot image classification, image search by text, and the text side of text-to-image models (DALL·E and successors). Multimodal LLMs (GPT-4V, Gemini, LLaVA) feed ViT patch embeddings into a decoder as if they were tokens. **AlphaFold 2** (2021) applies attention over amino-acid sequences and residue pairs to predict pairwise distances and angles, and from them a protein's 3-D structure — the result that made "tokenise, then transform" a scientific method, with drug and rare-disease research as the motivating use. *Companion notes: W8 §Vision Transformer (ViT).*
 :::
 
 ::: {.notes}
@@ -507,7 +634,7 @@ What to show (10 minutes):
 4. flip the mask: show BERT's full attention matrix next to GPT-2's lower triangle on the same sentence
 
 ::: {.notes}
-The demo is about recognition, not coding: each cell corresponds to one box of the pipeline slide — tokenise, embed, block, mask. The attention heatmap is the moment to watch for: a clean diagonal offset by one is a head that attends to the previous token, and nobody told the model to learn it. The parameter count makes the scale slide concrete, and the side-by-side attention matrices make the causal triangle visible. The notebook continues on its own with a from-scratch block, the ablation exercises and a BERT fine-tune on policy text, which is the bridge into block 08.
+The demo is about recognition, not coding: each cell corresponds to one box of the pipeline slide — tokenise, embed, block, mask. The attention heatmap is the moment to watch for: a clean diagonal offset by one is a head that attends to the previous token, and nobody told the model to learn it. The parameter count makes the scale slide concrete, and the side-by-side attention matrices make the causal triangle visible. The notebook continues on its own with a from-scratch block, the ablation exercises and a small DistilBERT fine-tune on SST-2 movie-review sentences, which is the bridge into block 08; fine-tuning on policy text is the block-08 notebook.
 <!-- Let the room spot the diagonal before naming it. If short on time, drop step 4. -->
 :::
 
@@ -538,7 +665,7 @@ The exercise applies the family table to six tasks, adapted from the 2024 "which
 - **Block 08 takes the chosen checkpoint and adapts it.** Fine-tuning, LoRA, prompting and RAG are all ways of changing — or not changing — the parameters of the block you just drew; the training loop is block 03's, with most of $\theta$ frozen.
 - **Block 09 returns to two things said here:** attention is not explanation (what is), and item 3 of the try-it (when not to use any of this).
 
-**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (BPE; the embedding matrix; the MLP, layer norm and parameter count; the multi-head equations and $\sqrt{d_k}$; sinusoidal encodings; the causal mask and cross-attention; GPT-2's parameter budget; complexity and FlashAttention; ViT); notebook `07_transformers.ipynb` (tokenisers; a BERT's heads; parameter counting; a from-scratch block with ablations; a small fine-tune); companion notes W7 §Text Preprocessing, §Word Embeddings, §The Transformer Architecture and W8 §Multi-Head Attention through §Computational Considerations. Further reading: `readings/02_day-2/READINGS.md#07`.
+**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (BPE; what a tokeniser returns; the embedding matrix; word2vec and GloVe; the MLP, layer norm and parameter count; the multi-head equations and $\sqrt{d_k}$; sinusoidal encodings; the causal mask and cross-attention; an encoder classifier end to end; masking, perplexity and generation; the BERT family and T5; GPT-2's parameter budget; complexity and FlashAttention; the training recipe; ViT, CLIP and AlphaFold); notebook `labs/02_day-2/07_transformers.ipynb` (tokenisers; a BERT's heads; parameter counting; a from-scratch block with ablations; a small fine-tune); self-study lab `lab-series/lab-09_transformers.ipynb`; handout `extras/text-as-data/` (classical preprocessing, bag of words, tf-idf); companion notes W7 §Text Preprocessing, §Word Embeddings, §Contextual Embeddings, §The Transformer Architecture and W8 §Multi-Head Attention through §Computational Considerations. Further reading: `readings/02_day-2/READINGS.md#07`.
 
 ::: {.notes}
 With this block the core of the workshop is complete: the training loop, the fixes that make it work, the inductive biases, and the one architecture that dominates current practice. Everything after this is practice — how to use these models well on our own data, and when not to use them at all. If one thing from today should stick, it is the drawing of the block and the triangle that separates encoders from decoders.

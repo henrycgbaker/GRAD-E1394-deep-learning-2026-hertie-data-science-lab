@@ -2,9 +2,11 @@
 
 Complementary, self-paced notebooks for the Day 1 blocks. Not required; bring questions to the ML Clinic.
 
-| Block | Notebook | Source being ported |
+| Block | Notebook | What it covers |
 |---|---|---|
-| 02 Recap & what's different | `02_from-ml-to-dl.ipynb` | 2025 lab 2 (FFNN in PyTorch; TF/JAX dropped) |
-| 03 Training loop & backprop | `03_training-loop-and-backprop.ipynb` | 2025 lab 2 + PS1 MNIST-from-scratch |
-| 04 Making training work | `04_making-training-work.ipynb` | 2025 lab 3 (TensorBoard, vanishing gradients, Optuna) |
-| 05 CNNs & vision | `05_cnns-and-vision.ipynb` | 2025 labs 4 + 5 (conv from scratch, ResNet, transfer learning) |
+| 02 Recap & what's different | `02_from-ml-to-dl.ipynb` | An MLP as another estimator, in scikit-learn and PyTorch; why standardise; a gradient-boosting baseline |
+| 03 Training loop & backprop | `03_training-loop-and-backprop.ipynb` | Backprop by hand and by autograd, softmax + cross-entropy, gradient checks, the loop on MNIST (and in numpy) |
+| 04 Making training work | `04_making-training-work.ipynb` | Fixing a broken run, gradient norms, batch size, optimisers, initialisation and batch norm, regularisation, Optuna |
+| 05 CNNs & vision | `05_cnns-and-vision.ipynb` | A small CNN vs a fine-tuned ResNet-18 on CIFAR-10, learned filters, convolution by hand, your own images, long-tailed metrics |
+
+The full self-study labs (1–3 hours each, every section of the 2025 labs) are in `lab-series/`; see `lab-series/README.md` for which lab extends which notebook.

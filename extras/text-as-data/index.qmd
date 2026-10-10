@@ -1,0 +1,365 @@
+---
+title: "Text as data: from strings to a tf-idf baseline"
+subtitle: "Deep Learning Workshop 2026 · extras"
+author: "Henry Baker · Hertie School Data Science Lab"
+format:
+  html:
+    theme: [cosmo, ../../_theme/handout.scss]
+    toc: true
+    toc-location: left
+    number-sections: true
+    include-in-header: ../../_theme/include.html
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+---
+
+::: {.callout-note title="Why this is an extra"}
+In the room, text enters the workshop already tokenised: block 07 (*Step 1 — text becomes token ids*) goes straight to subword tokenisers and learned embeddings, and block 09 (*The thesis workflow*) tells you to start every text thesis with a **tf-idf + logistic regression** baseline. The ML course did not cover text features, so nothing in the workshop defines that baseline. This handout does: the vocabulary of text as data, classical preprocessing, bag of words, $n$-grams, tf-idf with a worked example, and the linear classifier that sits on top. It ends where block 07 begins, with word embeddings.
+
+**Who needs it.** Anyone whose thesis classifies, scales or searches documents — manifestos, speeches, laws, court rulings, consultation responses, annual reports, social-media posts — and therefore owes the examiner a classical baseline before any transformer result. Also anyone with fewer than a few hundred labelled documents, for whom the classical pipeline may simply be the answer.
+
+**Prerequisites.** Logistic regression and cross-entropy (ML course; block 02 › *What you know, 2*); train/validation/test splits and leakage (block 04 › *The split, and the one rule*); basic `pandas` and `scikit-learn` (see `extras/python-foundations/`).
+:::
+
+# Text and public policy
+
+Most of what governments, parties and courts produce is text: laws and regulations, parliamentary debates, party manifestos, court rulings, press releases, consultation responses. Social media adds a continuous flood of politically relevant text. Political science and public policy have a long tradition of reading and **coding** such texts by hand — assigning each sentence or document to a category from a codebook. "Text as data" methods automate parts of that coding so that it scales from hundreds of documents to millions, and deep learning is currently the strongest tool for doing so.
+
+Two studies from the 2024 course show the range.
+
+| Study | Corpus and labels | Model | What it is for |
+|---|---|---|---|
+| **Manifesto classification** (Bilbao-Jayo & Almeida, 2018) | Election manifestos annotated by the Manifesto Project: 56 fine-grained categories grouped into **7 policy domains** (external relations; freedom and democracy; political system; economy; welfare and quality of life; fabric of society; social groups) | sentence-level CNN classifier, trained in 7 languages (Spanish, Finnish, Danish, English, German, French, Italian) | scaling hand-coding to new manifestos and new countries |
+| **Climate-risk disclosure** (Friederich et al., 2021) | more than 5,000 corporate annual reports; paragraphs annotated for disclosure of climate-related financial risk | transformer (BERT) document/paragraph classifier | investment decisions; *ex-post* evaluation of disclosure policy |
+
+Both are **supervised text classification**: a human codebook defines the labels, a sample is hand-coded, a model learns the mapping, and the model codes the rest. That is the shape of most text theses in this programme, and it is the shape assumed throughout this handout.
+
+::: {.callout-important}
+**Language is an equity issue.** Most of the world's languages are barely represented in the corpora that pretrained models learn from. A method validated on English manifestos can quietly fail on Danish ones, and a tokeniser trained mostly on English spends several times more tokens per sentence on other languages. Validate per language, and report it.
+:::
+
+## The task zoo
+
+Text classification is one task among many. The common ones, with the model family that usually handles them today (block 07 › *Three families, one table*):
+
+| Task | Input → output | Typical family |
+|---|---|---|
+| sentence / document classification, **sentiment** | text → one label | encoder (or the classical pipeline below) |
+| natural language inference (NLI) | (premise, hypothesis) → entail / neutral / contradict | encoder |
+| named-entity recognition, part-of-speech tagging | text → one label *per token* | encoder |
+| question answering (extractive) | (question, passage) → span | encoder |
+| summarisation, translation | text → text | encoder–decoder or decoder |
+| text completion, dialogue | text → continuation | decoder |
+| image captioning, text-to-image | image ↔ text | multimodal |
+
+*Sentiment analysis* is the textbook classification task: short documents labelled negative / neutral / positive. A neutral example is a post that announces something without expressing an opinion ("Conference returns to Berlin for its 20th year — details at the link"). Policy versions of the task are stance (for/against a bill), tone in parliamentary speech, and trust in institutions.
+
+# The vocabulary of text as data
+
+::: {.callout-note title="Definitions"}
+- **String** — a document as a sequence of characters.
+- **Token** — the unit the string is split into: a word, a punctuation mark, a number, a subword piece or a character, depending on the tokeniser.
+- **Sequence** — the ordered list of tokens; order carries meaning.
+- **Document** — one unit of analysis (a sentence, a paragraph, a speech, a report); its length varies.
+- **Corpus** — the collection of documents, $\mathcal{D} = \{d_1, \dots, d_N\}$.
+- **Vocabulary** — the set of distinct tokens in the corpus, $\mathcal{V}$, of size $|\mathcal{V}|$.
+- **$n$-gram** — a run of $n$ consecutive tokens: "climate" (unigram), "climate risk" (bigram), "net zero target" (trigram).
+- **Embedding** — any map from text to numbers. *Document* embeddings (bag of words, tf-idf, sentence encoders) give one vector per document; *word* embeddings (word2vec, a transformer's embedding matrix) give one vector per token.
+:::
+
+Word frequencies are extremely skewed. **Zipf's law** says that the frequency of the $r$-th most common word falls roughly as
+
+$$
+f(r) \propto \frac{1}{r^{\alpha}}, \qquad \alpha \approx 1 .
+$$
+
+A handful of words ("the", "of", "and") account for a large share of all tokens, while most of the vocabulary appears once or twice. This one fact explains most of the design choices below: why raw counts are dominated by function words (§[Bag of words]), why tf-idf down-weights them (§[tf-idf]), why vocabularies are pruned, and why modern tokenisers split rare words into frequent subword pieces (block 07, BPE fold).
+
+## From strings to integers
+
+Every pipeline, classical or deep, begins the same way:
+
+1. load the documents as strings;
+2. **tokenise** each string into tokens;
+3. build a **vocabulary** that maps each token to an integer index; rare tokens are usually dropped and replaced by a special unknown token `<unk>`;
+4. convert each document into a sequence of indices (for a neural model) or a vector of counts (for a classical one).
+
+For a pretrained model, steps 2–4 are not yours to choose: the tokenizer is part of the model and must be the one it was trained with. For the classical pipeline, they are design decisions, and the next section is about them.
+
+# Classical preprocessing
+
+Before counting, classical pipelines usually normalise the text to shrink the vocabulary, so that counts for the same idea are pooled.
+
+| Step | What it does | Example |
+|---|---|---|
+| **lowercasing** | case-insensitive tokens | "Climate", "CLIMATE" → "climate" |
+| **stop-word removal** | drops very frequent function words from a fixed list | "the", "and", "are", "of" removed |
+| **stemming** | chops inflections off by rule; the result need not be a word | develop, developing, development → *develop*; easily → *easili* |
+| **lemmatisation** | maps each word to its dictionary form (lemma), using a dictionary and the part of speech | drive, drove, driven → *drive*; better → *good*; easily → *easily* |
+| pruning | drops tokens seen in fewer than $k$ documents or in more than a fraction $p$ of them | `min_df=5`, `max_df=0.9` |
+
+Note the difference between the last two text-changing steps. A stemmer (Porter's is the classic) applies suffix-stripping rules, so "easily" becomes the non-word "easili" and "drove" is left alone. A lemmatiser looks words up, so "drove" becomes "drive" but needs to know the word is a verb. (The 2024 slide gave "easily → easili" as an example of lemmatisation; it is the output of a stemmer.)
+
+::: {.callout-warning title="Do not do this before a transformer"}
+Classical preprocessing is for count-based models. A pretrained transformer was trained on raw, cased, punctuated text with its own subword tokeniser; feeding it lowercased, stop-word-stripped, stemmed text puts it out of distribution and removes exactly the cues it uses ("not", "no", "must", capitalised names). Give transformers the text as written. Even for tf-idf, test whether stop-word removal helps: for stance and sentiment, words like "not" and "against" are stop words in many lists and carry the label.
+:::
+
+# Bag of words
+
+The simplest document embedding ignores order and **counts**. For a vocabulary $\mathcal{V}$ the bag-of-words vector of document $d$ is
+
+$$
+\mathbf{x}_d = \big(c_{1,d},\, c_{2,d},\, \dots,\, c_{|\mathcal{V}|,d}\big) \in \mathbb{N}^{|\mathcal{V}|},
+\qquad c_{t,d} = \text{number of times token } t \text{ occurs in } d .
+$$
+
+Stacking the $N$ document vectors as rows gives the **document-term matrix** $X \in \mathbb{N}^{N \times |\mathcal{V}|}$.
+
+A worked example with three sentences and the vocabulary (the, cat, sat, in, hat, with):
+
+| Document | the | cat | sat | in | hat | with |
+|---|---|---|---|---|---|---|
+| "The cat sat." | 1 | 1 | 1 | 0 | 0 | 0 |
+| "The cat sat in the hat." | 2 | 1 | 1 | 1 | 1 | 0 |
+| "The cat with the hat." | 2 | 1 | 0 | 0 | 1 | 1 |
+
+<!-- FIGURE: three sentences dropped into three "bags", with the word tokens shaken out into count columns of a document-term matrix. -->
+
+Four properties follow directly from the definition:
+
+- **sparse** — a document uses a tiny fraction of the vocabulary, so almost every entry is zero (store it as a sparse matrix);
+- **high-dimensional** — $|\mathcal{V}|$ is easily $10^4$–$10^5$;
+- **order-blind** — "the court overturned the ban" and "the ban overturned the court" have identical vectors;
+- **no notion of similarity between words** — "happy" and "joyful" are different coordinates, as unrelated as "happy" and "tax".
+
+Documents are compared with **cosine similarity**, the cosine of the angle between their vectors:
+
+$$
+\cos(\mathbf{x}_a, \mathbf{x}_b) = \frac{\mathbf{x}_a^\top \mathbf{x}_b}{\lVert \mathbf{x}_a\rVert_2\, \lVert \mathbf{x}_b \rVert_2} \in [0, 1] \text{ for count vectors.}
+$$
+
+Dividing by the norms removes document length, so a long speech and a short one on the same topic can still be close.
+
+## $n$-grams, and the vocabulary explosion
+
+Order can be partly recovered by counting $n$-grams as well as single words. With bigrams, "overturned the ban" contributes the features *overturned the* and *the ban*, and the two court sentences above are no longer identical. Bigrams also capture phrases whose meaning is not the sum of the words: "climate risk", "net zero", "not support".
+
+The price is size. With a vocabulary of $|\mathcal{V}|$ unigrams there are up to $|\mathcal{V}|^n$ possible $n$-grams. In practice only a small fraction ever occurs, but the observed count still grows fast: a corpus with 20,000 distinct words routinely has several hundred thousand distinct bigrams, most of them seen once. Each one is a parameter the classifier must estimate from few examples. Three standard controls:
+
+- keep $n \le 2$ (occasionally 3) — `ngram_range=(1, 2)`;
+- drop rare $n$-grams — `min_df=3` or `5`;
+- cap the feature count — `max_features=50_000`, or hash features into a fixed number of buckets (`HashingVectorizer`).
+
+Beyond trigrams the counts are too sparse to learn from; capturing long-range order is the job of sequence models (block 06).
+
+# tf-idf
+
+Raw counts are dominated by the words that are frequent everywhere — exactly the Zipf head — and those words say nothing about what distinguishes one document from another. **tf-idf** (term frequency – inverse document frequency) re-weights each count by how *rare* the token is across the corpus.
+
+For token $t$, document $d$ and a corpus of $N$ documents:
+
+$$
+\text{tf-idf}(t, d) \;=\; \underbrace{\mathrm{tf}(t, d)}_{\text{how much } d \text{ uses } t}\;\times\;\underbrace{\log \frac{N}{\mathrm{df}(t)}}_{\text{how rare } t \text{ is}},
+$$
+
+where $\mathrm{tf}(t,d)$ is the count $c_{t,d}$ (or a variant of it) and the **document frequency** $\mathrm{df}(t) = |\{d \in \mathcal{D} : t \in d\}|$ is the number of documents containing $t$. A word in every document gets weight $\log 1 = 0$; a word in one document in a thousand gets $\log 1000 \approx 6.9$. Each document is then usually rescaled to unit length, $\mathbf{x}_d \leftarrow \mathbf{x}_d / \lVert \mathbf{x}_d \rVert_2$, so that dot products are cosine similarities.
+
+::: {.callout-note collapse="true" title="Derivation: why the logarithm of N / df — idf as information"}
+Pick a document at random from the corpus. The probability that it contains $t$ is $P(t) = \mathrm{df}(t)/N$. The **self-information** (surprisal) of the event "$t$ occurs" is
+
+$$
+I(t) = -\log P(t) = -\log \frac{\mathrm{df}(t)}{N} = \log \frac{N}{\mathrm{df}(t)} = \mathrm{idf}(t).
+$$
+
+So idf is the number of nats (or bits, with $\log_2$) you learn about *which* document you are looking at when you see the word. Observing "the" tells you nothing — every document has it; observing "anthropocene" narrows the field to a handful. tf-idf multiplies this information per occurrence by the number of occurrences, giving a rough measure of how much identifying information token $t$ contributes to document $d$. The argument is a heuristic justification, not a derivation from a probabilistic model of text (Robertson, 2004, discusses what it does and does not justify); its value is that it explains the logarithm and the zero weight for ubiquitous words.
+
+*Companion notes: W7 §TF-IDF.*
+:::
+
+## The variants you will meet
+
+The formula has several conventional variants, and libraries differ in their defaults. Always state which one you used.
+
+| Component | Plain | Common variants |
+|---|---|---|
+| term frequency $\mathrm{tf}(t,d)$ | raw count $c_{t,d}$ | relative: $c_{t,d}/\sum_{t'} c_{t',d}$; binary: $\mathbb{1}[c_{t,d}>0]$; **sublinear**: $1 + \log c_{t,d}$ for $c_{t,d}>0$ |
+| inverse document frequency | $\log \dfrac{N}{\mathrm{df}(t)}$ | **smoothed** (scikit-learn default): $\log \dfrac{1+N}{1+\mathrm{df}(t)} + 1$ |
+| normalisation | none | **L2** per document (scikit-learn default) |
+
+The smoothed idf behaves as if one extra document contained every word, which avoids division by zero for a token unseen in training, and the $+1$ keeps words that appear in every document from being zeroed out entirely. Sublinear tf stops one document that repeats "migration" forty times from dominating; it often helps on long documents such as speeches and reports.
+
+## A worked example
+
+Three manifesto-style sentences, after lowercasing, no stop-word removal:
+
+| | Document |
+|---|---|
+| $d_1$ | "we will cut emissions and cut taxes" |
+| $d_2$ | "we will protect jobs and cut taxes" |
+| $d_3$ | "we will protect the climate" |
+
+**Step 1 — counts and document frequencies** ($N = 3$):
+
+| | we | will | cut | emissions | and | taxes | protect | jobs | the | climate |
+|---|---|---|---|---|---|---|---|---|---|---|
+| $d_1$ | 1 | 1 | 2 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |
+| $d_2$ | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 0 | 0 |
+| $d_3$ | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 1 |
+| df | 3 | 3 | 2 | 1 | 2 | 2 | 2 | 1 | 1 | 1 |
+| $\log(N/\mathrm{df})$ | 0 | 0 | 0.405 | 1.099 | 0.405 | 0.405 | 0.405 | 1.099 | 1.099 | 1.099 |
+
+(Natural logarithms: $\log(3/2) = 0.405$, $\log 3 = 1.099$.)
+
+**Step 2 — multiply** (raw tf × plain idf):
+
+| | we | will | cut | emissions | and | taxes | protect | jobs | the | climate |
+|---|---|---|---|---|---|---|---|---|---|---|
+| $d_1$ | 0 | 0 | **0.811** | **1.099** | 0.405 | 0.405 | 0 | 0 | 0 | 0 |
+| $d_2$ | 0 | 0 | 0.405 | 0 | 0.405 | 0.405 | 0.405 | **1.099** | 0 | 0 |
+| $d_3$ | 0 | 0 | 0 | 0 | 0 | 0 | 0.405 | 0 | **1.099** | **1.099** |
+
+"we" and "will" occur everywhere and vanish. The heaviest weight in each document goes to the word that is used there and nowhere else: *emissions*, *jobs*, *the/climate*. *cut* in $d_1$ gets twice the weight of *cut* in $d_2$ because it occurs twice.
+
+**Step 3 — compare documents.** Cosine similarity on raw counts versus on L2-normalised tf-idf:
+
+| Pair | Raw counts | tf-idf (plain) | tf-idf (scikit-learn defaults) |
+|---|---|---|---|
+| $d_1, d_2$ | 0.76 | 0.33 | 0.66 |
+| $d_1, d_3$ | 0.33 | **0.00** | 0.17 |
+| $d_2, d_3$ | 0.57 | 0.08 | 0.35 |
+
+On raw counts, $d_1$ and $d_3$ look one-third similar purely because both say "we will". Plain tf-idf removes that entirely: the two documents share no informative word. The smoothed scikit-learn idf gives ubiquitous words a weight of 1 rather than 0, so some of the "we will" similarity returns — one reason to inspect `max_df` or a stop-word list on real data.
+
+```{python}
+#| echo: false
+#| fig-width: 5.5
+#| fig-height: 3.2
+import numpy as np, matplotlib.pyplot as plt
+N = 1000
+df = np.arange(1, N + 1)
+plain = np.log(N / df)
+smooth = np.log((1 + N) / (1 + df)) + 1
+fig, ax = plt.subplots()
+ax.plot(df / N, plain, label=r"plain: $\log(N/\mathrm{df})$")
+ax.plot(df / N, smooth, ls="--", label=r"smoothed: $\log\frac{1+N}{1+\mathrm{df}}+1$")
+ax.set_xscale("log")
+ax.set_xlabel("share of documents containing the token, df / N  (log scale)")
+ax.set_ylabel("idf weight")
+ax.set_title("Rare tokens get large weights; ubiquitous ones small or zero", fontsize=10)
+ax.legend(frameon=False, fontsize=9)
+for s in ["top", "right"]:
+    ax.spines[s].set_visible(False)
+plt.tight_layout()
+plt.show()
+```
+
+# A classical classifier baseline
+
+The recipe the 2024 course gave, and that block 09 prescribes as step 1 of every text thesis:
+
+1. tokenise and (optionally) preprocess;
+2. build bag-of-words counts, unigrams and bigrams;
+3. apply tf-idf weighting and L2 normalisation;
+4. fit a linear classifier — **logistic regression** or a linear support-vector machine — on the resulting sparse vectors. (Random forests and gradient boosting also work but are slower on $10^5$ sparse features and rarely better here.)
+
+Why linear? With $|\mathcal{V}| \gg N$ the classes are usually close to linearly separable already, the model trains in seconds, it has one hyperparameter worth tuning (the regularisation strength), and every coefficient is attached to a word you can read.
+
+For $K$ classes, multinomial logistic regression on the tf-idf vector $\mathbf{x}_d$ is the softmax model from the ML course,
+
+$$
+P(y = k \mid \mathbf{x}_d) = \frac{\exp(\mathbf{w}_k^\top \mathbf{x}_d + b_k)}{\sum_{j=1}^{K} \exp(\mathbf{w}_j^\top \mathbf{x}_d + b_j)},
+$$
+
+fitted by minimising cross-entropy plus an L2 penalty $\frac{1}{2C}\sum_k \lVert \mathbf{w}_k \rVert_2^2$ (in scikit-learn, larger $C$ means *less* regularisation). It is exactly a one-layer neural network with a softmax head whose input happens to be tf-idf rather than learned features — the head you will later put on top of a transformer.
+
+```python
+from sklearn.pipeline import make_pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, GroupKFold
+
+pipe = make_pipeline(
+    TfidfVectorizer(ngram_range=(1, 2), min_df=3, sublinear_tf=True),  # fitted inside each fold
+    LogisticRegression(max_iter=2000, class_weight="balanced"),
+)
+search = GridSearchCV(pipe, {"logisticregression__C": [0.1, 1, 10]},
+                      cv=GroupKFold(5), scoring="f1_macro")
+search.fit(train_texts, train_labels, groups=train_party)  # split by party/speaker, not by sentence
+print(search.score(test_texts, test_labels))                # touch the test set once
+```
+
+Four details in those lines matter more than the model:
+
+- **The vectoriser is inside the pipeline**, so vocabulary and idf are learned from the training folds only. Fitting `TfidfVectorizer` on all documents before splitting leaks test-set vocabulary and document frequencies into training.
+- **Group the split** by the unit that generates correlated documents — party, speaker, company, year — as in block 04 › *The split, and the one rule*. Sentences from the same manifesto in train and test inflate every score.
+- **Macro-F1** weights every class equally; with 7 or 56 unbalanced categories, accuracy is dominated by the largest.
+- **`class_weight="balanced"`** reweights the loss by inverse class frequency, a cheap first answer to imbalance.
+
+Reading the model: the largest positive coefficients in $\mathbf{w}_k$ are the $n$-grams that most push a document towards class $k$. Printing the top twenty per class is the fastest sanity check that exists: if the top words for "environment" are party names or the year, the model has learned the split, not the concept.
+
+## The upgrade path
+
+| Rung | Representation | Classifier | When it is worth it |
+|---|---|---|---|
+| 0 | tf-idf $n$-grams | logistic regression / linear SVM | always, as the baseline |
+| 1 | averaged static word embeddings (word2vec, GloVe, fastText) | logistic regression | small $n$, many rare words; a cheap bit of similarity |
+| 2 | **sentence embeddings** from a frozen pretrained encoder | logistic regression | 100–1,000 labels; the best value per hour in 2026 |
+| 3 | zero-/few-shot LLM with a fixed prompt | none (validate on a labelled set) | very few labels; must be measured, not trusted |
+| 4 | fine-tuned encoder (BERT family) or LoRA on a small LLM | trained head | 1,000+ labels, or when rungs 0–3 plateau |
+
+The 2024 slide listed recurrent networks (LSTM) as the next rung after tf-idf; for a 2026 thesis they are skipped in favour of pretrained transformers (block 06, and `extras/rnn-lstm-gru/` for the history). Block 09 › *You have 300 labelled examples. Now what?* turns this ladder into a decision by label count.
+
+# Where this leads: word embeddings
+
+Bag of words and tf-idf represent each word as its own axis. In vector terms, each token is a **one-hot** vector $\mathbf{o}_t \in \{0,1\}^{|\mathcal{V}|}$, and any two different one-hot vectors are orthogonal: $\cos(\mathbf{o}_{\text{happy}}, \mathbf{o}_{\text{joyful}}) = 0 = \cos(\mathbf{o}_{\text{happy}}, \mathbf{o}_{\text{tax}})$. The representation has no notion that some words are alike.
+
+Word embeddings replace the one-hot axis by a dense vector $\mathbf{v}_t \in \mathbb{R}^{m}$, $m$ in the hundreds, learned so that words used in similar contexts get nearby vectors (the *distributional hypothesis*: "you shall know a word by the company it keeps"). Cosine similarity between these vectors then measures relatedness, and directions in the space can carry meaning: the famous analogy $\mathbf{v}_{\text{king}} - \mathbf{v}_{\text{man}} + \mathbf{v}_{\text{woman}} \approx \mathbf{v}_{\text{queen}}$.
+
+The full story — word2vec's skip-gram and CBOW objectives, the softmax over the vocabulary and its gradient, negative sampling, GloVe's co-occurrence loss, and why *contextual* embeddings from transformers superseded static ones — is the fold **"Go deeper: word2vec and GloVe — embeddings before transformers"** on block 07 › *Step 2 — token ids become vectors*, with the complete derivations in the companion notes (W7 §Word Embeddings I–III, §Contextual Embeddings). Block 07's fold *the embedding matrix is a linear layer on one-hot inputs* shows that a transformer's first layer is the same object, trained jointly with the rest of the model.
+
+# Exercises
+
+1. **Counts by hand.** Using the vocabulary (the, cat, sat, in, hat, with), write the bag-of-words vector for "The hat sat in the cat." Which document in the cat table is it identical to, and what does that tell you?
+
+::: {.callout-note collapse="true" title="Answer"}
+Counts: the 2, cat 1, sat 1, in 1, hat 1, with 0 → $(2,1,1,1,1,0)$, identical to "The cat sat in the hat." Bag of words cannot tell who sat in what: order is discarded. Bigrams (*hat sat* vs *cat sat*) would separate them.
+:::
+
+2. **idf.** In a corpus of 10,000 parliamentary speeches, "the" occurs in all of them, "climate" in 100, and "anthropocene" in 5. Compute the plain idf of each (natural log). Then compute the scikit-learn smoothed idf of "the".
+
+::: {.callout-note collapse="true" title="Answer"}
+$\log(10000/10000) = 0$; $\log(100) = 4.61$; $\log(2000) = 7.60$. Smoothed for "the": $\log(10001/10001) + 1 = 1$. The plain version deletes "the"; the smoothed version keeps it with the smallest possible weight.
+:::
+
+3. **Stemmer or lemmatiser?** For each output, say which tool produced it: (a) studies → studi; (b) were → be; (c) policies → polici; (d) mice → mouse.
+
+::: {.callout-note collapse="true" title="Answer"}
+(a) and (c) are stemmer outputs (rule-based suffix stripping, non-words allowed). (b) and (d) need a dictionary of irregular forms, so a lemmatiser.
+:::
+
+4. **Leakage.** A student fits `TfidfVectorizer` on all 2,000 speeches, then splits 80/20 by speech and reports macro-F1 0.91. Name two separate leaks and the fix for each.
+
+::: {.callout-note collapse="true" title="Answer"}
+(i) The vocabulary and idf weights were estimated using the test speeches — fit the vectoriser inside the pipeline on training data only. (ii) Speeches by the same speaker (or party, or debate) appear on both sides of the split, so the model can learn speaker style rather than the concept — split with `GroupKFold`/`GroupShuffleSplit` by speaker or by time. Expect the honest score to be lower.
+:::
+
+5. **Small coding.** Load any labelled policy text dataset you have (or the 20 Newsgroups data in scikit-learn), fit the pipeline above, and print the ten highest-weighted $n$-grams per class. Then refit with `stop_words="english"` and compare macro-F1. Did stop-word removal help?
+
+::: {.callout-note collapse="true" title="Answer"}
+Use `search.best_estimator_.named_steps["tfidfvectorizer"].get_feature_names_out()` and `...["logisticregression"].coef_`, and take `np.argsort(coef[k])[-10:]` for each class $k$. On topic tasks, stop-word removal usually changes macro-F1 by less than a point because idf has already down-weighted those words; on stance or sentiment it can hurt, because "not", "no" and "against" are in the stop list.
+:::
+
+# Further reading
+
+- Grimmer, J., Roberts, M. E., & Stewart, B. M. (2022). *Text as Data: A New Framework for Machine Learning and the Social Sciences*. Princeton University Press.
+- Grimmer, J., & Stewart, B. M. (2013). Text as data: The promise and pitfalls of automatic content analysis methods for political texts. *Political Analysis*, 21(3), 267–297. doi:10.1093/pan/mps028
+- Bilbao-Jayo, A., & Almeida, A. (2018). Automatic political discourse analysis with multi-scale convolutional neural networks and contextual data. *International Journal of Distributed Sensor Networks*, 14(11). doi:10.1177/1550147718811827
+- Friederich, D., Kaack, L. H., Luccioni, A., & Steffen, B. (2021). Automated identification of climate risk disclosures in annual corporate reports. ICML 2021 Workshop on Tackling Climate Change with Machine Learning. arXiv:2108.01415
+- Salton, G., & Buckley, C. (1988). Term-weighting approaches in automatic text retrieval. *Information Processing & Management*, 24(5), 513–523. doi:10.1016/0306-4573(88)90021-0
+- Robertson, S. (2004). Understanding inverse document frequency: On theoretical arguments for IDF. *Journal of Documentation*, 60(5), 503–520. doi:10.1108/00220410410560582
+- Porter, M. F. (1980). An algorithm for suffix stripping. *Program*, 14(3), 130–137.
+- Mikolov, T., Chen, K., Corrado, G., & Dean, J. (2013). Efficient estimation of word representations in vector space. arXiv:1301.3781
+- Zhang, A., Lipton, Z. C., Li, M., & Smola, A. J. *Dive into Deep Learning*, ch. 15 (NLP pretraining) — d2l.ai.
+
+*Companion notes: W7 §Text and Public Policy, §Common NLP Tasks, §Text as Data, §Text Preprocessing (incl. §Further Preprocessing Techniques), §Classical Document Representations (§Bag of Words, §TF-IDF, §Simple NLP Pipeline for Document Classification), §Word Embeddings I: One-Hot Encoding.*

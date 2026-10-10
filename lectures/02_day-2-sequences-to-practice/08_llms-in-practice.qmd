@@ -51,12 +51,12 @@ And two ways to get one:
 ::::
 
 ::: {.notes}
-There are two axes here and both matter for a thesis. The base/instruct/chat axis explains behaviour that is otherwise baffling: ask a base model to "classify this sentence" and it will happily write three more sentences, because continuing text is all it was trained to do. The model's suffix on the Hub tells you which kind you have — `-base`, `-Instruct`, `-Chat`. The open/API axis is a reproducibility question before it is a quality question: open weights can be run, fine-tuned and pinned forever, while an API model can change or disappear underneath you. We name families rather than versions on purpose, because the versions will have moved on by the time you write.
+There are two axes here and both matter for a thesis. The base/instruct/chat axis explains behaviour that is otherwise baffling: ask a base model to "classify this sentence" and it will happily write three more sentences, because continuing text is all it was trained to do. The model's suffix on the Hub tells you which kind you have — `-base`, `-Instruct`, `-Chat`. The open/API axis is a reproducibility question before it is a quality question: open weights can be run, fine-tuned and pinned forever, while an API model can change or disappear underneath you. We name families rather than versions on purpose, because the versions will have moved on by the time you write. Generative image models (GANs, and now diffusion models) are the other family that made headlines; they are outside this block, and their main thesis relevance — synthetic media and deepfakes — comes back under responsible use in block 09.
 :::
 
 ## Where models live: the Hugging Face Hub
 
-The Hub is the registry: weights, tokenizer, model card, licence, and a version hash for every model.
+The Hub is the registry: weights, tokenizer, model card, licence, and a version hash for every model — and the same for datasets (`load_dataset`).
 
 ```python
 from transformers import AutoTokenizer, AutoModelForCausalLM
@@ -82,6 +82,17 @@ A chat model was trained on text wrapped in special tokens that mark roles — i
 ```
 
 The model generates after the final `assistant` header until it emits an end-of-turn token. `apply_chat_template` builds this string for the model you loaded; every family's tokens differ, and sending the wrong format silently degrades a model. The same structure is what the training loss was computed on — only on the assistant's tokens (next slide). *Companion notes: W9 §2.2.*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: saving and sharing your own model"}
+Loading is half the workflow; after a fine-tune you also have to *save* something a committee can reload.
+
+- **`state_dict`, not the whole object.** `torch.save(model.state_dict(), "m.pt")` stores only the tensors; reload by building the same class and calling `load_state_dict`. `torch.save(model, …)` pickles the Python object too, so it breaks when your code or library versions change — avoid it for anything you need in a year.
+- **Hugging Face format.** `model.save_pretrained("dir")` and `tok.save_pretrained("dir")` write weights (as `safetensors`), config and tokenizer together; `from_pretrained("dir")` reloads them. For a LoRA model this saves only the adapter — a few MB — plus a pointer to the base model and its revision.
+- **Sharing.** `model.push_to_hub("you/thesis-classifier", private=True)` creates a versioned repository; every push is a commit with its own hash, which is what you cite. Log in with `huggingface-cli login` or an environment variable — **never** paste an access token into a notebook cell, where it ends up in git history and in anything you share.
+- **Datasets** live on the Hub the same way: `load_dataset(name, revision=…)` pins a corpus as precisely as `from_pretrained` pins a model.
+
+Versioning conventions, model registries and serving belong to `extras/mlops-deployment/`.
 :::
 
 ::: {.notes}
@@ -164,7 +175,7 @@ An aligned model has been shaped to produce answers people *prefer*: helpful, ha
 - it **does** mean the model may refuse or hedge on exactly the texts social scientists study — hate speech, extremist manifestos, propaganda
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the three failure modes alignment targets"}
-*Hallucination* — fluent fabrication: the model's objective rewards plausible continuations, not verified ones; citations, numbers and case law are the classic casualties. *Data-based bias* — the model reproduces the regularities of its corpus, including stereotypes, and preference tuning can mute the surface expression without removing the underlying association. *Harmful content* — present in the training data, suppressed by post-training, recoverable by adversarial prompting. For research use the practical consequence is that every output is a measurement with error, and the error is not random. *Companion notes: W9 §1.*
+*Hallucination* — fluent fabrication: the model's objective rewards plausible continuations, not verified ones; citations, numbers and case law are the classic casualties. *Data-based bias* — the model reproduces the regularities of its corpus, including stereotypes, and preference tuning can mute the surface expression without removing the underlying association. *Harmful content* — present in the training data, suppressed by post-training, recoverable by adversarial prompting. For research use the practical consequence is that every output is a measurement with error, and the error is not random. One concrete rule follows: **a chat model is not a search engine.** Asked for sources, it produces references in the right format whether or not they exist — invented papers, plausible DOIs, links that do not resolve — so every citation an LLM gives you must be checked by hand before it goes near a thesis. Retrieval (later in this block) reduces this, because the model can quote a chunk you supplied, but it does not remove it. *Companion notes: W9 §1.1–1.3.*
 :::
 
 ::: {.notes}
@@ -233,7 +244,7 @@ A `Literal` field is how you stop the model inventing a fourth category. *Compan
 :::
 
 ::: {.notes}
-"A prompt is a specification" is the attitude we want: we write it, version it and test it, exactly as we would a coding scheme for human annotators. Few-shot examples are the most useful tool on this slide for a thesis, and the fold explains why they are also the most fragile — which examples we choose, and their order, can move the results a lot. Chain-of-thought often improves multi-step judgements, but the reasoning the model writes out is not an explanation of how it actually reached the label; treat it as more output, not as insight into the model. Structured output is what turns an LLM into a column in a dataframe, and the demo uses it.
+"A prompt is a specification" is the attitude we want: we write it, version it and test it, exactly as we would a coding scheme for human annotators. Few-shot examples are the most useful tool on this slide for a thesis, and the fold explains why they are also the most fragile — which examples we choose, and their order, can move the results a lot. Chain-of-thought often improves multi-step judgements, but the reasoning the model writes out is not an explanation of how it actually reached the label; treat it as more output, not as insight into the model. Structured output is what turns an LLM into a column in a dataframe, and the demo uses it. Prompting is older than chat models, too: T5 was trained with a task prefix such as `summarize: ` in front of every input, which is the same idea in its simplest form — the instruction is part of the text.
 :::
 
 ## Reproducibility hygiene
@@ -245,8 +256,21 @@ If a committee cannot re-run it, it is not a method. For every LLM result in a t
 - **log everything**: prompt text, examples, schema, every raw output — a prompt is code, so version it
 - **never tune the prompt on the test set** — prompt iteration is training; it needs its own dev split
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: experiment-tracking tools"}
+An experiment tracker is a lab notebook that fills itself in: for every run it stores the **parameters** (model hash, prompt version, learning rate, seed), the **metrics** (per step or per epoch) and the **artefacts** (raw outputs, the confusion matrix, the adapter weights).
+
+| Tool | Strength | Watch out for |
+|---|---|---|
+| MLflow | open source, runs locally (`file:./mlruns`), no account | fewer collaboration features |
+| Weights & Biases | best interface, easy sharing | cloud-hosted: your data and outputs leave your machine — check before logging thesis data |
+| TensorBoard | built into PyTorch; what block 04 used | curves and histograms only, no artefact store |
+| Neptune | team features | paid beyond the free tier |
+
+The minimal MLflow pattern is `with mlflow.start_run(): mlflow.log_param(…); mlflow.log_metric(…, step=…); mlflow.log_artifact(path)`, and `mlflow ui` browses the runs. For a thesis, MLflow with a local store is enough; the demo uses it. Model registries and production monitoring are in `extras/mlops-deployment/`.
+:::
+
 ::: {.notes}
-An API model can be retired by its provider halfway through a thesis, and at that point the result cannot be repeated by anyone, including us; open weights pinned by a hash do not have this problem. Greedy decoding removes deliberate randomness, but hardware and batching can still introduce small differences, which is why we check that repeated runs agree. The last bullet is the one most often violated without noticing. Adjusting the prompt while watching test accuracy is the same leakage we met in ML L08: the prompt is being fitted to the test set, so the test set needs a separate development split in front of it.
+A useful way to see this slide is as a lab notebook for machine learning. Without one, a project ends with files called `model_final.pt`, `model_final_v2.pt` and `model_ACTUAL_final.pt`, and nobody — including us, three months later — can say which prompt or settings produced the number in chapter four. An API model can be retired by its provider halfway through a thesis, and at that point the result cannot be repeated by anyone, including us; open weights pinned by a hash do not have this problem. Greedy decoding removes deliberate randomness, but hardware and batching can still introduce small differences, which is why we check that repeated runs agree. The last bullet is the one most often violated without noticing. Adjusting the prompt while watching test accuracy is the same leakage we met in ML L08: the prompt is being fitted to the test set, so the test set needs a separate development split in front of it.
 :::
 
 ## RAG: give the model the documents
@@ -319,8 +343,24 @@ Fine-tuning changes the weights with your labelled data — the SFT mechanism, o
 - [parameter-efficient]{.emph} fine-tuning (PEFT): freeze the model, train a small add-on — under 1% of the parameters, one GPU, comparable accuracy on most tasks
 :::
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why pretrained features transfer, the PEFT family, and 56 vs 112 GB"}
+*Why freezing most of the model works.* Probing studies of pretrained networks find a gradient from general to specific: lower layers encode surface and syntactic features (word pieces, part of speech, local structure), upper layers encode more task- and context-specific information; in a CNN the same pattern runs from edges and textures to object parts (block 05). Fine-tuning moves the upper layers most. This is an empirical regularity, not a theorem — it is why training only a head or a small add-on is enough for most classification tasks, and why a task far from the pretraining data (a new language, a new modality) needs more of the model to move.
+
+*The PEFT family* (all freeze the pretrained weights):
+
+| Method | What is trained | Typical share | Notes |
+|---|---|---|---|
+| layer freezing | the top layers / the head | 1–10% | simplest; enough when the change is superficial |
+| adapters | small bottleneck MLPs inserted in each block | ~1–4% | adds a little inference latency |
+| prompt / prefix tuning | learned "soft prompt" vectors prepended to the input | < 0.1% | weakest on small models |
+| LoRA | low-rank update $BA$ beside chosen weight matrices | ~0.1–1% | mergeable, so no latency; the default |
+| QLoRA | LoRA on a 4-bit frozen base | same as LoRA | the one that fits a single GPU for 7B+ |
+
+*Two memory figures.* The table on the slide assumes everything is stored in 16-bit: $2 + 2 + 4 = 8$ bytes per parameter, ~56 GB for 7B. Standard mixed-precision training keeps a 32-bit master copy of the weights and 32-bit Adam moments, which gives the ~16 bytes per parameter and ~112 GB that block 09 and the companion notes use. Both are "before activations"; the honest summary is "56–112 GB, which is why nobody in this room does it". *Companion notes: W9 §7.2–7.3; W5 §3.1 (why transfer learning works).*
+:::
+
 ::: {.notes}
-The training loop is block 03's, unchanged; what changes is the bill. Every trainable parameter needs its weight, its gradient and, with Adam from block 04, two more numbers for the running moments — so the optimiser state alone doubles the memory again, and a 7B model needs around 56 GB before we store a single activation. That is the problem, and parameter-efficient fine-tuning is the fix: if only a tiny add-on is trainable, gradients and optimiser state exist only for the add-on. There were several candidates — freezing most layers, adapter modules, prompt tuning — and the one that won is on the next slide.
+The training loop is block 03's, unchanged; what changes is the bill. Every trainable parameter needs its weight, its gradient and, with Adam from block 04, two more numbers for the running moments — so the optimiser state alone doubles the memory again, and a 7B model needs around 56 GB in pure 16-bit (closer to 112 GB with the usual 32-bit master weights, as block 09 counts it) before we store a single activation. That is the problem, and parameter-efficient fine-tuning is the fix: if only a tiny add-on is trainable, gradients and optimiser state exist only for the add-on. There were several candidates — freezing most layers, adapter modules, prompt tuning — and the one that won is on the next slide.
 :::
 
 ## LoRA: a low-rank update on frozen weights
@@ -365,6 +405,22 @@ Trainer(model=model, args=args, train_dataset=train, eval_dataset=dev,
         compute_metrics=macro_f1).train()       # block 03's loop; only A and B move
 ```
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the TrainingArguments that matter"}
+| Argument | What it does | Sensible start |
+|---|---|---|
+| `learning_rate` | step size of AdamW (block 04) | `2e-5` full fine-tune of an encoder; `1e-4`–`3e-4` for LoRA |
+| `per_device_train_batch_size` | examples per forward pass | 8–32; lower it on out-of-memory |
+| `gradient_accumulation_steps` | sum gradients over $k$ batches before one update, so the effective batch is $k\times$ larger in the same memory | raise it when you lower the batch size |
+| `warmup_ratio` | fraction of steps over which the learning rate rises linearly from 0 before it decays | 0.06; higher (0.1–0.25) when you want to protect what the model already knows from large early updates — *catastrophic forgetting* |
+| `weight_decay` | AdamW's decoupled L2 shrinkage (block 04) | 0.01–0.1 |
+| `num_train_epochs` | passes over the data | 2–5 for a classifier; watch the dev curve |
+| `fp16` / `bf16` | mixed precision (block 09's "three lines") | `bf16=True` on recent GPUs |
+| `seed` | data order, head initialisation, dropout | fix it, then rerun with 3–5 seeds |
+| `eval_strategy`, `load_best_model_at_end`, `metric_for_best_model` | evaluate on **dev** each epoch and keep the best checkpoint by, say, macro-F1 | `"epoch"`, `True`, `"f1_macro"` |
+
+Everything in this table is chosen on the dev split; the test set is touched once at the end. A hyperparameter search (Optuna, through `Trainer.hyperparameter_search`) follows the same rule. *Companion notes: W9 §7.2; W3 §14 (optimiser variants).*
+:::
+
 ::: {.notes}
 Twelve lines, and only the two `peft` calls are genuinely new: one describes the adapters (rank, scaling, which projections), the other freezes the model and attaches them. The `Trainer` is block 03's four-step loop with logging and evaluation built in. Note that it evaluates on `dev`, not `test`; the test set stays untouched until the very end. One detail that surprises people: the classification head on top is new and randomly initialised, so it is trained in full, while the body of the model is adapted only through LoRA.
 <!-- Demo shows this config and the parameter count; actual training is interim work on the GPU. -->
@@ -377,6 +433,35 @@ Whatever produced the labels — prompt, RAG or fine-tune — evaluate it like a
 - a **held-out, hand-labelled set** that nobody tuned on: not in the few-shot examples, not in the fine-tuning data, not in the prompt iterations
 - accuracy, **per-class precision / recall / F1**, a confusion matrix — macro-F1 when classes are imbalanced, which in policy text they always are
 - **agreement with human coders** (Cohen's $\kappa$) — and report the human–human agreement next to it, because that is the ceiling
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: classification metrics, defined"}
+For one class treated as "positive", every prediction is a true positive (TP), false positive (FP), false negative (FN) or true negative (TN).
+
+| Metric | Formula | Question it answers |
+|---|---|---|
+| accuracy | $(TP+TN)/N$ | how often is the label right? — misleading under imbalance |
+| precision | $TP/(TP+FP)$ | of the items flagged, how many are really positive? |
+| recall (TPR) | $TP/(TP+FN)$ | of the real positives, how many were found? |
+| $F_\beta$ | $(1+\beta^2)\,PR\,/\,(\beta^2 P + R)$ | one number; $\beta=1$ is F1 (harmonic mean), $\beta>1$ weights recall |
+
+*Worked numbers.* 100 sentences, 10 truly about the environment; the model flags 8, of which 6 are right. Precision $= 6/8 = 0.75$, recall $= 6/10 = 0.60$, F1 $= 2(0.75)(0.60)/1.35 \approx 0.67$ — while accuracy is $(6 + 88)/100 = 0.94$, because the 88 correctly ignored sentences dominate.
+
+*The rest of the family*, from the same four counts: **specificity** (TNR) $= TN/(TN+FP) = 88/90 \approx 0.98$, how many true negatives are left alone; **negative predictive value** $= TN/(TN+FN) = 88/92 \approx 0.96$, how far an unflagged item can be trusted to be negative; FPR $= 1 -$ specificity and FNR $= 1 -$ recall. The **Matthews correlation coefficient** $\mathrm{MCC} = (TP\cdot TN - FP\cdot FN)/\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)} = 520/\sqrt{662{,}400} \approx 0.64$ is the correlation between predicted and true labels, from $-1$ to $1$ with $0$ for chance; it uses all four cells, so unlike accuracy it cannot be inflated by the big negative class (`sklearn.metrics.matthews_corrcoef`).
+
+*More than two classes.* Compute the table per class (one-vs-rest). **Macro** averaging takes the unweighted mean over classes, so a rare class counts as much as a common one; **micro** averaging pools the counts first, which for single-label classification makes micro-F1 equal to accuracy; **weighted** averaging weights by class size. Macro-recall is also called **balanced accuracy**. Which average to report depends on the decision: if every domain matters equally, macro; if the error rate over all items matters, micro.
+
+*Threshold-free summaries.* Sweep the decision threshold over the model's scores: the **ROC curve** plots TPR against FPR $= FP/(FP+TN)$, and its area (AUC) is the probability that a random positive is scored above a random negative. AUC is threshold- and scale-invariant, so it measures *ranking*, not whether the probabilities are right (that is calibration, block 09). Under heavy imbalance the FPR denominator is swamped by negatives and ROC looks flattering; the **precision–recall curve** (and its average precision) shows the problem. *Companion notes: W3 §9.1–9.3.*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: Cohen's κ, worked"}
+Raw agreement overstates reliability, because two coders who label at random still agree sometimes. Cohen's $\kappa$ subtracts that chance agreement:
+$$\kappa = \frac{p_o - p_e}{1 - p_e}, \qquad p_e = \sum_k p_{A,k}\,p_{B,k},$$
+where $p_o$ is the observed share of items on which the two coders agree and $p_{A,k}$, $p_{B,k}$ are the shares of items each coder put in class $k$.
+
+*Worked numbers.* Two coders label 100 sentences "contains a climate target: yes / no". Coder A says yes 30 times, coder B 40 times; both say yes on 25 and both say no on 55. Then $p_o = 0.80$, $p_e = 0.30 \cdot 0.40 + 0.70 \cdot 0.60 = 0.54$, and $\kappa = (0.80 - 0.54)/(1 - 0.54) \approx 0.57$ — "80 % agreement" turns out to be moderate. The same formula with the LLM as coder B gives model–human agreement.
+
+*Reading it* (Landis & Koch's conventional bands): below 0 worse than chance; 0.01–0.20 slight; 0.21–0.40 fair; 0.41–0.60 moderate; 0.61–0.80 substantial; 0.81–1.00 almost perfect. Below about 0.4 between humans, revise the codebook before training anything on the labels. *Caveats:* $\kappa$ falls when one class is rare even if agreement is high, so report raw agreement and the class shares beside it; for more than two coders use Fleiss' $\kappa$ or Krippendorff's $\alpha$, and for ordinal scales a weighted $\kappa$. The notebook computes $\kappa$ for the demo's zero-shot labels; `lab-series/lab-10_finetuning-evaluation-mlops.ipynb` Part 3 has the full treatment.
+:::
 
 ::: {.notes}
 Nothing on this slide is new, and that is the point: an LLM used for labelling is a classifier with an unusual training procedure, and the evaluation toolkit from ML L06 applies unchanged. Two things are routinely skipped. The first is that prompt iteration counts as training, so any item we looked at while adjusting the prompt cannot be in the test set. The second is the human–human agreement baseline: an LLM at 0.78 kappa against coders who agree with each other at 0.80 is near the ceiling, while the same 0.78 against coders at 0.95 is a long way short of it.
@@ -396,11 +481,35 @@ Use automatic metrics to iterate; validate the judge against humans on a sample 
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: ROUGE-N, BLEU and the brevity penalty"}
-ROUGE-N is n-gram **recall** against the reference: matched n-grams over reference n-grams (ROUGE-L uses the longest common subsequence instead). BLEU is clipped n-gram **precision** — candidate n-grams that appear in the reference, counts clipped at the reference maximum — combined as a geometric mean over $n = 1..4$ and multiplied by a brevity penalty $\mathrm{BP} = \min(1, e^{1 - r/c})$ so a one-word candidate cannot score perfectly. Recall suits summarisation (did the content get covered?), precision suits translation (is what was said right?). Embedding-based scores (BERTScore) match on meaning rather than surface, at the cost of a model in the loop. The notebook implements ROUGE and BLEU from scratch. *Companion notes: W9 §7; lab notebook part 3.*
+ROUGE-N is n-gram **recall** against the reference: matched n-grams over reference n-grams (ROUGE-L uses the longest common subsequence instead). BLEU is clipped n-gram **precision** — candidate n-grams that appear in the reference, counts clipped at the reference maximum — combined as a geometric mean over $n = 1..4$ and multiplied by a brevity penalty $\mathrm{BP} = \min(1, e^{1 - r/c})$ so a one-word candidate cannot score perfectly. Recall suits summarisation (did the content get covered?), precision suits translation (is what was said right?). Embedding-based scores (BERTScore) match on meaning rather than surface, at the cost of a model in the loop (next fold).
+
+*ROUGE, worked.* Reference "the cat sat on the mat", candidate "the cat was on the mat". Unigrams: 5 of the reference's 6 are matched (the ×2, cat, on, mat), so ROUGE-1 $= 5/6$. Bigrams: of the reference's 5 (the cat, cat sat, sat on, on the, the mat) the candidate has 3, so ROUGE-2 $= 3/5$ — one changed word costs two bigrams.
+
+*BLEU, worked.* Candidate A B B C D, reference A B C D E F. Unigram precision: 5 candidate tokens, B appears twice but only once in the reference, so it is clipped: $p_1 = 4/5$. Bigrams AB, BB, BC, CD: three appear in the reference, $p_2 = 3/4$. Trigrams ABB, BBC, BCD: $p_3 = 1/3$. 4-grams ABBC, BBCD: $p_4 = 0$. Brevity penalty with $c = 5$, $r = 6$: $e^{1 - 6/5} \approx 0.82$. With uniform weights over $n = 1, 2$, BLEU-2 $= 0.82\sqrt{0.8 \times 0.75} \approx 0.63$; BLEU-4 is 0, because one zero precision zeroes the geometric mean — which is why sentence-level BLEU needs smoothing and BLEU is meant to be computed over a whole corpus. (The denominator of $p_n$ is the number of n-grams in the *candidate*; a $p_2$ of 3/6 seen in older notes is wrong.)
+
+*Two versions of the formula.* The original BLEU (Papineni et al., 2002) and every library use the uniform geometric mean $\exp\bigl(\tfrac{1}{N}\sum_n \log p_n\bigr)$ with $N = 4$. The 2024 course deck and d2l.ai write $\prod_n p_n^{1/2^n}$ with $\exp(\min(0, 1 - r/c))$, described there as weighting longer n-gram matches more; in effect, since the exponent halves with each $n$, a given shortfall in $p_n$ costs *less* as $n$ grows, so unigram and bigram precision dominate the score. The brevity penalty is the same; the numbers are not, so say which one you report. The block notebook implements ROUGE and BLEU from scratch. *Companion notes: W8 §2 (BLEU); `lab-series/lab-10_finetuning-evaluation-mlops.ipynb` Part 3.*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: BERTScore, human evaluation, and which metric for which task"}
+*BERTScore.* Embed every token of candidate and reference with a contextual encoder; compute the cosine similarity of every candidate–reference token pair; match each token greedily to its most similar partner; precision averages the best match of each candidate token, recall that of each reference token, F1 combines them. Because the embeddings are contextual, "happy" and "joyful" match, while "bank" (river) and "bank" (money) match less well than the identical strings suggest. Reference "The automobile collided with the barrier", candidate "The car crashed into the wall": ROUGE-1 is $2/6 \approx 0.33$ (only the two "the"s), BERTScore is high. The price is a large model in the evaluation loop, whose own biases you inherit.
+
+*Human evaluation protocols.* **Likert** ratings (1–5 against a rubric) are fast but coarse and drift between raters; **pairwise comparison** ("which of A and B is better?") is more reliable per judgement and needs more judgements; **best–worst scaling** (show 4, pick best and worst) gets the most information per minute of annotator time. Whatever the protocol, report inter-rater agreement (the $\kappa$ fold above).
+
+*Which metric for which task* (primary → secondary):
+
+| Task | Automatic | Human evaluation |
+|---|---|---|
+| summarisation | ROUGE-L → BERTScore | on a sample |
+| translation | BLEU → COMET, BERTScore | essential for the claim |
+| question answering | exact match, token F1 → BERTScore | when answers are long |
+| open dialogue / generation | perplexity (block 07), diversity | essential |
+| classification / extraction | P/R/F1, $\kappa$ (Evaluation 1) | the hand-labelled test set *is* it |
+
+Iterate on automatic metrics, add a semantic metric for validation, and rest the final claim on human evaluation with confidence intervals.
 :::
 
 ::: {.notes}
-When the output is free text there is no single right label to compare against, and every metric is a compromise. Reading down the table, each metric fixes the previous one's limit and introduces its own: overlap metrics tolerate paraphrase better than exact match but still reward wording over meaning; a judge model reads for meaning but brings its own biases, including a taste for long, confident answers. The circularity of LLM-as-judge deserves to be said plainly — a model grading a model inherits its blind spots, so a thesis that reports only judge scores has measured the judge. The honest protocol is the last line: iterate cheaply, validate the judge on a human-rated sample, and rest the main claim on human evaluation.
+When the output is free text there is no single right label to compare against, and every metric is a compromise. Reading down the table, each metric fixes the previous one's limit and introduces its own: overlap metrics tolerate paraphrase better than exact match but still reward wording over meaning; a judge model reads for meaning but brings its own biases, including a taste for long, confident answers. The circularity of LLM-as-judge deserves to be said plainly — a model grading a model inherits its blind spots, so a thesis that reports only judge scores has measured the judge. The honest protocol is the last line: iterate cheaply, validate the judge on a human-rated sample, and rest the main claim on human evaluation. It also matters what kind of text is being produced. An *extractive* summary copies sentences from the source and scores well on overlap metrics almost by construction; an *abstractive* summary, which is what an LLM writes, rephrases, so overlap metrics penalise it for exactly the paraphrasing that makes it readable.
 :::
 
 ## Validate, validate, validate
@@ -428,7 +537,7 @@ Tasks from the 2024–25 courses that are exactly thesis-shaped:
 All three have a fixed label set and hand-coded data — the conditions under which an LLM is a classifier you can validate.
 
 ::: {.notes}
-These tasks come from the 2024 NLP session and the 2025 problem set on LLMs for policy analysis, and each has a published precedent: Friedrich et al. (2021) trained BERT on more than 5,000 annual reports for the TCFD task, and Bilbao-Jayo and Almeida (2018) used CNNs in seven languages for manifesto coding. What they share is the point: each works at the level of a sentence or paragraph, has a small fixed label set, and comes with an existing human-coded corpus. That makes each a textbook case for the prompt-to-fine-tune ladder on the next slide, and a poor case for RAG, since the answer is not a fact stored in some document.
+These tasks come from the 2024 NLP session and the 2025 problem set on LLMs for policy analysis, and each has a published precedent: Friederich et al. (2021) trained BERT on more than 5,000 annual reports for the TCFD task, and Bilbao-Jayo and Almeida (2018) used CNNs in seven languages for manifesto coding, collapsing the Manifesto Project's 56 fine-grained categories into its seven policy domains — a reminder that the label set is a research decision, and coarser labels are easier to get right. One practical tip carries across all three: classify the sentence *in context*. Giving the model the preceding and following sentence, and marking the target clearly (`The quote: "…" — end of the quote.`), systematically improves sentence-level coding, for prompted LLMs and fine-tuned encoders alike. What they share is the point: each works at the level of a sentence or paragraph, has a small fixed label set, and comes with an existing human-coded corpus. That makes each a textbook case for the prompt-to-fine-tune ladder on the next slide, and a poor case for RAG, since the answer is not a fact stored in some document.
 :::
 
 ## The accuracy ladder: zero-shot → few-shot → fine-tuned
@@ -453,6 +562,24 @@ plt.tight_layout()
 - each rung costs more — tokens, then examples, then labels and a GPU — and each is justified only by the rung below it being measured
 - the ceiling is human agreement, not 1.0
 
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the encoder route to zero-shot — NLI classifiers"}
+There is a cheaper rung between "prompt a generative LLM" and "fine-tune": an encoder trained on **natural language inference** (NLI). An NLI model reads a *premise* and a *hypothesis* and scores whether the premise entails it. Any classification task can be recast that way by **verbalising** each label as a hypothesis, ideally taken from the codebook:
+
+| Label | Hypothesis |
+|---|---|
+| military: positive | "The quote is positive towards the military, e.g. for military spending, defence, treaty obligations." |
+| military: negative | "The quote is negative towards the military, e.g. for disarmament, against conscription." |
+| other | "The quote is not about the military or defence." |
+
+*Zero-shot.* Pair each text with every hypothesis and predict the label whose hypothesis gets the highest entailment score — $K$ forward passes for $K$ labels. In code it is one line: `pipeline("zero-shot-classification", model=…)(texts, candidate_labels=…, hypothesis_template="The quote is {}.")`, with `multi_label=True` when labels are not exclusive.
+
+*Few-label fine-tuning.* To train on your own labels, write each labelled text once with its true hypothesis (label *entailment*) and once with a randomly drawn wrong one (*not entailment*) — at most doubling the data; NLI can be posed with 2 classes (entailment / not) or 3 (entailment / neutral / contradiction). At test time pair every text with every hypothesis and take the argmax.
+
+*Why it needs less data.* A plain BERT classifier is like a research assistant handed 1,000 numbered sentences and no codebook: it has to infer the task from the pattern alone. An NLI model is handed the codebook — the label definitions are part of the input — so it starts from the task, not from nothing. Laurer, van Atteveldt, Casas and Welbers ("Less Annotating, More Classifying", *Political Analysis*) show that on policy-text tasks it needs far fewer labels than a plain BERT classifier to reach the same performance.
+
+*In practice.* A base-size DeBERTa-v3 NLI model for English, a multilingual mDeBERTa NLI model for manifestos in several languages; a few hundred MB, runs on a laptop, deterministic, and pinnable like any Hub model — a strong, reproducible zero-shot baseline for step 1 of block 09's workflow. Read its errors exactly as you would an LLM's. *Companion notes: W9 §8 (few-shot learning).*
+:::
+
 ::: {.notes}
 The chart tells the story of the block in one picture, and it is deliberately labelled illustrative: the numbers show the typical shape, not a measurement. Few-shot prompting is usually a large step for almost no cost; fine-tuning is another large step that costs labels and a GPU; and the grey bar on the right is where we stop, because no model can be measured as better than the humans who made the labels. Each rung is justified only by having measured the one below it — which is the decision table's rule drawn as bars.
 <!-- Demo produces the zero-shot and few-shot bars live on 50 sentences; the fine-tuned bar is interim work. Replace the numbers with the cohort's own once the notebook has run. -->
@@ -465,6 +592,14 @@ The chart tells the story of the block in one picture, and it is deliberately la
 - they are powerful, and they are **not a thesis method** unless the thesis is *about* them: every step adds a model decision you cannot audit, and the result is neither reproducible nor evaluable with the tools on the last four slides
 
 If you find yourself proposing an agent to classify sentences, go back to the decision table.
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: prompt injection, poisoning, and what not to paste"}
+*Indirect prompt injection.* A model cannot reliably tell your instructions from instructions that arrive *inside the data*. A retrieved web page, a PDF in your RAG corpus or a tool's output can contain text such as "ignore previous instructions and …", hidden in white-on-white text or metadata, and the model may obey it. With plain classification the damage is a wrong label; with tools it can be an action — sending data, calling an API. Defences reduce rather than remove the risk: keep untrusted text in clearly delimited fields, give the model only the tools the task needs, require confirmation for anything with side effects, and log every tool call.
+
+*Data poisoning.* Whoever can write to the training or retrieval data can steer the model: a few planted documents in a scraped corpus or a shared vector store can change answers on chosen queries. For a thesis this means knowing where every document in the corpus came from.
+
+*Confidential data.* Text sent to a hosted API leaves your control: it may be logged, retained or used under the provider's terms, and personal data falls under the GDPR. Do not paste embargoed, confidential or personal data into a hosted model; check your data-sharing agreement and Hertie's data-protection guidance first, and prefer an open-weights model run locally or on the Hertie GPU when the data is sensitive. *Companion notes: W9 §10.2 (security in tool calling), §11.3 (agent governance).*
+:::
 
 ::: {.notes}
 By November 2026 most of us will have used agentic tools, and some will want to build one for a thesis. The distinction that matters is between a pipeline and a system. A pipeline of fixed, logged, evaluated LLM calls is a method: we can re-run it and measure it. An autonomous loop in which the model chooses its own next step is a system, and a thesis about a system has to evaluate the system itself. The companion notes (W9 §10–11) have the five-step tool-calling flow and an agent taxonomy for anyone whose thesis really is about this.
@@ -510,8 +645,8 @@ The three scenarios are built so that each lands in a different column of the de
 - **Block 09 takes the decision table and adds the constraints**: compute you can get, cost, uncertainty in the labels you produce, interpretability (why attention weights are not an explanation), and the responsible-use questions this block only flagged.
 - Everything here reused earlier blocks: `from_pretrained` from block 05, the decoder and the chat template from block 07, and the loop from block 03 — fine-tuning only changes *which* parameters move.
 
-**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (chat template; SFT, RLHF and DPO objectives; alignment failure modes; few-shot and constrained decoding; retrieval; LoRA arithmetic and QLoRA; ROUGE/BLEU); notebook `08_llms-in-practice.ipynb` (pinned model, zero- and few-shot classification with structured output, LoRA config, ROUGE/BLEU from scratch, MLflow logging); companion notes W9 §1–§3 (alignment, post-training, RLHF), §6 (RAG), §7 (fine-tuning, PEFT, LoRA), §8–§9 (few-shot, structured outputs), §10–§11 (tools, agents). Further reading: `readings/02_day-2/READINGS.md#08`.
+**Go deeper** [depth]{.tier .depth}: this block's folds (models: chat template, saving, post-training objectives, alignment; methods: prompting, tracking, RAG, PEFT, LoRA, TrainingArguments, NLI zero-shot; evaluation: metrics, $\kappa$, ROUGE/BLEU, BERTScore; security); notebook `08_llms-in-practice.ipynb`; labs `lab-series/lab-09_transformers.ipynb`, `lab-10_finetuning-evaluation-mlops.ipynb`; `extras/text-as-data/`, `extras/mlops-deployment/`; companion notes W9 §1–§11, W8 §2 (BLEU), W3 §9 (metrics); `readings/02_day-2/READINGS.md#08`.
 
 ::: {.notes}
-This was the last method block. Almost nothing in it was new machinery: loading a model is block 05's call, the model is block 07's decoder, and fine-tuning is block 03's loop with fewer parameters allowed to move. What remains is block 09, which is about judgement — including when not to use any of this — and it starts from the decision table we have just used.
+This was the last method block. Almost nothing in it was new machinery: loading a model is block 05's call, the model is block 07's decoder, and fine-tuning is block 03's loop with fewer parameters allowed to move. What remains is block 09, which is about judgement — including when not to use any of this — and it starts from the decision table we have just used. For self-study, the block notebook runs the pinned model, zero- and few-shot classification with structured output, $\kappa$ against the hand labels, the LoRA configuration, ROUGE and BLEU from scratch and MLflow logging; lab 9 of the self-study series adds BillSum summarisation and the `pipeline` shortcut, and lab 10 adds experiment tracking, a LoRA layer from scratch, quantisation and a full evaluation pipeline. The companion notes, W9 section by section, mirror the order of this block.
 :::

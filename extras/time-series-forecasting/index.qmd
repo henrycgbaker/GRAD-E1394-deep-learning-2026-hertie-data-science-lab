@@ -1,0 +1,371 @@
+---
+title: "Time-series forecasting: from baselines to deep models"
+subtitle: "Deep Learning Workshop 2026 · extras"
+author: "Henry Baker · Hertie School Data Science Lab"
+format:
+  html:
+    theme: [cosmo, ../../_theme/handout.scss]
+    toc: true
+    toc-location: left
+    number-sections: true
+    include-in-header: ../../_theme/include.html
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+---
+
+::: {.callout-note title="About this handout"}
+**Why this is an extra.** The workshop treats sequences through text: block 06 builds from recurrence to attention, and block 09's table "Should you use deep learning at all?" gives time series one row ("boosting on lag features or a pretrained sequence model"). The 12-week course spent the second half of a session on forecasting. This handout restores it: what you can ask of a time series, the baselines any forecasting thesis must report, hand-made lag and calendar features, the classical statistical models in outline, local versus global models, gradient-boosted trees on lag features, convolutional sequence models (1-D, causal, dilated, WaveNet, TCN), the leakage traps specific to time, rolling-origin evaluation, and when a deep model earns its place.
+
+**Who needs it.** You need this if your thesis forecasts or models a quantity over time: energy demand, prices, unemployment claims, emissions, migration flows, hospital admissions, traffic, protest counts, sensor or satellite-derived indices. It is equally relevant if you *classify* or *detect anomalies in* time series (fraud, outages, illegal logging from satellite time series), because the evaluation traps are the same.
+
+**Prerequisites.** Block 04 (training and validation discipline), block 05 (convolution in 2-D), block 06 (recurrence and the vanishing-gradient story), block 09 (baseline-first workflow, leakage). For recurrent forecasters see `extras/rnn-lstm-gru/`. The ML course's regression, tree-ensemble and cross-validation material is assumed.
+:::
+
+**Notation.** A univariate series $y_1, \dots, y_n$ observed at equally spaced times; seasonal period $m$ (7 for daily data with a weekly cycle, 24 for hourly data with a daily cycle, 12 for monthly data with a yearly cycle). The **forecast origin** is the last observed time $n$; $\hat{y}_{n+h \mid n}$ is the forecast $h$ steps ahead made at the origin, $h = 1, \dots, H$ (the **horizon**). Covariates $x_t$. A collection of related series is indexed by $i$: $y_{i,t}$.
+
+# What you can ask of a sequence
+
+A **time series** is sequential data indexed by time, usually at equally spaced intervals (hourly load, daily cases, monthly unemployment). Most of this handout is about forecasting, but it is one of several tasks, and they need different tools:
+
+| Task | Question | Policy example |
+|---|---|---|
+| Forecasting | what comes next, $h$ steps ahead? | electricity load for grid balancing; next quarter's asylum applications |
+| Classification | which class does this whole series belong to? | non-intrusive load monitoring (which appliance is running, from a household's meter signal); classifying crop type from a season of satellite reflectances |
+| Clustering | which series behave alike? | grouping industrial or household load profiles to design tariffs |
+| Pattern matching / querying | where else does this shape occur? | finding past periods that resemble the current price pattern |
+| Anomaly detection | which subsequence is unlike the rest (a *discord*)? | detecting meter tampering, outages, sudden forest loss |
+| Motif detection | which subsequence recurs? | recurring daily routines in mobility data |
+
+Search-query completion is forecasting on text: predict the next token. That is the setting of blocks 06–08, and much of what follows (no peeking at the future, strong naive baselines) applies there too.
+
+**Three ways to model a sequence.** (1) Hand-made **features** from domain knowledge (lags, calendar effects, weather) fed to a tabular model. (2) **Automated feature extraction** (libraries such as `tsfresh` compute hundreds of summary statistics per window) followed by a tabular model. (3) **End-to-end** models that take the raw sequence and learn their own representation, which is what deep learning does in vision. For forecasting, (1) is often as good as (3), and it is always the comparison (3) must win.
+
+# Setting up a forecasting problem
+
+Decide these before touching a model, and write them in the thesis:
+
+- **Horizon $H$ and resolution.** Day-ahead hourly load ($H = 24$ at hourly resolution) is a different problem from next-year monthly totals.
+- **Point or probabilistic.** A point forecast gives one number; a probabilistic forecast gives quantiles or a distribution, which is what a decision under uncertainty (reserve capacity, stockpiles) actually needs. Quantile forecasts are trained and scored with the **pinball loss**, $\rho_\tau(y, q) = \max\{\tau (y - q),\ (\tau - 1)(y - q)\}$, whose minimiser is the $\tau$-quantile.
+- **Multi-step strategy.** *Recursive*: train a one-step model and feed its own forecasts back as inputs for $h > 1$ (errors compound, as in the free-running decoder of `extras/seq2seq-attention/`). *Direct*: train a separate model (or output head) for each $h$. *Multi-output*: one model emits all $H$ values at once. Deep models usually use multi-output; tree models often use direct.
+- **What is known at the origin.** Calendar variables are known for the whole horizon; tomorrow's temperature is known only as a *forecast*; tomorrow's price is not known at all. Every feature must be available, in the form you use it, at forecast time (§9).
+
+# Baselines every forecasting thesis must report
+
+The strongest single piece of advice in forecasting is to compare against simple benchmarks, because they are surprisingly hard to beat and because a deep model that loses to them is not a result.
+
+| Method | Forecast $\hat{y}_{n+h \mid n}$ | When it is strong |
+|---|---|---|
+| Mean | $\bar{y} = \frac{1}{n}\sum_t y_t$ | stationary noise around a level |
+| Naive (persistence) | $y_n$ | random-walk-like series; one-step-ahead in smooth processes |
+| Seasonal naive | $y_{n+h-m\lceil h/m \rceil}$ (the value one season ago) | strong, stable seasonality |
+| Drift | $y_n + h\,\frac{y_n - y_1}{n - 1}$ | steady trend, no seasonality |
+
+The 2024 course added "simpler regression models" (linear regression on trend, season dummies and covariates) and, for one-step-ahead problems, "trend and persistence"; the classical statistical models of §5 form the next rung.
+
+## A worked example
+
+Daily electricity demand (GWh) for two weeks, Monday to Sunday, with a clear weekend dip; forecast the third week.
+
+| | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+|---|---|---|---|---|---|---|---|
+| week 1 | 52 | 54 | 53 | 55 | 50 | 40 | 38 |
+| week 2 | 53 | 55 | 54 | 56 | 51 | 41 | 39 |
+| week 3 (actual) | 54 | 56 | 55 | 57 | 52 | 41 | 40 |
+
+| Method | Forecast for week 3 | MAE (GWh) | MASE |
+|---|---|---|---|
+| Mean | 49.4 every day | 6.42 | 6.42 |
+| Naive | 39 every day (last Sunday) | 11.71 | 11.71 |
+| Drift | 38, 37, …, 32 (line from day 1 to day 14) | 15.71 | 15.71 |
+| Seasonal naive, $m = 7$ | week 2 repeated | 0.86 | 0.86 |
+
+MAE is the mean absolute error over the seven days. **MASE** (mean absolute scaled error; Hyndman and Koehler, 2006) divides it by the in-sample MAE of the seasonal naive method, $\frac{1}{n - m}\sum_{t=m+1}^{n} |y_t - y_{t-m}|$, which here is exactly 1 GWh (every week-2 value is one above week 1), so MASE equals MAE. MASE below 1 means "better than a seasonal naive forecast was in-sample"; it is scale-free, so it can be averaged across series of different sizes, and it is defined when the series contains zeros, unlike MAPE.
+
+```{python}
+#| echo: false
+#| fig-width: 6.5
+#| fig-height: 3.0
+import numpy as np, matplotlib.pyplot as plt
+y = np.array([52,54,53,55,50,40,38, 53,55,54,56,51,41,39])
+test = np.array([54,56,55,57,52,41,40])
+t_tr, t_te = np.arange(1, 15), np.arange(15, 22)
+fig, ax = plt.subplots()
+ax.plot(t_tr, y, "k-o", ms=3, label="history")
+ax.plot(t_te, test, "k--o", ms=3, mfc="white", label="actual week 3")
+ax.plot(t_te, np.full(7, y.mean()), label="mean")
+ax.plot(t_te, np.full(7, y[-1]), label="naive")
+ax.plot(t_te, y[-1] + (y[-1]-y[0])/13*np.arange(1, 8), label="drift")
+ax.plot(t_te, y[7:], label="seasonal naive")
+ax.axvline(14.5, color="grey", lw=0.8)
+ax.set_xlabel("day"); ax.set_ylabel("demand (GWh)")
+ax.legend(frameon=False, fontsize=7, ncol=3, loc="lower left")
+plt.tight_layout(); plt.show()
+```
+
+The lesson generalises: on a strongly seasonal series the seasonal naive forecast is the bar to clear, and methods that ignore seasonality (naive, drift) can be worse than the mean. Drift fails here because its two anchor points sit at different phases of the week (a Monday and a Sunday).
+
+# Features: lags, calendar, covariates
+
+## Lag and window features
+
+Turning a series into a tabular regression problem means building, for each time $t$, a row of predictors available at $t-1$ (for one-step forecasts) and the target $y_t$:
+
+- **Lags:** $y_{t-1}, y_{t-2}, \dots$ and, crucially, the seasonal lags $y_{t-m}$, $y_{t-2m}$ (for hourly load: $y_{t-24}$ and $y_{t-168}$, the same hour yesterday and last week).
+- **Rolling statistics** over *past* windows: the mean, minimum, maximum or standard deviation of $y_{t-w}, \dots, y_{t-1}$.
+- **Differences:** $y_{t-1} - y_{t-1-m}$ (this year versus last year).
+
+## Calendar and seasonality features
+
+- Hour of day, day of week, month, as categorical dummies (or as integers for tree models).
+- Public holidays and bridge days, school holidays, daylight-saving switches, special events.
+- **Fourier terms** for smooth or long seasonal cycles, $\sin(2\pi k t / m)$ and $\cos(2\pi k t / m)$ for $k = 1, \dots, K$, which represent a yearly pattern in daily data ($m = 365.25$) with $2K$ columns instead of 365 dummies.
+
+## External covariates
+
+The 2024 course used electric load forecasting, where the literature's standard predictors are: **weather** (temperature, humidity, solar irradiance), **daily, weekly and annual seasonality**, **lagged load** (the last hours), and **socio-economic indicators** (number of residents, demographics, floor space, tariffs and other interventions, monthly consumption). The general point is that domain knowledge decides the columns, and a thesis should justify each one.
+
+**A toy design matrix** for the daily series above, one-step-ahead, with a temperature *forecast* as covariate (values invented):
+
+| day | target $y_t$ | $y_{t-1}$ | $y_{t-7}$ | mean of $y_{t-7..t-1}$ | weekday | holiday | temp. forecast (°C) |
+|---|---|---|---|---|---|---|---|
+| 8 (Mon) | 53 | 38 | 52 | 48.86 | Mon | 0 | 12 |
+| 9 (Tue) | 55 | 53 | 54 | 49.00 | Tue | 0 | 11 |
+| 10 (Wed) | 54 | 55 | 53 | 49.14 | Wed | 0 | 9 |
+
+The first seven days have no $y_{t-7}$ and are dropped (or the lag is left missing for a tree model). Any regression method can now be trained on these rows.
+
+# Statistical models in outline
+
+These are the second rung of the baseline ladder and, for a single series at low resolution, often the right final model. Each line is the idea; Hyndman and Athanasopoulos's free textbook (see Further reading) teaches them properly.
+
+| Model | Equation (idea) | Right tool when |
+|---|---|---|
+| **AR($p$)** | $y_t = c + \sum_{i=1}^{p} \phi_i y_{t-i} + \varepsilon_t$ | the series depends linearly on its own recent past |
+| **MA($q$)** | $y_t = \mu + \varepsilon_t + \sum_{j=1}^{q} \theta_j \varepsilon_{t-j}$ | shocks have short-lived after-effects |
+| **ARMA($p,q$)** | AR and MA terms together | a stationary series needs both, parsimoniously |
+| **ARIMA($p,d,q$)** | ARMA on the series differenced $d$ times, $\Delta y_t = y_t - y_{t-1}$ | trends or a wandering level (non-stationary); seasonal version SARIMA$(p,d,q)(P,D,Q)_m$ adds seasonal lags and differences |
+| **ARIMAX** | ARIMA plus regressors, $y_t = \beta^{\top} x_t + \eta_t$ with $\eta_t$ an ARIMA process | known drivers (temperature, policy dummies, prices) plus autocorrelated residuals |
+| **Exponential smoothing (ETS)** | level $\ell_t = \alpha y_t + (1-\alpha)\ell_{t-1}$ (simple); add a trend $b_t$ (Holt) and a seasonal component $s_t$ (Holt–Winters, additive or multiplicative) | level, trend and seasonality drift slowly; robust default for many business and administrative series |
+| **Theta** | combine a damped long-run trend line with simple exponential smoothing of the series (equivalent to SES with drift) | short series with trend; a famously strong benchmark (it won the M3 competition) |
+
+Two practical notes. **Stationarity**: ARMA assumes it; differencing (the "I" in ARIMA) or a log transform usually gets there, and automatic order selection (`auto_arima`, `AutoARIMA`) chooses $p, d, q$ by information criteria. **Software**: `statsmodels` (`ARIMA`, `SARIMAX`, `ExponentialSmoothing`, `ETSModel`, `ThetaModel`), `statsforecast` (fast `AutoARIMA`, `AutoETS`, `AutoTheta` over thousands of series), `pmdarima`, and in R the `fable`/`forecast` packages, which remain the reference implementations.
+
+**What the competitions say.** The M-competitions pit methods against each other on thousands of real series. In M3 (2000) simple methods such as Theta and exponential smoothing beat complex ones. In M4 (2018) the winner was a hybrid of exponential smoothing and a recurrent network trained across series (Smyl's ES-RNN), and combinations of statistical methods did very well, while pure machine-learning methods did poorly. In M5 (2020, Walmart sales, many related, hierarchical, intermittent series) gradient-boosted trees (LightGBM) on lag and calendar features dominated the top of the leaderboard. Kaggle forecasting competitions show the same pattern. The common thread is §6: what wins depends on whether there are many related series to learn from.
+
+# Local and global models
+
+A **local** model is fitted to one series: one ARIMA per region, one ETS per product. Its parameters $\theta_i$ use only that series' history. A **global** model is one function with shared parameters $\theta$ fitted to windows pooled from *all* series:
+
+$$
+\text{local: } \hat{y}_{i,t+h} = f_{\theta_i}(y_{i, \le t}), \qquad \text{global: } \hat{y}_{i,t+h} = f_{\theta}(y_{i, \le t},\ x_{i,t},\ \text{series features}_i).
+$$
+
+Global models can learn patterns no single short series reveals (how a holiday affects demand, how a new product ramps up), handle new series with little history (cold start), and afford far more parameters, which is where trees and neural networks become competitive (Montero-Manso and Hyndman, 2021). Statistical methods are mostly local.
+
+The 2024 course summarised the division of labour, and it still holds:
+
+| Statistical models are good when | (Deep) machine learning is good when |
+|---|---|
+| one model per specific instance (one product, one location): **local** | many similar series are modelled together: **global** |
+| data are low resolution (daily, weekly, yearly) | series are **hierarchical** (regions summing to a country) and forecasts must be coherent |
+| seasonalities and covariates are well understood | **probabilistic** forecasts with complex (e.g. multi-modal) densities are needed |
+| the series is short | external covariates, irregular seasonalities and their interactions are complex and non-linear |
+
+**Hierarchical series** (municipalities → regions → country; product → category → total) add a constraint: forecasts at different levels should add up. Forecast each level, then *reconcile* (Hyndman et al., 2011; the MinT method of Wickramasuriya et al., 2019); `hierarchicalforecast` implements it.
+
+# Trees on lag features
+
+After the statistical baselines and before any deep model comes **gradient boosting or random forests on the feature table of §4** (Januschowski et al., 2022, "Forecasting with trees"). It is the M5-winning recipe, it handles many covariates, categorical calendar features and missing lags without fuss, it trains globally across thousands of series in minutes, and it is easy to explain.
+
+Three things to get right:
+
+- **Trees cannot extrapolate.** A tree predicts averages of training targets, so it can never forecast a level above anything it has seen. For trending series, model the *change* ($y_t - y_{t-1}$, or $y_t - y_{t-m}$) or the ratio to a recent level, and add it back.
+- **Multi-step forecasts.** Use the *direct* strategy (one model per horizon, with lags that are actually available at that horizon: for $h = 7$ the most recent usable lag is $y_{t-7}$) or the recursive one with care.
+- **Validate in time order** (§9); random K-fold on lag features leaks badly because neighbouring rows share most of their lags.
+
+`lightgbm`, `xgboost` and scikit-learn's `HistGradientBoostingRegressor` all work; `mlforecast` and `skforecast` build the lag table and the direct/recursive loops for you.
+
+# Deep sequence models for forecasting
+
+## Recurrent models
+
+A one- or two-layer GRU or LSTM reading the last $w$ observations (and covariates) and emitting the next $H$ values is the classic deep forecaster; `extras/rnn-lstm-gru/` has the cells. On a small single series it is a reasonable, cheap deep baseline. DeepAR (Salinas et al., 2020) is the canonical global probabilistic version: an autoregressive LSTM trained across many series that outputs the parameters of a distribution at each step. Never use a *bidirectional* recurrent layer for forecasting: its backward pass reads the future.
+
+## Convolutions over time
+
+A CNN can process a sequence by sliding a 1-D kernel along it, the time analogue of block 05's 2-D filters. For a kernel of size $2p + 1$ with weights $w_{-p}, \dots, w_p$:
+
+$$
+h_j = (x * w)_j = \sum_{k=-p}^{p} x_{j+k}\, w_{-k}.
+$$
+
+Written out, the kernel is laid down *reversed*, $(w_p, \dots, w_0, \dots, w_{-p})$, and slid along $x$; libraries skip the reversal and compute the cross-correlation $\sum_k x_{j+k} w'_k$ with learned weights $w'$, which is the same family of functions.
+
+**Worked example** (from the 2024 course). $x = (1, 3, 3, 0, 1, 2)$, kernel laid down as $(w_1, w_0, w_{-1}) = (2, 0, 1)$, no padding:
+
+| output | window $(x_{j-1}, x_j, x_{j+1})$ | $2 x_{j-1} + 0 \cdot x_j + 1 \cdot x_{j+1}$ |
+|---|---|---|
+| $h_2$ | (1, 3, 3) | $2 + 0 + 3 = 5$ |
+| $h_3$ | (3, 3, 0) | $6 + 0 + 0 = 6$ |
+| $h_4$ | (3, 0, 1) | $6 + 0 + 1 = 7$ |
+| $h_5$ | (0, 1, 2) | $0 + 0 + 2 = 2$ |
+
+Output length is $n - k + 1 = 6 - 3 + 1 = 4$; zero-padding $p = 1$ on each side keeps length 6. (The companion notes W6 §8 print the window sum as $x_{j-1} w_{-1} + x_j w_0 + x_{j+1} w_1$ next to the same numbers; with the labels as given that would yield $7, 3, 5, 4$. The table above follows the definition $h_j = \sum_k x_{j+k} w_{-k}$, which gives the printed $5, 6, 7, 2$.)
+
+**Causal convolutions.** The kernel above uses $x_{j+1}$ to compute $h_j$. For forecasting that is *look-ahead leakage*: the model sees the value it is supposed to predict and validation scores become unrealistically good. A **causal** convolution uses only the present and the past,
+
+$$
+h_t = \sum_{m=0}^{k-1} w_m\, x_{t-m},
+$$
+
+implemented by padding $k - 1$ zeros on the *left* only (`nn.Conv1d` with `padding=0` on an input left-padded by `F.pad(x, (k-1, 0))`). Non-causal convolutions remain correct for classifying complete series.
+
+**Dilated convolutions.** A causal kernel of size $k$ sees $k$ steps; stacking $L$ such layers sees only $L(k-1) + 1$. A **dilated** convolution skips $d - 1$ inputs between taps,
+
+$$
+h_t = \sum_{m=0}^{k-1} w_m\, x_{t - d\,m},
+$$
+
+and doubling the dilation at each layer, $d_\ell = 2^{\ell - 1}$, makes the receptive field grow exponentially with depth:
+
+$$
+R = 1 + (k - 1)\sum_{\ell=1}^{L} d_\ell = 1 + (k-1)\left(2^{L} - 1\right).
+$$
+
+With $k = 2$ and $L = 10$ layers, $R = 1024$ steps, with only 20 weights per channel pair. With $k = 3$ and dilations $1, 2, 4, 8$: $R = 1 + 2 \times 15 = 31$.
+
+```{python}
+#| echo: false
+#| fig-width: 6.5
+#| fig-height: 2.8
+import numpy as np, matplotlib.pyplot as plt
+L = np.arange(1, 11)
+fig, ax = plt.subplots()
+for k in (2, 3):
+    ax.semilogy(L, 1 + (k-1)*L, "o--", ms=3, label=f"causal, no dilation, k = {k}")
+    ax.semilogy(L, 1 + (k-1)*(2**L - 1), "o-", ms=3, label=f"dilations 1, 2, 4, …, k = {k}")
+ax.set_xlabel("number of layers  L"); ax.set_ylabel("receptive field  R (steps)")
+ax.legend(frameon=False, fontsize=7); ax.set_title("How far back the top layer can see")
+plt.tight_layout(); plt.show()
+```
+
+<!-- FIGURE: four rows of dots (input, three hidden layers, output) over 16 time steps; arrows from each node to two nodes in the layer below, spaced 1, 2, 4, 8 apart, all pointing only to the left (past); the output node at the far right connects back through the tree to all 16 inputs. Caption: dilated causal convolutions, as in WaveNet. -->
+
+**Convolutions versus recurrence.** Convolutions process all positions in parallel (fast on GPUs), have a fixed computation depth and therefore stable gradients, but a fixed receptive field: anything older than $R$ is invisible. They handle variable length only through padding. Recurrent models have no hard limit on memory, but compute step by step and suffer the gradient problems of block 06.
+
+## WaveNet and temporal convolutional networks
+
+**WaveNet** (van den Oord et al., 2016) was built for raw audio, a very high-frequency series (16,000 samples per second), to generate speech and music. It stacks dilated causal convolutions with dilations $1, 2, 4, \dots, 512$, repeated several times; uses a *gated* activation $\tanh(W_f * x) \odot \sigma(W_g * x)$, the same filter-and-gate idea as an LSTM; adds residual and skip connections as in ResNet (block 05); and predicts a softmax over quantised sample values.
+
+**Temporal convolutional networks** (TCN; Bai, Kolter and Koltun, 2018) generalise the recipe to sequences and time series. A TCN residual block is: dilated causal convolution → weight normalisation → ReLU → dropout, twice, plus a residual connection $\text{output} = \text{ReLU}(x + F(x))$, with a $1 \times 1$ convolution on $x$ when the channel counts differ. Blocks are stacked with dilations $1, 2, 4, 8, \dots$. Bai et al. found TCNs matching or beating LSTMs and GRUs across a range of sequence benchmarks while training faster.
+
+## Newer architectures, briefly
+
+N-BEATS (Oreshkin et al., 2020) is a deep stack of fully connected blocks that won against the M4 field without any time-series-specific components. The Temporal Fusion Transformer (Lim et al., 2021) combines recurrent layers, attention and variable selection for interpretable multi-horizon forecasts with known and unknown covariates. A sobering counterpoint: Zeng et al. (2023) showed that a single linear layer beat several published transformer forecasters on the standard long-horizon benchmarks. Since 2024, *pretrained* time-series foundation models (e.g. Chronos, Ansari et al., 2024; TimesFM, Das et al., 2024) forecast new series zero-shot; treat them like any other method, as a strong baseline to be checked against seasonal naive and ETS on your own data with rolling-origin evaluation. Libraries: `neuralforecast`, `darts`, `GluonTS`, `pytorch-forecasting`.
+
+# Leakage and honest evaluation
+
+## Look-ahead leakage: the traps specific to time
+
+Block 09 covers leakage through the split. Time series add leakage through the *features and the model*. Each of these produces validation scores that will not survive contact with the future:
+
+| Trap | What happens | Fix |
+|---|---|---|
+| Random train/test split or shuffled K-fold | the model is trained on days after the ones it is tested on; neighbouring rows share their lags | split by time: train on the past, test on the future (§9.2) |
+| Scaling or imputing with full-series statistics | the mean and variance of the test period leak into training | fit scalers and imputers on the training window only, at each origin |
+| Centred rolling windows or two-sided smoothing | a "7-day average" centred on $t$ contains $y_{t+1}, \dots, y_{t+3}$ | use trailing windows that end at $t - 1$ |
+| Realised covariates in place of forecasts | using the *actual* temperature of the forecast day, which was unknown at the origin | use the forecast available at the origin (archived weather forecasts), or state that results are an upper bound |
+| Data revisions | official statistics (GDP, unemployment, case counts) are revised; the latest vintage is not what was known at the time | use real-time *vintage* data when evaluating a nowcast or policy forecast |
+| Non-causal model components | a non-causal convolution or a bidirectional RNN reads future values inside the input window | causal convolutions; unidirectional recurrence |
+| Tuning on the test period | hyperparameters chosen to look good on the final evaluation window | tune on earlier origins; touch the final test once |
+
+## Rolling-origin evaluation
+
+A single train/test split tests one origin, and one origin can be lucky. **Rolling-origin evaluation** (time-series cross-validation; Tashman, 2000) repeats the forecast from many origins: train on $y_1, \dots, y_{o}$, forecast $y_{o+1}, \dots, y_{o+H}$, score, move the origin forward by a step $s$, repeat, and average the errors per horizon. With an **expanding** window each training set starts at $t = 1$; with a **sliding** window it keeps a fixed length, which suits series whose behaviour drifts. If features use windows of past values, leave a **gap** between training end and test start at least as long as the forecast's own feature lag, so no test row's features overlap the training targets.
+
+```{python}
+#| echo: false
+#| fig-width: 6.5
+#| fig-height: 2.6
+import numpy as np, matplotlib.pyplot as plt
+n_folds, H, start, step, total = 5, 3, 10, 3, 28
+fig, ax = plt.subplots()
+for f in range(n_folds):
+    o = start + f*step
+    ax.barh(f, o, left=0, color="#4c6a92", height=0.6)
+    ax.barh(f, H, left=o, color="#c0392b", height=0.6)
+    ax.barh(f, total - o - H, left=o + H, color="#e4e7eb", height=0.6)
+ax.set_yticks(range(n_folds)); ax.set_yticklabels([f"origin {f+1}" for f in range(n_folds)])
+ax.invert_yaxis(); ax.set_xlabel("time")
+ax.set_title("Rolling origin, expanding window: train (blue), forecast H steps (red), unused (grey)", fontsize=9)
+plt.tight_layout(); plt.show()
+```
+
+Hyperparameters are chosen on the early origins; the last block of time is held out as the final test and used once. Report the error by horizon (one-step-ahead errors are always smaller than seven-step-ahead ones) and against the §3 baselines, preferably with a scale-free metric such as MASE when averaging across series. Avoid MAPE for series with values near zero (it explodes) and remember that it penalises over- and under-forecasts asymmetrically.
+
+# When deep learning earns its place
+
+The 2024 course ended its forecasting section with a three-step workflow, and it is the right one for a thesis:
+
+1. **Start with non-trivial benchmarks**: seasonal naive (and persistence and trend for one-step-ahead problems), a simple regression on calendar and covariates, and the statistical models (ETS, ARIMA, Theta).
+2. **Then feature modelling with good tabular models**: random forests or gradient boosting on lag, calendar and covariate features.
+3. **Only then a deep model**, compared against all of the above with rolling-origin evaluation.
+
+A deep model is worth its cost when several of these hold: there are **many related series** to learn from jointly (a global model), each with a reasonably **long, high-frequency history**; there are **rich covariates** with non-linear interactions or irregular seasonalities; you need **probabilistic** forecasts with complex shapes, or **coherent hierarchical** ones; or the inputs are **multimodal** (satellite images, text, and series together), where nothing else can use them. It is unlikely to be worth it for one short, low-resolution series with clear seasonality, which is the typical thesis dataset of a few hundred monthly observations: there, ETS or ARIMA with good covariates is usually the honest final model, and a GRU or a pretrained foundation model is a robustness check.
+
+# Exercises
+
+1. **Seasonal naive by hand.** Hourly data with a daily cycle ($m = 24$). The origin is Tuesday 23:00. What is the seasonal naive forecast for Wednesday 08:00 ($h = 9$)? For Thursday 08:00 ($h = 33$)?
+
+::: {.callout-note collapse="true" title="Answer"}
+$\hat{y}_{n+h \mid n} = y_{n+h-m\lceil h/m \rceil}$. For $h = 9$: $\lceil 9/24 \rceil = 1$, so the forecast is $y_{n+9-24} = y_{n-15}$, Tuesday 08:00. For $h = 33$: $\lceil 33/24 \rceil = 2$, so $y_{n+33-48} = y_{n-15}$ again, Tuesday 08:00: the last observed value at the same hour of day. With a weekly cycle ($m = 168$) both would instead use last week's Wednesday and Thursday 08:00.
+:::
+
+2. **1-D convolution.** Apply the kernel laid down as $(1, -1)$ to $x = (2, 5, 4, 4, 7)$ without padding. What does this kernel compute, and is it causal if output $j$ is assigned to the time of the *later* input?
+
+::: {.callout-note collapse="true" title="Answer"}
+Windows $(2,5), (5,4), (4,4), (4,7)$ give $2 - 5 = -3$, $1$, $0$, $-3$. The kernel computes the negative first difference $x_{t-1} - x_t$ (laid down as $(-1, 1)$ it would compute $\Delta x_t = x_t - x_{t-1}$: $3, -1, 0, 3$). Assigned to the later time $t$, it uses only $x_t$ and $x_{t-1}$, so it is causal. Assigned to the earlier time it would use the future.
+:::
+
+3. **Receptive field.** A TCN uses kernel size $k = 3$ and dilations $1, 2, 4, 8, 16$, with *two* convolutions per residual block (one block per dilation). How many past steps can the output see? Is that enough for hourly data with a weekly cycle?
+
+::: {.callout-note collapse="true" title="Answer"}
+Each convolution adds $(k-1) d$ steps; with two per block, $R = 1 + 2 \cdot 2 \cdot (1 + 2 + 4 + 8 + 16) = 1 + 4 \cdot 31 = 125$ steps. A weekly cycle at hourly resolution is 168 steps, so the network cannot see the same hour last week. Add a block with dilation 32 ($R = 253$), or feed $y_{t-168}$ as an explicit lag feature.
+:::
+
+4. **Spot the leak.** A student forecasts next-day regional COVID-19 hospital admissions with gradient boosting. Features: admissions lagged 1–7 days, a 7-day centred moving average of admissions, the day's actual mobility index, and a weekday dummy. The data are split 80/20 at random. List every leak.
+
+::: {.callout-note collapse="true" title="Answer"}
+(1) The random split trains on days after test days and lets near-identical neighbours fall on both sides; split by time and use rolling origins. (2) The centred 7-day average at day $t$ includes days $t+1$ to $t+3$, and the target day itself; use a trailing average ending at $t - 1$. (3) The actual mobility index for the forecast day is not known when the forecast is made; use the previous day's value or a forecast of it. (4) Admissions data are revised retrospectively (late reports); evaluate on the data as available at each origin if a vintage archive exists, or at least say so. The weekday dummy is fine: the calendar is known in advance.
+:::
+
+5. **MASE.** A model's forecasts for week 3 of the §3.1 example are $(54, 55, 55, 56, 52, 42, 40)$. Compute its MAE and MASE and say whether it beats the seasonal naive forecast.
+
+::: {.callout-note collapse="true" title="Answer"}
+Absolute errors against $(54, 56, 55, 57, 52, 41, 40)$: $0, 1, 0, 1, 0, 1, 0$, so MAE $= 3/7 = 0.43$ GWh. The in-sample seasonal naive MAE is 1.0, so MASE $= 0.43$. It beats the seasonal naive forecast on this week (MAE 0.86), but one week of seven points is far too little to claim anything; repeat over many origins.
+:::
+
+# Further reading
+
+- Hyndman, R. J., & Athanasopoulos, G. (2021). *Forecasting: Principles and Practice* (3rd ed.). OTexts. Free online; the standard introduction to baselines, ETS, ARIMA, evaluation and hierarchical forecasting.
+- Box, G. E. P., Jenkins, G. M., Reinsel, G. C., & Ljung, G. M. (2015). *Time Series Analysis: Forecasting and Control* (5th ed.). Wiley.
+- Assimakopoulos, V., & Nikolopoulos, K. (2000). The theta model: a decomposition approach to forecasting. *International Journal of Forecasting*, 16(4), 521–530.
+- Tashman, L. J. (2000). Out-of-sample tests of forecasting accuracy: an analysis and review. *International Journal of Forecasting*, 16(4), 437–450.
+- Hyndman, R. J., & Koehler, A. B. (2006). Another look at measures of forecast accuracy. *International Journal of Forecasting*, 22(4), 679–688.
+- Hyndman, R. J., Ahmed, R. A., Athanasopoulos, G., & Shang, H. L. (2011). Optimal combination forecasts for hierarchical time series. *Computational Statistics & Data Analysis*, 55(9), 2579–2589.
+- Wickramasuriya, S. L., Athanasopoulos, G., & Hyndman, R. J. (2019). Optimal forecast reconciliation for hierarchical and grouped time series through trace minimization. *Journal of the American Statistical Association*, 114(526), 804–819.
+- van den Oord, A., Dieleman, S., Zen, H., Simonyan, K., Vinyals, O., Graves, A., Kalchbrenner, N., Senior, A., & Kavukcuoglu, K. (2016). WaveNet: a generative model for raw audio. arXiv:1609.03499.
+- Bai, S., Kolter, J. Z., & Koltun, V. (2018). An empirical evaluation of generic convolutional and recurrent networks for sequence modeling. arXiv:1803.01271.
+- Makridakis, S., Spiliotis, E., & Assimakopoulos, V. (2020). The M4 Competition: 100,000 time series and 61 forecasting methods. *International Journal of Forecasting*, 36(1), 54–74.
+- Makridakis, S., Spiliotis, E., & Assimakopoulos, V. (2022). M5 accuracy competition: results, findings, and conclusions. *International Journal of Forecasting*, 38(4), 1346–1364.
+- Salinas, D., Flunkert, V., Gasthaus, J., & Januschowski, T. (2020). DeepAR: probabilistic forecasting with autoregressive recurrent networks. *International Journal of Forecasting*, 36(3), 1181–1191.
+- Oreshkin, B. N., Carpov, D., Chapados, N., & Bengio, Y. (2020). N-BEATS: neural basis expansion analysis for interpretable time series forecasting. *ICLR*. arXiv:1905.10437.
+- Montero-Manso, P., & Hyndman, R. J. (2021). Principles and algorithms for forecasting groups of time series: locality and globality. *International Journal of Forecasting*, 37(4), 1632–1653.
+- Lim, B., Arık, S. Ö., Loeff, N., & Pfister, T. (2021). Temporal fusion transformers for interpretable multi-horizon time series forecasting. *International Journal of Forecasting*, 37(4), 1748–1764.
+- Januschowski, T., Wang, Y., Torkkola, K., Erkkilä, T., Hasson, H., & Gasthaus, J. (2022). Forecasting with trees. *International Journal of Forecasting*, 38(4), 1473–1481.
+- Zeng, A., Chen, M., Zhang, L., & Xu, Q. (2023). Are transformers effective for time series forecasting? *AAAI*. arXiv:2205.13504.
+- Ansari, A. F., et al. (2024). Chronos: learning the language of time series. arXiv:2403.07815.
+- Das, A., Kong, W., Sen, R., & Zhou, Y. (2024). A decoder-only foundation model for time-series forecasting. *ICML*. arXiv:2310.10688.
+
+*Companion notes: W6 §1 (time series in public policy), §2 (sequence modelling tasks: forecasting, classification, clustering, pattern matching, anomaly and motif detection), §3 (approaches to sequence modelling, feature engineering), §8 (CNNs for sequences: 1-D, causal and dilated convolutions), §9 (temporal convolutional networks), §11 (time series forecasting: when to use deep learning).* Recurrent forecasters: `extras/rnn-lstm-gru/` and `lab-series/lab-07_lstm-gru.ipynb`.

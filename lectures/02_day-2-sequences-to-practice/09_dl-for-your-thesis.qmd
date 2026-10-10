@@ -24,10 +24,10 @@ By the end of this block you can:
 - put a trustworthy uncertainty on a prediction, and say what an explanation can and cannot show
 - read a DL paper with a seven-question checklist — and write a methods section that passes it
 
-[room]{.tier .room} the decisions and the checklists · [notebook]{.tier .notebook} `09_dl-for-your-thesis.ipynb` (calibration + conformal on the block-05 CNN) · [depth]{.tier .depth} the recipes, folded below
+[room]{.tier .room} the decisions and the checklists · [notebook]{.tier .notebook} `09_dl-for-your-thesis.ipynb` (calibration + conformal on a block-05-style CNN, with dropout) · [depth]{.tier .depth} the recipes, folded below
 
 ::: {.notes}
-Notice what is missing: no new architecture and no new maths. The four objectives are judgements — whether deep learning beats gradient boosting or a linear model on your data; how to compare models fairly, with seeds and compute reported; how to attach an uncertainty through calibration, ensembles and conformal prediction; and how to read, and then write, a methods section. Everything folded in this block is a recipe rather than a derivation: temperature scaling, split conformal, the memory arithmetic. The notebook is not demoed in the room. It is the one to open in the week after the workshop, because it runs on the block-05 CNN you have already seen.
+Notice what is missing: no new architecture and no new maths. The four objectives are judgements — whether deep learning beats gradient boosting or a linear model on your data; how to compare models fairly, with seeds and compute reported; how to attach an uncertainty through calibration, ensembles and conformal prediction; and how to read, and then write, a methods section. Everything folded in this block is a recipe rather than a derivation: temperature scaling, split conformal, the memory arithmetic. The notebook is not demoed in the room. It is the one to open in the week after the workshop, because it runs on a block-05-style CNN (with dropout) you have already seen.
 :::
 
 ## Should you use deep learning at all?
@@ -51,7 +51,24 @@ Half of an MDS cohort writes a tabular thesis — survey data, administrative re
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: why trees still win on tables, and the exceptions"}
-Three reasons boosting is hard to beat on tabular data: (i) trees are invariant to monotone feature transforms, so scaling and skew do not matter; (ii) they handle heterogeneous columns, missing values and irrelevant features natively, where an MLP has to *learn* to ignore them; (iii) the inductive bias of axis-aligned splits matches the kind of thresholds that real covariates carry (age > 65, income < threshold). An MLP's bias — smooth functions of all inputs jointly — is the wrong prior for most spreadsheets. Exceptions worth knowing: very large $n$ with dense interactions; tables that are really sequences (one row per event per unit, where a sequence model can read the history); and pretrained tabular models (TabPFN-style) that do in-context prediction for small $n$ and are a fair thing to try as a second baseline. In all cases the rule stands: **boosting is the baseline, DL must beat it on a held-out set with error bars.** *Companion notes: W1 §3 (ML vs DL, "When to use which").*
+Three reasons boosting is hard to beat on tabular data: (i) trees are invariant to monotone feature transforms, so scaling and skew do not matter; (ii) they handle heterogeneous columns, missing values and irrelevant features natively, where an MLP has to *learn* to ignore them; (iii) the inductive bias of axis-aligned splits matches the kind of thresholds that real covariates carry (age > 65, income < threshold). An MLP's bias — smooth functions of all inputs jointly — is the wrong prior for most spreadsheets. Exceptions worth knowing: very large $n$ with dense interactions; tables that are really sequences (one row per event per unit, where a sequence model can read the history); and pretrained tabular models (TabPFN-style) that do in-context prediction for small $n$ and are a fair thing to try as a second baseline. In all cases the rule stands: **boosting is the baseline, DL must beat it on a held-out set with error bars.** *Companion notes: W1 §3.3 (ML vs DL, "When to use which").*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: time series — local or global, and when DL earns its place"}
+The table's "sequences / time series" row hides a real decision. Forecasting has decades of strong statistical methods — autoregressive models and their extensions (AR, ARMA, ARIMA, ARIMAX with covariates), exponential smoothing (Holt–Winters, seasonal ETS) and the Theta method — and machine learning has only recently beaten them, and only in some settings.
+
+| Statistical models tend to win when … | (Deep) ML tends to win when … |
+|---|---|
+| the model is **local**: one series, one model (one region, one product) | the model is **global**: one model fitted across many related series |
+| the data are low-resolution (daily, weekly, yearly) and short | the data are high-frequency and long, or the series are hierarchical (districts summing to states) |
+| seasonality and covariates are well understood | covariates are many and non-linear, seasonality irregular |
+| a point forecast is enough | you need a full, possibly multi-modal, forecast distribution |
+
+A thesis forecasting monthly unemployment for 16 Länder is mostly on the left; one forecasting hourly electricity load for 400 substations with weather inputs is on the right. Most of the gain from machine learning on the right comes from *features* — lagged values, rolling means, calendar and holiday dummies, weather and socio-economic covariates — fed to gradient boosting; a sequence model has to beat that. The baseline ladder for a forecasting thesis is in the fold on "The thesis workflow"; the full treatment, with a worked lag-feature example, is `extras/time-series-forecasting/`. *Companion notes: W6 §11.1 (when to use DL for time series); W6 §3 (feature engineering for load forecasting).*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: one objective in the model, many in the policy"}
+A trained model optimises one number: a loss on one target, averaged over one population. A public-sector decision almost never has one objective. A welfare-fraud score trades off fraud recovered against false accusations, administrative cost, claimants' trust and legal exposure; a school-allocation model trades off efficiency against equity across groups who weigh those differently. Three consequences for a thesis. First, the *target* is a value choice — "predicted risk of default" or "predicted need" encode different policies — so say who chose it and why. Second, the metric you report is a stand-in for some of those objectives and silent on the rest; name the ones it ignores. Third, the threshold that turns a score into a decision is where the trade-offs are actually made, so show results across thresholds (precision–recall or cost curves) rather than at the default 0.5. Deep learning does not change any of this; it makes the single objective easier to optimise and harder to inspect, which is why the responsible-use slides below matter. *Companion notes: W1 §7.1 (fairness definitions and their trade-offs).*
 :::
 
 ## A pretrained model is a free dataset
@@ -88,7 +105,44 @@ A baseline that *wins* is a finding. A baseline that *loses by 0.4 points* is al
 ::::
 
 ::: {.notes}
-The order matters: the baseline is step 1, not something added in week 11 because a reader asked for it. It does two jobs. In an afternoon it tells you whether the problem is learnable from your data at all, and it fixes the number every later result is measured against. For any task an LLM can read, a zero-shot call with a fixed prompt now belongs in the baseline — this is new since the 2024 course — and if a frozen model with a prompt matches your fine-tune, that is your finding. Step 2 means one architecture, tuned with the same care and budget as the baseline, not ten architectures tried until one wins. Step 4 is the part examiners actually read: what can the winner see that the loser cannot, and was it worth what it cost?
+The order matters: the baseline is step 1, not something added in week 11 because a reader asked for it. It does two jobs. In an afternoon it tells you whether the problem is learnable from your data at all, and it fixes the number every later result is measured against. For any task an LLM can read, a zero-shot call with a fixed prompt now belongs in the baseline — this is new since the 2024 course — and if a frozen model with a prompt matches your fine-tune, that is your finding. Step 2 means one architecture, tuned with the same care and budget as the baseline, not ten architectures tried until one wins. Step 4 is the part examiners actually read: what can the winner see that the loser cannot, and was it worth what it cost? For text, two baselines are cheap enough to run on day one: tf-idf features with a logistic regression, and a zero-shot NLI classifier from block 08. The two folds give the recipe for text and the equivalent ladder for a forecasting thesis.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the tf-idf + logistic regression baseline"}
+The ML course did not cover text features, so here is the baseline this block keeps asking for.
+
+*Bag of words.* Represent each document by the counts of the words (or n-grams) in it, ignoring order: "the cat sat on the mat" becomes {the: 2, cat: 1, sat: 1, on: 1, mat: 1}. Stacking documents gives a sparse document–term matrix with one column per vocabulary entry — tens of thousands of columns, mostly zeros. Order is lost ("dog bites man" = "man bites dog"), and so is meaning: "happy" and "joyful" are unrelated columns.
+
+*tf-idf* reweights the counts so that words common everywhere count for little:
+$$w_{t,d} = \mathrm{tf}(t, d) \cdot \log\frac{N}{\mathrm{df}(t)},$$
+where $\mathrm{tf}(t,d)$ is the frequency of term $t$ in document $d$, $N$ the number of documents and $\mathrm{df}(t)$ the number containing $t$. In 1,000 speeches, "the" appears in all of them and gets weight $\log 1 = 0$; "emissions" appears in 50 and gets $\log 20 \approx 3.0$ per occurrence. (scikit-learn uses a smoothed variant and normalises each document vector to unit length.)
+
+*The recipe:*
+
+```python
+from sklearn.pipeline import make_pipeline
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import f1_score
+clf = make_pipeline(TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True),
+                    LogisticRegression(max_iter=1000, class_weight="balanced"))
+clf.fit(train.text, train.label)        # idf learned on train only: no leakage
+print(f1_score(test.label, clf.predict(test.text), average="macro"))
+```
+
+Putting the vectoriser inside the pipeline matters: fitting it on all documents first leaks test vocabulary and document frequencies (ML L08). The largest coefficients per class are an honest, inspectable list of the n-grams the model relies on. Classical preprocessing (lower-casing, stop-word removal, stemming) can help here, but never feed stemmed or stop-word-stripped text to a transformer — it was pretrained on raw text. The upgrade path, each step justified only by beating the last on the same split: tf-idf + linear → frozen sentence embeddings + logistic regression → NLI zero-shot or a fine-tuned encoder (block 08) → an LLM. *Companion notes: W7 §5.1–5.2 (bag of words, tf-idf), §5.4 (a simple document-classification pipeline); more in `extras/text-as-data/`.*
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the baseline ladder for a forecasting thesis"}
+Forecasting has its own "baseline first", and its rungs are stronger than they look.
+
+1. **Naive benchmarks.** *Persistence*: $\hat{y}_{t+1} = y_t$ (for one-step-ahead forecasts it is very hard to beat). *Seasonal naive*: $\hat{y}_{t+h} = y_{t+h-m}$ with season length $m$ (same hour yesterday, same month last year). A trend or drift line.
+2. **Simple regression** on calendar features and known covariates.
+3. **Statistical models**: exponential smoothing (ETS / Holt–Winters), ARIMA or ARIMAX, the Theta method — a few lines each in `statsmodels` or `statsforecast`.
+4. **Feature modelling + trees**: lags, rolling means and differences (computed from the past only), calendar and holiday dummies, external covariates, into gradient boosting or a random forest — Januschowski et al. (2022), "Forecasting with trees", is the reference.
+5. **Only then a deep model**, ideally a *global* one across many series, and compared against every rung above.
+
+*How to evaluate.* Never split at random: use a rolling origin (train up to $t$, forecast $t+1 \ldots t+h$, move $t$ forward, repeat). Report a scale-free error such as MASE — the forecast's mean absolute error divided by that of the in-sample naive (or seasonal naive) forecast — so MASE $< 1$ means "beats the naive benchmark". Every feature must be computable at forecast time: a centred moving average, a feature built from the whole series, or a model that can see future steps (a non-causal convolution) all leak the future. *Companion notes: W6 §11.1 (practical workflow), §8.2 (causal convolutions); full treatment in `extras/time-series-forecasting/`.*
 :::
 
 ## You have 300 labelled examples. Now what?
@@ -111,7 +165,7 @@ This table is the practical heart of the block, so find your own cell in it. The
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: how to budget the labels, and when to label more"}
-Split the gold labels before anything else: a *test* set you touch once (at least 100–200 examples, or your confidence interval is wider than any effect you will find), a *validation* set for choosing between models and prompts, and whatever is left for training. If the DL model is a frozen backbone plus a linear head, the training set can be tiny and the test set should get the majority. Learning curves are the cheap diagnostic: train on 25 %, 50 %, 100 % of the training labels and plot the validation metric; if the curve is still rising at 100 %, labelling another afternoon's worth will help more than any architecture change. Label *agreement* matters as much as count — have a second coder label 50 items and report Cohen's $\kappa$; a model cannot beat the noise in its own labels, and an examiner will ask. *Companion notes: W5 §transfer learning; W9 §few-shot learning.*
+Split the gold labels before anything else: a *test* set you touch once (at least 100–200 examples, or your confidence interval is wider than any effect you will find), a *validation* set for choosing between models and prompts, and whatever is left for training. If the DL model is a frozen backbone plus a linear head, the training set can be tiny and the test set should get the majority. Learning curves are the cheap diagnostic: train on 25 %, 50 %, 100 % of the training labels and plot the validation metric; if the curve is still rising at 100 %, labelling another afternoon's worth will help more than any architecture change. Label *agreement* matters as much as count — have a second coder label 50 items and report Cohen's $\kappa$; a model cannot beat the noise in its own labels, and an examiner will ask. *Companion notes: W5 §3 (transfer learning); W9 §8 (few-shot learning).*
 :::
 
 ## Fine-tune, prompt, or retrieve? (block 08, one slide)
@@ -134,7 +188,7 @@ Block 08 had the detail; this is the same decision compressed into a thesis plan
 ## Splits, leakage and the thing that sinks a thesis
 
 - **split first**, by the unit that matters — *person*, *document*, *region*, *year* — not by row
-- leakage you know (ML L08): duplicates across splits, whole-dataset features, labels from the future
+- leakage you know (ML L08): duplicates across splits, whole-dataset features, labels from the future — and look-ahead *inside* the model
 - **new** with DL: the pretrained model may have *seen your test set*; an LLM labeller may have read your source
 - the pandemic lesson: hundreds of chest-X-ray classifiers, almost none usable
 
@@ -143,7 +197,23 @@ Test: *could a model get this number by cheating?* If yes, assume it did until y
 :::
 
 ::: {.notes}
-We start from what you know from ML L08 — duplicate rows across splits, features computed on the whole dataset before splitting, labels that encode the future — and add what is new. Pretraining contamination is the 2026 form of leakage: if your test set is a public benchmark, or derived from Wikipedia or another public corpus, a frontier model's zero-shot score may be memorisation, and an LLM labelling your data may have read the very paper your labels come from; where that is possible, say so in the limitations. The chest-X-ray story from 2020 is the clearest warning we know. Hundreds of COVID classifiers were published and almost none were usable, because scans were duplicated across the split, hospital-specific markers gave the label away, and the "healthy" class was full of children. The models learned the hospital, not the disease — and the question under the bullets is the one to ask of every number you report.
+We start from what you know from ML L08 — duplicate rows across splits, features computed on the whole dataset before splitting, labels that encode the future — and add what is new. Pretraining contamination is the 2026 form of leakage: if your test set is a public benchmark, or derived from Wikipedia or another public corpus, a frontier model's zero-shot score may be memorisation, and an LLM labelling your data may have read the very paper your labels come from; where that is possible, say so in the limitations. The chest-X-ray story from 2020 is the clearest warning we know. Hundreds of COVID classifiers were published and almost none were usable, because scans were duplicated across the split, hospital-specific markers gave the label away, and the "healthy" class was full of children. The models learned the hospital, not the disease — and the question under the bullets is the one to ask of every number you report. Time series add one more route: the split can be clean and the *model* can still see the future, through a centred moving-average feature or a convolution whose kernel reaches forward in time, and the result is forecasts that are unrealistically good.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: dataset shift — what breaks, and how to notice"}
+Every guarantee in this block assumes the test data come from the same distribution $P(X, Y)$ as the training data (i.i.d.). A thesis that applies a model to a new year, region, outlet or language breaks that assumption, and it helps to name *which* part moved. Write $P(X,Y) = P(Y \mid X)\,P(X)$:
+
+| Shift | What changes | Policy-text example | Consequence |
+|---|---|---|---|
+| covariate shift (data drift) | $P(X)$; the rule $P(Y\mid X)$ is unchanged | 2025 speeches use new vocabulary ("net zero") for old positions | accuracy drops where inputs are unfamiliar; ensembles notice (later slide) |
+| label shift | $P(Y)$; $P(X \mid Y)$ unchanged | climate becomes a far larger share of speeches | precision and calibration drift; class priors can be re-estimated |
+| concept shift (concept drift) | $P(Y \mid X)$ itself | "reform" codes as left in one decade, right in another | the model is now wrong in a way no input check can see |
+
+*Detecting it.* Compare feature or embedding distributions between training data and new data — per-feature Kolmogorov–Smirnov tests, KL divergence between histograms, or a **domain classifier**: train a model to tell old from new data; if it succeeds well above chance, they differ, and its most confident items show where. Watch the model's own confidence and the class shares it predicts. None of this detects concept shift; only fresh labels do, so hand-label a small sample from the new period and re-evaluate.
+
+*Look-ahead through the model.* In a time series, leakage need not come from the split: a non-causal convolution (a kernel centred on $t$ uses $x_{t+1}, \ldots$), a centred rolling mean, a bidirectional sequence model, or normalising with statistics of the whole series all let the model see the future. Use causal operations and compute every feature from data available at forecast time.
+
+Operational monitoring of a deployed model is in `extras/mlops-deployment/`. *Companion notes: W3 §8.1 (generalisation and distribution shift), W5 §3.3 (domain shift), W6 §8.2 (causal convolutions).*
 :::
 
 ## Reporting: seeds, variance, compute
@@ -169,9 +239,10 @@ plt.tight_layout(); plt.show()
 - **seeds**: every configuration $\geq 3$ times (5 if you can); report mean *and* spread
 - **what varied**: which seeds, the hyperparameter search and its split, what was held fixed
 - **compute**: GPU type, wall-clock, number of runs — one sentence
+- **code**: one repository — `src/`, `configs/`, `notebooks/`, raw data untracked
 
 ::: {.notes}
-The figure makes the argument before the bullets do. The fine-tuned encoder's mean is 1.2 points higher, but its spread across seeds is about three times wider than XGBoost's, and whether the gain is real depends entirely on the dots. Neural networks vary across seeds in a way boosting does not — initialisation, data order and dropout masks all move the result — so a single run is an anecdote, and a thesis table with one number per model is the most common weakness we see. Reporting what varied lets a reader judge whether the hyperparameter search was equally fair to both models. The compute sentence costs nothing: it is honesty about effort, and it doubles as the environmental disclosure we come back to under responsible use.
+The figure makes the argument before the bullets do. The fine-tuned encoder's mean is 1.2 points higher, but its spread across seeds is about three times wider than XGBoost's, and whether the gain is real depends entirely on the dots. Neural networks vary across seeds in a way boosting does not — initialisation, data order and dropout masks all move the result — so a single run is an anecdote, and a thesis table with one number per model is the most common weakness we see. Reporting what varied lets a reader judge whether the hyperparameter search was equally fair to both models. The compute sentence costs nothing: it is honesty about effort, and it doubles as the environmental disclosure we come back to under responsible use. The last bullet makes the rest possible: one repository with the code in `src/`, the run settings in `configs/`, exploration in `notebooks/` and the raw data kept out of git means every number in the thesis can be traced to a commit and a config; `extras/python-foundations/` has a template layout.
 :::
 
 ## What compute you have
@@ -188,9 +259,24 @@ The figure makes the argument before the bullets do. The fine-tuned encoder's me
 | LoRA on a 4-bit base (QLoRA) | $\approx$ 1–2 | fits a 24 GB card |
 
 ::: {.notes}
-You have three tiers of compute. The Hertie GPU is the first stop, and the VS Code and uv setup from the workshop runs on it unchanged — the only line that differs is `torch.device("cuda")`. Colab (a T4- or L4-class GPU, with sessions that time out) and Kaggle (a weekly GPU quota) are free fallbacks that cover everything in the first two rows of the next slide's table; when a run outgrows them, cloud GPUs by the hour are fine, but budget them in the thesis plan rather than in the last week. The table answers the question we hear most in the Clinic — "can I run this on my laptop?" — and the rule behind it is that memory decides before speed does: multiply the parameter count by the bytes each parameter needs. For a 7B model, inference fits a mid-range card, especially quantised; a full fine-tune never will, because Adam stores the weights, their gradients and two moment estimates for every parameter (companion notes W9 §fine-tuning challenges has the arithmetic); and LoRA on a 4-bit base fits a 24 GB card.
+You have three tiers of compute. The Hertie GPU is the first stop, and the VS Code and uv setup from the workshop runs on it unchanged — the only line that differs is `torch.device("cuda")` (on an Apple-silicon laptop, `"mps"` gives a modest local GPU for small models; the shared setup cell in the notebooks picks CUDA, then MPS, then CPU). Colab (a T4- or L4-class GPU, with sessions that time out) and Kaggle (a weekly GPU quota) are free fallbacks that cover everything in the first two rows of the next slide's table; when a run outgrows them, cloud GPUs by the hour are fine, but budget them in the thesis plan rather than in the last week. The table answers the question we hear most in the Clinic — "can I run this on my laptop?" — and the rule behind it is that memory decides before speed does: multiply the parameter count by the bytes each parameter needs. For a 7B model, inference fits a mid-range card, especially quantised; a full fine-tune never will, because Adam stores the weights, their gradients and two moment estimates for every parameter (companion notes W9 §7.2, fine-tuning challenges, has the arithmetic); and LoRA on a 4-bit base fits a 24 GB card.
 
 <!-- Before Day 2: confirm with the Data Science Lab the card type, how students get an account, and whether there is a queue; fill the placeholder. Walk the 7B column. -->
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: precisions, quantisation, and where 16 bytes per parameter comes from"}
+| Format | Bits | What it can represent | 7B weights |
+|---|---|---|---|
+| FP32 | 32 | ~7 significant digits, range $\pm 3.4\times10^{38}$ | 28 GB |
+| FP16 / BF16 | 16 | FP16: range $\pm 6.5\times10^{4}$; BF16: FP32's range, fewer digits | 14 GB |
+| INT8 | 8 | 256 levels, with a scale per block of weights | 7 GB |
+| INT4 / NF4 | 4 | 16 levels; NF4 places them at quantiles of a normal distribution | 3.5 GB |
+
+*Why NF4.* Trained weights are roughly normally distributed around zero, so evenly spaced INT4 levels waste most of their 16 values on the sparse tails. NF4 puts the levels where the weights are dense, which loses less information at the same 4 bits; QLoRA stores the frozen base in NF4 and does its arithmetic in BF16.
+
+*When to quantise.* **Post-training quantisation** (PTQ) converts a trained model's weights — fast, no retraining, a small accuracy loss (usually negligible at 8 bits, noticeable at 4). **Quantisation-aware training** (QAT) simulates low precision during training so the model learns to tolerate it — better accuracy, but you would need to train. For a thesis, PTQ for inference and QLoRA for fine-tuning are the only two you need.
+
+*The fine-tuning row.* Mixed-precision training with Adam keeps, per parameter: 16-bit weights (2 bytes) and gradients (2), a 32-bit master copy of the weights (4), and two 32-bit Adam moments (4 + 4) — 16 bytes, so ~112 GB for 7B before activations. Block 08's slide counts everything in 16-bit (8 bytes, ~56 GB); both are in use, and the conclusion — not on one card — is the same. Activations come on top and grow with batch size and sequence length. *Companion notes: W9 §7.2 (fine-tuning challenges), §7.4 (LoRA).*
 :::
 
 ## How long things take
@@ -230,6 +316,14 @@ if (step + 1) % accum_steps == 0:
 Block 08's lab covered these in detail; here they are three habits, and the comments carry more than the code. Mixed precision runs the arithmetic in 16-bit while keeping a 32-bit master copy of the weights, which roughly halves memory and doubles speed at no practical cost in accuracy. Gradient accumulation sums gradients over `accum_steps` micro-batches before taking one optimiser step, so a small card behaves like a big one. Checkpointing is the habit that saves a weekend: Colab times out, clusters pre-empt, laptops sleep, and a run that dies at epoch 7 of 10 without a checkpoint never happened — and unless you save the optimiser state and the step along with the model, the resumed run is not the same run. Hugging Face's `Trainer` does all three with flags, and that is a perfectly good reason to use it.
 
 <!-- read the comments, not the code -->
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: gradient checkpointing — not the checkpoint above"}
+Two different things share the word. The *checkpoint* on the slide is a **saved file** of model, optimiser and step, so a dead run can resume. **Gradient (activation) checkpointing** is a memory technique inside a single run.
+
+Backpropagation (block 03) needs every layer's activations from the forward pass, so activation memory grows with depth × batch size × sequence length and is often what overflows a card once the weights fit. Gradient checkpointing stores the activations only at a few chosen layers (the "checkpoints") and, during the backward pass, re-runs the forward pass from the nearest stored layer to recompute the rest. For a network of $L$ layers, keeping about $\sqrt{L}$ checkpoints cuts activation memory from order $L$ to order $\sqrt{L}$ at the price of roughly one extra forward pass. In practice expect a large cut in activation memory for something like 20–30 % more training time; the exact figures depend on the model and are worth measuring.
+
+In Hugging Face it is one call, `model.gradient_checkpointing_enable()`, or `gradient_checkpointing=True` in `TrainingArguments`. Reach for it after mixed precision and gradient accumulation, when the batch you want still does not fit. *Companion notes: W2 §7.7 (memory cost of backpropagation); `lab-series/lab-10_finetuning-evaluation-mlops.ipynb` (memory levers).*
 :::
 
 ## A softmax is not a probability you can trust
@@ -288,7 +382,7 @@ $z$: the network's logits, untouched · $T$: a single scalar, fitted by minimisi
 $$\mathrm{ECE} = \sum_{m=1}^{M} \frac{|B_m|}{n}\,\bigl|\mathrm{acc}(B_m) - \mathrm{conf}(B_m)\bigr|.$$
 Report it with $M = 10$ or 15 and the reliability diagram alongside.
 
-*Temperature scaling.* Collect the logits $z_i$ and labels $y_i$ on the validation set; solve $T^\star = \arg\min_T \sum_i -\log \mathrm{softmax}(z_i/T)_{y_i}$ by a few steps of gradient descent on the scalar $T$ (or a line search). Apply $T^\star$ to the test logits. It is a special case of Platt scaling with one parameter, so it cannot overfit a validation set of a few hundred items. Limits: it is a *global* correction, so it cannot fix a model that is overconfident on one subgroup and underconfident on another — check calibration **per group** when fairness is in play (the "calibration" fairness criterion in *companion notes W1 §policy context*). The notebook does all of this on the block-05 CNN.
+*Temperature scaling.* Collect the logits $z_i$ and labels $y_i$ on the validation set; solve $T^\star = \arg\min_T \sum_i -\log \mathrm{softmax}(z_i/T)_{y_i}$ by a few steps of gradient descent on the scalar $T$ (or a line search). Apply $T^\star$ to the test logits. It is a special case of Platt scaling with one parameter, so it cannot overfit a validation set of a few hundred items. Limits: it is a *global* correction, so it cannot fix a model that is overconfident on one subgroup and underconfident on another — check calibration **per group** when fairness is in play (the "calibration" fairness criterion in *companion notes W1 §7.1*). The notebook does all of this on a block-05-style CNN (with dropout).
 :::
 
 ::: {.notes}
@@ -353,7 +447,7 @@ Given a trained classifier with probabilities $\hat{p}(x)$, a calibration set $\
 2. $\hat{q} =$ the $\lceil (n+1)(1-\alpha) \rceil / n$ empirical quantile of $\{s_i\}$;
 3. for a new $x$, the prediction set is $C(x) = \{k : 1 - \hat{p}_k(x) \leq \hat{q}\}$.
 
-Then $P\bigl(y \in C(x)\bigr) \geq 1 - \alpha$ for exchangeable data, whatever the model. Sets are small where the model is confident and large where it is not — the set *size* is itself a useful uncertainty readout. Regression is the same with $s_i = |y_i - \hat{y}(x_i)|$ and an interval $\hat{y}(x) \pm \hat{q}$; adaptive variants scale the score by a predicted spread. Calibrating *after* temperature scaling usually gives smaller sets. The notebook runs this on the block-05 CNN and plots set size against the reliability diagram. *ML course: L09 (bootstrap, GPs, conformal).*
+Then $P\bigl(y \in C(x)\bigr) \geq 1 - \alpha$ for exchangeable data, whatever the model. Sets are small where the model is confident and large where it is not — the set *size* is itself a useful uncertainty readout. Regression is the same with $s_i = |y_i - \hat{y}(x_i)|$ and an interval $\hat{y}(x) \pm \hat{q}$; adaptive variants scale the score by a predicted spread. Calibrating *after* temperature scaling usually gives smaller sets. The notebook runs this on a block-05-style CNN (with dropout) and plots set size against the reliability diagram. *ML course: L09 (bootstrap, GPs, conformal).*
 :::
 
 ## When does a thesis need intervals?
@@ -398,18 +492,28 @@ The title comes from Jain and Wallace (2019): for the same prediction one can fi
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: attribution methods and their failure modes"}
-*Gradient saliency* is $\partial \hat{y}_k / \partial x$: cheap, noisy, saturates where ReLUs are flat. *Integrated gradients* average the gradient along a straight path from a baseline input $x'$ (black image, empty text) to $x$: $\mathrm{IG}_j(x) = (x_j - x'_j)\int_0^1 \partial f(x' + t(x - x'))/\partial x_j \, dt$, which satisfies completeness (attributions sum to $f(x) - f(x')$) and fixes saturation; the choice of baseline is a real modelling decision. *SHAP* for deep models uses DeepSHAP / GradientSHAP approximations; KernelSHAP is model-agnostic but slow in high dimensions. *Sanity checks* (Adebayo et al., 2018): randomise the model's weights, or the labels, and check that the attribution map changes — several popular methods barely do, which means they were showing you the input, not the model. *Probing*: fit a linear classifier from layer-$\ell$ activations to a concept label; compare against a control task with shuffled labels to make sure the probe is not doing the work. *Ablation / counterfactual testing*: the only one of these that makes a causal claim about the model, and the one to prefer in a methods section. *Companion notes: W1 §policy context (transparency and explainability).*
+*Gradient saliency* is $\partial \hat{y}_k / \partial x$: cheap, noisy, saturates where ReLUs are flat. *Integrated gradients* average the gradient along a straight path from a baseline input $x'$ (black image, empty text) to $x$: $\mathrm{IG}_j(x) = (x_j - x'_j)\int_0^1 \partial f(x' + t(x - x'))/\partial x_j \, dt$, which satisfies completeness (attributions sum to $f(x) - f(x')$) and fixes saturation; the choice of baseline is a real modelling decision. *SHAP* for deep models uses DeepSHAP / GradientSHAP approximations; KernelSHAP is model-agnostic but slow in high dimensions. *Sanity checks* (Adebayo et al., 2018): randomise the model's weights, or the labels, and check that the attribution map changes — several popular methods barely do, which means they were showing you the input, not the model. *Activation maximisation* (block 05's feature visualisations) asks the reverse question — not "which part of this input mattered?" but "which input would most excite this unit?" — by optimising the input itself, with regularisation to keep it image-like; it describes a unit, not a prediction. *Probing*: fit a linear classifier from layer-$\ell$ activations to a concept label; compare against a control task with shuffled labels to make sure the probe is not doing the work. *Ablation / counterfactual testing*: the only one of these that makes a causal claim about the model, and the one to prefer in a methods section. *Companion notes: W1 §7.2 (transparency and explainability).*
 :::
 
 ## Responsible use I: what the model brings with it
 
-- **bias in pretrained models**: the internet's stereotypes are in the weights — measure on *your* groups
-- **provenance and consent**: where the pretraining corpus *and* your data came from; both licences
+- **bias in pretrained models**: the internet's stereotypes — and its languages — are in the weights; measure on *your* groups
+- **provenance, consent, data protection**: both corpora, both licences; no confidential data in hosted APIs
 - **fairness criteria conflict**: they cannot all hold at once — choosing one is a **value judgement**
 - **dual use**: say who could misuse your artefact, and what you did about it
 
 ::: {.notes}
-Each of these is a question an examiner might ask and a paragraph your thesis should already contain. Bias arrives with the pretrained model: "doctor → he" is in the weights, not in your prompt (companion notes W9 §bias), so measure performance on the groups your thesis is about before you draw conclusions about them. Provenance concerns both corpora — scraped parliamentary speeches are public, scraped individuals are not — and the model and the dataset each come with a licence to check. The fairness point is the one piece of theory here: calibration, equalised error rates and demographic parity cannot all hold at once (the impossibility result in companion notes W1), so there is no technical fix, only a choice your thesis makes explicitly and documents. Dual use is the point closest to home at Hertie: a hate-speech classifier also finds dissidents, a detector of informal settlements in satellite imagery is also a targeting tool, and "who else could use this?" belongs in the limitations section, not in the viva.
+Each of these is a question an examiner might ask and a paragraph your thesis should already contain. Bias arrives with the pretrained model: "doctor → he" is in the weights, not in your prompt (companion notes W9 §1.2), so measure performance on the groups your thesis is about before you draw conclusions about them. Provenance concerns both corpora — scraped parliamentary speeches are public, scraped individuals are not — and the model and the dataset each come with a licence to check. The fairness point is the one piece of theory here: calibration, equalised error rates and demographic parity cannot all hold at once (the impossibility result in companion notes W1), so there is no technical fix, only a choice your thesis makes explicitly and documents. Dual use is the point closest to home at Hertie: a hate-speech classifier also finds dissidents, a detector of informal settlements in satellite imagery is also a targeting tool, and "who else could use this?" belongs in the limitations section, not in the viva. Two additions to the first two bullets are easy to forget. Most of the world's languages are barely represented in pretraining data, so a model that works on English manifestos may be markedly worse on Slovenian or Swahili ones — an equity issue as well as an accuracy one. And thesis data sent to a hosted API has left your control, which the data-protection rules and your data agreement may not allow; the fold has the details.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: languages, data protection, poisoning, and synthetic media"}
+*Language coverage.* Pretraining corpora are dominated by English and a handful of other high-resource languages; most of the world's languages have little text in them, and tokenizers split low-resource languages into many more tokens (so they cost more and fit less into the context window — block 07). The result is a systematic gap: the same classifier or LLM is less accurate, and less well calibrated, on exactly the languages and communities that policy research often cares about. Report performance per language, and do not assume a multilingual model is equally good in all of its languages.
+
+*Data protection.* Personal data (names, speeches by private individuals, case files, survey responses) falls under the GDPR wherever it is processed, and sending it to a hosted model is processing by a third party. Before using an API: check the data-sharing agreement and the provider's retention terms, pseudonymise what you can, and prefer an open-weights model run locally or on the Hertie GPU for anything confidential or embargoed. Ask the data owner, not the model provider, whether the use is allowed.
+
+*Data poisoning.* Whoever can write to your training or retrieval data can steer the model: a few planted documents in a scraped corpus or a shared RAG index can change outputs on chosen inputs. Know the provenance of every document; block 08's fold on prompt injection covers the inference-time version.
+
+*Synthetic media.* Image, video and voice generators (GANs, then diffusion models) now produce faces and footage that people cannot reliably tell from real ones — deepfakes of politicians, synthetic presenters for propaganda, fabricated evidence. For research this cuts two ways: a scraped image or video corpus may contain synthetic items, and a thesis that builds a generator or a detector is dual-use by design. Detection is an arms race, and provenance standards (content credentials, watermarking) are partial answers. The policy side — deepfakes, autonomous weapons, labour markets, oversight — is in `extras/policy-and-society/`. *Companion notes: W1 §7.1 (bias and fairness), §7.3 (safety and robustness); W9 §1.2 (data-based bias).*
 :::
 
 ## Responsible use II: cost and documentation
@@ -420,7 +524,7 @@ Each of these is a question an examiner might ask and a paragraph your thesis sh
 - not "I used a pretrained model" but "*model X, version Y, licence Z*, trained on *W*"
 
 ::: {.notes}
-Kaack and colleagues' three levels, from the 2024 readings, keep the carbon discussion honest. The first is the compute itself, which for a thesis fine-tune is tens of GPU-hours and kilograms of CO$_2$e, reported in one line; the second is the application's direct effect — a model that optimises a power grid versus one that finds oil; the third is the system-level effect of what the technology makes cheap. A thesis reports the first and thinks about the other two. Model cards (what the model does, on what data, evaluated how, known failure modes, intended use) and datasheets (collection, consent, preprocessing, splits) are a gift to a thesis writer: they are templates for the methods and data chapters, and filling one in early exposes the holes. The last bullet is the standard to hold yourself to — version numbers, licences, dates.
+Kaack and colleagues' three levels, from the 2024 readings, keep the carbon discussion honest. The first is the compute itself, which for a thesis fine-tune is tens of GPU-hours and kilograms of CO$_2$e, reported in one line; the second is the application's direct effect — a model that optimises a power grid versus one that finds oil; the third is the system-level effect of what the technology makes cheap. A thesis reports the first and thinks about the other two. Dodge et al. (2022) add a practical point to the first level: the same training run can emit several times more CO$_2$e depending on the region and time of day of the electricity it uses, so where and when you run matters as much as how long. Model cards (what the model does, on what data, evaluated how, known failure modes, intended use) and datasheets (collection, consent, preprocessing, splits) are a gift to a thesis writer: they are templates for the methods and data chapters, and filling one in early exposes the holes. The last bullet is the standard to hold yourself to — version numbers, licences, dates.
 :::
 
 ## The EU AI Act in one slide
@@ -434,6 +538,18 @@ Kaack and colleagues' three levels, from the 2024 readings, keep the carbon disc
 No legal detail, just the structure. The Act sorts systems by risk: a few practices, such as social scoring and some biometric surveillance, are prohibited; high-risk systems — employment, education, essential public services and benefits, law enforcement, migration, justice, critical infrastructure — carry heavy obligations; chatbots and synthetic media must disclose what they are; everything else is largely unregulated. The pretrained LLMs of block 08 fall under separate general-purpose AI rules: documentation, a copyright policy, and extra obligations above a compute threshold deemed "systemic risk". Systems developed solely for scientific research are outside the Act, so the model in your thesis is exempt — but the moment the thesis proposes deployment the frame changes, and many policy theses here sit in a high-risk domain, possibly with a lawyer among the examiners. The most useful part is the vocabulary of the high-risk requirements — risk management, data governance, human oversight, logging, accuracy and robustness — which makes a good skeleton for a limitations section.
 
 <!-- Check the current application dates before the day; the timeline has moved at least once. -->
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why regulating deep learning needs technical knowledge"}
+The 2024 course framed regulation around three challenges, each of which the Act's vocabulary maps onto.
+
+*Oversight and recourse.* Deep models are not interpretable by design. When they screen CVs, score credit, flag welfare claims or inform sentencing, the person affected cannot see why, the caseworker cannot easily overrule what they do not understand, and a court cannot review a reason that was never stated. Opacity therefore undermines both **human oversight** (a human in the loop needs something to check) and **recourse** (contesting a decision needs a reason to contest). The Act's high-risk requirements — logging, transparency to deployers, human oversight, accuracy and robustness — and the GDPR's rules on automated decisions are responses to exactly this. The interpretability slides above tell you how little a heat map can deliver here.
+
+*New capabilities in sensitive domains.* Deep learning opened applications that touch health and wellbeing, political opinion (recommendation, targeting, synthetic media), warfare, the environment and labour markets. That is why the Act sorts by *use* rather than by technique: the same encoder is minimal-risk in a thesis and high-risk in a benefits office.
+
+*Scale, cost and concentration.* Frontier models keep getting larger: more expensive to train, affordable to few organisations, and energy-hungry. That concentrates capability, makes independent auditing hard, and is the reason for the general-purpose-AI tier with its compute threshold for "systemic risk".
+
+The conclusion of that argument is the reason for this block: regulators, auditors and the people writing impact assessments need to know what a model can and cannot do, what a validation study shows, and what "explainable" can honestly mean. An MDS graduate who has done this workshop is one of those people. *Companion notes: W1 §7.2 (transparency and explainability), §7.4 (environmental impact); more in `extras/policy-and-society/`.*
 :::
 
 ## Reading a DL paper: seven questions
@@ -475,9 +591,11 @@ Where to go next, by branch:
 |---|---|
 | training (03–04) | companion notes W2–W3 · d2l.ai ch. 5 and 12 · the block-04 notebook until the loss curves make sense |
 | vision (05) | companion notes W4–W5 · `extras/detection-segmentation/` · torchvision's model zoo |
-| sequences and transformers (06–07) | companion notes W6–W8 · `extras/rnn-lstm-gru/` · d2l.ai ch. 9–11 |
-| LLMs in practice (08) | companion notes W9 · the Hugging Face course (NLP + LLM) · the block-08 notebook and PS3 |
-| your thesis (09) | this block's folds · `09_dl-for-your-thesis.ipynb` · `extras/uncertainty/` · **the ML Clinic** |
+| sequences and transformers (06–07) | companion notes W6–W8 · `extras/rnn-lstm-gru/`, `seq2seq-attention/`, `time-series-forecasting/` · d2l.ai ch. 9–11 |
+| LLMs in practice (08) | companion notes W9 · the Hugging Face course (NLP + LLM) · the block-08 notebook and PS3 · `extras/text-as-data/` |
+| your thesis (09) | this block's folds · `09_dl-for-your-thesis.ipynb` · `extras/uncertainty/`, `policy-and-society/` · **the ML Clinic** |
+
+Not on the map at all — adversarial attacks, graph networks, GANs and diffusion, synthetic data, self-supervised learning: companion notes W1 §2 and §6, d2l.ai.
 
 ::: {.notes}
 Every block on the map is now done, which was the promise of block 01: a map you can stand on when you meet a new method. The table is the route onward from each branch, and it follows the three tiers we have used throughout — slides with their folds, notebooks, and companion notes. The `extras/` folder holds our own handouts on everything we deliberately skipped, written at semester-course depth, so nothing left out of the workshop is out of reach. The success criterion from the design brief is the test to apply to yourself: you can read a method in your field, place it on this map, and know which of these to open next.
@@ -485,7 +603,7 @@ Every block on the map is now done, which was the promise of block 01: a map you
 
 ## The notebook — `09_dl-for-your-thesis.ipynb` [notebook]{.tier .notebook}
 
-Not demoed live. Open it in the week after the workshop; it runs in minutes on the block-05 CNN:
+Not demoed live. Open it in the week after the workshop; it runs in minutes on a block-05-style CNN (with dropout):
 
 1. the CNN's reliability diagram and ECE, then temperature scaling — ECE drops, accuracy unchanged
 2. a 5-seed deep ensemble vs MC dropout on rotated test images (distribution shift)
@@ -493,7 +611,7 @@ Not demoed live. Open it in the week after the workshop; it runs in minutes on t
 4. a reporting template: the seeds table, the compute line, a filled-in model card
 
 ::: {.notes}
-There is no live demo for this block, for a reason: these methods only make sense when you run them on a model you care about, and the block-05 CNN is the closest stand-in you already know. The notebook walks the uncertainty section in order — see the overconfidence for yourself, fix it with one parameter, watch an ensemble notice a shift that a single network misses, then wrap the model in conformal sets and check the coverage. Item 4 is the one to copy into your thesis repository on day one: a seeds table, a compute line and a model card, ready to fill in. Bring whatever it raises to the Clinic.
+There is no live demo for this block, for a reason: these methods only make sense when you run them on a model you care about, and a block-05-style CNN (with dropout) is the closest stand-in you already know. The notebook walks the uncertainty section in order — see the overconfidence for yourself, fix it with one parameter, watch an ensemble notice a shift that a single network misses, then wrap the model in conformal sets and check the coverage. Item 4 is the one to copy into your thesis repository on day one: a seeds table, a compute line and a model card, ready to fill in. Bring whatever it raises to the Clinic.
 
 <!-- no demo: the block is already ~90 minutes -->
 :::
@@ -545,8 +663,8 @@ The workshop hands over to the Clinic here; this morning's interim-work debrief 
 - **Every earlier block feeds this one.** The baseline discipline (02), the loop and its failure modes (03–04), the pretrained workflow (05, 08) and the transformer (07) are the options this block chooses between; the Clinic is where the choice is made for a real thesis.
 - The reporting habits here — seeds, splits, compute, calibration, a model card — are the methods chapter of a thesis that uses any of it.
 
-**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (tabular DL, label budgeting, ECE and temperature scaling, MC dropout and ensembles, split conformal, attribution methods); notebook `09_dl-for-your-thesis.ipynb`; `extras/uncertainty/`; companion notes W1 §3 (when to use which) and §policy context (fairness definitions, explainability, environmental impact), W9 §alignment (hallucination, bias) and §fine-tuning (memory arithmetic, PEFT, few-shot); ML course L06 (SHAP), L08 (leakage), L09 (conformal). Further reading: `readings/02_day-2/READINGS.md#09` (Stochastic Parrots, Kaack et al. 2022, model cards and datasheets, the AI Act text).
+**Go deeper** [depth]{.tier .depth}: this block's folds (tabular DL, time series, multi-objective policy; tf-idf and forecasting baselines; label budgeting; dataset shift; quantisation; gradient checkpointing; ECE, temperature scaling, ensembles, conformal; attribution; languages, data protection, synthetic media; regulation); notebook `09_dl-for-your-thesis.ipynb`; `extras/uncertainty/`, `text-as-data/`, `time-series-forecasting/`, `policy-and-society/`, `mlops-deployment/`; labs `lab-series/lab-03_training-diagnostics.ipynb`, `lab-10_finetuning-evaluation-mlops.ipynb`; companion notes W1 §3.3, §7, W6 §11, W7 §5, W9 §1, §7; ML L06, L08, L09; `readings/02_day-2/READINGS.md#09`.
 
 ::: {.notes}
-This is the last slide of the workshop. The map is complete, the formal depth is folded into the slides, the notebooks are yours to run, and the Clinic is open for the rest of the semester. The Go deeper line lists where each strand of this block continues — the folds, the notebook, the companion-notes sections, and the readings, from Stochastic Parrots and Kaack et al. to the text of the AI Act.
+This is the last slide of the workshop. The map is complete, the formal depth is folded into the slides, the notebooks are yours to run, and the Clinic is open for the rest of the semester. The Go deeper line lists where each strand of this block continues — the folds, the notebook, the companion-notes sections, and the readings, from Stochastic Parrots and Kaack et al. to the model-card and datasheet papers and the text of the AI Act. In the companion notes, W1 §3.3 is "when to use which" and W1 §7 the policy context (fairness definitions, explainability, robustness, environmental impact); W9 §1 covers hallucination and bias and W9 §7 the memory arithmetic of fine-tuning. From the ML course, L06 is SHAP, L08 leakage and L09 conformal prediction. The new handouts carry what the folds only start: text-as-data for the classical text baseline, time-series-forecasting for the forecasting ladder, policy-and-society for the wider policy questions, and mlops-deployment for anything that goes beyond the thesis into a running system.
 :::
