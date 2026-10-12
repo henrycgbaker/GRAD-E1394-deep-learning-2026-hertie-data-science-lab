@@ -81,3 +81,5 @@ uv run python tools/nbtest/run.py --all --online --save-executed _executed/
 ```
 
 Then open `_executed/…/*.ipynb` and check every "What to notice" cell against what actually came out. `_executed/` is git-ignored.
+
+Downloads from an online run are kept in each notebook folder's `data/` (git-ignored), so a second run doesn't fetch them again. The per-cell timeout is 30 minutes online, because the first download of a dataset (CIFAR-10 is 170 MB) can be slow. Ctrl-C stops cleanly and prints what finished; `--failed` (or `make test-resume`) reruns only what failed or didn't run.

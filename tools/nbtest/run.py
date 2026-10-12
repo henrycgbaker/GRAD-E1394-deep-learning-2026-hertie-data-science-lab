@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Execute course notebooks end-to-end, offline, and report PASS/FAIL.
 
-This is a smoke test for *code paths* (syntax, shapes, API misuse, cells that
-depend on missing state). Every download is replaced by a small synthetic
-stand-in (see offline_shim/), so the numbers the notebooks print are
-meaningless here.
+Offline (default): a smoke test for *code paths* (syntax, shapes, API misuse,
+cells that depend on missing state). Every download is replaced by a small
+synthetic stand-in (see offline_shim/), so the numbers printed are meaningless.
+
+Online (--online): the real thing — real downloads and models. Downloads land in
+each notebook folder's data/ (git-ignored) and are reused by later runs.
 
     python tools/nbtest/run.py labs/01_day-1/03_*.ipynb lab-series/lab-02*.ipynb
     python tools/nbtest/run.py --all -j 3
+    python tools/nbtest/run.py --all --online --save-executed _executed/
+    python tools/nbtest/run.py --online --failed --save-executed _executed/   # resume
 
 Notebooks run in a temporary copy of the repo, so outputs and downloaded
 files never land in the source tree.
@@ -222,17 +226,69 @@ def _stage(nbs: list[Path], tmp: Path) -> list[tuple[str, str]]:
     return staged
 
 
+def _last_path() -> Path:
+    # online and offline results are kept apart: passing on fake data says nothing about real data
+    return REPO / (".nbtest-last-online.json" if ONLINE else ".nbtest-last.json")
+
+
+def _display(nb: Path) -> str:
+    try:
+        return str(nb.relative_to(REPO))
+    except ValueError:
+        return str(nb)
+
+
+def _load_last() -> dict:
+    import json
+    try:
+        return json.loads(_last_path().read_text())
+    except Exception:
+        return {}
+
+
+def _save_last(d: dict) -> None:
+    import json
+    try:
+        _last_path().write_text(json.dumps(d, indent=1, sort_keys=True))
+    except OSError:
+        pass
+
+
+def _link_caches(staged: list[tuple[str, str]], tmp: Path) -> None:
+    """Online runs: point each notebook folder's data/ and checkpoints/ at the real ones in the repo
+    (both git-ignored), so downloads and trained weights survive between runs."""
+    for name, rel in staged:
+        nb_dir = (tmp / rel).parent
+        try:
+            real_dir = (REPO / name).parent
+        except Exception:
+            continue
+        if not real_dir.is_dir():
+            continue
+        for sub in ("data", "checkpoints"):
+            real, link = real_dir / sub, nb_dir / sub
+            real.mkdir(exist_ok=True)
+            if link.is_symlink():
+                continue
+            if link.exists():
+                shutil.rmtree(link)
+            link.symlink_to(real, target_is_directory=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("notebooks", nargs="*", help="notebook paths or globs (relative to repo root or cwd)")
     ap.add_argument("--all", action="store_true", help="run " + " and ".join(ALL_GLOBS))
-    ap.add_argument("--timeout", type=int, default=600, help="per-cell timeout in seconds (default 600)")
+    ap.add_argument("--timeout", type=int, default=None,
+                    help="per-cell timeout in seconds (default 600 offline, 1800 with --online: first downloads are slow)")
     ap.add_argument("-j", "--jobs", type=int, default=1, help="notebooks to run in parallel (default 1)")
     ap.add_argument("--kernel", default="python3", help="Jupyter kernel name (default python3)")
     ap.add_argument("--keep", action="store_true", help="keep the temporary repo copy and print its path")
     ap.add_argument("--save-executed", metavar="DIR", help="write executed notebooks (with outputs) under DIR")
     ap.add_argument("--online", action="store_true",
                     help="real run: no offline fakes, real downloads and models (use with --save-executed to review outputs)")
+    ap.add_argument("--failed", action="store_true",
+                    help="only run notebooks that failed or did not run last time (results of the previous run in the same mode)")
     ap.add_argument("-v", "--verbose", action="store_true", help="list the offline fakes each notebook used")
     args = ap.parse_args(argv)
     global ONLINE
@@ -243,13 +299,21 @@ def main(argv=None) -> int:
         sys.exit("nbtest: nbclient/nbformat are missing — install the requirements first "
                  "(uv pip install -r requirements.txt).")
 
-    nbs = _collect(args.notebooks, args.all)
+    if args.timeout is None:
+        args.timeout = 1800 if ONLINE else 600
+    nbs = _collect(args.notebooks, args.all or (args.failed and not args.notebooks))
+    last = _load_last()
+    if args.failed:
+        nbs = [nb for nb in nbs if not last.get(_display(nb), False)]
+        print(f"nbtest: --failed: {len(nbs)} notebook(s) did not pass last time")
     if not nbs:
         print("no notebooks to run", file=sys.stderr)
         return 2
 
     tmp = Path(tempfile.mkdtemp(prefix="dlw-nbtest-"))
     staged = _stage(nbs, tmp)
+    if ONLINE:
+        _link_caches(staged, tmp)
     os.environ.update(_env(tmp))  # kernels inherit this environment
     save_dir = os.path.abspath(args.save_executed) if args.save_executed else None
     mode = "ONLINE (real downloads, no fakes)" if ONLINE else "offline shim on"
@@ -275,12 +339,20 @@ def main(argv=None) -> int:
                 r = run_one(name, str(tmp / rel), args.timeout, save_dir, args.kernel)
                 results.append(r)
                 _print(r, args.verbose)
+    except KeyboardInterrupt:
+        print("\nnbtest: interrupted — summary of what finished so far:")
     finally:
         if args.keep:
             print(f"\nnbtest: kept working copy at {tmp}")
         else:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    for r in results:
+        last[r.notebook] = r.ok
+    _save_last(last)
+    not_run = [name for name, _ in staged if name not in {r.notebook for r in results}]
+    if not_run:
+        print("not run: " + ", ".join(not_run) + "   (rerun with --failed)")
     n_fail = sum(not r.ok for r in results)
     print(f"\nnbtest: {len(results) - n_fail} passed, {n_fail} failed, {time.time() - t0:.0f}s total")
     if n_fail:

@@ -16,13 +16,14 @@
 #   make check      overflow check of every slide block (needs playwright)
 #   make test       offline smoke test of every notebook (fake data; code paths only)
 #   make test-online   real run of every notebook, executed copies kept in _executed/
+#   make test-resume   rerun only the notebooks that failed or didn't run last time (online)
 #   make clean      remove _site/, _freeze/ and other build output
 
 QUARTO ?= uv run quarto
 PY     ?= uv run python
 BLOCKS := 01 02 03 04 05 06 07 08 09
 
-.PHONY: all site open preview slides figures check test test-online clean help
+.PHONY: all site open preview slides figures check test test-online test-resume clean help
 
 all: site
 
@@ -51,9 +52,12 @@ test:
 test-online:
 	$(PY) tools/nbtest/run.py --all --online --save-executed _executed/
 
+test-resume:
+	$(PY) tools/nbtest/run.py --failed --online --save-executed _executed/
+
 clean:
-	rm -rf _site _freeze .quarto _executed
+	rm -rf _site _freeze .quarto _executed .nbtest-last*.json
 	find . -name "*.quarto_ipynb" -delete
 
 help:
-	@sed -n '1,22p' Makefile
+	@sed -n '1,23p' Makefile
