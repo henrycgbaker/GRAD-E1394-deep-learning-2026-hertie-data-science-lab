@@ -51,14 +51,18 @@ class Result:
     shim_lines: list[str] = field(default_factory=list)
 
 
+ONLINE = False  # set by --online: real downloads, no fakes, the user's own HF/torch caches
+
+
 def _env(tmp: Path) -> dict:
     env = dict(os.environ)
-    env["DLW_OFFLINE"] = "1"
     env["MPLBACKEND"] = "Agg"
-    env["PYTHONPATH"] = os.pathsep.join([str(SHIM)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
-    env.setdefault("DLW_OFFLINE_CACHE", str(tmp / "_dlw_hf_cache"))
-    env["HF_HOME"] = str(tmp / "_hf_home")
-    env["TORCH_HOME"] = str(tmp / "_torch_home")
+    if not ONLINE:
+        env["DLW_OFFLINE"] = "1"
+        env["PYTHONPATH"] = os.pathsep.join([str(SHIM)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+        env.setdefault("DLW_OFFLINE_CACHE", str(tmp / "_dlw_hf_cache"))
+        env["HF_HOME"] = str(tmp / "_hf_home")
+        env["TORCH_HOME"] = str(tmp / "_torch_home")
     env["MPLCONFIGDIR"] = str(tmp / "_mpl")
     env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
     env["TQDM_DISABLE"] = "1"
@@ -227,8 +231,12 @@ def main(argv=None) -> int:
     ap.add_argument("--kernel", default="python3", help="Jupyter kernel name (default python3)")
     ap.add_argument("--keep", action="store_true", help="keep the temporary repo copy and print its path")
     ap.add_argument("--save-executed", metavar="DIR", help="write executed notebooks (with outputs) under DIR")
+    ap.add_argument("--online", action="store_true",
+                    help="real run: no offline fakes, real downloads and models (use with --save-executed to review outputs)")
     ap.add_argument("-v", "--verbose", action="store_true", help="list the offline fakes each notebook used")
     args = ap.parse_args(argv)
+    global ONLINE
+    ONLINE = args.online
 
     nbs = _collect(args.notebooks, args.all)
     if not nbs:

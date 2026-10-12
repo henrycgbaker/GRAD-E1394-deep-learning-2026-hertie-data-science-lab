@@ -71,3 +71,13 @@ Fake HF checkpoints are cached in `$DLW_OFFLINE_CACHE`. The runner points this a
 - Tokenizers are generic fast tokenizers. Code that relies on the exact vocabulary or token ids of a real checkpoint, or on a concrete tokenizer class (`isinstance(tok, T5Tokenizer)`), will behave differently.
 - Not faked, so these fail loudly: `torch.hub.load` from GitHub, `hf_hub_download`/`snapshot_download` of arbitrary files, `PeftModel.from_pretrained` of a hub adapter, Google Drive, and any unknown API endpoint.
 - Optional packages are not installed by the harness. If a notebook needs one, for example `sentencepiece` for `MarianTokenizer`, it fails here as it would for a student without that package. Fix the notebook or `requirements.txt`, not the harness.
+
+## Real-data run (`--online`)
+
+On a machine with network access, run the same notebooks for real — no fakes, real downloads and pretrained models, your usual Hugging Face / torch caches — and keep the executed copies to read the outputs:
+
+```bash
+uv run python tools/nbtest/run.py --all --online --save-executed _executed/
+```
+
+Then open `_executed/…/*.ipynb` and check every "What to notice" cell against what actually came out. `_executed/` is git-ignored.
