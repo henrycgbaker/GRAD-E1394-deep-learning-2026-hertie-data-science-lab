@@ -38,7 +38,7 @@ Object detection is sometimes called *object recognition*. The model has to do t
 
 Semantic segmentation divides the image into regions belonging to semantic classes and labels each pixel; two adjacent dogs become one "dog" region. Instance segmentation is detection and segmentation at once: each object gets its own mask, so the two dogs are separate. Panoptic segmentation (Kirillov et al., 2019) merges the two, labelling "stuff" (road, sky, water) semantically and "things" (cars, people) by instance.
 
-<!-- FIGURE: one photograph with two animals shown four ways — a class label; two boxes; one shared mask; two differently coloured masks. -->
+![One stylised picture, four tasks. Semantic segmentation merges the two foxes into one "fox" region; instance segmentation keeps them apart.](../../assets/figures/detection-four-ways.svg){fig-alt="The same drawing of two foxes standing nose to nose on a meadow, shown four times. (a) Classification — a single label, fox, for the whole image. (b) Object detection — a red box around each fox, labelled fox 0.96 and fox 0.93; the boxes overlap. (c) Semantic segmentation — every fox pixel is coloured the same red, so the two foxes form one fox region. (d) Instance segmentation — one fox is coloured red and labelled fox 1, the other blue and labelled fox 2." width="85%"}
 
 Detection is harder than classification for five reasons, each of which shapes the methods below:
 
@@ -86,7 +86,7 @@ Every detector in this handout follows the same four steps:
 3. **resolve overlaps** — many candidates fire on the same object — and keep refined boxes;
 4. output the **final boxes**.
 
-<!-- FIGURE: pipeline diagram — image with a grid of candidate boxes → each box with class scores and an arrow showing its offset → a cluster of overlapping boxes on one object → one final box per object. -->
+![The four steps on one scene: anchors at every grid centre; per-anchor class scores and offsets (teal arrows move a dashed anchor onto a red box); several overlapping candidates per fox; non-maximum suppression leaves one box per object.](../../assets/figures/detection-pipeline.svg){fig-alt="Four panels of the two-fox scene connected by arrows. 1 propose — a 4 by 3 grid with three anchor boxes of different shapes at each grid centre. 2 classify and offset — three dashed anchors; for the two near a fox a teal arrow shows the offset to a red predicted box labelled fox 0.91 or fox 0.88; an anchor in the sky is labelled background 0.97. 3 overlapping candidates — about four overlapping red boxes on each fox. 4 resolve with NMS — one red box per fox remains, fox 0.91 and fox 0.88." width="100%"}
 
 Sections [-@sec-anchors] to [-@sec-nms] take the steps in turn.
 
@@ -102,7 +102,7 @@ so that every anchor of scale $s$ has area $s^2$ and $w/h = r$. A set that is to
 
 **How many anchors?** A ResNet backbone at stride 16 turns an $800 \times 608$ image into a $50 \times 38$ feature map; with 9 anchors per location that is $50 \cdot 38 \cdot 9 = 17{,}100$ candidates. The MobileNetV2 backbone in §[-@sec-walkthrough] has stride 32 and 5 sizes $\times$ 3 ratios $= 15$ anchors per location: $25 \cdot 19 \cdot 15 = 7{,}125$ candidates. A typical image contains a handful of objects, which is why imbalance (§[-@sec-ssd]) is a central problem.
 
-<!-- FIGURE: an image with a 4×4 grid; at one grid centre, 9 anchors (3 scales × 3 ratios) drawn in different colours. -->
+![Anchors on a 4 × 4 feature map: at one grid centre, 3 scales × 3 aspect ratios give 9 anchors; every other centre gets the same 9.](../../assets/figures/detection-anchors-grid.svg){fig-alt="A square image divided into a 4 by 4 grid with a dot at each cell centre. At one centre, nine rectangles are drawn — three sizes (small in teal, medium in blue, large in red), each as a tall box with aspect ratio one half (dotted), a square (solid) and a wide box with aspect ratio 2 (dashed). The larger anchors extend beyond their cell. The legend notes w = s times root r, h = s over root r, and that 16 centres times 9 anchors gives 144 candidates." width="85%"}
 
 ## Offsets: how an anchor becomes a box
 
@@ -206,7 +206,7 @@ SSD (Liu et al., 2016; preprint 2015) was the first one-stage detector to match 
 
 **Architecture.** A standard classification network truncated before its classifier (VGG-16 in the paper) is followed by extra convolutional layers that shrink progressively. Each of these feature layers, through a $3 \times 3$ convolution, produces a fixed set of predictions per cell: $(p + 1 + 4)$ numbers per default box. All predictions from all scales are pooled and passed through per-class NMS.
 
-<!-- FIGURE: SSD schematic — truncated backbone, then a stack of shrinking feature maps, each with a small conv predictor emitting offsets and class scores into a common NMS step. -->
+![SSD300 schematic (after Liu et al. 2016): a truncated VGG-16 backbone, six feature maps of shrinking resolution, a 3 × 3 convolutional predictor on each, and one per-class NMS over all 8,732 boxes.](../../assets/figures/detection-ssd.svg){fig-alt="Left to right — a 300 by 300 image enters a truncated VGG-16 backbone, followed by feature maps of 38 by 38 (4 default boxes per cell), 19 by 19 (6), 10 by 10 (6), 5 by 5 (6), 3 by 3 (4) and 1 by 1 (4). Each feature map feeds a teal 3 by 3 convolutional predictor; all predictors output, per default box, 4 offsets and p plus 1 class scores into one pooled set of 8,732 boxes, which goes through per-class non-maximum suppression to give the final detections. Fine maps detect small objects, coarse maps large ones." width="90%"}
 
 **Matching.** Training needs to know which default box is responsible for which object. Each ground-truth box is matched to the default box with the highest IoU (whatever its value), so every object has at least one positive; in addition, every default box with IoU $> 0.5$ with some ground truth is matched to it. All other boxes are negatives (background).
 
@@ -461,7 +461,7 @@ The original network uses unpadded ("valid") convolutions, so each $3 \times 3$ 
 The output covers the central $388 \times 388$ region of the input; large images are processed as overlapping tiles ("overlap-tile"), with mirrored padding at the borders. (The 2025 companion notes' table, ending at $560 \times 560$, mixes padded and unpadded arithmetic; the numbers above follow the paper.) Most modern implementations use padded convolutions, so input and output have the same size and no cropping is needed, and they use a pretrained ResNet or EfficientNet as the encoder — the `segmentation_models_pytorch` library makes that a one-liner.
 :::
 
-<!-- FIGURE: U-Net schematic — the U shape with encoder on the left, decoder on the right, horizontal skip arrows at each resolution, annotated with resolution and channel counts. -->
+![The original U-Net (after Ronneberger et al. 2015), with the sizes of the shape table: the encoder halves resolution and doubles channels, the decoder reverses it, and skip connections copy, crop and concatenate encoder features at each level.](../../assets/figures/detection-unet.svg){fig-alt="U-shaped diagram. Encoder on the left, top to bottom — input 572 squared by 1; blocks of two 3 by 3 convolutions giving 568 squared by 64, 280 squared by 128, 136 squared by 256, 64 squared by 512, linked by red 2 by 2 max-pool arrows to 284, 140, 68 and 32. Bottleneck at the bottom — 28 squared by 1024. Decoder on the right, bottom to top — teal up-convolution arrows to 56, 104, 200 and 392, each followed by concatenation with the cropped skip and two convolutions giving 52 squared by 512, 100 squared by 256, 196 squared by 128, 388 squared by 64. Dashed grey skip arrows run horizontally at each level, labelled with the crop (568 to 392, 280 to 200, 136 to 104, 64 to 56). A 1 by 1 convolution gives the output 388 squared by 2." width="95%"}
 
 # Losses and metrics for segmentation {#sec-segmetrics}
 

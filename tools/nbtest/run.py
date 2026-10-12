@@ -237,6 +237,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     global ONLINE
     ONLINE = args.online
+    try:
+        import nbclient, nbformat  # noqa: F401
+    except ImportError:
+        sys.exit("nbtest: nbclient/nbformat are missing — install the requirements first "
+                 "(uv pip install -r requirements.txt).")
 
     nbs = _collect(args.notebooks, args.all)
     if not nbs:
@@ -247,7 +252,8 @@ def main(argv=None) -> int:
     staged = _stage(nbs, tmp)
     os.environ.update(_env(tmp))  # kernels inherit this environment
     save_dir = os.path.abspath(args.save_executed) if args.save_executed else None
-    print(f"nbtest: {len(nbs)} notebook(s), offline shim on, per-cell timeout {args.timeout}s, jobs {args.jobs}")
+    mode = "ONLINE (real downloads, no fakes)" if ONLINE else "offline shim on"
+    print(f"nbtest: {len(nbs)} notebook(s), {mode}, per-cell timeout {args.timeout}s, jobs {args.jobs}")
     print(f"nbtest: working copy {tmp}\n", flush=True)
 
     t0 = time.time()

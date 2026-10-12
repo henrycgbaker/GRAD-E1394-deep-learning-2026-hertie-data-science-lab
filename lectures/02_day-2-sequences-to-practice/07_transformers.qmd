@@ -38,7 +38,7 @@ A transformer language model is four familiar things in a row:
 3. **Body**: $N$ identical [transformer blocks]{.emph}, each turning $n$ vectors into $n$ better vectors
 4. **Head**: a linear layer (+ softmax) on top — a class, or the next token
 
-<!-- FIGURE: left-to-right pipeline: "The minister resigned" → [101, 1996, 2704, ...] → n×d matrix → N stacked blocks → head. Will be an SVG in _theme/figures; the numbered list carries it. -->
+![The four steps of a transformer language model: text is tokenised into ids, each id is embedded as one row of an $n \times d$ matrix, $N$ identical blocks refine that matrix, and a head turns it into a class or the next token. Only step 3 is new.](../../assets/figures/07-pipeline.svg){fig-alt="Left to right: the text The minister resigned; arrow 1 tokenise; a column of ids 101, 1996, 2704, 8976, 102 ([CLS] the minister resigned [SEP]); arrow 2 embed; a 5 by 8 grid labelled n by d matrix, one row per token; arrow 3 body; a stack of red boxes labelled transformer block, times N, n by d in and n by d out; arrow 4 head; a box labelled linear plus softmax, giving a class or the next token." width="88%" .nostretch}
 
 Trained end-to-end with the loop from block 03. ML L12 called this *input head → body → output head*; the only new part is the body.
 
@@ -112,9 +112,13 @@ Write the token as a one-hot vector $o_t \in \{0,1\}^V$. Then $x_t = o_t^\top E$
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: word2vec and GloVe — embeddings before transformers"}
 *Why not one-hot?* One-hot vectors are mutually orthogonal: with cosine similarity $\cos(a, b) = a^\top b / (\lVert a \rVert\, \lVert b \rVert)$, every pair of distinct words scores 0, so "hotel" is as far from "motel" as from "tractor". We want a dense space where words used in similar contexts are close — the **distributional hypothesis**: you know a word by the company it keeps. In a good space $\cos(\text{hotel}, \text{motel})$ is high and directions carry meaning: $v_{\text{king}} - v_{\text{man}} + v_{\text{woman}}$ lands nearest to $v_{\text{queen}}$.
 
+![The regularities word2vec made famous, drawn in two dimensions: country → capital is roughly the same offset for every pair, and man → woman is roughly the same offset as king → queen. Constructed coordinates to show the pattern reported by Mikolov et al. (2013), not real vectors; the notebook (§7.1) plots real ones.](../../assets/figures/07-word2vec-projection.svg){fig-alt="Scatter of labelled points on two unlabelled projected axes. Left: Germany, France, Italy and Spain, each with an arrow of the same length and direction to its capital Berlin, Paris, Rome and Madrid; note: country to capital, the same offset each time. Right in red: man, woman, king and queen forming a parallelogram, with solid arrows man to woman and king to queen and dashed arrows man to king and woman to queen; label: king minus man plus woman is approximately queen. Constructed illustration." width="80%"}
+
 *Skip-gram* (Mikolov et al. 2013) learns such a space with a shallow network and a **pretext task**: from a centre word, predict the words around it. Each word $i$ has two vectors, $v_i$ as centre and $u_i$ as context, and
 $$P(w_o \mid w_c) = \frac{\exp(u_o^\top v_c)}{\sum_{i \in \mathcal{V}} \exp(u_i^\top v_c)}.$$
 With window $m$ and the context words assumed independent given the centre, the likelihood is $\prod_{t} \prod_{-m \le j \le m,\, j \ne 0} P(w_{t+j} \mid w_t)$, and the loss is its negative log. Worked case: in "the man loves his son" with $m = 2$ and centre "loves", the training pairs are (loves, the), (loves, man), (loves, his), (loves, son), and the model is asked to make $P(\text{the} \mid \text{loves})\,P(\text{man} \mid \text{loves})\,P(\text{his} \mid \text{loves})\,P(\text{son} \mid \text{loves})$ large.
+
+![Skip-gram as a two-matrix network. The one-hot centre word picks one row of $W$ ($V \times N$), its embedding; multiplying by $W'$ ($N \times V$) scores every vocabulary word, and the softmax is trained to put probability on the observed context words. After training $W$ is kept and $W'$ is usually discarded.](../../assets/figures/07-skipgram.svg){fig-alt="Left: a one-hot vector over the vocabulary (a, his, loves, man, river, son, the, tractor, ...) with a 1 at loves. Arrow into a tall teal matrix W, V by N, with one highlighted row; note: kept, row equals word vector, the embedding. Arrow to a short column v_loves of length N, about 100 to 300. Arrow into a grey matrix W-prime, N by V, context vectors u_i, usually discarded. Arrow to a softmax over the vocabulary shown as bars, with the, man, his and son highlighted in red as the context words of the man loves his son." width="100%"}
 
 *Where is the probability, if the target is one-hot?* The target is the observed context word, written one-hot; the model's distribution is the softmax above. Cross-entropy between a one-hot target and the softmax is exactly $-\log P(w_o \mid w_c)$, so maximising the likelihood and minimising cross-entropy are the same thing — the setup of block 03, with $V$ classes. Nobody cares about the predictions afterwards: the product is the learned matrix of centre vectors.
 
@@ -122,7 +126,7 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 *CBOW* reverses the task: average the context vectors, $\bar{v} = \frac{1}{2m}\sum_{j \ne 0} v_{w_{t+j}}$, and predict the centre word with $\mathrm{softmax}(u^\top \bar{v})$. It trains faster and suits smaller corpora; skip-gram is better for rare words. In both, the embedding is the **input-side** matrix $W \in \mathbb{R}^{V \times N}$ (one row per word); the output matrix $W'$ is usually discarded. *GloVe* (Pennington et al. 2014) instead fits global co-occurrence counts $X_{ij}$ with a weighted least-squares loss $\sum_{ij} f(X_{ij})\,(u_j^\top v_i + b_i + c_j - \log X_{ij})^2$; centre and context vectors play symmetric roles and are summed at the end.
 
-*Static versus contextual.* word2vec and GloVe give **one** vector per word type, so "bank" has the same vector next to "river" and "loan"; the transformer's step 3 makes the vector depend on the sentence. <!-- FIGURE: a 2-D projection of word2vec vectors with countries, capitals and the king/queen/man/woman parallelogram; and the skip-gram two-matrix diagram V×N → N×V. --> The block notebook (§7.1) projects BERT's own embedding rows to 2-D with PCA and plots labelled words. *Companion notes: W7 §7–§10 (One-Hot Encoding; Word2Vec; GloVe; Contextual Embeddings).*
+*Static versus contextual.* word2vec and GloVe give **one** vector per word type, so "bank" has the same vector next to "river" and "loan"; the transformer's step 3 makes the vector depend on the sentence. The block notebook (§7.1) projects BERT's own embedding rows to 2-D with PCA and plots labelled words. *Companion notes: W7 §7–§10 (One-Hot Encoding; Word2Vec; GloVe; Contextual Embeddings).*
 :::
 
 ::: {.notes}
@@ -168,7 +172,7 @@ $X + \cdots$: the residual · $\mathrm{LN}$: layer norm · $Z$: after attention 
 :::
 :::
 ::: {.column width="45%"}
-<!-- FIGURE: the block as a vertical diagram: input → MHA → (+) → LN → MLP → (+) → LN → output, with the two residual arrows drawn around MHA and MLP, and "× N" bracket. -->
+![One transformer block in the original post-norm arrangement: attention, add the input back, layer norm; then the per-token MLP, add, layer norm. The block maps an $n \times d$ matrix to another, so $N$ of them stack.](../../assets/figures/07-transformer-block.svg){fig-alt="Vertical diagram, input X (n by d) at the bottom. X goes into a red box, multi-head attention; a residual line branches off before it and joins at a plus node after it; then a layer norm box. The output Z goes into a teal box, MLP per token, again with a residual line around it into a plus node, then a second layer norm, and X-prime (n by d) leaves at the top. A red bracket on the left spans the block and is labelled times N." width="78%"}
 
 ::: {.callout-important}
 Attention **mixes across tokens**. The MLP **transforms each token**. Residuals and layer norm are what let you stack a hundred of them.
@@ -344,10 +348,10 @@ $$M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i\end{cases} \quad\text{ad
 $i$: the token attending · $j$: the token attended to · $e^{-\infty} = 0$, so every weight above the diagonal is exactly zero.
 :::
 
-<!-- FIGURE: two n×n attention matrices side by side: encoder fully shaded; decoder lower-triangular shaded with the upper triangle crossed out. -->
-
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the mask as a matrix, and the third family"}
 $$\text{MaskedAttn}(Q,K,V) = \text{softmax}\!\left(\frac{QK^\top + M}{\sqrt{d_k}}\right)V, \qquad M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i\end{cases}$$
+
+![Who may attend to whom, for "the court overturned the ban .". Encoder: every cell allowed. Decoder: token $i$ may attend only to tokens $j \le i$; the crossed-out cells get $-\infty$ before the softmax, hence weight zero.](../../assets/figures/07-attention-masks.svg){fig-alt="Two 6 by 6 grids side by side, rows labelled with the attending token (query i) and columns with the attended token (key j): the, court, overturned, the, ban, full stop. Left, titled Encoder: full (bidirectional), every cell is shaded: every token sees every token. Right, titled Decoder: causal, the diagonal and the cells below it are shaded and every cell above the diagonal is crossed out: token i sees j less than or equal to i only; cross means minus infinity, weight 0." width="75%"}
 
 Since $e^{-\infty} = 0$, position $i$'s row of attention weights is supported on $\{1, \dots, i\}$ — lower-triangular. At generation time the mask is automatic (future tokens do not exist yet); its job is at *training* time, where the whole sequence is in memory and every position is trained in parallel without being allowed to peek at its own answer. In code: `torch.tril(torch.ones(n, n))`, then `scores.masked_fill(mask == 0, -inf)`.
 

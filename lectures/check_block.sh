@@ -2,7 +2,7 @@
 # Usage: lectures/check_block.sh NN   — renders ONLY block NN as a deck + handout in a temp dir and reports overflowing slides.
 set -e
 NN=$1; L=$(cd "$(dirname "$0")" && pwd); case $NN in 0[1-5]) D=01_day-1-foundations;; 0[6-9]) D=02_day-2-sequences-to-practice;; *) echo "block 01..09"; exit 1;; esac
-F=$(ls $L/$D/${NN}_*.qmd); T=$(mktemp -d)/lectures/$D; mkdir -p $T; cp -r $L/../_theme $T/../../_theme
+F=$(ls $L/$D/${NN}_*.qmd); T=$(mktemp -d)/lectures/$D; mkdir -p $T; cp -r $L/../_theme $T/../../_theme; [ -d $L/../assets ] && cp -r $L/../assets $T/../../assets
 awk 'BEGIN{p=1} /^\{\{< include/{if(p){p=0}} p' $L/$D/slides.qmd > $T/slides.qmd   # header (+ any preamble) only
 echo "{{< include $(basename $F) >}}" >> $T/slides.qmd; cp $F $T/
 [ -n "$MATHJAX_LOCAL" ] && sed -i "s#url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js#url: $MATHJAX_LOCAL#; s#include-in-header: ../../_theme/include.html#include-in-header: ../../_theme/include-local.html#" $T/slides.qmd && cp $L/../_theme/include-local.html $T/../../_theme/ 2>/dev/null || true
