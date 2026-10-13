@@ -57,7 +57,7 @@ $$
 H_t = \tanh\!\left(X_t W_{xh}^{\top} + H_{t-1} W_{hh}^{\top} + b_h\right) \in \mathbb{R}^{n \times d_h}, \qquad O_t = H_t W_{hy}^{\top} + b_y .
 $$
 
-(Many texts, including the 2025 labs, store the transposes directly and write $H_t = \phi(X_t W_{x} + H_{t-1} W_{h} + b)$ with $W_x \in \mathbb{R}^{d_x \times d_h}$. It is the same computation.)
+(Many texts, including the lab-series notebooks, store the transposes directly and write $H_t = \phi(X_t W_{x} + H_{t-1} W_{h} + b)$ with $W_x \in \mathbb{R}^{d_x \times d_h}$. It is the same computation.)
 
 The first step. With $h_0 = 0$ the recurrence term vanishes: $h_1 = \tanh(W_{xh} x_1 + b_h)$. The first state is an ordinary one-layer network applied to $x_1$; only from $t = 2$ on does memory enter.
 
@@ -67,7 +67,7 @@ The non-linearity is applied once per step, so whatever it does to activations a
 
 - Against sigmoid. $\sigma'(a) \le 1/4$, while $\tanh'(a) \le 1$. Each backward step through a sigmoid shrinks the gradient by at least a factor of four, before $W_{hh}$ is even counted. Sigmoid outputs are also all positive (not zero-centred), so every component of the next pre-activation is pushed in the same direction.
 - Against ReLU. ReLU is unbounded. If the recurrent map amplifies (largest singular value of $W_{hh}$ above 1), the forward pass explodes: $h_t$ grows geometrically with $t$, long before gradients are computed. Units whose pre-activation goes negative are dead for that step and pass no gradient. ReLU RNNs can be made to work with careful initialisation (the identity-initialised "IRNN" of Le, Jaitly and Hinton, 2015), but $\tanh$ is the safe default.
-- What tanh costs. Bounded outputs keep the forward pass stable, but a saturated unit ($|h| \approx 1$) has $\tanh' \approx 0$ and passes almost no gradient. Initialising $W_{xh}, W_{hh}$ to large values (the 2025 lab sets them to all-ones to show this) saturates every unit within a step or two. Initialisation matters as much here as in block 04.
+- What tanh costs. Bounded outputs keep the forward pass stable, but a saturated unit ($|h| \approx 1$) has $\tanh' \approx 0$ and passes almost no gradient. Initialising $W_{xh}, W_{hh}$ to large values (`lab-06` sets them to all-ones to show this) saturates every unit within a step or two. Initialisation matters as much here as in block 04.
 
 === 3 · TRAINING: BACKPROPAGATION THROUGH TIME ===
 
@@ -149,7 +149,7 @@ The direction is kept and only the step length is capped. Example: $g = (3, 4)$,
 
 === 4 · A CHARACTER-LEVEL LANGUAGE MODEL ===
 
-The 2025 lab built this model end to end, and it is the cleanest way to watch a recurrent network learn. The demo in block 06 runs a version of it.
+`lab-06` builds this model end to end, and it is the cleanest way to watch a recurrent network learn. The demo in block 06 runs a version of it.
 
 === 4.1 · Tokens, windows and targets ===
 
@@ -196,7 +196,7 @@ It is the block-03 loop with two additions: reshape so that every position is a 
     # evaluate on held-out text and report math.exp(mean validation loss) as perplexity
     [end code]
 
-(The 2024 lab's training class placed its validation loop after a `continue`, so validation never ran. Always check that the validation number is actually being computed.)
+(A common bug is a validation loop placed after a `continue`, so validation never runs. Always check that the validation number is actually being computed.)
 
 === 4.4 · Generating text: warm-up, then sampling ===
 
@@ -277,7 +277,7 @@ $$
 \frac{\partial c_t}{\partial c_{t-1}} = \operatorname{diag}(f_t) + \operatorname{diag}(c_{t-1}) \frac{\partial f_t}{\partial c_{t-1}} + \operatorname{diag}(\tilde{c}_t) \frac{\partial i_t}{\partial c_{t-1}} + \operatorname{diag}(i_t) \frac{\partial \tilde{c}_t}{\partial c_{t-1}},
 $$
 
-and each of the last three terms routes through $W_f$, $W_i$, $W_c$ and $\tanh'$, $\sigma'$, so they behave like the vanilla RNN's Jacobian and can vanish or explode. The LSTM does not remove the multiplicative paths; it adds one path, $\operatorname{diag}(f_t)$, that is controlled by the network and contains no weight matrix. The total gradient is a sum over paths, so one path that does not decay is enough to carry the signal. (The 2025 lab 7 writes $\partial C_t / \partial C_{t-1} = F_t$ without qualification; that is the direct term only.)
+and each of the last three terms routes through $W_f$, $W_i$, $W_c$ and $\tanh'$, $\sigma'$, so they behave like the vanilla RNN's Jacobian and can vanish or explode. The LSTM does not remove the multiplicative paths; it adds one path, $\operatorname{diag}(f_t)$, that is controlled by the network and contains no weight matrix. The total gradient is a sum over paths, so one path that does not decay is enough to carry the signal. (Writing $\partial C_t / \partial C_{t-1} = F_t$ without qualification gives the direct term only.)
 
 Two consequences used in practice:
 
@@ -298,13 +298,13 @@ The plot is the whole argument in one picture. A forget gate at 0.995 keeps 60 %
 Cho et al. (2014) simplified the LSTM: merge the cell and hidden state into one $h_t$, and merge the forget and input gates into one update gate $z_t$ that interpolates between the old state and a candidate. A second gate, the reset gate $r_t$, controls how much of the old state is used to build the candidate.
 
 [KEY POINT: One convention, stated once]
-In this handout, as in the companion notes (W6 §7) and the 2024 lecture, $z_t$ is the weight on the new candidate:
+In this handout, as in the companion notes (W6 §7), $z_t$ is the weight on the new candidate:
 
 $$h_t = (1 - z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t .$$
 
 $z_t \approx 0$ keeps the old state (remember); $z_t \approx 1$ replaces it with the candidate (update).
 
-Other sources write it the other way round, $h_t = z_t \odot h_{t-1} + (1 - z_t) \odot \tilde{h}_t$, so that their $z$ is the weight on the old state. That includes Cho et al.'s original paper, Dive into Deep Learning, PyTorch's `nn.GRU` (whose documentation writes $h' = (1-z) \odot n + z \odot h$) and Keras, as well as the 2025 lab 6 and the `GRUScratch` code in lab 7. The two are the same model with $z \leftrightarrow 1 - z$; a trained network simply learns the complementary gate. What changes is every sentence that interprets $z$: "the highway is open when $z \approx 0$" here is "when $z \approx 1$" there. When you read a paper, check which one it uses before reading its gate plots.
+Other sources write it the other way round, $h_t = z_t \odot h_{t-1} + (1 - z_t) \odot \tilde{h}_t$, so that their $z$ is the weight on the old state. That includes Cho et al.'s original paper, Dive into Deep Learning, PyTorch's `nn.GRU` (whose documentation writes $h' = (1-z) \odot n + z \odot h$) and Keras. The two are the same model with $z \leftrightarrow 1 - z$; a trained network simply learns the complementary gate. What changes is every sentence that interprets $z$: "the highway is open when $z \approx 0$" here is "when $z \approx 1$" there. When you read a paper, check which one it uses before reading its gate plots.
 [end key point]
 
 === 6.2 · The four equations ===
@@ -326,7 +326,7 @@ with $W_z, W_r, W_h \in \mathbb{R}^{d_h \times (d_h + d_x)}$.
 
 Gradient path. Holding the gates fixed, $\partial h_t / \partial h_{t-1} = \operatorname{diag}(1 - z_t) + \operatorname{diag}(z_t)\, \partial \tilde{h}_t / \partial h_{t-1}$. The first term is the GRU's highway: with $z_t \approx 0$ it is $\approx I$, exactly as $f_t \approx 1$ is for the LSTM. The same caveat as in the LSTM fold applies: the gates depend on $h_{t-1}$ too, and those paths are ordinary multiplicative ones.
 
-The first step, worked. With $h_0 = 0$ the reset gate has nothing to act on and $h_1 = z_1 \odot \tilde{h}_1$ with $\tilde{h}_1 = \tanh(W_h [0; x_1] + b_h)$. If $z_1 = (0.2, 0.9)$ and $\tilde{h}_1 = (0.6, -0.4)$, then $h_1 = (0.12, -0.36)$. Under the reversed convention the same unit would be written with $z_1 = (0.8, 0.1)$ and $h_1 = (1 - z_1) \odot \tilde{h}_1$. (The 2025 lab 7 asks for "the update of $C$ on the first loop" in its GRU section; a GRU has no $C$, and the question means this $h_1$.)
+The first step, worked. With $h_0 = 0$ the reset gate has nothing to act on and $h_1 = z_1 \odot \tilde{h}_1$ with $\tilde{h}_1 = \tanh(W_h [0; x_1] + b_h)$. If $z_1 = (0.2, 0.9)$ and $\tilde{h}_1 = (0.6, -0.4)$, then $h_1 = (0.12, -0.36)$. Under the reversed convention the same unit would be written with $z_1 = (0.8, 0.1)$ and $h_1 = (1 - z_1) \odot \tilde{h}_1$. (A common slip is to ask for "the update of $C$" at the first step of a GRU; a GRU has no $C$, and the question means this $h_1$.)
 
 [FIGURE rnn-gru-cell.svg: The GRU cell, in this handout's convention: $z_t$ is the weight on the candidate, $h_t = (1 - z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t$. The straight branch along the top carries the kept fraction of $h_{t-1}$ with no weight matrix on it. (PyTorch, Keras and Cho et al. label the gate the other way round.)]
 
@@ -416,7 +416,7 @@ The full implementations, training runs and generated samples are in `lab-series
     h = (1 - z) * h + z * h_tilde
     [end code]
 
-To use the library cells, replace the class by `nn.LSTM(d_x, d_h)` or `nn.GRU(d_x, d_h)` and keep everything else. (The 2024 lab's `LSTMTorch` wrapper wrapped its scratch LSTM while `GRUTorch` wrapped `nn.GRU`; compare like with like.) Two details differ between scratch and library GRUs: PyTorch's gate convention is the reverse of ours (above), and it applies the reset gate after the hidden-side matrix product, $\tilde{h}_t = \tanh(W_{xh} x_t + b + r_t \odot (W_{hh} h_{t-1} + b'))$, a variant chosen for speed on GPUs. A model trained with one cannot be loaded into the other without care.
+To use the library cells, replace the class by `nn.LSTM(d_x, d_h)` or `nn.GRU(d_x, d_h)` and keep everything else. (If you compare cells, compare like with like: do not set a scratch LSTM against a library GRU.) Two details differ between scratch and library GRUs: PyTorch's gate convention is the reverse of ours (above), and it applies the reset gate after the hidden-side matrix product, $\tilde{h}_t = \tanh(W_{xh} x_t + b + r_t \odot (W_{hh} h_{t-1} + b'))$, a variant chosen for speed on GPUs. A model trained with one cannot be loaded into the other without care.
 
 === 10 · CHOOSING BETWEEN THEM ===
 
@@ -436,7 +436,7 @@ GRU or LSTM. Large empirical comparisons (Chung et al., 2014; Jozefowicz et al.,
 
 Against everything else. For text, pretrained transformers (blocks 07–08) have replaced recurrent models almost everywhere: they parallelise over positions during training, connect any two positions in one hop, and transfer across tasks, which recurrent models never did well. For time series the picture is more mixed. A one- or two-layer GRU or LSTM on a modest univariate or multivariate series is a reasonable deep baseline, but it must beat persistence, seasonal-naive, ETS/ARIMA and gradient boosting on lag features before anyone should trust it (`extras/time-series-forecasting/`). Recurrent models also remain natural where data arrive as a stream and the state must be updated online.
 
-The comparison the course never ran. The 2024 lab stops after instantiating a GRU, and the 2025 lab 7 leaves its comparison as a stub. The experiment worth running, and the one `lab-07` now carries, is: (1) train vanilla RNN, LSTM and GRU with the same hidden size, optimiser and clipping on the same corpus and plot validation perplexity against epochs and against wall-clock time; (2) repeat with window lengths $T = 32, 64, 128, 256$; (3) record $\|\partial \mathcal{L} / \partial h_t\|$ for each $t$ in a long window (register a hook on the hidden states) and plot it against the distance from the end. The vanilla curve falls off exponentially with distance, while the gated curves stay roughly flat for much longer, which is the plot above measured on a real network.
+The comparison worth running. The experiment, which `lab-07` carries, is: (1) train vanilla RNN, LSTM and GRU with the same hidden size, optimiser and clipping on the same corpus and plot validation perplexity against epochs and against wall-clock time; (2) repeat with window lengths $T = 32, 64, 128, 256$; (3) record $\|\partial \mathcal{L} / \partial h_t\|$ for each $t$ in a long window (register a hook on the hidden states) and plot it against the distance from the end. The vanilla curve falls off exponentially with distance, while the gated curves stay roughly flat for much longer, which is the plot above measured on a real network.
 
 === 11 · EXERCISES ===
 
@@ -464,7 +464,7 @@ $\tilde{c}_t = \tanh(0) = 0$ at every step, so $c_t = f_t \odot c_{t-1}$: no new
 All pre-activations stay positive, so ReLU is the identity and $h_t = 1.2\, h_{t-1} + \mathbf{1}$, which grows like $1.2^t$: the forward pass explodes ($h_t = (1.2^t - 1)/0.2$, about $7.3 \times 10^{3}$ after 40 steps, starting from 0). With $\tanh$ the state would saturate near 1 instead. Units whose pre-activation turns negative output 0 and pass no gradient (dead units). Le, Jaitly and Hinton (2015) initialise $W_{hh} = I$ and the biases at 0 ("IRNN"), so the map neither amplifies nor shrinks at the start; clipping is still needed.
 [end note]
 
-5. Translating conventions. The 2025 lab 6 writes the GRU as $H_t = Z_t \odot H_{t-1} + (1 - Z_t) \odot \tilde{H}_t$ and asks what happens when $Z_t = 1$. Answer, then restate the question and answer in this handout's convention.
+5. Translating conventions. Many sources write the GRU as $H_t = Z_t \odot H_{t-1} + (1 - Z_t) \odot \tilde{H}_t$ and ask what happens when $Z_t = 1$. Answer, then restate the question and answer in this handout's convention.
 
 [NOTE (folded): Answer]
 In the lab's convention $Z_t = 1$ gives $H_t = H_{t-1}$: the state is copied and the current input is ignored. In this handout's convention ($h_t = (1 - z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t$) the same behaviour is $z_t = 0$. Our $z_t = 1$ gives $h_t = \tilde{h}_t$: the state is overwritten by the candidate, which still sees the past through $r_t \odot h_{t-1}$.

@@ -1,12 +1,12 @@
 # Lab series: the full self-study labs
 
-Ten notebooks that carry the complete lab programme of the 12-week Deep Learning course (the 2025 labs, plus the 2024 material placed here), reworked for self-study: every section of the original survives, bugs are fixed, every exercise has a collapsed worked solution, and each notebook runs top to bottom on a laptop CPU with `QUICK = True`.
+Ten notebooks that make up the complete lab programme of the workshop, written for self-study: every exercise has a collapsed worked solution, and each notebook runs top to bottom on a laptop CPU with `QUICK = True`.
 
 The block notebooks in `labs/01_day-1/` and `labs/02_day-2/` are the short versions that are demonstrated in the workshop (30–60 minutes each). The labs here go further and take 1–3 hours each. Each one stands alone; the table says which block it extends.
 
 | Lab | Notebook | What it covers | Extends block notebook |
 |---|---|---|---|
-| 01 | `lab-01_python-foundations.ipynb` | The Python the workshop assumes: type hints, idioms, NumPy broadcasting and views, pandas preprocessing and merges, classes and `nn.Module`, linear regression by gradient descent, uv-based project tooling (with the 2024 Python and pandas labs) | prerequisite for `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
+| 01 | `lab-01_python-foundations.ipynb` | The Python the workshop assumes: type hints, idioms, NumPy broadcasting and views, pandas preprocessing and merges, classes and `nn.Module`, linear regression by gradient descent, uv-based project tooling | prerequisite for `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
 | 02 | `lab-02_feedforward-networks.ipynb` | Feed-forward networks from scikit-learn's `MLPRegressor` to a PyTorch training loop, standardisation and initialisation; optional appendix on TensorFlow/Keras and JAX | `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
 | 03 | `lab-03_training-diagnostics.ipynb` | TensorBoard, online vs mini-batch vs full-batch training, vanishing gradients and their fixes, weight heat maps, hyperparameter search with Optuna | `04_making-training-work` |
 | 04 | `lab-04_cnns.ipynb` | Why convolutions suit images; output sizes and parameter counts; a convolutional layer and pooling from scratch, checked against PyTorch; a small CNN trained on CIFAR-10, on CPU and GPU; pretrained models from torchvision and Hugging Face. §11–15 are a complete camera-trap pipeline: annotations, long-tailed classes, per-class / micro / macro accuracy, ResNet-18 written by hand, a best-checkpoint trainer, from scratch vs pretrained (overlapping lab 05 by design, so each lab stands alone) | `05_cnns-and-vision` |

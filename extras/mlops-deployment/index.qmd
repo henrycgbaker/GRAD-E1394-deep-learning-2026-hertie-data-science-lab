@@ -15,7 +15,7 @@ format:
 ---
 
 ::: {.callout-note title="Why this is an extra"}
-The workshop treats a model as finished when the thesis table is written. In the live sessions, the operational side appears only as hygiene: block 08 › *Reproducibility hygiene* and its demo log one run with MLflow; block 08 › *Where models live: the Hugging Face Hub* shows how to *pull* a pinned model; block 09 › *Splits, leakage and the thing that sinks a thesis* warns that data change over time. What happens after training — the lifecycle, versioning and registries, putting a model behind an interface, and watching it drift in production — is skipped. The 2025 course spent a third of its last lab on it; this handout carries that material at full depth.
+The workshop treats a model as finished when the thesis table is written. In the live sessions, the operational side appears only as hygiene: block 08 › *Reproducibility hygiene* and its demo log one run with MLflow; block 08 › *Where models live: the Hugging Face Hub* shows how to *pull* a pinned model; block 09 › *Splits, leakage and the thing that sinks a thesis* warns that data change over time. What happens after training — the lifecycle, versioning and registries, putting a model behind an interface, and watching it drift in production — is skipped. This handout covers that material in full depth.
 
 **Who needs it.** A thesis that ends in a working tool (a demo for a ministry partner, a classifier an NGO will run on new documents), a thesis that runs many experiments and needs to keep them straight, and anyone heading for a data-science job in government or industry, where training is the smallest part of the work.
 
@@ -39,7 +39,7 @@ Each stage produces artefacts that the next depends on: a dataset version, a tra
 - **monitoring** of inputs, predictions and performance once deployed;
 - a **feedback loop** that decides when to retrain.
 
-In a production system the model-training code is a small fraction of the whole; the 2025 lab put it at 10–20 %. The figure is a rule of thumb, but the underlying argument is from Sculley et al. (2015): data collection, feature extraction, configuration, serving infrastructure and monitoring dwarf the model, and most of the "hidden technical debt" of ML systems lives in that surrounding code — undeclared consumers of predictions, entangled features, pipeline jungles, configuration nobody can reproduce.
+In a production system the model-training code is a small fraction of the whole; a common rule of thumb puts it at 10–20 %. The figure is not a measurement, but the underlying argument is from Sculley et al. (2015): data collection, feature extraction, configuration, serving infrastructure and monitoring dwarf the model, and most of the "hidden technical debt" of ML systems lives in that surrounding code — undeclared consumers of predictions, entangled features, pipeline jungles, configuration nobody can reproduce.
 
 ## How far along is your model?
 
@@ -100,7 +100,7 @@ with mlflow.start_run(run_name="distilbert-lr3e-5"):
 
 Then run `uv run mlflow ui` in the project folder and open the address it prints. Four habits make the record trustworthy:
 
-- **log real runs, not simulations** — the 2025 lab's demo logged randomly generated losses to show the API; the point is the record of what you actually ran;
+- **log real runs, not simulations** — a demo that logs randomly generated losses shows the API, but the point is the record of what you actually ran;
 - **log the data version** (a hash of the training file, §[Data]) and the **model revision** next to the hyperparameters;
 - **log the seed**, and run several (block 09 › *Reporting: seeds, variance, compute*);
 - **log the git commit**, and do not run from uncommitted code for anything that goes in the thesis.
@@ -134,7 +134,7 @@ Software uses **semantic versioning**, `MAJOR.MINOR.PATCH`: increment MAJOR for 
 | **MINOR** (v1.0 → v1.1.0) | same interface, new capability or materially different behaviour | retrained on more or newer data; a new optional output; support for an additional language |
 | **PATCH** (v1.0.0 → v1.0.1) | same interface, a fix that should not change predictions beyond the bug | corrected preprocessing bug, fixed model card, packaging or dependency fix |
 
-The 2025 lab listed "architecture tweak" under PATCH; any change to the architecture changes the weights and every prediction, and often the interface, so it is at least MINOR. Note also that **any retraining changes predictions**, so for a model whose outputs feed decisions, a MINOR bump should come with an evaluation report comparing it to its predecessor on the same test set.
+An "architecture tweak" is sometimes listed under PATCH, but any change to the architecture changes the weights and every prediction, and often the interface, so it is at least MINOR. Note also that **any retraining changes predictions**, so for a model whose outputs feed decisions, a MINOR bump should come with an evaluation report comparing it to its predecessor on the same test set.
 
 ## Model registries
 
@@ -225,7 +225,7 @@ def classify(req: Request) -> Response:       # plain def: the model call blocks
 # run with:  uv run uvicorn app:app --port 8000   → docs at /docs
 ```
 
-Compared with Gradio, FastAPI gives request and response validation (pydantic rejects malformed input with a clear error), automatically generated OpenAPI documentation at `/docs`, and full control over authentication, rate limits and logging. Two corrections to the 2025 lab's version: declare the endpoint with plain `def`, not `async def`, because the model call is blocking CPU/GPU work — inside `async def` it stalls the server's event loop for every other request, while plain `def` handlers run in a thread pool; and return the **model version** with every prediction so that downstream records say which model produced them.
+Compared with Gradio, FastAPI gives request and response validation (pydantic rejects malformed input with a clear error), automatically generated OpenAPI documentation at `/docs`, and full control over authentication, rate limits and logging. Two details matter: declare the endpoint with plain `def`, not `async def`, because the model call is blocking CPU/GPU work — inside `async def` it stalls the server's event loop for every other request, while plain `def` handlers run in a thread pool; and return the **model version** with every prediction so that downstream records say which model produced them.
 
 **Gradio or FastAPI?** Gradio for people, FastAPI for programs. A demo for an examiner, a workshop with civil servants or a Hugging Face Space: Gradio. Integration into someone else's system, authentication, high traffic or monitoring requirements: FastAPI (often in a Docker container, `extras/python-foundations/` §Docker).
 
@@ -290,7 +290,7 @@ A common rule of thumb reads PSI $< 0.1$ as stable, $0.1$–$0.25$ as a moderate
 
 *Worked example.* Document length in four bins; training shares $q = (0.25, 0.35, 0.30, 0.10)$, production shares $p = (0.15, 0.30, 0.35, 0.20)$. The four terms are $(-0.10)\log(0.6) = 0.051$, $(-0.05)\log(0.857) = 0.008$, $(0.05)\log(1.167) = 0.008$, $(0.10)\log(2) = 0.069$, so PSI $= 0.136$: a moderate shift, driven by the long-document bin.
 
-The 2025 lab listed "KL divergence" among statistical tests. KL is a *divergence* — a number measuring distance between distributions — not a test: it has no $p$-value, is asymmetric, and is infinite when a bin is empty in one sample. PSI is its symmetrised, binned form; KS and $\chi^2$ are the tests.
+"KL divergence" is sometimes listed among statistical tests, but KL is a *divergence* — a number measuring distance between distributions — not a test: it has no $p$-value, is asymmetric, and is infinite when a bin is empty in one sample. PSI is its symmetrised, binned form; KS and $\chi^2$ are the tests.
 
 **High-dimensional inputs.** For text, compare the distributions of sentence embeddings rather than of raw tokens. Two practical methods: a **domain classifier** — train a logistic regression to tell training embeddings from production embeddings; if its held-out AUC is well above 0.5 the two sets are distinguishable, and its most confident examples show *what* changed — and a kernel two-sample test such as **maximum mean discrepancy** (MMD). Rabanser et al. (2019) compare these methods systematically.
 
@@ -325,7 +325,7 @@ For decisions about people (benefits, inspections, asylum, hiring) a human revie
 (a) parameter; (b) metric (logged with `step=3`); (c) artifact; (d) tag (or parameter); (e) parameter (it is an input that defines the run); (f) artifact (or a logged model, which MLflow treats as a special artifact).
 :::
 
-2. **Track a real run** (the 2025 lab's exercise, with a solution). Complete `train_with_tracking(lr, epochs, hidden_size)` for a two-layer MLP on MNIST so that it logs the three hyperparameters, the training loss and validation accuracy per epoch, and the final test accuracy. Compare `(1e-3, 10, 128)` with `(1e-4, 10, 256)` in `mlflow ui`.
+2. **Track a real run** (with a solution). Complete `train_with_tracking(lr, epochs, hidden_size)` for a two-layer MLP on MNIST so that it logs the three hyperparameters, the training loss and validation accuracy per epoch, and the final test accuracy. Compare `(1e-3, 10, 128)` with `(1e-4, 10, 256)` in `mlflow ui`.
 
 ::: {.callout-note collapse="true" title="Answer"}
 ```python

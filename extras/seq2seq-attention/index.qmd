@@ -24,7 +24,7 @@ format:
 
 **Notation.** Source sentence $x = (x_1, \dots, x_T)$, target $y = (y_1, \dots, y_{T'})$. Encoder states $h_t$, $t = 1, \dots, T$; decoder states $s_{t'}$, $t' = 1, \dots, T'$. Context vector $c$ (fixed) or $c_{t'}$ (attention). Attention scores $e_{t't}$ and weights $\alpha_{t't}$, as in block 06. Special tokens `<pad>`, `<sos>` (also written `<bos>`), `<eos>`, `<unk>`.
 
-The code in this handout and in `lab-series/lab-08_seq2seq-attention.ipynb` is adapted from the PyTorch tutorial *NLP From Scratch: Translation with a Sequence to Sequence Network and Attention* by Sean Robertson (PyTorch tutorials, BSD-3-Clause licence), via the 2025 lab 8.
+The code in this handout and in `lab-series/lab-08_seq2seq-attention.ipynb` is adapted from the PyTorch tutorial *NLP From Scratch: Translation with a Sequence to Sequence Network and Attention* by Sean Robertson (PyTorch tutorials, BSD-3-Clause licence).
 
 # The problem: mapping a sequence to a sequence
 
@@ -41,15 +41,15 @@ An *autoencoder* is the special case where source and target are the same sequen
 
 ## Sources of parallel text
 
-Translation models learn from **parallel corpora**: aligned sentence pairs. Common sources are Tatoeba (short community-contributed sentences, many languages paired with English, the source of the 2025 lab's German–English pairs), Europarl (European Parliament proceedings), the WMT shared-task datasets and the OPUS collection. Most of these are policy-adjacent and usable in a thesis; check each licence.
+Translation models learn from **parallel corpora**: aligned sentence pairs. Common sources are Tatoeba (short community-contributed sentences, many languages paired with English, the source of the French–English pairs in `lab-08`), Europarl (European Parliament proceedings), the WMT shared-task datasets and the OPUS collection. Most of these are policy-adjacent and usable in a thesis; check each licence.
 
 ## Normalise, filter, tokenise
 
-The 2025 lab's pipeline, which is typical of small from-scratch systems:
+The pipeline in `lab-08`, which is typical of small from-scratch systems:
 
-1. **Normalise.** Lowercase, strip surrounding whitespace, separate punctuation from words, and remove characters outside the alphabet. The lab also folds Unicode to ASCII (`müde` → `mude`), which keeps the vocabulary small but merges distinct words (`schon` "already" and `schön` "beautiful" become one token). For German or any language with diacritics, keep the Unicode.
+1. **Normalise.** Lowercase, strip surrounding whitespace, separate punctuation from words, and remove characters outside the alphabet. The lab also folds Unicode to ASCII (`été` → `ete`), which keeps the vocabulary small but merges distinct words (`a` "has" and `à` "to" become one token). For French, German or any language with diacritics, keep the Unicode.
 2. **Filter.** Keep pairs with at most $L$ words on each side (the lab uses 10) and, to make a toy problem learnable in minutes, only English sentences starting with a short list of prefixes ("i am", "he is", "they are", …). Report such filters in a thesis; they define what the model can do.
-3. **Tokenise.** The 2024 deck and the lab split on whitespace (word-level). Modern systems use subwords (byte-pair encoding, block 07), which removes most out-of-vocabulary problems. Target and source get **separate vocabularies**.
+3. **Tokenise.** The lab splits on whitespace (word-level). Modern systems use subwords (byte-pair encoding, block 07), which removes most out-of-vocabulary problems. Target and source get **separate vocabularies**.
 
 ## Vocabulary and special tokens
 
@@ -126,7 +126,7 @@ s_{t'} = g\!\left(y_{t'-1},\ c,\ s_{t'-1}\right), \qquad
 P\!\left(y_{t'} \mid y_{<t'}, c\right) = \operatorname{softmax}\!\left(W_o\, s_{t'} + b_o\right) \in \Delta^{V_{\text{tgt}}},
 $$
 
-a probability vector over the target vocabulary. (The 2024 deck writes the same thing one index ahead, $P(y_{t'+1} \mid y_1, \dots, y_{t'}, c)$.)
+a probability vector over the target vocabulary. (Some texts write the same thing one index ahead, $P(y_{t'+1} \mid y_1, \dots, y_{t'}, c)$.)
 
 **The full wiring** (Cho et al., 2014; the version in *Dive into Deep Learning*):
 
@@ -162,7 +162,7 @@ A model trained only with teacher forcing has only ever seen correct prefixes. A
 
 ## The training step
 
-The 2025 lab mixes the two regimes with a `teacher_forcing_ratio`: with that probability a sequence (or, in the variant below, each step) uses the true previous token, otherwise the model's own argmax.
+A common remedy mixes the two regimes with a `teacher_forcing_ratio`: with that probability a sequence (or, in the variant below, each step) uses the true previous token, otherwise the model's own argmax.
 
 ```python
 def train_step(src, tgt, src_mask, tf_ratio=0.5):
@@ -309,7 +309,7 @@ def step(self, y_prev, s_prev, H, src_mask):            # one output position
     return logits, s, alpha
 ```
 
-**A caution about the 2025 lab's module.** The lab's prose derives additive attention, but its `Attention` layer computes `Linear([embedding; hidden]) → softmax` over a fixed number of `max_length` slots: the scores depend on the decoder side only and never compare the query with the encoder states. That is a *location-based* score (Luong et al. list one, $e_{t'} = W_a s_{t'}$): it learns "at output step 3, look mostly at slot 3", not "look at the word that matches". It can work on short, similarly ordered sentences, but its heatmaps are not content alignments. The version above, which is the one in `lab-08`, scores against $h_t$.
+**A caution about a widely copied module.** Some tutorial code derives additive attention in its prose, but its `Attention` layer computes `Linear([embedding; hidden]) → softmax` over a fixed number of `max_length` slots: the scores depend on the decoder side only and never compare the query with the encoder states. That is a *location-based* score (Luong et al. list one, $e_{t'} = W_a s_{t'}$): it learns "at output step 3, look mostly at slot 3", not "look at the word that matches". It can work on short, similarly ordered sentences, but its heatmaps are not content alignments. The version above, which is the one in `lab-08`, scores against $h_t$.
 
 ## Luong (multiplicative) attention
 
@@ -407,7 +407,7 @@ which is 1 when the prediction is at least as long as the reference and falls be
 **Two combination rules you will meet.**
 
 - **Standard BLEU-4** (Papineni et al.; `sacrebleu`): $\mathrm{BLEU} = \mathrm{BP} \cdot \exp\!\left(\sum_{n=1}^{4} \tfrac14 \log p_n\right)$, the geometric mean of $p_1, \dots, p_4$ with equal weights.
-- **The 2024 deck's form** (from *Dive into Deep Learning*): $\mathrm{BLEU} = \mathrm{BP} \cdot \prod_{n=1}^{k} p_n^{1/2^n}$, with $k$ the longest n-gram length used. The deck says this gives longer n-grams more weight. In log terms it is the opposite: the exponents $\tfrac12, \tfrac14, \tfrac18, \dots$ make a poor $p_3$ cost much less than an equally poor $p_1$. Use the standard form in a thesis and report the configuration.
+- **A variant form** (from *Dive into Deep Learning*): $\mathrm{BLEU} = \mathrm{BP} \cdot \prod_{n=1}^{k} p_n^{1/2^n}$, with $k$ the longest n-gram length used. It is sometimes said to give longer n-grams more weight. In log terms it is the opposite: the exponents $\tfrac12, \tfrac14, \tfrac18, \dots$ make a poor $p_3$ cost much less than an equally poor $p_1$. Use the standard form in a thesis and report the configuration.
 
 Both equal 1 exactly when the prediction equals the reference. Both are 0 if any $p_n$ used is 0, which is why sentence-level BLEU needs *smoothing* and why BLEU is normally computed at **corpus level**, summing matched and total n-gram counts over all sentences before dividing.
 
@@ -422,17 +422,17 @@ Prediction $A\ B\ B\ C\ D$ (5 tokens); reference $A\ B\ C\ D\ E\ F$ (6 tokens).
 | 3 | $ABB, BBC, BCD$ | $BCD$ | $1/3$ |
 | 4 | $ABBC, BBCD$ | none | $0/2$ |
 
-The denominator of $p_2$ is the number of bigrams **in the prediction**, four. (The annotation on the 2024 slide gives $p_2 = 3/6$, dividing by something else; under the slide's own definition the value is $3/4$.)
+The denominator of $p_2$ is the number of bigrams **in the prediction**, four. (A common slip is $p_2 = 3/6$, dividing by something else; under the definition the value is $3/4$.)
 
 Brevity penalty: $\mathrm{BP} = \exp(1 - 6/5) = e^{-0.2} = 0.819$.
 
-- With the deck's form and $k = 2$: $0.819 \times (4/5)^{1/2} \times (3/4)^{1/4} = 0.819 \times 0.894 \times 0.931 = 0.681$.
+- With the variant form and $k = 2$: $0.819 \times (4/5)^{1/2} \times (3/4)^{1/4} = 0.819 \times 0.894 \times 0.931 = 0.681$.
 - With equal weights over $n = 1, 2$: $0.819 \times \sqrt{0.8 \times 0.75} = 0.634$.
 - Standard BLEU-4 at sentence level: $p_4 = 0$, so BLEU $= 0$ without smoothing. One sentence with no matching 4-gram scores zero, which is why a single-sentence BLEU is not informative.
 
 ## Using BLEU responsibly
 
-Compute it with `sacrebleu`, which fixes tokenisation and reports a signature string you can quote; BLEU values computed with different tokenisers are not comparable. Report corpus-level scores on a held-out test set (the 2025 lab's `evaluateRandomly` sampled *training* pairs, which measures memorisation). Know the limits: BLEU gives no credit for synonyms or paraphrases, says little about fluency, and is unreliable for a single sentence. Character-level chrF and learned metrics such as COMET correlate better with human judgement for translation; for summarisation, ROUGE (block 08) is the recall-oriented counterpart. A small human evaluation remains the gold standard for a thesis claim about quality.
+Compute it with `sacrebleu`, which fixes tokenisation and reports a signature string you can quote; BLEU values computed with different tokenisers are not comparable. Report corpus-level scores on a held-out test set (sampling *training* pairs for evaluation measures memorisation). Know the limits: BLEU gives no credit for synonyms or paraphrases, says little about fluency, and is unreliable for a single sentence. Character-level chrF and learned metrics such as COMET correlate better with human judgement for translation; for summarisation, ROUGE (block 08) is the recall-oriented counterpart. A small human evaluation remains the gold standard for a thesis claim about quality.
 
 # From here to the transformer
 
@@ -491,6 +491,6 @@ Additive: $W_a$ $128 \times 256 = 32{,}768$, $U_a$ $128 \times 512 = 65{,}536$, 
 - Jain, S., & Wallace, B. C. (2019). Attention is not explanation. *NAACL*. arXiv:1902.10186.
 - Wiegreffe, S., & Pinter, Y. (2019). Attention is not not explanation. *EMNLP*. arXiv:1908.04626.
 - Zhang, A., Lipton, Z. C., Li, M., & Smola, A. J. (2023). *Dive into Deep Learning*, chapters 10–11. Cambridge University Press. arXiv:2106.11342.
-- Robertson, S. *NLP From Scratch: Translation with a Sequence to Sequence Network and Attention*. PyTorch tutorials (BSD-3-Clause). The base of the 2025 lab 8 and of the code here.
+- Robertson, S. *NLP From Scratch: Translation with a Sequence to Sequence Network and Attention*. PyTorch tutorials (BSD-3-Clause). The base of the code here and in `lab-08`.
 
 *Companion notes: W8 §1 (encoder–decoder: machine translation, the framework, autoencoder as a special case, RNN encoder–decoder, bidirectional encoding, data preprocessing for MT), §2 (BLEU: evaluation, worked example, computing BLEU in practice), §3 (queries, keys, values; attention scoring functions), §4 (Bahdanau attention, soft alignment, implementation).* Implementation: `lab-series/lab-08_seq2seq-attention.ipynb`; the attention heatmap demo is in `labs/02_day-2/06_sequences-to-attention.ipynb`.

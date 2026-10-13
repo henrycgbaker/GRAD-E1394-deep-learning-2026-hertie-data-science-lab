@@ -12,4 +12,4 @@ Complementary, self-paced notebooks for the Day 1 blocks. Not required; bring qu
 | 04 Making training work | `04_making-training-work.ipynb` | Fixing a broken run, gradient norms, batch size, optimisers, initialisation and batch norm, regularisation, Optuna |
 | 05 CNNs & vision | `05_cnns-and-vision.ipynb` | A small CNN vs a fine-tuned ResNet-18 on CIFAR-10, learned filters, convolution by hand, your own images, long-tailed metrics |
 
-The full self-study labs (1–3 hours each, every section of the 2025 labs) are in `lab-series/`; see `lab-series/README.md` for which lab extends which notebook.
+The full self-study labs (1–3 hours each) are in `lab-series/`; see `lab-series/README.md` for which lab extends which notebook.

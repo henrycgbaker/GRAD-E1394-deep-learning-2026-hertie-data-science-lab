@@ -9,4 +9,4 @@ Complementary, self-paced notebooks for the Day 2 blocks. Not required; bring qu
 | 08 LLMs in practice | `08_llms-in-practice.ipynb` | Policy-text classification up the ladder: tf-idf, zero- and few-shot prompting, NLI, LoRA; agreement (Cohen's κ), logging, ROUGE and BLEU |
 | 09 DL for your thesis | `09_dl-for-your-thesis.ipynb` | Should I use DL at all, baselines, leakage, calibration and conformal prediction, interpretability, compute, reporting and a model card |
 
-The full self-study labs (1–3 hours each, every section of the 2025 labs) are in `lab-series/`; see `lab-series/README.md` for which lab extends which notebook.
+The full self-study labs (1–3 hours each) are in `lab-series/`; see `lab-series/README.md` for which lab extends which notebook.

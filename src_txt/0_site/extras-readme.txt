@@ -3,7 +3,7 @@
 
 === 1 · EXTRAS/ — THE FULL VERSION OF WHAT WE SKIPPED ===
 
-Some topics are deliberately not covered in the workshop (see the "we're skipping this" slides). This folder holds our own handouts on them — Quarto documents written for this workshop, at the depth those topics had in the full semester course — for anyone whose thesis needs them. Content is imported and reworked from the 2024 lectures and 2025 labs; nothing here links out to old decks.
+Some topics are deliberately not covered in the workshop (see the "we're skipping this" slides). This folder holds our own handouts on them — Quarto documents written for this workshop, in full depth — for anyone whose thesis needs them.
 
 Each handout is a Quarto document; open the rendered `index.html`.
 
@@ -17,6 +17,6 @@ Each handout is a Quarto document; open the rendered `index.html`.
 | [`time-series-forecasting/`](time-series-forecasting/index.html) | Forecasting set-up, baselines, lag features, statistical and tree models, deep sequence models, leakage | blocks 06, 09 |
 | [`uncertainty/`](uncertainty/index.html) | Aleatoric vs epistemic, calibration, MC dropout, ensembles, Laplace, conformal prediction, what to report | blocks 04, 09 |
 | [`mlops-deployment/`](mlops-deployment/index.html) | Experiment tracking, versioning code, data and models, serving a model, monitoring and drift, a minimal MLOps for a thesis | blocks 08, 09 |
-| [`policy-and-society/`](policy-and-society/index.html) | DL in the public sector, deepfakes, surveillance, labour, regulation (EU AI Act), responsible implementation, environmental cost, the 2024 seminar readings | blocks 01, 05, 09 |
+| [`policy-and-society/`](policy-and-society/index.html) | DL in the public sector, deepfakes, surveillance, labour, regulation (EU AI Act), responsible implementation, environmental cost, a reading list | blocks 01, 05, 09 |
 
 Runnable code for most of these topics is in the full labs in `lab-series/`.
