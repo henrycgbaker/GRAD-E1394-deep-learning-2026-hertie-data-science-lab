@@ -1,6 +1,6 @@
 # extras/ — the full version of what we skipped
 
-Some topics are deliberately not covered in the room (see the "we're skipping this" slides). This folder holds **our own handouts** on them — Quarto documents written for this workshop, at the depth those topics had in the full semester course — for anyone whose thesis needs them. Content is imported and reworked from the 2024 lectures and 2025 labs; nothing here links out to old decks.
+Some topics are deliberately not covered in the workshop (see the "we're skipping this" slides). This folder holds **our own handouts** on them — Quarto documents written for this workshop, at the depth those topics had in the full semester course — for anyone whose thesis needs them. Content is imported and reworked from the 2024 lectures and 2025 labs; nothing here links out to old decks.
 
 Each handout is a Quarto document; open the rendered `index.html`.
 

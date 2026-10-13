@@ -11,6 +11,6 @@ Components the decks use:
 | `::: {.callout-note .skipped title="We’re skipping this: …"}` | dropped topic → points to `extras/` |
 | `::: {.callout-tip .try-it title="Try it"}` | the 10-minute active element |
 | `::: {.callout-important}` | centred "key idea" box (same as ML-26) |
-| `[room]{.tier .room}` `[notebook]{.tier .notebook}` `[depth]{.tier .depth}` | tier badges |
+| `[workshop]{.tier .workshop}` `[notebook]{.tier .notebook}` `[depth]{.tier .depth}` | tier badges |
 | `::: {.map}` with `[…]{.node .here}` `.done` `.core` `.skipped` | the map slide |
 | `{.dim-past}` on a slide | past fragments dim as you advance |

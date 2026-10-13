@@ -1,3 +1,5 @@
+> Superseded for notes/narration by `EXPLANATION_PASS.md` (2026-10-13). Kept for the fragment and slide-surface rules.
+
 # Layering pass — agent brief
 
 You are revising ONE block file in place: `/mnt/user-data/outputs/repo/lectures/<day>/<NN>_<slug>.qmd`. Read `/mnt/user-data/outputs/repo/lectures/AUTHORING.md` fully first (the "Layering model" section is the brief for this pass), then your block.

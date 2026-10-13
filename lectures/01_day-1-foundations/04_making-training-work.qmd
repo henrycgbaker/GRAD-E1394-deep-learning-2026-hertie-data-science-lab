@@ -9,9 +9,10 @@
 
 Block 03 gave you the loop. This block is about the loop **not working** — which is the normal state of a thesis model on day one — and the dozen fixes that make up modern practice.
 
-::: {.notes}
-The four-line loop from block 03 will run on your thesis data on the first afternoon, and it will almost certainly produce a bad model. That is not a failure; it is the normal starting point of every deep-learning project. The ML course gave us "use Adam" and one demonstration of training going wrong. This block is the full toolkit, organised by symptom rather than by technique, because you will meet the symptom first. We give it a full block because this is the point where most theses stall.
+::: {.explanation}
+This block sits in the first row of the map, next to block 03, and like block 03 it is marked core. Block 03 built the training loop: a forward pass, a loss, a backward pass that computes gradients, and an update step (block 03, 'The loop'). That loop is guaranteed to *run*. It is not guaranteed to produce a good model. On your own data the first run almost always disappoints, and that is the normal starting point of a Deep Learning project, not a sign that you have done something wrong. This block collects the fixes that make up modern practice and organises them by symptom, because a curve that looks wrong is the first thing you will see. It gets a full block because this is where thesis projects most often stall.
 :::
+
 
 ## Learning objectives
 
@@ -22,11 +23,19 @@ By the end of this block you can:
 - explain why gradients vanish in deep sigmoid networks and name the four modern fixes
 - start every model from a written **default recipe** and debug it in a fixed order
 
-[room]{.tier .room} symptoms, fixes, the recipe · [notebook]{.tier .notebook} `04_making-training-work.ipynb` · [depth]{.tier .depth} the optimiser algebra, batch-norm backward pass, Bayesian view of regularisation, folded below
+[workshop]{.tier .workshop} symptoms, fixes, the recipe · [notebook]{.tier .notebook} `04_making-training-work.ipynb` · [depth]{.tier .depth} the optimiser algebra, batch-norm backward pass, Bayesian view of regularisation, folded below
 
-::: {.notes}
-All four objectives are practical. Reading a curve means naming the problem — underfitting, overfitting, a learning rate too high or too low — and knowing which knob that points to. Along the way we will also see why early stopping, not cross-validation, is the regulariser deep learning actually relies on. The depth tier holds the mathematics behind every fix (Adam's bias correction, the batch-norm backward pass, gradient flow through residual blocks) for anyone who needs to write it up in a methods chapter. On the slides we stay at the level of "what does the curve look like, and what do I change".
+::: {.explanation}
+The four objectives are all practical, and each matches a group of slides.
+
+- **Reading a curve** means looking at training and validation loss over the epochs, naming the problem (underfitting, overfitting, a learning rate that is too high or too low) and knowing which setting it points to. The first slides build this lookup.
+- **Optimisers and schedules**: Adam and learning-rate schedules control how modern training takes its steps. You will be able to say what each adds to plain gradient descent, and which defaults to start from.
+- **Vanishing gradients** is the block's one piece of theory. It explains why deep networks with sigmoid activations stop learning, and it motivates four structural fixes: ReLU, gradient clipping, normalisation layers and residual connections.
+- **The default recipe and the debugging order** compress the block into a starting configuration and a fixed sequence of checks that you can apply to any thesis model.
+
+The tier line says where each kind of material lives. The workshop slides stay at the level of "what does the curve look like, and what do I change". The notebook lets you run every fix yourself. The depth tier, in the *Go deeper* boxes, holds the mathematics behind each fix (Adam's bias correction, the batch-norm backward pass, a Bayesian reading of regularisation), which helps when you need to justify a choice in a methods chapter.
 :::
+
 
 ## The loop runs. The model is bad. Now what?
 
@@ -43,11 +52,22 @@ Four things can be wrong, and the curves tell you which:
 Never change a knob before you have looked at the curve. Diagnose first; the fix for underfitting is the opposite of the fix for overfitting.
 :::
 
-::: {.notes}
-This table is the organising frame for the whole block: the four knobs from the "when training goes wrong" demo in ML L10, which we saw only once. Architecture is the job of other blocks; the remaining three are what this block covers, one section each. The callout is the habit worth installing before anything else. The common instinct is to add dropout to a model that has not yet fit its training data — and since dropout is a fix for overfitting, it makes an underfitting model worse.
+::: {.explanation}
+When a model trains but performs badly, the problem can only be in a few places. The table above names four. We call them *knobs*, because each is something you can turn.
+
+- **Architecture** is the shape of the model: how many layers, of what kind (fully connected, convolutional, attention), how wide. It decides which functions the model can represent at all. If the pattern in your data cannot be expressed by the architecture, no amount of training will find it. Choosing an architecture is the subject of block 02 (the MLP) and blocks 05–07 (CNNs, sequence models, transformers), so this block takes the architecture as given.
+- **Optimisation** asks whether gradient descent is actually lowering the loss at a sensible rate. The model may be able to fit the data while its steps are too large, too small or badly directed. The learning rate, the optimiser and its schedule are the settings here.
+- **Stabilisation** asks whether every layer receives a gradient of usable size. Backprop multiplies one local derivative per layer (block 03, 'Step 3 — backward: credit assignment'). In a deep network that product can shrink to nothing (*vanishing* gradients) or blow up (*exploding* gradients), so that some layers stop learning or the run crashes. Initialisation, the choice of activation, normalisation layers and residual connections all belong here.
+- **Regularisation** asks whether what the model learned will hold on data it has not seen. A flexible model can fit its training data perfectly by memorising it. Regularisers (early stopping, weight decay, dropout, augmentation and, above all, more data) push it towards patterns that carry over.
+
+The three knobs marked "this block" each get a group of slides, roughly in that order.
+
+The callout is the habit to adopt before any other. The fixes for different problems point in opposite directions: underfitting calls for *more* capacity or more training, overfitting for *less* capacity or more data. A common mistake is to add dropout, a remedy for overfitting, to a model that has not yet fitted its training data, which makes it worse. So you look at the curve first and touch a knob second. The next two slides show how to read the curve.
 :::
 
+
 ## The first thing you look at: the curves
+<!-- point at each panel in turn -->
 
 ```{python}
 #| echo: false
@@ -73,6 +93,23 @@ plt.tight_layout()
 
 Log training *and* validation loss every epoch, from the first run, always. The **shape** of the pair is the diagnosis.
 
+::: {.explanation}
+#### What the curves are
+
+A *training curve* plots the loss against the epoch, one epoch being one full pass through the training data. We always plot two. The loss on the **training** set is what the optimiser is pushing down, so it tells you whether optimisation works. The loss on the **validation** set, examples held out from training and used only for measuring (defined on 'The split, and the one rule' below), estimates how the model will do on new data. In the figure, training is the solid line and validation the dashed one. The four panels are stylised versions of the pictures you will meet.
+
+#### Reading the four panels
+
+- **Underfitting**: both curves stay high, level off and run close together. The model cannot fit even the data it is trained on, so there is hardly any gap. The cause is too little capacity, an optimisation problem, or a bug.
+- **Overfitting**: training loss keeps falling while validation loss reaches a minimum and turns upwards. The model has started to learn things particular to the training examples, such as noise and the quirks of individual cases, which do not carry over to new data. The widening gap is the symptom. The validation minimum marks the point where the model *generalised* best, that is, performed best on data it had not seen.
+- **Learning rate too high**: the loss jumps around, climbs, or ends in `NaN` ("not a number", what you get when values overflow). Each step overshoots the valley it was aiming for.
+- **Learning rate too low**: a slow, almost straight decline that has still not levelled off after many epochs. The direction is right but the steps are tiny, so the run ends before it converges.
+
+#### Why log both, from the start
+
+The sentence under the figure matters because one curve on its own is ambiguous. A steadily falling training loss looks the same in a healthy run and in the overfitting panel; only the validation curve tells them apart. And a curve you did not record cannot be read afterwards. So logging both losses every epoch belongs in the first version of every script, not something you add once things go wrong. The *Go deeper* box below shows how to do it with TensorBoard, a dashboard that overlays the curves of many runs so you can compare them, and that can also show the distribution of each layer's gradients.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: logging with TensorBoard"}
 TensorBoard is a dashboard that reads log files your training script writes; PyTorch needs only the standalone `tensorboard` package, not TensorFlow. One `SummaryWriter` per run, each in its own directory, so runs can be overlaid:
 
@@ -87,13 +124,9 @@ for epoch in range(n_epochs):
 writer.close()
 ```
 
-Then `tensorboard --logdir runs` (in a notebook: `%load_ext tensorboard`, `%tensorboard --logdir runs`) and every run appears on the same axes. Other calls worth knowing: `add_scalar` (one curve), `add_histogram` (the distribution of weights or gradients — a histogram collapsing towards zero in early layers is the vanishing-gradient picture of a later slide), `add_figure` (any matplotlib figure, e.g. a confusion matrix), `add_graph` (the model's computation graph). Name runs after what changed (`lr1e-3_relu_bs64`), because a week later the folder name is all you will remember. MLflow and Weights & Biases do the same job with more bookkeeping (block 08). *Companion notes: W3 §Training Process; 2025 lab 3 §TensorBoard.*
+Then `tensorboard --logdir runs` (in a notebook: `%load_ext tensorboard`, `%tensorboard --logdir runs`) and every run appears on the same axes. Other calls worth knowing: `add_scalar` (one curve), `add_histogram` (the distribution of weights or gradients — a histogram collapsing towards zero in early layers is the vanishing-gradient picture of a later slide), `add_figure` (any matplotlib figure, e.g. a confusion matrix), `add_graph` (the model's computation graph). Name runs after what changed (`lr1e-3_relu_bs64`), because a week later the folder name is all you will remember. MLflow and Weights & Biases do the same job with more bookkeeping (block 08). *Companion notes: W3 §Training Process.*
 :::
 
-::: {.notes}
-Underfitting looks like both curves high and flat together: the model cannot fit even the data it is trained on. Overfitting looks like training loss still falling while validation loss turns upwards; the widening gap is the disease. A learning rate that is too high shows as loss that jumps around, climbs, or turns into NaN. One that is too low shows as a slow, straight decline that still has not levelled off after many epochs. Logging both curves from the very first run is not optional: a curve you did not record cannot be read.
-<!-- point at each panel in turn -->
-:::
 
 ## What to do for each picture
 
@@ -107,17 +140,31 @@ Underfitting looks like both curves high and flat together: the model cannot fit
 
 The order matters: **make it overfit first**, then regularise. A model that cannot overfit a small training set is broken, not well-regularised.
 
-::: {.callout-note .go-deeper collapse="true" title="Go deeper: the three curve-reading questions from the 2024 course"}
-*Does a low training error tell you the model generalises?* No — training error is a biased estimate; only validation (and finally test) error speaks to generalisation. *Training error barely falls and training ≈ validation?* The model cannot learn the pattern: underfitting — capacity, optimisation or a bug. *Training error well below validation?* Overfitting — regularise, get more data, or shrink the model. The capacity view (error vs model complexity, error vs dataset size) from ML L04 is the same story on different axes: the validation curve is U-shaped in complexity and training time, monotone in data. *Companion notes: W3 §Training Process, §Training Tips.*
+::: {.explanation}
+The table turns each picture into an action. Its first four rows match the four panels on the previous slide, so the two slides together work as a lookup: picture, cause, change.
 
-*The fifth row* has no panel on the previous slide because both curves look healthy. Typical causes: a loss that does not reward what the metric measures (MSE on class indices; an unweighted cross-entropy when the metric is recall on a 3 % class — block 05), labels misaligned with inputs after a shuffle, or a metric computed on the wrong tensor (logits instead of `argmax`, or a different split). Check the pairing from block 03 first, then compute the metric by hand on ten examples. *Companion notes: W3 §Common Issues.*
+- **Both high, flat (underfitting).** Give the model more capacity (more layers or units), let it take bigger steps (a higher learning rate), or train for longer. "Check the pipeline" is there because a bug produces the same picture: inputs that became all zeros in preprocessing, for example, or labels no longer lined up with their inputs.
+- **Train down, validation up (overfitting).** Each remedy limits how closely the model can tailor itself to the training examples. Stop at the validation minimum (early stopping), penalise large weights (weight decay), switch off random units during training (dropout), or train on varied copies of each example (augmentation). **More data** is in bold because it attacks the cause directly; 'Regularisation: the honest list' returns to all five.
+- **Jumping, rising, NaN (steps too large).** Divide the learning rate by ten. Gradient clipping caps the size of any single step (see 'The four fixes' below). A NaN can also come from the loss itself, for instance taking $\log 0$ when a predicted probability has rounded to zero.
+- **Slow straight line (steps too small).** Multiply the learning rate by ten, or switch from plain SGD to Adam, which adapts the step size for each parameter (see 'Optimisers' below). Also check the initialisation, since badly scaled starting weights can leave the gradients tiny.
+- **Loss down, metric flat.** This row has no panel because both curves look healthy. The loss falls, but the number you actually care about (accuracy, recall, F1) does not move. Either the loss does not reward what the metric measures, or the metric is computed wrongly. Recheck the pairing of output layer and loss (block 03, 'Step 2 — loss'), check that labels still line up with inputs, and compute the metric by hand on ten examples. The second part of the *Go deeper* box lists the usual culprits.
+
+#### Make it overfit first
+
+The line under the table is the most useful heuristic in the block. It can sound backwards, since overfitting is what we are trying to avoid, and it runs against the habit, familiar from classical modelling, of regularising from the start. The logic is diagnostic. Until a model can fit its training set, you do not know whether the architecture, the loss and the data pipeline work at all; a model that underfits might be too small, or simply broken. A model that overfits has shown that it has enough capacity and that the pipeline delivers a learnable signal. Regularisation then gives back some of that capacity in exchange for better generalisation. Regularising a model that cannot yet fit its data hides bugs rather than fixing anything.
+
+The *Go deeper* box restates the diagnosis as three curve-reading questions and links it to the capacity curves (error against model complexity and against dataset size) from the Machine Learning course.
 :::
 
-::: {.notes}
-Each of the first four rows of this table matches one panel on the previous slide, so the two slides together are a lookup: picture, cause, change. The fifth row is the case the curves cannot show: the loss falls nicely and the number we care about does not move, which almost always means the loss and the task disagree, or the metric code is wrong. The line underneath, "make it overfit first", is the most useful heuristic in the block. It runs against the ML-course instinct to regularise early, but the logic is simple: until the model can fit the training set, we do not know whether the architecture and pipeline work at all. Overfitting is evidence that the model has enough capacity; regularisation then trades a little of it back. The fold restates the 2024 partner-exercise questions for anyone who wants the argument spelled out.
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: three curve-reading questions"}
+*Does a low training error tell you the model generalises?* No — training error is a biased estimate; only validation (and finally test) error speaks to generalisation. *Training error barely falls and training ≈ validation?* The model cannot learn the pattern: underfitting — capacity, optimisation or a bug. *Training error well below validation?* Overfitting — regularise, get more data, or shrink the model. The capacity view (error vs model complexity, error vs dataset size) from the Machine Learning course is the same story on different axes: the validation curve is U-shaped in complexity and training time, monotone in data. *Companion notes: W3 §Training Process, §Training Tips.*
+
+*The fifth row, usual culprits:* a loss that does not reward what the metric measures (MSE on class indices; an unweighted cross-entropy when the metric is recall on a 3 % class — block 05), labels misaligned with inputs after a shuffle, or a metric computed on the wrong tensor (logits instead of `argmax`, or a different split). *Companion notes: W3 §Common Issues.*
 :::
+
 
 ## The split, and the one rule
+<!-- one domain example, then move on -->
 
 :::: {.columns}
 ::: {.column width="55%"}
@@ -134,6 +181,30 @@ Thesis trap: split *by unit*, not by row. Speeches by the same MP, images from t
 :::
 ::::
 
+::: {.explanation}
+#### Three sets, three jobs
+
+You know the train/validation/test split from the Machine Learning course. Here is a reminder, with the parts that are specific to Deep Learning.
+
+- **Training set** (60–80%): the only data gradient descent sees. Its loss is what the optimiser minimises.
+- **Validation set** (10–20%): data the optimiser never sees but *you* do. You use it for every decision gradient descent does not make: the learning rate, the architecture, how many epochs to train. Each such decision uses the validation set up a little, so its loss gradually becomes optimistic.
+- **Test set** (10–20%): set aside at the start and evaluated once, at the end, to produce the number you report.
+
+Three sets are needed because of *generalisation*, the gap between what we optimise and what we care about. Gradient descent minimises loss on the training data, but what we want is low loss on new data from the same source. Because the model was fitted to the training examples, its training loss is biased low. Only a set that the model, and your choices, never influenced gives an honest estimate. The *Go deeper* box states this formally, as training risk versus expected risk.
+
+#### One validation split, not $k$-fold
+
+In the Machine Learning course you used $k$-fold cross-validation: train $k$ times, holding out a different fold each time, and average. Deep Learning almost always uses one fixed validation split instead, for two reasons. Training a network is expensive, so repeating it $k$ times is rarely affordable. And because deep networks are usually big enough to overfit from the start, the central capacity question changes from "how complex a model?" to "how long should I train?", which one validation curve answers (see 'Early stopping' next).
+
+#### The one rule
+
+The right-hand column states the rule. If any decision, whether an architecture, a hyperparameter or which run to report, was influenced by performance on the test set, then the test set has quietly become a second validation set, and its number no longer estimates anything. Even a glance counts. The safe habit is not to compute test metrics at all until the model is final.
+
+#### The thesis trap: split by unit
+
+A random split of rows assumes that rows are independent of each other, and social-science data rarely are. Speeches by the same MP share vocabulary and style. Satellite tiles from the same district share a landscape. Consecutive months of a time series are correlated. If rows from one unit land on both sides of the split, the model is tested on near-copies of what it trained on, and the validation score is better than it will be for a genuinely new MP, district or period. The fix is to put each unit wholly into one split, and for time series to hold out the most recent period. This is the form of leakage you are most likely to commit on thesis data. Block 09 ('Splits, leakage and the thing that sinks a thesis') returns to it.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: training risk, expected risk, and what the split assumes"}
 Assume examples $(x, y)$ are drawn **independently from one fixed distribution** $P(X, Y)$ — the IID assumption. What we want small is the *expected risk* (true error) of the model $f$,
 $$R(f) = \mathbb{E}_{(x,y)\sim P}\big[\mathcal{L}(f(x), y)\big] = \int \mathcal{L}(f(x), y)\, p(x, y)\, dx\, dy,$$
@@ -142,12 +213,9 @@ which we cannot compute because $P$ is unknown. What gradient descent minimises 
 The split is only as good as the IID assumption. *Grouped data* (several rows per MP, district, firm) breaks independence between rows, hence split by unit. *Distribution shift* — deploying on data from $Q \ne P$: a later year, another country, another satellite — means even a perfect test estimate of $R_P(f)$ says nothing about $R_Q(f)$; then the honest test set is one drawn from $Q$ (e.g. the most recent year held out). Shift, and how to detect it, is block 09's topic. *Companion notes: W3 §Generalisation, §Data Splits.*
 :::
 
-::: {.notes}
-We know train/validation/test from ML L03 and leakage from L08, so this is a reminder with two deep-learning specifics. First, deep learning uses a single validation split rather than $k$-fold cross-validation: training is too expensive to repeat $k$ times, and because the model is over-parameterised from the start, the question "how complex a model?" is replaced by "how long to train?" — which one validation curve answers. Second, the group-split trap is the leakage you are most likely to commit on thesis data. Speeches by the same MP, satellite tiles from the same district, consecutive months of a panel: if they land on both sides of the split, the model is tested on near-copies of what it trained on, and the validation number is too optimistic.
-<!-- one domain example, then move on -->
-:::
 
 ## Early stopping is the real regulariser
+<!-- words first, then the code fragment, then the gloss line -->
 
 - train; evaluate on the validation set every epoch; **keep the checkpoint with the best validation loss**
 - stop when validation loss has not improved for $p$ epochs (*patience*, typically 5–10)
@@ -171,14 +239,32 @@ for epoch in range(max_epochs):
 `best` = lowest validation loss so far · `bad_epochs` counts towards $p$ · afterwards, load `best.pt` — not the final weights.
 :::
 
-::: {.callout-note .go-deeper collapse="true" title="Go deeper: why early stopping regularises"}
-Training time is a capacity axis: a network trained for few steps from a small random init has had no chance to fit idiosyncrasies; as epochs accumulate it fits progressively finer structure, eventually the noise. Stopping at the validation minimum selects the capacity the data supports — the same U-curve as model complexity in the 2024 PS1 questions, with epochs on the $x$-axis. For linear models with gradient descent from zero, early stopping is provably equivalent to $L_2$ regularisation with strength $\propto 1/(\eta t)$; the deep case has no such clean statement, but the intuition carries. In practice it is also the cheapest regulariser: it costs one validation pass per epoch and never hurts. *Companion notes: W3 §Early Stopping.*
+::: {.explanation}
+#### The idea
+
+Early stopping uses the validation curve to decide how long to train. Think of training time as a capacity dial. A network that starts from small random weights first fits the broad structure of the data. As epochs accumulate it fits finer and finer detail, and eventually the noise particular to the training examples. Validation loss falls while the model is learning real structure and rises once it starts memorising. The epoch with the lowest validation loss is the amount of fitting the data supports, and that is the model we keep.
+
+The three bullets are the procedure:
+
+- after every epoch, evaluate on the validation set, and save a copy of the weights (a *checkpoint*) whenever the validation loss reaches a new low;
+- stop once validation loss has not improved for $p$ epochs in a row. This *patience* is needed because validation loss is noisy: one bad epoch does not mean the minimum has passed, so you wait a few epochs (5–10 is typical) before concluding that it has;
+- reload the best checkpoint. That is the model you evaluate and report.
+
+#### The code
+
+The code implements exactly this. `best` holds the lowest validation loss so far; it starts at infinity, so the first epoch always counts as an improvement. `bad_epochs` counts the epochs since the last improvement. On a new best, both are reset and `torch.save(model.state_dict(), "best.pt")` writes the weights to disk (`state_dict` is PyTorch's dictionary of all of a model's parameters). Otherwise the counter goes up, and when it reaches `patience` the loop ends with `break`. The `:=` operator assigns and tests in one expression: it increments the counter and compares it with `patience` in the same line. `train_one_epoch` stands for one pass of the four-step loop from block 03 ('The loop, in PyTorch'), and `evaluate` for a pass over the validation data that computes the loss without updating anything.
+
+#### The common bug, and why it is "the real regulariser"
+
+The gloss line flags the most common mistake: stopping at the right time but keeping the final weights, which are $p$ epochs past the optimum. After the loop, load `best.pt`.
+
+Early stopping earns its title because it is always switched on, costs only one validation pass per epoch, and never leaves you with a model worse than the best epoch you saw. Without it, the natural habit is to train for a fixed number of epochs and report the last model, which is rarely the best one. It also replaces the stopping rule you may know from convex problems, stopping when the gradient is nearly zero: we do not want the training minimum, we want the best held-out performance. The *Go deeper* box explains why stopping early acts like a penalty on the size of the weights.
 :::
 
-::: {.notes}
-Early stopping was a one-line mention in ML Lab 10; here it becomes the default. Think of training time as a capacity dial: early on the network has only fitted broad structure, later it starts fitting noise, and the validation minimum marks the point where the data stops supporting more. The ten-line pattern is worth having on screen because every thesis script needs it; without it, the natural habit is to train for a fixed number of epochs and report the last model, which is almost never the best one. The most common bug is to stop at the right time but keep the final weights instead of restoring the saved checkpoint — those final weights are $p$ epochs past the optimum.
-<!-- words first, then the code fragment, then the gloss line -->
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why early stopping regularises"}
+Stopping at the validation minimum is the same U-curve as for model complexity, with epochs on the $x$-axis. For linear models with gradient descent from zero, early stopping is approximately equivalent to $L_2$ regularisation with strength $\propto 1/(\eta t)$ (exactly so under a quadratic approximation of the loss); the deep case has no such clean statement, but the intuition carries, and in practice it rarely hurts. *Companion notes: W3 §Early Stopping.*
 :::
+
 
 ## Mini-batches: the size is a knob too
 
@@ -192,17 +278,41 @@ Default: **the largest power of 2 that fits in memory, up to a few hundred**, th
 
 ![Training loss for batch size 1, 64 and $n$ on the same data (softmax regression on scikit-learn's digits, $n = 1{,}797$, learning rate 0.1). Left, per update: online SGD is jagged, while a batch of 64 is already almost as clean as the full batch. Right, per pass over the data: online and mini-batch make many updates per epoch and get far ahead; full batch makes one. Generated by `tools/figures/fig_day1b.py`.](../../assets/figures/04-batch-size-curves.svg){.nostretch fig-alt="Two line plots of training loss from a real run of softmax regression on the 1,797-image digits dataset with batch sizes 1, 64 and 1,797. Left panel, loss against update number from 0 to 300: the batch-size-1 curve is jagged and sits above the others; the batch-64 and full-batch curves are smooth and almost coincide, falling from 2.3 to about 0.55. Right panel, loss against epochs on a log scale from 0.001 to 20: batch size 1 falls below 0.5 within a fraction of an epoch and reaches about 0.05; batch 64 falls more slowly, reaching about 0.4 after 20 epochs; the full batch, with one update per epoch, has barely moved from 2.3 to about 1.9." width="70%"}
 
+::: {.explanation}
+#### What a batch is
+
+Every update needs a gradient of the loss. Computed on all $n$ training examples, it is exact but expensive; computed on a single example, it is cheap but noisy. A *mini-batch* is the compromise: average the gradient over $B$ randomly chosen examples, take a step, then move on to the next batch. One *epoch* is one pass through all the batches, so there are $n/B$ steps per epoch. Block 03 introduced this as stochastic gradient descent (block 03, 'Step 4 — update: the optimiser'). The point here is that $B$ is a setting with consequences.
+
+#### Reading the table
+
+- **$B = 1$ (online)**: each step uses one example, so the gradient is very noisy. A step is cheap, but it cannot use the GPU's ability to process many examples in parallel, and an epoch takes $n$ steps.
+- **$B = 32$–$256$ (mini-batch)**: averaging over this many examples gives a gradient that points roughly the right way, and a whole batch goes through the GPU in one parallel call. This is what practice uses.
+- **$B = n$ (full batch)**: the gradient is exact, but each step needs the whole dataset in memory, and an epoch is a single update.
+
+The noise shrinks as the batch grows. The variance of the averaged gradient is proportional to $1/B$, so doubling the batch halves it, but it also halves the number of steps per epoch.
+
+#### Reading the figure
+
+The figure comes from a real run on a small dataset of handwritten digits, counted in two ways. Per update (left), online learning is jagged, while a batch of 64 is already almost as smooth as the full batch: you do not need all the data to get a good direction. Per epoch (right), the small batches are far ahead, because they take many steps for each pass through the data and the full batch takes one. A mini-batch gets most of the benefit of both extremes.
+
+#### Noise is partly a feature
+
+Gradient noise is not only a cost. It helps the optimiser move off flat regions, and small-batch training tends to settle in wide, flat minima that generalise well, while very large batches tend to find sharper ones. And because a bigger batch means fewer steps, the learning rate usually has to rise with it. The *Go deeper* box gives the arithmetic and the usual rule of thumb.
+
+#### The default
+
+Take the largest power of 2 that fits in GPU memory, up to a few hundred, then hold it fixed and tune the learning rate. Powers of 2 suit the way GPU memory is laid out. The batch size is a knob, but the learning rate is where your tuning effort belongs.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the mini-batch update, and the arithmetic of an epoch"}
 Split the $n$ training examples into $m = n/B$ mini-batches $X^{\{1\}}, \dots, X^{\{m\}}$ of $B$ examples each (shuffled every epoch). One *epoch* is one pass over all $m$ of them; each step averages the per-example gradients in its batch,
 $$\theta \leftarrow \theta - \eta\, \frac{1}{B}\sum_{i \in \text{batch } t} \nabla_\theta\, \mathcal{L}(f(x_i;\theta), y_i).$$
-*Worked number (2024 S3):* 600,000 examples with $B = 100$ is 6,000 updates per epoch; full batch is 1 update per epoch, online learning 600,000. The averaged gradient is an unbiased estimate of the full-batch gradient with variance $\propto 1/B$, so doubling $B$ halves the noise but also halves the number of steps per epoch. *Trade-offs:* full batch has the exact gradient but needs the whole dataset in memory and converges slowly in wall-clock time on large data; online SGD has the noisiest gradient, cannot use the GPU's parallelism, and needs a small learning rate to avoid oscillating around the optimum (the oscillation itself acts as a regulariser); mini-batches take the parallelism of the one and most of the speed of the other. A rule of thumb when you change $B$: scale $\eta$ roughly in proportion ("linear scaling"), with warmup. Powers of 2 suit GPU memory layouts. *Companion notes: W3 §Mini-Batch Gradient Descent.*
+*Worked number:* 600,000 examples with $B = 100$ is 6,000 updates per epoch; full batch is 1 update per epoch, online learning 600,000. The averaged gradient is an unbiased estimate of the full-batch gradient with variance $\propto 1/B$, so doubling $B$ halves the noise but also halves the number of steps per epoch. *Trade-offs:* full batch has the exact gradient but needs the whole dataset in memory and converges slowly in wall-clock time on large data; online SGD has the noisiest gradient, cannot use the GPU's parallelism, and needs a small learning rate to avoid oscillating around the optimum (the oscillation itself acts as a regulariser); mini-batches take the parallelism of the one and most of the speed of the other. A rule of thumb when you change $B$: scale $\eta$ roughly in proportion ("linear scaling"), with warmup. Powers of 2 suit GPU memory layouts. *Companion notes: W3 §Mini-Batch Gradient Descent.*
 :::
 
-::: {.notes}
-The 2025 lab 3 compares online, mini-batch and full-batch training on the same data (now `lab-series/lab-03_training-diagnostics.ipynb`). The plot is a real run on the digits data and makes the trade in two panels: counted per update, a batch of 64 is already almost as good as the full batch, while online learning zigzags; counted per pass over the data, the small batches are far ahead, because the full batch takes one step per epoch. The non-obvious point is that the noise in a mini-batch gradient is a feature, not a cost: it helps the optimiser escape flat regions and tends to find flatter minima that generalise better, while very large batches find sharper minima and need explicit compensation. A bigger batch also means fewer updates per epoch, so the learning rate usually has to rise with it. In practice we pick a batch size that fits in memory and then treat it as fixed; the learning rate is where the tuning effort belongs.
-:::
 
 ## Optimisers: SGD → momentum → Adam
+<!-- build: SGD → momentum → Adam → equation → gloss -->
 
 - **SGD**: step downhill along the current, noisy gradient
 
@@ -222,6 +332,35 @@ $$\theta \leftarrow \theta - \eta\, \frac{\hat{m}}{\sqrt{\hat{v}} + \epsilon}$$
 $\hat m \approx \text{mean}(g)$: the momentum · $\sqrt{\hat v} \approx \text{RMS}(g)$: the per-parameter scale · $\epsilon$: no division by zero. With $\hat m = g$ and $\hat v = 1$ it is plain SGD, $\theta \leftarrow \theta - \eta\, g$.
 :::
 
+::: {.explanation}
+#### Plain SGD and its two weaknesses
+
+Stochastic gradient descent (SGD) steps against the current mini-batch gradient, $\theta \leftarrow \theta - \eta\, g$, where $\theta$ are the parameters, $\eta$ the learning rate and $g$ the gradient (block 03, 'Step 4 — update: the optimiser'). It has two weaknesses. Each step depends only on the current, noisy gradient, so progress is erratic. And a single learning rate serves every parameter, even though different parameters can have gradients of very different sizes. Picture a long, narrow valley in the loss surface. The gradient points mostly across the valley, so SGD zig-zags from wall to wall while creeping along the floor. Adam is two repairs, one for each weakness.
+
+#### Repair one: momentum
+
+Momentum steps along a *running average* of recent gradients instead of the current one. Think of a ball rolling downhill with inertia. Components of the gradient that flip sign from step to step, such as the zig-zag across the valley, cancel out in the average. Components that point the same way at every step, along the valley floor, add up. Progress becomes smoother and faster.
+
+#### Repair two: per-parameter scaling
+
+The second repair divides each parameter's step by a running measure of how large that parameter's gradients usually are: their root mean square (RMS). A parameter with consistently large gradients has its step scaled down; one whose gradients are small or rare has it scaled up. The step size then hardly depends on the raw scale of the gradient. This is why Adam is forgiving about the learning rate and needs much less tuning than SGD.
+
+#### The equation
+
+Adam (*adaptive moment estimation*) combines both repairs. In the update on the slide:
+
+- $\hat m$ is the running average of the gradient, the momentum from repair one;
+- $\sqrt{\hat v}$ is the running RMS of the gradient, the per-parameter scale from repair two ($\hat v$ itself is a running average of $g^2$);
+- the ratio $\hat m / \sqrt{\hat v}$ gives a step of roughly unit size in each coordinate, which $\eta$ then scales;
+- $\epsilon$ is a tiny constant (around $10^{-8}$) that prevents division by zero when a parameter's gradients have been zero.
+
+Every operation is element-wise, so each parameter has its own $\hat m$ and $\hat v$. The hats mark a *bias correction*: both averages start at zero and are therefore too small for the first steps, and the correction scales them back up. The last line of the gloss shows that SGD sits inside Adam. Replace the average by the current gradient and the scale by 1, and the update is plain SGD again.
+
+#### AdamW, and the two boxes
+
+In practice we use **AdamW**, which is Adam with weight decay applied separately from the per-parameter scaling, so that every weight shrinks by the same proportion (weight decay itself is on 'Regularisation: the honest list'). The first *Go deeper* box gives the full equations for momentum, RMSProp, Adam and AdamW, including the bias correction and why the AdamW version matters. The second explains why gradient descent works at all on a neural network's loss, which, unlike the regression losses of the Machine Learning course, has many minima and saddle points.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: momentum, RMSProp, Adam and AdamW in full"}
 *Momentum:* $v \leftarrow \beta v + g$, $\theta \leftarrow \theta - \eta v$ with $\beta \approx 0.9$. Nesterov evaluates $g$ at the look-ahead point $\theta - \eta\beta v$.
 
@@ -233,17 +372,13 @@ $\hat m \approx \text{mean}(g)$: the momentum · $\sqrt{\hat v} \approx \text{RM
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the loss landscape — why gradient descent works on a non-convex loss"}
-For linear and logistic regression (ML course) the loss is *convex*: one basin, any local minimum is the global one, and gradient descent with a small enough step is guaranteed to get there; the textbook stopping rule is $\|\nabla\mathcal{L}\| \le \varepsilon$. A neural network's loss is **non-convex** — the hidden layers make $\mathcal{L}(\theta)$ a nested composition with many critical points ($\nabla\mathcal{L} = 0$) — so none of those guarantees hold, and in deep learning we stop on the validation curve instead (early stopping), not on the gradient norm.
+For linear and logistic regression (the Machine Learning course) the loss is *convex*: one basin, any local minimum is the global one, and gradient descent with a small enough step is guaranteed to get there; the textbook stopping rule is $\|\nabla\mathcal{L}\| \le \varepsilon$. A neural network's loss is **non-convex** — the hidden layers make $\mathcal{L}(\theta)$ a nested composition with many critical points ($\nabla\mathcal{L} = 0$) — so none of those guarantees hold, and in Deep Learning we stop on the validation curve instead (early stopping), not on the gradient norm.
 
 *Kinds of critical point,* read off the eigenvalues of the Hessian $H = \nabla^2\mathcal{L}$: all positive — local minimum; all negative — local maximum; mixed signs — **saddle point**. Heuristically, if each of $d$ eigenvalues were equally likely to be positive or negative, a critical point would be a minimum with probability about $2^{-d}$; with millions of parameters almost every critical point is a saddle (Dauphin et al. 2014 make this precise for random high-dimensional functions). Saddles slow plain gradient descent (the gradient is small near them) but are not traps: some direction always goes down, and mini-batch noise and momentum push the iterate off.
 
 *What is known empirically:* bad local minima are rare in large networks — minima found from different random starts reach similar loss and are connected by low-loss paths ("mode connectivity"); over-parameterisation makes the landscape smoother; and wide, *flat* minima tend to generalise better than sharp ones (Hochreiter & Schmidhuber 1997), which is one account of why small-batch SGD generalises well and large batches need help. Caveat: flatness depends on how weights are scaled, so it is a heuristic, not a theorem. The practical residue: initialisation and the optimiser decide *which* of many good basins you land in, which is why seeds matter (block 09) and why the optimiser defaults on the next slide are worth keeping. *Companion notes: W3 §Optimisation Landscape.*
 :::
 
-::: {.notes}
-We saw the Adam equations in ML L10 under the heading "defaults often just work"; the aim here is to read them as two sensible repairs to SGD rather than as a formula to memorise. Momentum is a ball rolling with inertia: in a narrow valley the gradient flips sign across the valley and those components cancel in the average, while the component along the valley adds up. Adam's second repair divides by a running root-mean-square of each parameter's gradient, so parameters with consistently large gradients take smaller steps and rarely-updated ones take larger steps — the step size becomes roughly independent of the gradient's scale. That is why Adam is forgiving of the learning rate, and why it is the default: SGD, plus momentum, plus a scale-free step. In practice we use AdamW, which is Adam with weight decay applied correctly; the fold has the full algebra, including why the bias correction is needed.
-<!-- build: SGD → momentum → Adam → equation → gloss -->
-:::
 
 ## Which optimiser, and when to change the default
 
@@ -254,9 +389,17 @@ We saw the Adam equations in ML L10 under the heading "defaults often just work"
 | a CNN from scratch where the last 1% matters | SGD + momentum 0.9, lr $10^{-1}$, with a schedule |
 | transformers (block 07) | AdamW with warmup — non-negotiable |
 
-::: {.notes}
-The first message is that a default is a complete sentence — optimiser, learning rate, weight decay — and it is worth writing down before the first run. The second is that fine-tuning a pretrained model uses a learning rate one to two orders of magnitude lower, because the weights are already good and large steps would destroy what they know; this is the number we will need in block 08. The SGD row is there for honesty: SGD with momentum can beat Adam with careful tuning, but Adam gets you 95% of the way with none. So change the optimiser only when the curve says the optimisation knob is the problem, not out of habit.
+::: {.explanation}
+A default is a complete sentence: optimiser, learning rate and weight decay together. Write it down before the first run, so that you change one thing at a time from a known starting point. The table gives four starting points.
+
+- **Anything, first run.** AdamW with learning rate $10^{-3}$ and weight decay $10^{-2}$ works on most problems without tuning, which is what you want while you are still checking that the pipeline works.
+- **Fine-tuning a pretrained model.** When you start from a model already trained on a large dataset (block 08), its weights already encode useful knowledge, and large steps would overwrite it. So the learning rate drops by one to two orders of magnitude, to $10^{-5}$–$10^{-4}$.
+- **A CNN from scratch where the last 1% matters.** With careful tuning, SGD with momentum 0.9, a large starting learning rate and a decay schedule (next slide) can match or beat Adam on image benchmarks, which is why you will see it in papers. For a thesis, Adam gets you most of the way with far less tuning.
+- **Transformers** (block 07) are trained with AdamW and a *warmup*: a learning rate that starts near zero and rises over the first steps. Without warmup, transformer training is prone to diverge early on. The next slide explains why.
+
+The underlying rule: change the optimiser only when the curve says that optimisation is the problem (the "jumping" or "slow straight line" rows of 'What to do for each picture'), not out of habit or because a paper used something else.
 :::
+
 
 ## Learning-rate schedules
 
@@ -273,17 +416,31 @@ scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=1e-3,
 scheduler.step()
 ```
 
+::: {.explanation}
+#### Why the learning rate should change
+
+A fixed learning rate is a compromise between two phases of training. Early on you want large steps to cover ground quickly. Near the end you want small steps, to settle into the bottom of a basin instead of bouncing around it, which is what a fixed rate with noisy mini-batch gradients does indefinitely. A *learning-rate schedule* is a rule that changes $\eta$ as training goes on. Three shapes cover practice.
+
+- **Warmup** solves a different problem, at the very start. Adam's running averages ($\hat m$ and $\hat v$ in 'Optimisers' above) are built from only a handful of gradients at first, and the gradients of a freshly initialised network can be large, so full-size steps at step zero can push the model somewhere bad. Warmup raises $\eta$ linearly from nearly zero to its target value $\eta_0$ over the first few hundred steps, while the averages settle. It matters most for transformers (block 07).
+- **Cosine decay** lowers $\eta$ from $\eta_0$ towards zero along half a cosine curve: slowly at first, faster in the middle, gently at the end. It needs the length of the run in advance, and it is the default for a single run of planned length.
+- **Step decay** divides $\eta$ by ten at fixed epochs, the classic recipe for CNNs. **Reduce-on-plateau** does the same whenever the validation loss stops improving, so it needs no planning.
+
+#### The code
+
+`OneCycleLR` combines warmup and cosine decay in one PyTorch object. By default it warms up over the first 30% of the run (`pct_start=0.3`), starting from `max_lr/25`, and it also cycles the momentum (Adam's $\beta_1$) in the opposite direction. You pass it the optimiser, the peak learning rate `max_lr`, and `total_steps`, the total number of updates in the run: epochs times batches per epoch, which is `len(train_loader)`. You then call `scheduler.step()` once after every `optimizer.step()`, so the schedule advances once per update. A common mistake is to call it once per epoch instead, which leaves the schedule stuck near the start of its warmup for the whole run.
+
+The *Go deeper* box gives the formula for each shape and the matching PyTorch classes. Note that `ReduceLROnPlateau` is the exception: it is stepped once per epoch, with the validation loss as its argument. The box also describes the *learning-rate range test*, a short experiment for choosing $\eta_0$ in the first place.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the schedule formulas, and finding $\eta_0$ with a range test"}
-Step decay $\eta_t = \eta_0 \gamma^{\lfloor t/s \rfloor}$; exponential $\eta_t = \eta_0 \gamma^t$; cosine $\eta_t = \eta_{\min} + \tfrac12(\eta_0 - \eta_{\min})\big(1 + \cos(\pi t/T)\big)$; linear warmup $\eta_t = \eta_0\, t/T_w$ for $t \le T_w$ then one of the above. `OneCycleLR` is warmup + cosine in one object. The PyTorch classes for the others: `StepLR(step_size=s, gamma=γ)` (the classic CNN recipe, used in the 2024 camera-trap lab — note that it only fires if the run lasts more than $s$ epochs), `ExponentialLR`, `CosineAnnealingLR(T_max=T)`, `LinearLR` for warmup (chain with `SequentialLR`), and `ReduceLROnPlateau(mode="min", factor=0.1, patience=p)`, which is stepped with the validation loss, `scheduler.step(val_loss)`, once per epoch.
+Step decay $\eta_t = \eta_0 \gamma^{\lfloor t/s \rfloor}$; exponential $\eta_t = \eta_0 \gamma^t$; cosine $\eta_t = \eta_{\min} + \tfrac12(\eta_0 - \eta_{\min})\big(1 + \cos(\pi t/T)\big)$; linear warmup $\eta_t = \eta_0\, t/T_w$ for $t \le T_w$ then one of the above. `OneCycleLR` is warmup + cosine in one object. The PyTorch classes for the others: `StepLR(step_size=s, gamma=γ)` (the classic CNN recipe — note that it only fires if the run lasts more than $s$ epochs), `ExponentialLR`, `CosineAnnealingLR(T_max=T)`, `LinearLR` for warmup (chain with `SequentialLR`), and `ReduceLROnPlateau(mode="min", factor=0.1, patience=p)`, which is stepped with the validation loss, `scheduler.step(val_loss)`, once per epoch.
 
 *Learning-rate range test* (Smith 2017): train for one epoch while increasing $\eta$ geometrically every batch from $10^{-7}$; plot loss against $\eta$; the good $\eta_0$ is where the loss falls fastest, and the maximum usable $\eta$ is just before it starts rising. Five minutes of compute replaces a day of guessing. *Companion notes: W3 §Learning Rate Scheduling.*
 :::
 
-::: {.notes}
-Schedules were not in the ML course at all. The intuition for decay is that a large learning rate explores and a small one settles into the bottom of a basin; with a fixed rate, SGD keeps bouncing around the minimum forever. Warmup solves a different problem: at step zero Adam's running averages are built from almost no data, so we take small steps until they settle — this is essential for transformers and the schedule to remember for block 07. Cosine decay is the default for a single run of known length; step decay is the classic CNN recipe, and reduce-on-plateau needs no planning at all. The range test in the fold is the practical trick for choosing $\eta_0$ in the first place.
-:::
 
 ## Initialisation: where you start matters
+<!-- one slide only; problem, fix, formula, gloss -->
 
 - all-zeros is fatal: every unit in a layer stays identical, forever
 
@@ -299,12 +456,30 @@ $$\underbrace{\mathrm{Var}(W) = \frac{2}{n_\text{in} + n_\text{out}}}_{\text{Xav
 $n_\text{in}, n_\text{out}$: units feeding in and out of the layer · He's 2 compensates for ReLU zeroing half the units. PyTorch's defaults are sensible — touch them only when you change the activation.
 :::
 
-::: {.notes}
-If every weight starts at zero, every unit in a layer computes the same output and receives the same gradient, so they stay identical forever and the layer behaves like a single unit; random initialisation breaks that symmetry, and this is a genuine argument rather than a heuristic. The scale of the random draw matters too. Too large, and activations saturate or blow up before the first step; too small, and the signal shrinks to nothing — the next slide's vanishing and exploding problem, already present at step zero. The cure is to choose the variance so that each layer passes on a signal of the same size, which is what the Xavier and He formulas do: dividing by the fan-in cancels the sum over $n_\text{in}$ inputs. Initialisation is therefore the first line of defence against vanishing gradients, and `nn.Linear` already uses a Kaiming-style default.
-<!-- one slide only; problem, fix, formula, gloss -->
+::: {.explanation}
+#### Why not start at zero
+
+Before the first update, every weight needs a value. Zero looks neutral but is fatal. If all the weights in a layer are equal, every unit in that layer computes the same output, receives the same gradient and makes the same update. The units therefore stay identical forever, and the layer behaves like a single unit. This is a real symmetry argument, not a rule of thumb, and it holds for any constant starting value, not just zero.
+
+#### Random, at the right scale
+
+The fix in the second bullet has two parts. Drawing the weights **at random** breaks the symmetry, so each unit starts out computing something different. The **scale** of the random draw matters just as much. A unit's pre-activation is a sum over its inputs, each multiplied by a weight, and the more inputs there are, the larger the variance of that sum. If the weights are too large, the signal grows layer by layer, activations saturate or overflow, and gradients explode. If they are too small, the signal shrinks to nothing and gradients vanish. Both happen before training has taken a single step; the next slide explains how these effects compound. The aim is a scale at which each layer passes on a signal of about the same size as the one it received, both forwards and backwards.
+
+#### The two formulas
+
+$\mathrm{Var}(W)$ is the variance of the distribution each weight is drawn from (a normal or uniform distribution centred on zero). $n_\text{in}$ is the number of units feeding into the layer and $n_\text{out}$ the number it feeds.
+
+- **Xavier (Glorot) initialisation**, for tanh and sigmoid: $\mathrm{Var}(W) = 2/(n_\text{in}+n_\text{out})$. Dividing by $n_\text{in}$ cancels the growth that comes from summing over the inputs in the forward pass. $n_\text{out}$ plays the same role for gradients flowing backwards, and the formula strikes a balance between the two.
+- **He (Kaiming) initialisation**, for ReLU: $\mathrm{Var}(W) = 2/n_\text{in}$. ReLU outputs zero for every negative input, roughly half of them, which halves the variance of the signal it passes on. The factor 2 makes up for that.
+
+#### In practice
+
+PyTorch already initialises `nn.Linear` and convolutional layers with a default: weights drawn uniformly from $\pm 1/\sqrt{n_\text{in}}$, which gives $\mathrm{Var}(W) = 1/(3 n_\text{in})$, smaller than He's $2/n_\text{in}$. At moderate depth that works fine, so usually you do not need to do anything. For a deep ReLU network, call `nn.init.kaiming_normal_` on the weights. It is also worth thinking about when you change the activation, for example to sigmoid or tanh, or when you write a layer yourself. Initialisation is the first line of defence against vanishing and exploding gradients, which the next slide treats in full.
 :::
 
+
 ## Vanishing gradients: the sigmoid story
+<!-- point at the plot; build: words → σ' → the compounding -->
 
 :::: {.columns}
 ::: {.column width="50%"}
@@ -347,18 +522,39 @@ ax.legend(fontsize=8, frameon=False); plt.tight_layout()
 :::
 ::::
 
+::: {.explanation}
+#### The gradient is a product
+
+Block 03 showed that backprop computes the gradient at an early layer as a **product** with one local derivative for each layer between it and the loss (block 03, 'From one path to a whole layer'). That structure is what makes backprop cheap. It is also the source of the problem on this slide, because a product of many numbers behaves very differently depending on whether the numbers are below or above 1.
+
+#### Why sigmoid makes every factor small
+
+The sigmoid $\sigma(z) = 1/(1+e^{-z})$ squashes any input into the range $(0, 1)$. Its derivative, $\sigma'(z) = \sigma(z)(1-\sigma(z))$, is largest at $z = 0$, where $\sigma = 0.5$ and the derivative is $0.25$. Away from zero the unit *saturates*: its output sits close to 0 or 1 and its derivative is close to zero. So each sigmoid layer multiplies the gradient by at most a quarter, and often by much less.
+
+#### The compounding
+
+Through $L$ sigmoid layers, the activations alone contribute a factor of at most $0.25^L$. Ten layers give about $10^{-6}$. (This ignores the weights, which also enter the product; the *Go deeper* box gives the matrix version.) The gradient that reaches the first layers is then about a million times smaller than at the last, so those layers barely change. They keep roughly their random initial weights, and the network behaves as if only its last few layers existed. Adding depth stops helping.
+
+**Exploding gradients** are the same mechanism with factors above 1. The product grows exponentially, updates become enormous, and the loss spikes and eventually turns into NaN. This is one cause of the "jumping, rising, NaN" row of 'What to do for each picture'.
+
+#### The figure
+
+The plot is a simulation of a 20-layer network, on a logarithmic vertical axis. The horizontal axis counts layers back from the output. The vertical axis is the size of the gradient with respect to each layer's pre-activation, $\|\partial\mathcal{L}/\partial z^{[\ell]}\|$. With sigmoid activations (and Xavier initialisation, so this is not a bad starting scale) the gradient falls by many orders of magnitude on its way back. With ReLU and He initialisation it stays roughly flat. The notebook reproduces the picture from a real network.
+
+#### Why it matters
+
+This multiplication is a main reason deep networks were so hard to train until the early 2010s, and every fix on the next slide is a way of keeping the product near 1. For your own models the practical point is to recognise the symptoms: gradients in early layers that are orders of magnitude smaller than in late layers (visible in TensorBoard's gradient histograms, see the box on 'The first thing you look at'), or a deep model that trains no better than a shallow one.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: the numbers, and the matrix version"}
 *Where 0.25 comes from.* With $\sigma(z) = 1/(1+e^{-z})$, the quotient rule gives $\sigma'(z) = e^{-z}/(1+e^{-z})^2 = \frac{1}{1+e^{-z}}\cdot\frac{e^{-z}}{1+e^{-z}} = \sigma(z)\big(1-\sigma(z)\big)$. A product $s(1-s)$ with $s \in (0,1)$ is largest at $s = \tfrac12$, i.e. $z = 0$, where it equals $\tfrac14$; a saturated unit ($s \approx 0$ or $1$) has $\sigma' \approx 0$. Ignoring the weights, the bound $0.25^{L}$ is $10^{-3}$ at $L = 5$, $10^{-6}$ at $L = 10$, $10^{-12}$ at $L = 20$ and $10^{-30}$ at $L = 50$.
 
 Five sigmoid layers with typical activations $0.8, 0.7, 0.6, 0.9, 0.5$ have derivatives $0.16, 0.21, 0.24, 0.09, 0.25$; their product is $1.8 \times 10^{-4}$, so the first layer's gradient is about $900\times$ smaller than the last layer's. For a whole layer the factor is the Jacobian $\partial h^{[\ell]} / \partial h^{[\ell-1]} = \mathrm{diag}\big(\phi'(z^{[\ell]})\big)\, W^{[\ell]}$, and the product of $L$ such matrices scales like $\lambda_{\max}^{\,L}$: largest singular value below 1 vanishes, above 1 explodes. Keeping it at exactly 1 across 50 layers by hand is impossible, which is why the fixes are structural (next slide). Tanh has the same problem, less severely ($\tanh' = 1 - \tanh^2 \le 1$, with equality only at $z = 0$). The variance-preserving initialisations on the previous slide are the fix for this product at step zero: Glorot & Bengio (2010) for tanh/sigmoid, He et al. (2015) for ReLU. *Companion notes: W3 §Vanishing Gradient Problem, §The Role of Initialisation.*
 :::
 
-::: {.notes}
-This is the block's one piece of theory, and it continues block 03's chain-rule picture directly: the gradient reaching an early layer is a product of local factors, one per layer between it and the loss. The sigmoid's derivative peaks at a quarter, when its input is zero, and is far smaller once the unit saturates — so a product of many such factors collapses towards zero, and the early layers receive almost no learning signal. The simulated plot shows twenty layers: the sigmoid network's gradient falls off the bottom of the axis, while a ReLU network with He initialisation keeps it flat. Exploding gradients are the same mechanism with factors above one. This multiplication is why deep networks were nearly impossible to train before about 2012, and every fix on the next slide is a way of keeping the product near one.
-<!-- point at the plot; build: words → σ' → the compounding -->
-:::
 
 ## The four fixes — and the dead ReLU from block 03
+<!-- fragments: clipping formula, then dead ReLU problem → fix -->
 
 1. **ReLU** instead of sigmoid: $\phi'(z) = 1$ for $z > 0$ — products of ones do not vanish
 2. **Gradient clipping** for the exploding side: cap the gradient's length, keep its direction
@@ -377,10 +573,23 @@ Block 03's try-it: $z = -0.5$, $\mathrm{ReLU}'(z) = 0$, $w_1$ never moves. A uni
 Fix: He init, a lower lr, a normalisation layer, or Leaky ReLU ($\phi'(z) = 0.01$ for $z < 0$).
 :::
 
-::: {.notes}
-The four fixes form a list on purpose: ReLU and clipping are one-liners, and the next two slides take the two that need a picture. ReLU's derivative is exactly one for positive inputs, and a product of ones does not vanish. Clipping rescales an oversized gradient to length $c$ without changing its direction; the honest caveat from ML L10 is that it stops the explosion without curing its cause. ReLU has its own failure mode, which we met on paper in block 03's try-it: a unit whose pre-activation is negative for every input in the data has zero gradient everywhere, so it can never recover. That is a dead ReLU, and the fixes are the ones listed — mostly ways of keeping pre-activations near zero, or giving negative inputs a small slope.
-<!-- fragments: clipping formula, then dead ReLU problem → fix -->
+::: {.explanation}
+Each of the four fixes keeps the product of local derivatives from the previous slide close to 1, in a different way.
+
+1. **ReLU**, $\phi(z) = \max(0, z)$, has derivative exactly 1 for positive inputs (and 0 for negative ones). A product of ones does not shrink, so the gradient passes through active units undiminished. This is why ReLU replaced sigmoid as the default activation in hidden layers.
+2. **Gradient clipping** handles the exploding side. If the gradient vector $g$ (the gradients of all parameters, stacked) is longer than a threshold $c$, it is rescaled to length exactly $c$, keeping its direction. A single bad batch can then no longer throw the model far off course. The call `clip_grad_norm_(model.parameters(), 1.0)` goes between `loss.backward()` and `optimizer.step()`, and $c = 1$ is a common default. Clipping stops an explosion from wrecking the run but does not remove its cause, so if it is active on most steps, look at the learning rate and the initialisation too.
+3. **Normalisation layers** rescale each layer's inputs so they stay in the range where activations have healthy derivatives (next slide).
+4. **Residual connections** give the gradient a route around each block that involves no multiplication at all (the slide after).
+
+ReLU and clipping are one-liners. The other two need a slide each.
+
+#### The dead ReLU
+
+ReLU has a failure mode of its own, which you met in block 03's try-it. There, with $x = 1$ and $w_1 = -0.5$, the pre-activation $z = -0.5$ was negative, so $\mathrm{ReLU}'(z) = 0$, the gradient for $w_1$ was zero, and $w_1$ did not move. That example had a single input. Now imagine a unit whose pre-activation is negative for *every* input in the dataset. It receives zero gradient on every example, so none of its incoming weights ever change and it can never recover. That is a **dead ReLU**. Units usually die when a large update, often caused by too high a learning rate, pushes their weights and bias into that region; badly scaled initial weights can also start them there.
+
+The fixes on the slide address those causes. He initialisation keeps pre-activations well scaled at the start. A lower learning rate avoids the large updates that knock units out. A normalisation layer re-centres the pre-activations around zero, so some inputs always land on the positive side. **Leaky ReLU** changes the activation itself, giving negative inputs a small slope of 0.01, so the gradient is never exactly zero and a unit can come back. A few dead units are harmless. A large fraction means a real part of the network is doing nothing; the debugging box near the end of the block shows how to count them.
 :::
+
 
 ## Batch norm and layer norm
 
@@ -413,13 +622,37 @@ Forget `model.eval()` and validation predictions use whatever batch happens to b
 :::
 ::::
 
+::: {.explanation}
+#### The idea
+
+A normalisation layer standardises a layer's pre-activations, just as you standardise input features before fitting a model: subtract the mean, divide by the standard deviation. Doing this *inside* the network, at every layer, keeps the values that reach each activation in the range where its derivative is healthy, instead of letting them drift into saturation as the earlier layers change during training. In practice training becomes more stable, higher learning rates become safe, and deep networks train faster.
+
+#### The formula
+
+- $z$ is the pre-activation being normalised. $\mu$ and $\sigma^2$ are its mean and variance, computed over a group of values; the two variants below differ only in which group.
+- $(z-\mu)/\sqrt{\sigma^2+\epsilon}$ has mean 0 and variance 1. $\epsilon$ is a small constant that prevents division by zero.
+- $\gamma$ and $\beta$ are a **learned** scale and shift, one pair per feature. They let the network undo the normalisation, or choose any other mean and variance, wherever that helps. The layer fixes the scale by default without limiting what the network can represent.
+
+#### Batch norm versus layer norm
+
+The two differ in the direction in which the average is taken.
+
+- **Batch norm** computes $\mu$ and $\sigma^2$ for each feature, *across the examples in the mini-batch*. It is the standard choice in CNNs (block 05). Because the statistics depend on the batch, it works poorly with very small batches, and it needs separate statistics at prediction time (below). The batch-to-batch variation also adds a little noise, which has a mild regularising effect.
+- **Layer norm** computes them for each example, *across its features*. Nothing depends on the other examples, so it behaves the same with any batch size, on sequences of any length, and at training and prediction time. It is what transformers use (block 07).
+
+#### The bug everyone makes once
+
+At prediction time there may be no batch at all, just one example. So during training batch norm also keeps *running averages* of $\mu$ and $\sigma^2$, and uses those at prediction time. PyTorch switches between the two behaviours with a mode flag. After `model.train()`, batch norm uses the current batch's statistics and updates the running averages. After `model.eval()`, it uses the stored averages. Dropout also behaves differently in the two modes (see 'Regularisation: the honest list'). If you forget `model.eval()` before validating, each prediction depends on whichever other examples happen to share its batch, and the validation numbers become noisy and misleading. Forgetting to switch back with `model.train()` before the next training epoch is the mirror-image bug.
+
+The line `with torch.no_grad():` does something separate. It is a *context manager*: inside its indented block, PyTorch stops recording the operations it would need for backprop, which saves memory and time when you only want predictions. It does not change how batch norm behaves; only `model.eval()` does that. The standard pattern for evaluation uses both.
+
+The *Go deeper* box covers the training and inference statistics in detail, where to place the layer, its backward pass, and why it works, a question on which the original explanation has been challenged.
+:::
+
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: train vs inference statistics, the backward pass, and why it works"}
 At training time $\mu_B, \sigma_B^2$ are the mini-batch statistics; running averages $\mu \leftarrow \alpha\mu + (1-\alpha)\mu_B$ (with $\alpha \approx 0.9$) are kept for inference, where a single example has no batch. The bias $b$ of the preceding linear layer is redundant (subtracted by $\mu$), so `bias=False` before a BN layer. A BN layer over $C$ channels has $2C$ learned parameters ($\gamma, \beta$ per channel) plus $2C$ running statistics that are buffers, not parameters. *Placement:* the original paper (Ioffe & Szegedy 2015) and ResNet v1 use weight → BN → ReLU, so the activation sees a normalised input; ResNet v2 moves to "pre-activation" BN → ReLU → weight inside the residual branch, which keeps the skip path a clean identity. Both work; follow the architecture you start from. The backward pass differentiates through $\mu_B$ and $\sigma_B^2$ as well as $z$ — the gradient w.r.t. one input depends on the whole batch; the full expressions are in the notes. *Why it works* is contested: the original story was "internal covariate shift" (each layer's input distribution stops moving); Santurkar et al. (2018) show the loss surface simply becomes smoother, which is what lets the learning rate rise. Variants: instance norm, group norm (small-batch CNNs). *Companion notes: W3 §Solution 2: Batch Normalisation.*
 :::
 
-::: {.notes}
-Batch norm was one slide in ML L10. Normalising keeps each layer's inputs where the activation's derivative is healthy, which makes higher learning rates safe and adds a little regularisation through the batch noise; the learned $\gamma$ and $\beta$ mean the network can undo the normalisation wherever that helps. The two additions here are, first, that layer norm exists — it normalises across the features of one example, so it works with small or variable batches and is what transformers use in block 07. Second, the train/eval bug: in training mode batch norm uses the current batch's statistics, in evaluation mode the running averages, and forgetting `model.eval()` is the single most common reason a Clinic visitor's validation accuracy looks random. The `with torch.no_grad():` line is a separate matter: it is a context manager that switches off graph-building inside its block, which saves memory and time when we only need predictions. The backward pass is in the fold for anyone who needs it.
-:::
 
 ## Residual connections: a preview of blocks 05 and 07
 
@@ -443,13 +676,28 @@ $$h^{[\ell]} = h^{[\ell-1]} + F\!\left(h^{[\ell-1]}\right)$$
 ::::
 
 
-::: {.callout-note .go-deeper collapse="true" title="Go deeper: gradient flow through a stack of residual blocks"}
-For $L$ residual blocks, $\partial \mathcal{L}/\partial h^{[0]} = \partial\mathcal{L}/\partial h^{[L]} \cdot \prod_{\ell=1}^{L}\big(I + \partial F^{[\ell]}/\partial h^{[\ell-1]}\big)$. Expanding, the product is $I + \sum_\ell \partial F^{[\ell]}/\partial h^{[\ell-1]} + \ldots$: a *sum* of path contributions with a direct identity term, where a plain network has only the *product*. Veit et al. (2016) read the same expansion as an implicit ensemble of $2^L$ sub-networks of every depth, most of the gradient flowing along short paths — which is why deleting a single layer from a trained ResNet barely hurts, and why pre-activation ("BN–ReLU–weight") ordering helps further. Block 05 has the architecture; block 07 the transformer's residual stream. *Companion notes: W3 §Solution 3: Residual Networks.*
+::: {.explanation}
+#### The idea
+
+A plain layer replaces its input: $h^{[\ell]} = F(h^{[\ell-1]})$, where $F$ is whatever the layer computes (weights, an activation, perhaps normalisation). A residual block keeps its input and adds a learned correction to it. In the equation, $h^{[\ell-1]}$ is the block's input, $h^{[\ell]}$ its output, and $F$ is the *residual*, the part the block has to learn. In the diagram, $x$ is the input: it passes through two weight layers to give $F(x)$, and also travels unchanged along the red skip path. The two are added and then passed through the activation. For the addition to work, $F(x)$ must have the same shape as $x$.
+
+#### Why it fixes gradient flow
+
+The first bullet is the reason this slide belongs to the stabilisation section. Differentiating the block's output with respect to its input gives $I + \partial F/\partial h$, where $I$ is the identity matrix, the derivative of $h$ with respect to itself. In a plain network the gradient at an early layer is a product of the $\partial F/\partial h$ terms alone, which can vanish (see 'Vanishing gradients: the sigmoid story'). With residual blocks every factor contains an $I$, so however small $\partial F/\partial h$ becomes, the gradient still has a direct route back to the early layers that no multiplication can shrink. Strictly, this holds for the equation as written, with no activation after the addition. In the diagram a ReLU follows the sum, so the skip path is multiplied by the ReLU's derivative, a factor of 0 or 1 per unit: it can block the gradient for an inactive unit but never gradually shrink it. The *Go deeper* box multiplies these factors over a whole stack and shows the result as a sum of paths.
+
+#### Why "do nothing" matters
+
+The second bullet is about what is easy to learn. In principle, making a network deeper should never make it worse, because the extra layers could just pass their input through. But for a plain block, passing the input through means learning the identity function exactly, which gradient descent finds surprisingly hard. For a residual block, "do nothing" only requires $F \approx 0$, and pushing weights towards zero is easy. So extra residual blocks cost little when they are not needed.
+
+#### What it made possible
+
+Residual networks (ResNet, 2015) made networks of more than a hundred layers routinely trainable, and the idea has since become universal. Every transformer block wraps each of its two sub-layers (attention and a small feed-forward network) in a residual connection, hence "two of these". Here residual connections appear as a fix for gradient flow. Block 05 ('ResNet — why residual connections matter') treats them as an architecture, reusing this diagram with convolutional layers, and block 07 builds the transformer around them.
 :::
 
-::: {.notes}
-A plain layer computes $h^{[\ell]} = F(h^{[\ell-1]})$ and replaces its input; a residual block keeps the input and adds a correction. In the diagram the red line is the skip: the input goes round the two weight layers untouched and is added back before the activation. The one line to hold on to is the gradient: differentiating the sum gives $I + \partial F/\partial h$, and the identity term means that however small $\partial F/\partial h$ becomes, the gradient still has a direct route back to earlier layers. A second benefit is that a block which should change nothing only has to push $F$ towards zero, which gradient descent does easily, whereas a plain block would have to learn the identity map exactly. We met residual connections in ML L11 as a fact about CNNs; here they sit where they belong, as a fix for gradient flow, and we will see them twice more — in block 05's architectures and in block 07's transformer.
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: gradient flow through a stack of residual blocks"}
+For $L$ residual blocks, $\partial \mathcal{L}/\partial h^{[0]} = \partial\mathcal{L}/\partial h^{[L]} \cdot \prod_{\ell=1}^{L}\big(I + \partial F^{[\ell]}/\partial h^{[\ell-1]}\big)$. Expanding, the product is $I + \sum_\ell \partial F^{[\ell]}/\partial h^{[\ell-1]} + \ldots$: a *sum* of path contributions with a direct identity term, where a plain network has only the *product*. Veit et al. (2016) read the same expansion as an implicit ensemble of $2^L$ sub-networks of every depth, most of the gradient flowing along short paths — which is why deleting a single layer from a trained ResNet barely hurts. Separately, He et al. (2016) showed that pre-activation ("BN–ReLU–weight") ordering, which keeps the skip path a clean identity, helps further. Block 05 has the architecture; block 07 the transformer's residual stream. *Companion notes: W3 §Solution 3: Residual Networks.*
 :::
+
 
 ## Regularisation: the honest list
 
@@ -464,13 +712,27 @@ A plain layer computes $h^{[\ell]} = F(h^{[\ell-1]})$ and replaces its input; a 
 More data beats all of them. If a thesis model overfits, the first question is whether another 5,000 labelled examples are obtainable — not which regulariser to add.
 :::
 
-::: {.callout-note .go-deeper collapse="true" title="Go deeper: priors, inverted dropout, and MC dropout"}
-*Weight decay* is MAP estimation with a Gaussian prior $\mathcal{N}(0, \tau^2)$ on every weight: $-\log p(\theta \mid \mathcal{D}) = \mathcal{L} + \tfrac{\lambda}{2}\|\theta\|^2$ with $\lambda = \sigma^2/\tau^2$; the update becomes $\theta \leftarrow (1 - \eta\lambda)\theta - \eta \nabla\mathcal{L}$, hence the name. $L_1$ is the Laplace prior and gives sparsity (ML L03's lasso), rarely used in deep nets. *Dropout* at training multiplies activations by a Bernoulli$(1-p)$ mask and divides by $1-p$ ("inverted dropout"), so nothing changes at inference — another reason `model.eval()` matters. Interpretations: an ensemble of $2^n$ sub-networks with shared weights; a noise injection; and (Gal & Ghahramani 2016) approximate Bayesian inference — keeping dropout *on* at test time and averaging $T$ forward passes gives a predictive variance, *MC dropout*, which block 09 uses for uncertainty. Dropout and batch norm interact badly; modern CNNs and transformers use one or the other (transformers: dropout, with layer norm). *Augmentation* is a prior on invariances: the model sees $x$ and $T(x)$ with the same label. *Companion notes: W3 §Regularisation Techniques.*
+::: {.explanation}
+*Regularisation* means anything that reduces overfitting, the gap between training and validation performance. The table lists the four methods that modern Deep Learning actually relies on, with what each does and where to start; "honest" because this is the working set, not a complete catalogue.
+
+- **Weight decay** shrinks every weight by a small fraction at each update, hence the name. It is closely related to the $L_2$ (ridge) penalty you know from the Machine Learning course, a term $\tfrac{\lambda}{2}\|\theta\|^2$ added to the loss: with plain SGD the two are exactly equivalent, because the gradient of that penalty is $\lambda\theta$. Under Adam they are not, since an $L_2$ term in the loss gets rescaled by the per-parameter step sizes. AdamW therefore applies the decay directly to the weights, separately from the gradient step (see 'Optimisers'). Smaller weights give smoother functions, which tend to generalise better. With AdamW, $\lambda = 10^{-2}$ (the optimiser's `weight_decay` argument) is a sensible default.
+- **Dropout** sets each hidden unit's output to zero with probability $p$ at every training step, a different random set each time. The network cannot rely on any single unit, so it learns redundant, more robust features. Each step trains a different "thinned" sub-network, and all of them share the same weights, so the full network behaves like an average over many of them: an *implicit ensemble*. At prediction time dropout is switched off, which is another job of `model.eval()`. Rates of 0.1–0.5 on fully connected layers are typical.
+- **Data augmentation** creates extra training examples by transforming existing ones in ways that do not change the label: cropping or flipping an image, or, for text, translating a sentence into another language and back (*back-translation*). It builds in what you already know about the problem; a flipped satellite image of a field still shows a field, so the model learns to ignore orientation. Use it whenever your domain has such invariances. Block 05 ('Your data: augmentation and imbalance') covers it for images.
+- **Early stopping** keeps the epoch with the lowest validation loss (see 'Early stopping is the real regulariser'). It is always on.
+
+**One interaction to know.** The table says dropout is "off with batch norm". The two interfere: dropout changes the statistics that batch norm sees between training and evaluation, so combining them can hurt. Modern CNNs tend to use batch norm without dropout; transformers use dropout together with layer norm.
+
+#### More data beats all of them
+
+The callout sets the priority. Every regulariser constrains the model in some way, giving up a little fit to gain generalisation. More labelled data reduces overfitting without that trade, because the model has more real examples from which to learn the pattern. For a thesis, an extra few thousand labelled examples can easily be worth more than any amount of tuning of the methods in the table, so ask first whether they are obtainable. Regularisers are second-order; data is first-order.
+
+The *Go deeper* box gives the Bayesian reading of weight decay (a prior on the weights), the "inverted dropout" scaling that PyTorch uses, and *MC dropout*, which keeps dropout switched on at prediction time to estimate uncertainty, an idea block 09 picks up.
 :::
 
-::: {.notes}
-Weight decay and dropout are familiar from ML L10 and Lab 10, so what is new here is the defaults column and one interaction: dropout and batch norm work against each other, so modern networks use one or the other. Weight decay pulls every weight slightly towards zero each step, which favours simpler functions; dropout forces the network not to rely on any single unit, which behaves like training an ensemble of thinned networks. Augmentation encodes what we already know — a flipped field is still a field — as extra training data. The callout is the sentence to carry into a thesis: regularisers are second-order, data is first-order. The fold's MC-dropout paragraph is a deliberate hook for uncertainty estimates in block 09.
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: priors, inverted dropout, and MC dropout"}
+*Weight decay* is MAP estimation with a Gaussian prior $\mathcal{N}(0, \tau^2)$ on every weight: $-\log p(\theta \mid \mathcal{D}) = \mathcal{L} + \tfrac{\lambda}{2}\|\theta\|^2$ with $\lambda = \sigma^2/\tau^2$; under plain SGD the update becomes $\theta \leftarrow (1 - \eta\lambda)\theta - \eta \nabla\mathcal{L}$, hence the name (under Adam the two differ; AdamW applies the decay decoupled, see the optimiser box). $L_1$ is the Laplace prior and gives sparsity (the lasso from the Machine Learning course), rarely used in deep nets. *Dropout* at training multiplies activations by a Bernoulli$(1-p)$ mask and divides by $1-p$ ("inverted dropout"), so nothing changes at inference — another reason `model.eval()` matters. Interpretations: an ensemble of $2^n$ sub-networks with shared weights; a noise injection; and (Gal & Ghahramani 2016) approximate Bayesian inference — keeping dropout *on* at test time and averaging $T$ forward passes gives a predictive variance, *MC dropout*, which block 09 uses for uncertainty. Dropout and batch norm interact badly; modern CNNs and transformers use one or the other (transformers: dropout, with layer norm). *Augmentation* is a prior on invariances: the model sees $x$ and $T(x)$ with the same label. *Companion notes: W3 §Regularisation Techniques.*
 :::
+
 
 ## Hyperparameter search: what matters, in order
 
@@ -479,6 +741,22 @@ Weight decay and dropout are familiar from ML L10 and Lab 10, so what is new her
 3. dropout rate, momentum, Adam's $\beta$s — rarely worth touching
 
 Search on a **log scale**, at **random** (not a grid), with a tool: **Optuna** — `study.optimize(objective, n_trials=30)`.
+
+::: {.explanation}
+A *hyperparameter* is a setting you choose rather than one gradient descent learns: the learning rate, batch size, width, dropout rate and so on. Choosing them is a search, scored on validation performance. The first lesson is priority, because it is easy to spend days on settings that barely matter.
+
+1. **The learning rate** changes results across orders of magnitude: $10^{-2}$ and $10^{-4}$ can give a model that diverges and one that barely moves. Search it first, always.
+2. **Weight decay, batch size, width and depth** matter at the scale of a factor of 2–3. Tune them once the learning rate is in the right range.
+3. **Dropout rate, momentum and Adam's $\beta$s**: the defaults are usually fine, and tuning them rarely pays.
+
+#### How to search
+
+- **On a log scale.** The learning rate and weight decay act multiplicatively, so sample them evenly in their logarithm: $10^{-5}$ to $10^{-4}$ should get as many trials as $10^{-2}$ to $10^{-1}$. Evenly spaced values such as 0.01, 0.02, 0.03 spend nearly every trial within a single order of magnitude.
+- **At random, not on a grid.** Usually only one or two hyperparameters matter much. A $4 \times 5$ grid over learning rate and width uses twenty runs but tries only four learning rates; twenty random runs try twenty. The *Go deeper* box makes this precise.
+- **With a tool.** **Optuna** is a Python library that runs the search for you. You write an `objective` function that receives a *trial*, asks it for hyperparameter values, trains a model and returns the validation loss. `study.optimize(objective, n_trials=30)` calls it thirty times, uses the results so far to choose promising values for the next trial, and can stop ("prune") trials that are clearly losing partway through.
+
+**The cost.** Each evaluation on the validation set during tuning fits your choices to that set a little, so after a large search the best validation score is optimistic. That is one more reason the test set stays locked (see 'The split, and the one rule'). In the thesis, report what you searched, how many trials you ran and what you chose. The *Go deeper* box shows a complete Optuna objective and says when tuning by hand is the better option.
+:::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: why random beats grid, and what Optuna does"}
 With $k$ hyperparameters of which one dominates, a grid of $n$ points tests only $n^{1/k}$ distinct values of the one that matters; random search tests $n$. Bergstra & Bengio (2012) is the reference. Optuna's default sampler (TPE) fits a model of "good" vs "bad" regions of the search space from completed trials and proposes the next point from the good region; its *pruner* kills a trial whose intermediate validation loss is worse than the median at the same epoch, so a 30-trial study often costs 10 trials' compute. The notebook has a worked study on the block's MLP. Report the search in the thesis: what was searched, how many trials, what was chosen.
@@ -500,14 +778,11 @@ def objective(trial):
 study = optuna.create_study(direction="minimize"); study.optimize(objective, n_trials=30)
 ```
 
-The 2024 and 2025 labs scored the objective on the *test* set — that is the leakage the split slide forbids; the ported notebooks use a validation split. `optuna.visualization` draws the optimisation history, parameter importances and parallel coordinates from a finished study (needs `plotly`).
+Many tutorials score the objective on the *test* set — that is the leakage the split slide forbids; our notebooks use a validation split. `optuna.visualization` draws the optimisation history, parameter importances and parallel coordinates from a finished study (needs `plotly`).
 
-*When to tune by hand instead:* the first runs on a new problem (you learn what the knobs do), training so expensive that 30 trials are unaffordable, or when domain knowledge already pins most choices. The cost of manual search is that it is unrecorded and biased towards what you expected; grid search's cost is that it grows exponentially with the number of knobs. *Companion notes: W3 §Learning Rate Scheduling (range test); 2025 lab 3 §Hyperparameter Tuning.*
+*When to tune by hand instead:* the first runs on a new problem (you learn what the knobs do), training so expensive that 30 trials are unaffordable, or when domain knowledge already pins most choices. The cost of manual search is that it is unrecorded and biased towards what you expected; grid search's cost is that it grows exponentially with the number of knobs. *Companion notes: W3 §Learning Rate Scheduling (range test).*
 :::
 
-::: {.notes}
-This comes from lab 3's hyperparameter section, and the point is the ordering: it is easy to spend days tuning the dropout rate without ever trying a learning rate ten times larger or smaller. Learning rates matter by orders of magnitude, so we search $10^{-4}, 10^{-3}, 10^{-2}$ rather than evenly spaced values. Random search beats a grid because usually only one hyperparameter matters: twenty random runs try twenty learning rates, while a $4 \times 5$ grid tries only four. Optuna does the sampling, prunes runs that are clearly losing partway through, and logs everything; the notebook has a worked study. The honest cost is that every validation evaluation spent on tuning overfits the validation set a little, so the budget is finite.
-:::
 
 ## The default recipe
 
@@ -521,23 +796,49 @@ Start every thesis model here. Deviate only when a curve tells you to.
 6. **loop**: log train *and* validation loss every epoch; early stopping with patience 5–10; save the best checkpoint
 7. **then**: overfit a small subset to prove the pipeline, train the real thing, read the curve, turn one knob
 
-::: {.notes}
-This is the slide to photograph: seven lines that compress the entire block, each one justified by an earlier slide. The point of a default is that it removes decisions — you start from a configuration known to work on most problems and change one thing at a time, only when a curve gives you a reason. It is also a methods-section checklist. A thesis that states these seven choices — data handling, architecture, loss, optimiser, schedule, stopping rule and the debugging steps — has said what a reader needs to know about how the model was trained.
+::: {.explanation}
+The recipe compresses the whole block into seven lines, each justified on an earlier slide. Writing it down removes decisions: you start from a configuration that works on most problems, and change one thing at a time, only when a curve gives you a reason.
+
+1. **Data.** Standardise the inputs (mean 0, variance 1 per feature) so that no feature dominates the gradient. Split by unit ('The split, and the one rule'). Keep a tiny subset of about 100 examples for *smoke tests*, quick runs that check the code works before you spend time on the full data.
+2. **Model.** ReLU activations with PyTorch's default initialisation ('Initialisation'). Add normalisation layers once the network is more than a few layers deep, and residual blocks once it is deeper than about ten ('Batch norm and layer norm', 'Residual connections').
+3. **Loss.** Cross-entropy for classes; for regression, mean squared error or the Huber loss, which behaves like squared error for small errors and like absolute error for large ones, and so is less sensitive to outliers (block 03, 'Step 2 — loss').
+4. **Optimiser.** AdamW at $10^{-3}$ (lower for fine-tuning), weight decay $10^{-2}$, batch size 64–256 ('Which optimiser, and when to change the default').
+5. **Schedule.** Warmup, then cosine decay, plus gradient clipping at 1.0 as insurance against explosions ('Learning-rate schedules', 'The four fixes').
+6. **Loop.** Log both curves every epoch, stop early with patience 5–10, and keep the best checkpoint ('Early stopping is the real regulariser').
+7. **Then.** Prove the pipeline by overfitting the small subset ("make it overfit first"), train on the full data, read the curve with the lookup table, and change a single setting.
+
+The recipe doubles as a checklist for a methods section. A thesis that states these seven choices (data handling, architecture, loss, optimiser, schedule, stopping rule and the debugging steps) has told the reader what they need to know about how the model was trained. Block 09 adds what else a methods section must report.
 :::
+
 
 ## Debugging, in a fixed order
 
 1. **check the loss at initialisation**, before any training
 2. **overfit one batch**: 32 examples, loss → 0 — if not, something is broken
 3. **print shapes, look at ten examples** *as the model sees them*, with labels
-4. **then** the curve, and the table from slide 5
+4. **then** the curve, and the table in "What to do for each picture"
 
 ::: {.fragment}
 Step 1: random weights guess uniformly, $\hat y_k \approx 1/K$, so $\mathcal{L}_0 \approx \ln K$.
 :::
 
 ::: {.fragment}
-Ten classes: 2.30. Much higher → init or input scaling is off. Much lower → leakage, or labels in the inputs.
+Ten classes: 2.30. Much higher → init or input scaling is off. Much lower → the loss isn't computed as you think (wrong loss or reduction, NLLLoss on raw logits, wrong targets), or the weights aren't fresh.
+:::
+
+::: {.explanation}
+When something goes wrong, check in this order. The order is the point: each step is cheaper than the next, and each rules out a whole class of bugs before you spend time on expensive ones.
+
+1. **Check the loss at initialisation**, before any update. A network with random weights has no reason to prefer any class, so it guesses roughly uniformly, and its loss is predictable (the last two lines of the slide).
+2. **Overfit one batch.** Train repeatedly on the same 32 examples. A working model can memorise them and drive the loss close to zero. If it cannot, the model, the loss or the pipeline is broken, and no regularisation or tuning will help. This is "make it overfit first" turned into a test.
+3. **Print shapes and look at ten examples** exactly as they reach the model, after all preprocessing and augmentation, next to their labels. This catches silent broadcasting (PyTorch combining tensors of mismatched shapes without raising an error), augmentation that destroyed the signal, and labels shuffled out of line with their inputs.
+4. **Only then** read the training curves and use the table on 'What to do for each picture'.
+
+#### The expected starting loss
+
+With $K$ classes, a uniform guess gives every class, including the correct one, a probability of $\hat y_k \approx 1/K$. Cross-entropy is minus the log of the probability given to the correct class, so the starting loss is $\mathcal{L}_0 \approx -\ln(1/K) = \ln K$. For ten classes that is $\ln 10 \approx 2.30$. A starting loss much *higher* means the network is confidently wrong before it has learned anything, usually because the initial weights or the inputs are badly scaled and the outputs are large. A random network cannot have learned anything, so a starting loss much *lower* means the number is not measuring what you think. Either the loss is not computed the way you believe (the wrong loss function or reduction, for example a sum where you expected a mean, PyTorch's `NLLLoss` applied to raw logits instead of log-probabilities, or targets that are not the labels), or the weights are not fresh, because a trained checkpoint was loaded or the model was trained in an earlier cell. Leakage does not show up here, since an untrained network cannot exploit it; it shows up later, as a validation score that is suspiciously good, and the response is to check the split (see 'The split, and the one rule'). Either way, you have found a bug in a few seconds.
+
+The *Go deeper* box adds gradient checking, how to find where a NaN first appears, shape assertions, and a fifth step for once the model trains: looking inside it at dead units, per-layer gradient histograms and first-layer filters. These are also the first checks made when you bring a broken model to the Clinic, so doing them beforehand saves time.
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: gradient checking, the NaN hunt, and looking inside the network"}
@@ -546,11 +847,9 @@ Ten classes: 2.30. Much higher → init or input scaling is off. Much lower → 
 *Step 5, once it trains: look inside.* A healthy network has hidden units that respond differently to different inputs and are not copies of each other (Ranzato et al.'s criterion: features roughly sparse across examples and uncorrelated). Three cheap checks: (i) the fraction of ReLU units that are zero for *every* example in a batch — dead units, from earlier in the block; above a few percent, lower the lr or check init; (ii) histograms of weights and gradients per layer (`add_histogram`, see the TensorBoard fold) — early layers' gradients orders of magnitude below late layers' is the vanishing-gradient signature; (iii) for CNNs, plot the first-layer kernels as images (block 05's demo): smooth edge and colour detectors mean learning happened, salt-and-pepper noise means it did not. Many units with identical or near-zero activations mean the model is ignoring its input. *Companion notes: W3 §Debugging Neural Networks, §Visualising Features.*
 :::
 
-::: {.notes}
-The order is the content: each step is cheaper than the next and rules out a whole class of bugs. Checking the loss at initialisation is a free five-second test, because a network with random weights should be guessing uniformly over the $K$ classes, and its cross-entropy is then exactly $\ln K$. Overfitting a single batch is "make it overfit first" restated as a test: if the model cannot drive the loss to zero on 32 examples, the model, the loss or the pipeline is broken, and no amount of regularisation will help. Printing shapes catches the silent broadcast that "worked", and looking at examples after the pipeline catches the augmentation that destroyed the signal or the labels that got shuffled. Once the model trains, the fold adds a fifth step: look inside it — dead units, per-layer gradient histograms, first-layer filters. These are the steps we will take first with anyone who brings a broken model to the Clinic, so it is worth doing them before coming.
-:::
 
 ## Live demo — `04_making-training-work.ipynb` [notebook]{.tier .notebook}
+<!-- 10 min; ask the room what is wrong before each fix -->
 
 What to show (10 minutes):
 
@@ -559,12 +858,18 @@ What to show (10 minutes):
 3. gradient norms per layer, logged every step: the sigmoid network's first layers at $10^{-5}$, the ReLU network's flat — the simulated plot, now from a real network
 4. a 20-trial Optuna study over lr and width, with pruning; the best trial's curve next to the hand-tuned one
 
-::: {.notes}
-The demo is ported from 2025 lab 3 and follows the block's own method: look at the curve, name what is wrong, change one thing, run again. The broken run combines three mistakes from this block — sigmoid activations, a learning rate that is too high, and plain SGD — and fixing them on the same data and epoch budget shows how much of a model's quality is training rather than architecture. The per-layer gradient norms in step 3 are the moment the sigmoid-derivative argument becomes concrete: the bars from a real network have the same shape as the simulation on the vanishing-gradient slide. Two details make that comparison honest. The sigmoid network starts from small *random* weights, not zeros — an all-zero start fails for the symmetry reason on the initialisation slide, which would confound the demonstration. And it is trained with plain SGD, because Adam divides each gradient by its own running scale and so partly hides how small the early-layer gradients are. For Optuna, the two-line API, the fact that the objective is scored on the validation split, and the number of pruned trials are what matter; the full study is in the notebook to work through in your own time.
-<!-- 10 min; ask the room what is wrong before each fix -->
+::: {.explanation}
+The demonstration follows the block's own method: look at the curve, name what is wrong, change one thing, run again. You can repeat every step in the notebook.
+
+1. **Logging.** The MLP from block 03, with a TensorBoard `SummaryWriter` added, so that the training and validation losses of every run appear on the same axes (see the TensorBoard box on 'The first thing you look at').
+2. **A broken run and its repair.** The run combines three mistakes from this block: sigmoid activations, a learning rate of $10^{-1}$, which is too high, and plain SGD. Replacing them with ReLU, AdamW at $10^{-3}$ and early stopping, on the same data and for the same number of epochs, shows how much of a model's quality comes from training choices rather than architecture.
+3. **Gradient norms per layer.** Logging the size of each layer's gradient turns the simulated plot on 'Vanishing gradients' into a measurement: the sigmoid network's first layers sit around $10^{-5}$, while the ReLU network's stay flat. Two details keep the comparison fair. The sigmoid network starts from small random weights, not zeros, since a zero start would fail for the symmetry reason on 'Initialisation' and muddy the result. And it uses plain SGD, because Adam divides each gradient by its own running scale and would partly hide how small the early-layer gradients are.
+4. **An Optuna study** of 20 trials over learning rate and width, with pruning and scored on the validation split, whose best trial is compared with the hand-tuned run.
 :::
 
-## Try it [room]{.tier .room}
+
+## Try it [workshop]{.tier .workshop}
+<!-- 8 min in pairs; reveal answers on the fragment; one pair's answer per panel -->
 
 ::: {.callout-tip .try-it title="Try it — 8 minutes, in pairs"}
 Four runs of the same classifier on parliamentary speeches (5 parties, so $\ln 5 \approx 1.61$). For each panel: what is happening, and the **one** change you would make first?
@@ -575,7 +880,7 @@ Four runs of the same classifier on parliamentary speeches (5 parties, so $\ln 5
 #| fig-height: 2.4
 import numpy as np, matplotlib.pyplot as plt
 e = np.arange(1, 41)
-A = (1.5 * np.exp(-e / 7) + 0.05, 1.2 * np.exp(-e / 7) + 0.45 + 0.02 * np.maximum(e - 10, 0))
+A = (1.5 * np.exp(-e / 7) + 0.05, 1.2 * np.exp(-e / 7) + 0.45 + 0.04 * np.maximum(e - 10, 0))
 B = (1.61 + 0.02 * np.sin(e), 1.62 + 0.02 * np.cos(e))
 C = (1.55 - 0.006 * e, 1.57 - 0.006 * e)
 D = (0.9 * np.exp(-e / 12) + 0.45, 0.9 * np.exp(-e / 12) + 0.33)
@@ -592,19 +897,30 @@ plt.tight_layout()
 *Answers:* **A** overfitting from epoch ~10 — early stopping (restore the epoch-10 checkpoint), then more data or weight decay. **B** loss stuck at $\ln 5$ — the model has learned *nothing*: a bug (labels shuffled? lr $= 0$? dead network?) — overfit one batch before anything else. **C** falling, slowly, not plateaued — learning rate too low or the model too small: lr × 10 first. **D** validation *below* training — not a bug: dropout or augmentation is active in training mode only; keep going.
 :::
 
-::: {.notes}
-This exercise adapts the 2024 PS1 overfitting questions (error against epochs, early stopping) into a diagnosis task using the lookup table from earlier. Panel B is the one that teaches most: a flat line at exactly $\ln K$ is a model guessing uniformly, and the table has no row for it because it is a bug, not a training problem — the debugging order applies, starting with overfitting one batch. Panel D is a trap for anyone too eager to fix things: validation below training looks wrong, but dropout and augmentation make the training task harder than the validation task, so the run is healthy. Panels A and C are the textbook overfitting and too-low learning rate cases.
-<!-- 8 min in pairs; reveal answers on the fragment; one pair's answer per panel -->
+::: {.explanation}
+The exercise applies the lookup table to four runs of a classifier that assigns parliamentary speeches to one of five parties. Two facts help. With five classes, a model guessing uniformly has loss $\ln 5 \approx 1.61$ (see 'Debugging, in a fixed order'), which gives you a reference level. And each panel asks for **one** first change, because if you change several things at once you cannot tell which one helped.
+
+The reasoning behind the answers:
+
+- **A** is the textbook overfitting picture. Around epoch 10 validation loss starts rising while training loss keeps falling. Early stopping recovers the best model straight away; more data or weight decay would then let you train for longer before the gap opens.
+- **B** sits flat at almost exactly $\ln 5$ for both curves. The model is guessing uniformly, so it has learned *nothing*. No row of the table fits, because this is a bug rather than a training problem: labels shuffled away from their inputs, a learning rate of zero, or a network whose units are all dead. Apply the debugging order, starting with overfitting one batch.
+- **C** falls steadily but slowly and has not levelled off: the "slow straight line" row. The learning rate is too low or the model too small, and multiplying the learning rate by ten is the cheapest first test.
+- **D** has validation loss *below* training loss, which looks wrong but is not a bug. Dropout and augmentation are active only in training mode, so the training loss is measured on a harder task than the validation loss, which is computed with both switched off. A second cause adds to it: the training loss is averaged over the epoch while the weights are still improving, whereas the validation loss is measured at the end of the epoch, with the improved weights. The run is healthy; keep going. If the gap persists even when you compute the training loss with `model.eval()`, check whether the validation split is easier than the training data, or leaks into it.
+
+Panel D is a reminder that a curve has to be read with an eye on how each loss is computed.
 :::
 
+
 ## Where this sits
+<!-- close on the map; point back at the recipe slide -->
 
 - **Every later block assumes this recipe.** Block 05 trains CNNs with it (and uses residuals and batch norm as architecture, not as fixes); block 07's transformer needs warmup, AdamW and layer norm; block 08's fine-tuning is this loop with a lower learning rate and most parameters frozen.
 - **Block 09 returns to two threads**: MC dropout as an uncertainty estimate, and the methods-section checklist — what a thesis must report about how a model was trained.
 
 **Go deeper** [depth]{.tier .depth}: the fold-outs in this block; notebook `labs/01_day-1/04_making-training-work.ipynb` (TensorBoard, the broken run, per-layer gradient norms, Optuna on a validation split); self-study labs `lab-series/lab-03_training-diagnostics.ipynb` (batch sizes, vanishing gradients, weight heat maps, Optuna plots) and `lab-series/lab-02_feedforward-networks.ipynb` (initialisation); `extras/uncertainty/index.html` (MC dropout), `extras/python-foundations/index.html` (context managers, broadcasting, asserts); companion notes W3 §Mini-Batch Gradient Descent, §Training Process, §Training Tips, §Vanishing Gradient Problem, §Regularisation Techniques, §Optimisation Landscape, §Optimiser Variants. Further reading: `readings/01_day-1/READINGS.md#04`.
 
-::: {.notes}
-With this block the core of Day 1 is complete: block 03 gave us the training loop, and block 04 how to make it work. Everything from here on changes the model, not the training; CNNs, transformers and fine-tuned LLMs are all trained with the default recipe, with small, named adjustments. If you take one practical habit away, make it the recipe slide and the debugging order. And when you bring a problem to the Clinic, bring a curve, not a description — it is the first thing we will ask to see.
-<!-- close on the map; point back at the recipe slide -->
+::: {.explanation}
+With this block the core of Day 1 is complete: block 03 built the training loop, and block 04 showed how to make it work. From here on, the blocks change the model, not the training. CNNs (block 05) are trained with this recipe and use batch norm and residual connections as built-in parts of the architecture rather than as fixes. Transformers (block 07) depend on warmup, AdamW and layer norm. Fine-tuning a language model (block 08) is this same loop with a lower learning rate and most parameters frozen. Block 09 picks up MC dropout as an uncertainty estimate, and the methods-section checklist.
+
+The *Go deeper* line lists where to continue: the boxes in this block, the notebook, the self-study labs and the companion notes. If you keep one habit, keep the recipe and the debugging order. And when you ask for help, bring a curve, not a description.
 :::

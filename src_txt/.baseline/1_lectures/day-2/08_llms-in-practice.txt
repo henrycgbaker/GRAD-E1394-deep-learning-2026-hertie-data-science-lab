@@ -1,0 +1,838 @@
+# Source: lectures/02_day-2-sequences-to-practice/08_llms-in-practice.qmd
+# Edit freely. Keep every === anchor line. Notes for Claude: start a line with >>
+
+08 · LLMS IN PRACTICE
+============================================================
+
+=== 08.01 · Where we are on the map ===
+
+Block 07 showed you what a transformer is. This block is what you do with one that someone else has already trained — which is what almost every 2026 thesis that touches text will do.
+
+--- EXPLANATION ---
+This is the last method block of the workshop, and it changes the question. Blocks 03 to 07 asked how a network is built and trained. From here the question is how to use a language model that someone else has already trained, and how to use it in a way a thesis committee will accept.
+
+The strip above shows where that sits. The first row starts with orientation (01) and the recap of the Machine Learning course (02), then the machinery you now have: the training loop (03), the tools that make training work (04) and the first specialised architecture, CNNs (05). The second row is the route to language: sequences and attention (06), then the transformer (07). Block 08 is where that route ends in practice, because almost every thesis that touches text will start from a pretrained transformer rather than build one. Block 09 then wraps the whole map in thesis decisions: compute, uncertainty, interpretability and responsible use.
+
+Most of this block is judgement rather than new mechanics. Loading a model, fine-tuning it and evaluating it all reuse things from earlier blocks. The one part that is not optional is evaluation near the end, because that is what turns an LLM output into a research result.
+--- end explanation ---
+
+=== 08.02 · Learning objectives ===
+
+By the end of this block you can:
+
+- say what a base, an instruction-tuned and a chat model are, and how the last two are made from the first
+- choose between prompting, retrieval (RAG) and fine-tuning for a given thesis problem, and justify the choice
+- explain what LoRA changes in the training loop, and what you need to run it
+- design an evaluation that would survive a thesis committee: a held-out, hand-labelled set, and a validation of the model against it
+
+Workshop: the landscape and the decision · Notebook: `08_llms-in-practice.ipynb` · Depth: SFT/RLHF/DPO objectives, LoRA maths, metric definitions, folded below
+
+--- EXPLANATION ---
+The four objectives have different shapes, and it helps to know which is which before you start.
+
+- Base, instruction-tuned and chat models is vocabulary. Once you can tell the three apart, a lot of otherwise baffling model behaviour makes sense (see 'The landscape' below).
+- Prompting, retrieval or fine-tuning is a judgement. It is the decision a supervisor will ask you to defend, and it has a slide of its own ('The decision: prompt, retrieve, or fine-tune').
+- What LoRA changes in the training loop is mechanics. LoRA (low-rank adaptation) is the standard way to fine-tune a large model on one GPU, and you will see that it changes only which parameters the loop of block 03 updates.
+- An evaluation that survives a committee is the second judgement, and the most important objective. A "held-out, hand-labelled set" means texts that humans have coded and that no part of your pipeline has seen during development. Validating the model against it is how you show that the model's labels can be trusted.
+
+The tier line shows how the material is split. The workshop tier is the landscape and the decision. The notebook `08_llms-in-practice.ipynb` runs the whole chain on a real policy-text task. The depth tier is in the folded Go deeper boxes: the training objectives behind chat models (SFT, RLHF, DPO, explained below), the LoRA arithmetic and the formal definitions of the evaluation metrics. None of the folded equations is needed to make a good decision about which approach to use. They are there for a thesis that needs them.
+--- end explanation ---
+
+=== 08.03 · The landscape: three kinds of model, two ways to get one ===
+
+Every LLM you can use is one of three things:
+
+1. a base model — pretrained on next-token prediction; continues text, does not answer questions
+2. an instruction-tuned model — the base, taught to follow instructions
+3. a chat model — instruction-tuned, then tuned on human preferences; what the apps expose
+And two ways to get one:
+
+- open weights — you download the parameters (Llama, Mistral, Qwen, Gemma families) and control them
+- API models — text in, text out from a provider; stronger at the frontier, no local control, and they get retired
+
+--- EXPLANATION ---
+There are two separate axes on this slide, and both matter for a thesis.
+
+▸ Three kinds of model
+
+All three kinds start from the same thing, and the next three slides show how each is made.
+
+- A base model is the raw result of pretraining: a transformer trained to predict the next token on a huge text corpus. All it knows how to do is continue text. Ask a base model to "classify this sentence" and it may well write three more sentences, because continuing is all it was trained to do.
+- An instruction-tuned model is a base model given further training on examples of instructions paired with good responses. It has learnt the format of being helpful: read the request, answer it and stop.
+- A chat model is an instruction-tuned model that has also been tuned on human preferences, meaning judgements of which of two answers is better. This is the kind of model that sits behind chat apps.
+
+The name on the Hugging Face Hub usually tells you which one you have. A name ending in `-Instruct` or `-Chat` is post-trained, and a plain or `-base` name is usually the raw base model. For a labelling task you want an instruction-tuned or chat model.
+
+▸ Two ways to get one
+
+- Open weights means the parameters themselves are published. You download them, run them on your own hardware and can fine-tune them. The slide names families (Llama, Mistral, Qwen, Gemma) rather than versions on purpose: versions move quickly, and the family is what you will search for.
+- API models are run by a provider. You send text and get text back. The strongest models at any moment tend to be available this way, but you cannot inspect or pin the weights, and the provider can change the model or retire it.
+
+For a thesis, the open/API choice is a reproducibility question before it is a quality question. Open weights, pinned to an exact version, can be re-run by anyone at any time. An API model can change underneath you, which is why 'Reproducibility hygiene' below asks for the dated version and the date you ran it. Generative image models (diffusion models, and earlier GANs) are outside this block. Their main thesis relevance, synthetic media and deepfakes, comes up under responsible use in block 09.
+--- end explanation ---
+
+=== 08.04 · Where models live: the Hugging Face Hub ===
+(stage direction: Then: the demo runs exactly this on 50 policy sentences.)
+
+The Hub is the registry: weights, tokenizer, model card, licence, and a version hash for every model — and the same for datasets (`load_dataset`).
+
+    [code]
+    from transformers import AutoTokenizer, AutoModelForCausalLM
+    name = "<family>/<size>-Instruct"                            # one model …
+    tok   = AutoTokenizer.from_pretrained(name, revision="<hash>")   # … one exact revision
+    model = AutoModelForCausalLM.from_pretrained(name, revision="<hash>",
+                                                 torch_dtype="auto", device_map="auto")
+    msgs = [{"role": "system", "content": "Classify the policy domain of the sentence."},
+            {"role": "user",   "content": sentence}]
+    ids  = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt")
+    out  = model.generate(ids.to(model.device), max_new_tokens=5, do_sample=False)  # greedy
+    [end code]
+
+Same `from_pretrained` you used for a vision backbone in block 05. The chat template is the only new part.
+
+--- EXPLANATION ---
+The Hugging Face Hub is a public registry of pretrained models and datasets. Each model there has its weights (the parameters), its tokenizer (the code that turns text into token ids, block 07, 'Step 1 — text becomes token ids'), a model card describing how it was trained and what it is for, a licence saying what you may do with it, and a version hash for every change. Datasets are stored the same way and loaded with `load_dataset`.
+
+The code above is the whole of loading and querying a chat model. Read it line by line:
+
+- `AutoTokenizer` and `AutoModelForCausalLM` are loader classes. Given a model name, they read its configuration on the Hub and build the matching tokenizer and model architecture for you. CausalLM means a decoder that predicts the next token (block 07), which is what a chat model is.
+- `name` identifies the model, as `<family>/<size>-Instruct`. The `-Instruct` suffix means you are loading a post-trained model (see 'The landscape' above).
+- `revision="<hash>"` pins one exact commit of the model's repository. This is the reproducibility hook. A tag such as "main" can change, but a commit hash cannot, so the model you used is the model anyone can reload later.
+- `torch_dtype="auto"` loads the weights in the numeric precision they were saved in, and `device_map="auto"` places them on whatever GPU or CPU is available.
+- `msgs` is the conversation as a list of roles. The system message sets the task ("Classify the policy domain of the sentence"), and the user message carries the item to classify.
+- `apply_chat_template` turns that list into the token ids the model expects. `add_generation_prompt=True` ends the sequence with an open assistant turn, so the model knows it is its turn to answer.
+- `generate` produces the answer. `max_new_tokens=5` is enough for a short label, and `do_sample=False` means greedy decoding: at every step the model takes its single most probable token. This is what people mean by "temperature 0", and it removes sampling randomness (though see 'Reproducibility hygiene' below).
+
+Almost none of this is new. `from_pretrained` is the same call you used to load a pretrained vision backbone in block 05 ('In code: a pretrained backbone, a new head'). The chat template is the one genuinely new piece. A chat model was trained on text wrapped in special role tokens, and each family uses different ones, so sending plain text or the wrong format quietly makes the model worse. The first Go deeper box below shows the actual string. The second covers the other half of the workflow: saving a model you have fine-tuned in a form someone else can reload, and sharing it without leaking your access token.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: what the chat template actually sends ---
+A chat model was trained on text wrapped in special tokens that mark roles — in a Llama-style format:
+
+    [code]
+    <|start_header_id|>system<|end_header_id|> You are … <|eot_id|>
+    <|start_header_id|>user<|end_header_id|> What is … <|eot_id|>
+    <|start_header_id|>assistant<|end_header_id|>
+    [end code]
+
+The model generates after the final `assistant` header until it emits an end-of-turn token. `apply_chat_template` builds this string for the model you loaded; every family's tokens differ, and sending the wrong format silently degrades a model. The same structure is what the training loss was computed on — only on the assistant's tokens (next slide). Companion notes: W9 §2.2.
+--- end go deeper ---
+
+--- GO DEEPER: Go deeper: saving and sharing your own model ---
+Loading is half the workflow; after a fine-tune you also have to save something a committee can reload.
+
+- `state_dict`, not the whole object. `torch.save(model.state_dict(), "m.pt")` stores only the tensors; reload by building the same class and calling `load_state_dict`. `torch.save(model, …)` pickles the Python object too, so it breaks when your code or library versions change — avoid it for anything you need in a year.
+- Hugging Face format. `model.save_pretrained("dir")` and `tok.save_pretrained("dir")` write weights (as `safetensors`), config and tokenizer together; `from_pretrained("dir")` reloads them. For a LoRA model this saves only the adapter — a few MB — plus a pointer to the base model and its revision.
+- Sharing. `model.push_to_hub("you/thesis-classifier", private=True)` creates a versioned repository; every push is a commit with its own hash, which is what you cite. Log in with `huggingface-cli login` or an environment variable — never paste an access token into a notebook cell, where it ends up in git history and in anything you share.
+- Datasets live on the Hub the same way: `load_dataset(name, revision=…)` pins a corpus as precisely as `from_pretrained` pins a model.
+
+Versioning conventions, model registries and serving belong to `extras/mlops-deployment/`.
+--- end go deeper ---
+
+=== 08.05 · How a chat model is made (1): pretraining ===
+
+The base model is the transformer decoder of block 07, trained to make each next token as probable as possible given everything before it.
+
+$$\max_\theta \sum_t \log P_\theta(x_t \mid x_{<t})$$
+
+$\theta$: all the weights · $x_t$: the token at position $t$ · $x_{<t}$: every token before it · the sum runs over trillions of tokens of web, books, code and papers.
+
+- result: a model that can continue any text fluently, with broad knowledge and no idea that you want an answer
+- this stage is 90–99% of the compute and almost none of the "personality"
+
+--- EXPLANATION ---
+This slide and the next two show how a chat model is made, in three stages. The first stage, pretraining, produces the base model.
+
+The base model is the transformer decoder from block 07 ('How it is trained: the label is the data'). It is trained on one task: given the text so far, predict the next token. Nobody has to label anything, because the next token in real text is the label. That is why the training data can be enormous.
+
+The objective on the slide says the same thing in symbols. For every position $t$ in the training text, the model assigns a probability $P_\theta(x_t \mid x_{<t})$ to the token $x_t$ that actually comes next, given all the tokens $x_{<t}$ before it. Training adjusts the weights $\theta$ to make the log of that probability as large as possible, summed over every position in a corpus of trillions of tokens. Maximising the log-likelihood is the same as minimising the cross-entropy loss you know from classification: each step is a classification over the whole vocabulary.
+
+The two bullets give the consequences.
+
+- A continuation engine. A model trained only this way can continue any text fluently and has absorbed a lot of knowledge from its corpus. But nothing in the objective tells it that you want an answer. If your prompt looks like the start of a list of exam questions, the most probable continuation is more exam questions.
+- Most of the cost, little of the behaviour. Pretraining takes the vast majority of the compute (the slide's 90–99%), but very little of what makes a model pleasant to use. Helpfulness, the habit of stopping when done and the tone all come from the much cheaper stages that follow. This asymmetry is why one expensive base model is usually released alongside several cheaper post-trained versions, and why you will start from someone else's pretrained model rather than pretrain your own (block 07, 'Pretraining: why nobody trains from scratch').
+--- end explanation ---
+
+=== 08.06 · How a chat model is made (2): supervised fine-tuning ===
+
+Humans write ideal (prompt, response) pairs — thousands to millions of them — and the model is trained to reproduce them.
+
+- same loss as pretraining, computed only on the assistant's tokens
+- teaches the format of helpfulness: answer the question, stop when done, follow the instruction
+- ceiling: the model can only be as good as its demonstrations, and it learns to imitate, not to judge
+
+--- EXPLANATION ---
+The second stage, supervised fine-tuning (SFT), turns the base model into an instruction-tuned model. People write examples of ideal behaviour as (prompt, response) pairs, and the model is trained to reproduce the responses.
+
+The bullets unpack how this works and where it stops.
+
+- Same loss, masked. The loss is the next-token loss from pretraining, but it is counted only on the response tokens. The prompt is still fed in as context, but the model is not trained to predict it. The goal is to learn how to respond to instructions, not how to write them.
+- It teaches format. What SFT mostly changes is behaviour, not knowledge: answer the question asked, follow the instruction, stop when done. The facts were already in the base model.
+- The ceiling is imitation. A model trained to copy demonstrations can at best be as good as the people who wrote them. It never sees two answers side by side, so it never learns which is better. That gap is what the third stage fills.
+
+SFT is worth understanding because it is exactly what you will do if you fine-tune a model on your own labelled data later in the block. Ordinary supervised learning on (input, desired output) pairs, run through block 03's loop, is all SFT is.
+
+The Go deeper box below writes out the masked loss and names two side-effects. Exposure bias arises because training always conditions on the true previous tokens, so the model never practises recovering from its own mistakes (the same issue as in sequence-to-sequence models, block 06). Forgetting happens when fine-tuning on a narrow dataset erodes some of what the model knew before.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: the SFT objective, and why it is masked ---
+$$\mathcal{L}_{\text{SFT}} = -\sum_{t \in \text{response}} \log P_\theta(w_t \mid w_{<t}, \text{prompt})$$
+
+The sum excludes the prompt and system tokens: we want the model to learn to generate good responses, not to reproduce prompts. Training uses teacher forcing (condition on the true previous tokens), which is cheap and stable but means the model never sees its own errors during training — exposure bias, the same issue as in seq2seq (block 06). SFT on a narrow dataset also causes forgetting; both motivate the next stage. Companion notes: W9 §2.3.
+--- end go deeper ---
+
+=== 08.07 · How a chat model is made (3): preference tuning ===
+
+It is easier to say which of two answers is better than to write the best one. So:
+
+1. sample two responses, have a human pick the better one — thousands of times
+2. learn from the comparisons: either train a reward model and optimise against it with RL (RLHF), or optimise the policy on the preference pairs directly (DPO)
+
+3. keep the result close to the SFT model (a KL penalty) so it does not drift into gaming the reward
+
+--- EXPLANATION ---
+The third stage rests on one observation, the slide's first line: it is easier to judge which of two answers is better than to write the best answer yourself. Someone who could not write a perfect summary can still reliably say which of two summaries is clearer. Thousands of such comparisons give a training signal that goes beyond imitation.
+
+The numbered steps are the procedure.
+
+1. Collect comparisons. The SFT model produces two responses to the same prompt, and a person marks the better one. This is repeated many thousands of times.
+2. Learn from them. There are two families of method.
+   - RLHF (reinforcement learning from human feedback) first trains a separate reward model that predicts which answer a person would prefer. The chat model is then trained with reinforcement learning to produce answers that score highly on it.
+   - DPO (direct preference optimisation) skips the reward model and adjusts the chat model directly on the preference pairs, raising the probability of the preferred answer relative to the rejected one. It is simpler to run, and the Go deeper box notes that most open-weights releases now use it or a variant. Note that "RLHF" in papers is often used loosely for any preference tuning.
+3. Stay close to the SFT model. A model optimised hard against a learned notion of "good" will find that notion's blind spots, for example by producing long, flattering answers that score well without being better. This is called reward hacking. A KL penalty limits it. KL divergence measures how far the new model's output distribution has moved from the SFT model's, and the penalty makes large moves costly.
+
+The Go deeper box gives the formal objectives: the reward-model loss, the RLHF objective with its KL term, and the DPO loss. It also notes that the human feedback has a cost that is rarely visible: annotation work often done by low-paid workers reading disturbing content for hours. Block 09 picks this up under responsible use.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: reward model, RLHF objective, DPO ---
+Reward model (Bradley–Terry on preferred $y_w$ vs dispreferred $y_l$):
+$$\mathcal{L}_{\text{RM}} = -\mathbb{E}\left[\log \sigma\!\left(R_\phi(x, y_w) - R_\phi(x, y_l)\right)\right]$$
+
+Policy optimisation (PPO) maximises $\mathbb{E}\!\left[R_\phi(x,y)\right] - \beta\,\mathrm{KL}\!\left(\pi_\theta \,\|\, \pi_{\text{SFT}}\right)$; the KL term limits reward hacking and preserves the language ability learned in pretraining. PPO itself clips the policy ratio to keep each update small.
+
+DPO uses the closed form of the optimal policy under that objective to skip the reward model entirely:
+$$\mathcal{L}_{\text{DPO}} = -\mathbb{E}\left[\log \sigma\!\left(\beta \log \tfrac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \tfrac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]$$
+
+Here $\pi_{\text{ref}}$ is the frozen SFT model the training starts from, and $\beta$ plays the same role as in the RLHF objective: it sets the strength of the implicit KL constraint, so a larger $\beta$ keeps $\pi_\theta$ closer to $\pi_{\text{ref}}$. Simpler pipeline, no RL, and the method most open-weights releases now use. Related variants: Constitutional AI and RLAIF replace some human feedback with model feedback. The human feedback itself has a labour cost that is rarely visible: annotators paid very little to read toxic content for hours. Companion notes: W9 §3.
+--- end go deeper ---
+
+=== 08.08 · What "aligned" means — and does not ===
+
+An aligned model has been shaped to produce answers people prefer: helpful, harmless, honest in intent.
+
+- it does not mean truthful: the optimisation target is human approval, and a confident wrong answer is often approved
+- it does not mean unbiased: preferences come from particular annotators with particular instructions
+- it does mean the model may refuse or hedge on exactly the texts social scientists study — hate speech, extremist manifestos, propaganda
+
+--- EXPLANATION ---
+"Aligned" is easily misread as "trustworthy", and this slide is here to prevent that. An aligned model is one that preference tuning has shaped towards answers people prefer: helpful, harmless and intended to be honest. The bullets separate what that does and does not give you.
+
+- Not truthful. The training target is human approval, and people often approve of a fluent, confident answer whether or not it is true. Nothing in the process checks facts.
+- Not unbiased. The preferences come from particular annotators, following particular instructions written by a particular company. Their judgements are built into the model, on top of whatever regularities it absorbed from its pretraining corpus.
+- Refusals where social scientists work. A model tuned to be harmless may refuse, hedge or water down its answer on hate speech, extremist manifestos or propaganda, which are exactly the texts many policy and politics theses study. A model that quietly declines to classify some items is a biased measuring instrument.
+
+Two practical consequences follow. First, an LLM's errors as a classifier are systematic, not random, so you have to measure them. That is what the evaluation slides later in the block are for. Second, for sensitive material an instruction-tuned open model with a plain system prompt is often a better instrument than a heavily safety-tuned chat model, and either way you should check the refusal rate.
+
+The Go deeper box names the three failure modes alignment tries to suppress: hallucination (fluent fabrication), bias inherited from the data, and harmful content. It ends with a rule worth keeping: a chat model is not a search engine. Asked for sources, it produces correctly formatted references whether or not they exist, so every citation an LLM gives you must be checked by hand.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: the three failure modes alignment targets ---
+Hallucination — fluent fabrication: the model's objective rewards plausible continuations, not verified ones; citations, numbers and case law are the classic casualties. Data-based bias — the model reproduces the regularities of its corpus, including stereotypes, and preference tuning can mute the surface expression without removing the underlying association. Harmful content — present in the training data, suppressed by post-training, recoverable by adversarial prompting. For research use the practical consequence is that every output is a measurement with error, and the error is not random. One concrete rule follows: a chat model is not a search engine. Asked for sources, it produces references in the right format whether or not they exist — invented papers, plausible DOIs, links that do not resolve — so every citation an LLM gives you must be checked by hand before it goes near a thesis. Retrieval (later in this block) reduces this, because the model can quote a chunk you supplied, but it does not remove it. Companion notes: W9 §1.1–1.3.
+--- end go deeper ---
+
+=== 08.09 · Two words you will meet in papers: reasoning models, the bitter lesson ===
+(stage direction: Thirty seconds each.)
+
+- reasoning models are chat models post-trained to write out a long chain of intermediate steps before answering — expensive per query, much better on maths, code and multi-step problems, no better on "is this sentence about welfare?"
+- the bitter lesson (Sutton, 2019): over seventy years, general methods that scale with compute have beaten methods built on human-designed structure — which is why the field keeps choosing bigger models and more data over cleverer features
+
+Both tell you where the field is going; neither changes what you do with 5,000 labelled sentences.
+
+--- EXPLANATION ---
+These two terms come up constantly in current papers and discussions. You should know what they mean and, more importantly, what they do not change for your thesis.
+
+- A reasoning model is a chat model given further post-training so that it writes out a long chain of intermediate steps before giving its answer. Spending this extra computation at answer time pays off on problems that genuinely need several steps: maths, code, planning. It costs much more per query, because every intermediate step is generated text. On a simple labelling question such as "is this sentence about welfare?" there are no steps to work through, so the extra cost buys little.
+- The bitter lesson is the title of a short 2019 essay by Rich Sutton. His argument is historical. Across decades of AI research, general methods that improve as more compute is added (search and learning) have eventually beaten methods that build in human knowledge about the problem. "Bitter" because researchers' carefully designed structure kept being overtaken. It explains why the field keeps choosing bigger models and more data over cleverer hand-built features.
+
+The last line on the slide is the point. Both ideas describe where the field is heading, and neither is a recipe for a thesis with a few thousand labelled sentences. That decision is made with the table on the next slide. The companion notes (W9 §4–5) treat both in more depth, including the counterarguments to Sutton.
+--- end explanation ---
+
+=== 08.10 · The decision: prompt, retrieve, or fine-tune ===
+(stage direction: The slide to photograph.)
+
+Ask what is missing: the task format, the knowledge, or consistency at scale.
+
+| | Prompt | RAG | Fine-tune |
+|---|---|---|---|
+| what it changes | the input | the input, with your documents | the weights |
+| labelled data needed | 0–20 examples | none (needs documents) | hundreds–thousands |
+| what it fixes | task format, simple labels | missing knowledge; citations | consistent task behaviour at scale |
+| cost | per query | index once, then per query | one GPU for hours, then cheap |
+| reproducibility | fragile unless pinned | fragile + retrieval variance | an artefact you own |
+
+[KEY POINT]
+Start with a prompt and a hand-labelled evaluation set. Move right in the table only when the evaluation tells you to.
+[end key point]
+
+--- EXPLANATION ---
+This is the most useful slide in the block. The question is never "which approach is best?" but "what is my model missing?" The slide's first line names three possibilities:
+
+- the task format: the model has the knowledge but does not know what you want it to do or how to answer;
+- the knowledge: the answer is in documents the model has never seen;
+- consistency at scale: the model can do the task, but not reliably enough across tens of thousands of items.
+
+Each column of the table fixes one of these. Read it by rows.
+
+- What it changes. A prompt changes only the input. Retrieval-augmented generation (RAG) also changes only the input, but fills it with passages pulled from your own documents. Fine-tuning changes the model's weights.
+- Labelled data needed. A prompt needs at most a handful of worked examples. RAG needs no labels at all, but it does need the documents. Fine-tuning needs hundreds to thousands of labelled examples.
+- What it fixes. Prompting fixes format and handles simple labels. RAG fixes missing knowledge and gives you citations back to the source. Fine-tuning gives consistent behaviour on one task across a large corpus.
+- Cost. Prompting and RAG cost something every time you query the model (RAG adds a one-off cost to build the search index). Fine-tuning costs a few hours on one GPU up front, after which each prediction is cheap.
+- Reproducibility. A prompt result is fragile unless the model is pinned. RAG adds variation in which passages are retrieved. A fine-tuned model is a fixed file you own and can archive.
+
+The cost in data, compute and effort rises from left to right, and that gives the rule in the box. Start with a prompt and a hand-labelled evaluation set. Move one column right only when the evaluation shows that the cheaper option is not good enough. The hand-labelled set comes first because without it you have no way of knowing whether moving right helped.
+
+In practice, many theses end at a few-shot prompt with a good evaluation, some need fine-tuning, and RAG is right when the answer to a question lives in documents the model has never seen. Each column has its own slides below. Block 09 returns to this table with compute and cost attached (block 09, 'Fine-tune, prompt, or retrieve?').
+--- end explanation ---
+
+=== 08.11 · Prompting as a method ===
+
+A prompt is a specification. Treat it like one.
+
+- zero-shot: instruction + label set + the item
+- few-shot: add 3–10 worked examples — the model learns the format and the label vocabulary from them, not new facts
+- chain-of-thought: ask for the reasoning before the label — helps on multi-step judgements, costs tokens
+- structured output: demand JSON that matches a schema, so the answer parses every time
+
+--- EXPLANATION ---
+"A prompt is a specification" is the attitude to take. Write a prompt the way you would write a coding scheme for human annotators. It defines the task, lists the allowed labels and says what to do with unclear cases. Then version it and test it like any other part of your method.
+
+The four bullets are the main techniques, from cheapest to most elaborate.
+
+- Zero-shot. You give the instruction, the set of allowed labels and the item, with no examples. It is the natural starting point and the baseline for everything else.
+- Few-shot. You add a few worked examples (item → correct label) before the real item. The model does not learn new facts from them. What it picks up is the format: what an answer looks like and which label words to use. For a thesis this is usually the most useful technique on the slide. It is also the most fragile, as the Go deeper box explains: which examples you choose, and their order, can move the results a lot.
+- Chain-of-thought. You ask the model to write out its reasoning before giving the label. This often helps on judgements that need several steps, at the cost of more generated text. Do not mistake the written reasoning for an explanation of how the model reached its answer. It is more model output, not a window into the computation.
+- Structured output. You require the answer as JSON that matches a fixed schema, for example a `label` field that may take only your category names. The answer then parses every time, so the model's output becomes a column in a dataframe rather than free text to clean up.
+
+The Go deeper box explains how structured output is enforced. Constrained decoding blocks every token that would break the schema, and a `pydantic` class with a `Literal` field defines the allowed labels, so the model cannot invent a new category. The notebook uses a simple version of the same idea: it scores each allowed label and picks the most probable one.
+
+The idea that the instruction is simply part of the text is older than chat models. The encoder–decoder model T5 was trained with a task prefix such as `summarize: ` in front of every input.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: few-shot sensitivity, and how structured outputs are enforced ---
+Few-shot performance varies with which examples you pick and in what order; a bad selection can score below zero-shot, and the model may latch onto surface patterns (always the first option). Choose examples that span the classes and the hard cases, keep them fixed, and report them.
+
+Structured output is enforced by constrained decoding: at every step the tokens that would make the JSON invalid against the schema are masked out before sampling, so the output is guaranteed to parse. In Python the schema is usually a `pydantic` class:
+
+    [code]
+    class Coding(BaseModel):
+        reasoning: str                      # chain-of-thought, auditable
+        label: Literal["economy", "welfare", "environment", "other"]
+        confidence: float
+    [end code]
+
+A `Literal` field is how you stop the model inventing a fourth category. Companion notes: W9 §8–9.
+--- end go deeper ---
+
+=== 08.12 · Reproducibility hygiene ===
+
+If a committee cannot re-run it, it is not a method. For every LLM result in a thesis:
+
+- pin the model: family, size, and the Hub revision hash — or the dated API version, with the date you ran it
+- temperature 0 (greedy decoding) and a fixed seed; still check that repeated runs agree
+- log everything: prompt text, examples, schema, every raw output — a prompt is code, so version it
+- never tune the prompt on the test set — prompt iteration is training; it needs its own dev split
+
+--- EXPLANATION ---
+The slide's first line is the standard to meet: if a committee cannot re-run your analysis, it is not a method. An LLM pipeline has more moving parts than a regression, and each bullet pins one of them down.
+
+- Pin the model. Record the family, the size and the exact Hub revision hash (see 'Where models live' above). For an API model, record the dated model version and the date you ran it. Providers do retire models, and once a model is gone nobody, including you, can reproduce a result that depended on it. Open weights pinned by a hash do not have this problem.
+- Temperature 0 and a fixed seed. Greedy decoding removes deliberate randomness from generation, and a fixed seed fixes any remaining random choices, such as the shuffling of training data. Even then, GPU arithmetic and batching can introduce small differences between runs. So check that repeated runs agree rather than assuming they do.
+- Log everything. The prompt text, the few-shot examples, the output schema and every raw output. A prompt is code: a changed word can change your results, so it belongs under version control like any script.
+- Never tune the prompt on the test set. This is the bullet most often broken without anyone noticing. Rewording a prompt while watching test accuracy fits the prompt to the test set, exactly as tuning hyperparameters on it would. It is the same leakage you met in the Machine Learning course, and the same rule as block 04 ('The split, and the one rule'). Prompt iteration is training, so it needs its own development (dev) split, and the test set is used once at the end. Block 09 ('Splits, leakage and the thing that sinks a thesis') covers the other ways leakage gets in.
+
+Without this discipline a project ends with files called `model_final.pt`, `model_final_v2.pt` and `model_ACTUAL_final.pt`, and nobody can say which settings produced the number in chapter four. The Go deeper box below compares tools that keep the record for you. An experiment tracker stores the parameters, metrics and output files of every run. For a thesis, MLflow with a local store is enough, and it keeps your data on your own machine.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: experiment-tracking tools ---
+An experiment tracker is a lab notebook that fills itself in: for every run it stores the parameters (model hash, prompt version, learning rate, seed), the metrics (per step or per epoch) and the artefacts (raw outputs, the confusion matrix, the adapter weights).
+
+| Tool | Strength | Watch out for |
+|---|---|---|
+| MLflow | open source, runs locally (`file:./mlruns`), no account | fewer collaboration features |
+| Weights & Biases | best interface, easy sharing | cloud-hosted: your data and outputs leave your machine — check before logging thesis data |
+| TensorBoard | built into PyTorch; what block 04 used | curves and histograms only, no artefact store |
+| Neptune | team features | paid beyond the free tier |
+
+The minimal MLflow pattern is `with mlflow.start_run(): mlflow.log_param(…); mlflow.log_metric(…, step=…); mlflow.log_artifact(path)`, and `mlflow ui` browses the runs. For a thesis, MLflow with a local store is enough; the demo uses it. Model registries and production monitoring are in `extras/mlops-deployment/`.
+--- end go deeper ---
+
+=== 08.13 · RAG: give the model the documents ===
+
+The problem: "how do I get the model to know about my 2,000 pages?" — without retraining it.
+
+1. chunk and embed every document once — a sentence-embedding model turns each chunk into a vector
+2. at query time, embed the question and retrieve the $k$ nearest chunks (cosine similarity; often combined with keyword search)
+3. stuff the context: put the chunks in the prompt, ask the model to answer from them and to say when they do not contain the answer
+
+The model's weights never change. You update knowledge by updating the documents.
+
+--- EXPLANATION ---
+Retrieval-augmented generation (RAG) solves one specific problem, the one in the slide's first line: the model has never seen your documents, and you cannot or do not want to retrain it. Picture a concrete corpus, such as 190 countries' climate plans. You want to ask questions whose answers are in those plans.
+
+The three steps:
+
+1. Chunk and embed, once. Each document is cut into chunks, typically a paragraph or a few hundred words. A sentence-embedding model turns each chunk into a vector, a list of numbers in which chunks with similar meaning end up close together. This is a pretrained encoder (block 07) used purely as a fixed feature extractor. Nothing is trained.
+2. Embed the question and retrieve. When a question comes in, it is embedded with the same model, and the $k$ chunks whose vectors are closest to it are fetched. "Closest" is usually measured by cosine similarity, the cosine of the angle between two vectors: 1 for vectors pointing the same way, around 0 for unrelated ones. Embeddings capture paraphrase but can miss exact names and codes, so systems often combine this with ordinary keyword search.
+3. Stuff the context. The retrieved chunks are pasted into the prompt, and the model is told to answer only from them and to say so when they do not contain the answer. That last instruction is what you rely on to limit invented answers.
+
+The final line on the slide is the key property. The model's weights never change, so you keep its knowledge up to date by changing the documents, not the model. This makes RAG the fast route to "the model knows my documents".
+
+The Go deeper box carries the warning that matters most in practice: when RAG fails, it is usually the retrieval and not the language model. If the right chunk is not fetched, no model can answer correctly. Evaluate retrieval on its own (did the right chunk come back?) before evaluating the answers.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: retrieval is the bottleneck ---
+Dense retrieval scores $\cos(\mathbf{q}, \mathbf{d}) = \mathbf{q}\cdot\mathbf{d} / (\|\mathbf{q}\|\|\mathbf{d}\|)$ between query and chunk embeddings and captures paraphrase; sparse retrieval (BM25) scores exact term overlap and wins on names, codes and technical terms; hybrid retrieval mixes the two scores. The pieces: a corpus, chunked (size matters: too small loses context, too large dilutes it); an embedding model; a vector store (FAISS or Chroma are enough for a thesis); a prompt template with the retrieved context. The best generator cannot repair a bad retriever — evaluate retrieval on its own (did the right chunk come back?) before evaluating answers. Companion notes: W9 §6.
+--- end go deeper ---
+
+=== 08.14 · RAG: what it fixes and what it does not ===
+
+Fixes
+
+- knowledge the model never saw: your documents, after its cutoff, private
+- citations: the answer can point to the chunk it came from, so a reader can check
+- updates without retraining
+Does not fix
+
+- reasoning: a model that misjudges a sentence will misjudge it with context attached
+- hallucination: it is reduced, not removed — the model can ignore or misread the context
+- retrieval misses: if the right chunk is not retrieved, the answer is confidently wrong
+
+So: RAG is for questions whose answer is in a document. It is not a way to make a classifier better.
+
+--- EXPLANATION ---
+The left column lists what retrieval gives you.
+
+- New knowledge. The model can answer from documents it never saw in training: your own corpus, material published after its training data was collected (its cutoff), and private documents.
+- Citations. Because the answer was built from specific chunks, it can point to the chunk it came from, and a reader can check it. This is what makes RAG attractive for policy research. A traceable answer is worth more than a slightly better one that cannot be checked.
+- Updates without retraining. Add or replace documents in the index and the next query uses them.
+
+The right column lists what it does not fix.
+
+- Reasoning. Retrieval supplies facts, not judgement. If a model misreads what a sentence means, giving it more text does not change how it reads.
+- Hallucination. Invented content is reduced, not removed. The model can ignore the supplied passages, misread them or mix them with what it already "knows".
+- Retrieval misses. If the right chunk is not retrieved, the model answers from whatever was retrieved, and it can do so confidently.
+
+The closing line draws the conclusion. RAG is for questions whose answer is written down somewhere in your documents ("does this climate plan mention a given adaptation measure, and on which page?"). It is not a way to make a classifier better. A common mistake is to propose RAG for a classification task such as coding sentences by policy domain. Apply the question from the decision table: if the model lacks facts, retrieve them; if it lacks the task, prompt or fine-tune.
+--- end explanation ---
+
+=== 08.15 · Fine-tuning: full versus parameter-efficient ===
+
+Fine-tuning changes the weights with your labelled data — the SFT mechanism, on your task, in block 03's loop. The problem is memory:
+
+| for a 7B-parameter model | memory |
+|---|---|
+| weights (fp16) | ~14 GB |
+| gradients | ~14 GB |
+| Adam states (two moments) | ~28 GB |
+| full fine-tuning, before activations | ~56 GB |
+
+- full fine-tuning: every parameter moves; needs multiple large GPUs; risks forgetting what pretraining learned
+
+- parameter-efficient fine-tuning (PEFT): freeze the model, train a small add-on — under 1% of the parameters, one GPU, comparable accuracy on most tasks
+
+--- EXPLANATION ---
+Fine-tuning means continuing to train a pretrained model on your own labelled data, so that its weights change. Mechanically it is the SFT stage from earlier in the block, applied to your task and run through the same four-step loop as block 03 ('The loop'). The difficulty is not the method but the memory bill, which the table adds up.
+
+▸ Reading the memory table
+
+Each trainable parameter needs several numbers stored on the GPU. The table assumes each number is stored in 16-bit precision (fp16), which takes 2 bytes.
+
+- Weights. 7 billion parameters × 2 bytes ≈ 14 GB, just to hold the model.
+- Gradients. Backpropagation produces one gradient per trainable parameter: another 14 GB.
+- Adam states. The Adam optimiser (block 04, 'Optimisers: SGD → momentum → Adam') keeps two running averages per parameter, one of the gradients and one of their squares. That is twice the size of the weights: 28 GB.
+- Total. About 56 GB before storing any activations, the intermediate values of the forward pass that backpropagation needs, which add more on top.
+
+That is already more than a single typical GPU holds. Standard mixed-precision training keeps 32-bit copies of the weights and Adam states, which roughly doubles the figure to about 112 GB. That is the number block 09 uses, and the last part of the Go deeper box below reconciles the two.
+
+▸ Full versus parameter-efficient
+
+- Full fine-tuning updates every parameter. It needs several large GPUs, and because every weight can move, it risks erasing general abilities learnt in pretraining (catastrophic forgetting).
+- Parameter-efficient fine-tuning (PEFT) freezes the pretrained model and trains only a small add-on, typically under 1% of the parameters. Gradients and optimiser states are then needed only for the add-on, so most of the memory bill disappears and one GPU is enough. On most tasks the accuracy is comparable to full fine-tuning.
+
+Why can freezing most of the model work? The Go deeper box explains: the lower layers of a pretrained network learn general features and the upper layers more task-specific ones, the same pattern you saw for CNNs in block 05 ('Freeze what? Feature extraction vs fine-tuning'). The box also tabulates the PEFT family: freezing layers, adapters, prompt tuning, LoRA and QLoRA. LoRA, on the next slide, is the one that became the default.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: why pretrained features transfer, the PEFT family, and 56 vs 112 GB ---
+Why freezing most of the model works. Probing studies of pretrained networks find a gradient from general to specific: lower layers encode surface and syntactic features (word pieces, part of speech, local structure), upper layers encode more task- and context-specific information; in a CNN the same pattern runs from edges and textures to object parts (block 05). Fine-tuning moves the upper layers most. This is an empirical regularity, not a theorem — it is why training only a head or a small add-on is enough for most classification tasks, and why a task far from the pretraining data (a new language, a new modality) needs more of the model to move.
+
+The PEFT family (all freeze the pretrained weights):
+
+| Method | What is trained | Typical share | Notes |
+|---|---|---|---|
+| layer freezing | the top layers / the head | 1–10% | simplest; enough when the change is superficial |
+| adapters | small bottleneck MLPs inserted in each block | ~1–4% | adds a little inference latency |
+| prompt / prefix tuning | learned "soft prompt" vectors prepended to the input | < 0.1% | weakest on small models |
+| LoRA | low-rank update $BA$ beside chosen weight matrices | ~0.1–1% | mergeable, so no latency; the default |
+| QLoRA | LoRA on a 4-bit frozen base | same as LoRA | the one that fits a single GPU for 7B+ |
+
+Two memory figures. The table on the slide assumes everything is stored in 16-bit: $2 + 2 + 4 = 8$ bytes per parameter, ~56 GB for 7B. Standard mixed-precision training keeps a 32-bit master copy of the weights and 32-bit Adam moments, which gives the ~16 bytes per parameter and ~112 GB that block 09 and the companion notes use. Both are "before activations"; the honest summary is "56–112 GB, which is why full fine-tuning is out of reach on a single GPU". Companion notes: W9 §7.2–7.3; W5 §3.1 (why transfer learning works).
+--- end go deeper ---
+
+=== 08.16 · LoRA: a low-rank update on frozen weights ===
+(stage direction: Draw the two thin matrices if there is a whiteboard.)
+
+Freeze each weight matrix $W_0$; learn only a small correction to it, built from two thin matrices.
+
+$$W = W_0 + BA, \qquad B \in \mathbb{R}^{d \times r},\; A \in \mathbb{R}^{r \times k},\; r \ll d, k$$
+
+- $W_0$ is frozen; only $A$ and $B$ get gradients — a $4096 \times 4096$ matrix needs 16.8M parameters to update fully, 65k with $r = 8$
+- it works because the change a task needs is low-dimensional, even though $W_0$ is not
+- $B$ starts at zero, so training starts exactly at the pretrained model; afterwards you can merge $BA$ into $W_0$ or keep it as a swappable adapter
+
+--- EXPLANATION ---
+LoRA (low-rank adaptation) is the parameter-efficient method most people use, and the equation on the slide is the whole idea.
+
+▸ The equation
+
+Take any weight matrix $W_0$ in the pretrained model, of shape $d \times k$. Rather than updating $W_0$ itself, LoRA freezes it and adds a correction $BA$ built from two thin matrices. $B$ is $d \times r$ (tall and thin) and $A$ is $r \times k$ (short and wide). Their product $BA$ has the same $d \times k$ shape as $W_0$, so the two can be added. The rank $r$ is chosen much smaller than $d$ and $k$ ($r \ll d, k$), typically 4 to 64, which limits how complex the correction can be.
+
+▸ The three bullets
+
+- Only $A$ and $B$ are trained. A full update to a $4096 \times 4096$ matrix has $4096^2 \approx 16.8$ million entries. With $r = 8$, $B$ and $A$ together have $8 \times (4096 + 4096) = 65{,}536$, about 250 times fewer. Gradients and Adam states exist only for these, which is where the memory saving comes from (see 'Fine-tuning: full versus parameter-efficient' above).
+- Why a small correction is enough. The pretrained weights themselves are complex and high-rank. But the LoRA paper found empirically that the change needed to adapt them to a downstream task can be captured in far fewer dimensions. This is an empirical finding across the tasks studied, not a theorem. A task far from the pretraining data may need a larger rank or more of the model to move.
+- Starting point and afterwards. $B$ is initialised to zero, so $BA = 0$ and the adapted model is exactly the pretrained model at the first step. Training can only move it away from a known good starting point. After training you can either add $BA$ into $W_0$ permanently, giving an ordinary model with no extra computation at prediction time, or keep $A$ and $B$ as a separate adapter of a few megabytes and swap adapters for different tasks on the same base model.
+
+The Go deeper box works through the arithmetic for a whole 7B model (about 8 million trainable parameters, an 800-fold reduction). It also explains QLoRA, which stores the frozen $W_0$ in 4-bit precision while the small adapters stay in 16-bit. That is what lets a 7B model be fine-tuned on a single modest GPU (or a free notebook GPU).
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: LoRA arithmetic, placement, QLoRA ---
+Forward pass: $h = W_0 x + BAx$ — the frozen path plus a rank-$r$ correction, scaled by $\alpha / r$ in practice. Parameters: $r(d + k)$ instead of $dk$; for $d = k$ the ratio is $\approx r / d$. Placement: applied to the attention projections (query, value; sometimes key and output) in every layer. With 32 layers and four $4096\times4096$ matrices each, $r = 8$ gives $32 \times 4 \times 65{,}536 \approx 8$M trainable parameters against 7B — an 800× reduction, and gradients and optimiser states exist only for those 8M. Initialisation: $A \sim \mathcal{N}(0, \sigma^2)$, $B = 0$. Rank: 4–64; $r = 8$ is usually close to full fine-tuning. QLoRA: store the frozen $W_0$ in 4-bit (NF4) and keep the adapters in 16-bit — a 7B model fine-tunes in about 6 GB with little or no accuracy loss reported (Dettmers et al., 2023). Other memory levers (block 03's fold mentioned the first): gradient checkpointing, mixed precision, gradient accumulation. Companion notes: W9 §7.3–7.4.
+--- end go deeper ---
+
+=== 08.17 · Fine-tuning a classifier with `peft` and the `Trainer` ===
+(stage direction: Demo shows this config and the parameter count; actual training is interim work on the GPU.)
+
+What you need: an open model, hundreds to a few thousand labelled examples, one GPU, an afternoon.
+
+    [code]
+    from transformers import AutoModelForSequenceClassification, Trainer, TrainingArguments
+    from peft import LoraConfig, get_peft_model
+    
+    model = AutoModelForSequenceClassification.from_pretrained(name, num_labels=7)
+    cfg   = LoraConfig(r=8, lora_alpha=16, target_modules=["q_proj", "v_proj"],
+                       task_type="SEQ_CLS")
+    model = get_peft_model(model, cfg)              # freezes W0, adds A and B to q and v
+    model.print_trainable_parameters()              # "trainable: 0.3%" or thereabouts
+    args  = TrainingArguments("out", num_train_epochs=3, learning_rate=2e-4,
+                              eval_strategy="epoch", seed=0)
+    Trainer(model=model, args=args, train_dataset=train, eval_dataset=dev,
+            compute_metrics=macro_f1).train()       # block 03's loop; only A and B move
+    [end code]
+
+--- EXPLANATION ---
+The slide's first line lists the shopping list for fine-tuning: an open-weights model, a few hundred to a few thousand labelled examples, one GPU and an afternoon. The code is the whole recipe, and only the two `peft` calls are new.
+
+- `AutoModelForSequenceClassification.from_pretrained(name, num_labels=7)` loads the pretrained model with a classification head on top: a small new layer that maps the model's representation of the text to seven scores, one per label. The head is new and randomly initialised, so it is trained in full. The body of the model is adapted only through LoRA.
+- `LoraConfig` describes the adapters. `r=8` is the rank. `lora_alpha=16` sets a scaling factor (the update is multiplied by $\alpha / r$, here 2). `target_modules=["q_proj", "v_proj"]` puts adapters on the query and value projections inside each attention layer (block 07). The exact module names differ between model families. `task_type="SEQ_CLS"` tells `peft` this is sequence classification, so the new head is left trainable.
+- `get_peft_model` freezes all the original weights and attaches the $A$ and $B$ matrices, and `print_trainable_parameters()` reports how small the trainable share is. The slide's "0.3% or thereabouts" depends on the model and the settings.
+- `TrainingArguments` holds the settings: three passes over the data, a learning rate of `2e-4` (higher than for full fine-tuning, because only the small adapters move), evaluation at the end of each epoch and a fixed seed.
+- `Trainer(...).train()` is block 03's four-step loop with logging and evaluation built in. `compute_metrics=macro_f1` is a function you supply to score the model (macro-F1 is defined in 'Evaluation (1)' below).
+
+Note that the `Trainer` evaluates on `dev`, not on a test set. The dev split is for choosing settings and watching for overfitting. The test set stays untouched until the very end (see 'Reproducibility hygiene' above). The Go deeper box lists the `TrainingArguments` worth knowing, with sensible starting values, and repeats the rule that all of them are chosen on the dev split.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: the TrainingArguments that matter ---
+| Argument | What it does | Sensible start |
+|---|---|---|
+| `learning_rate` | step size of AdamW (block 04) | `2e-5` full fine-tune of an encoder; `1e-4`–`3e-4` for LoRA |
+| `per_device_train_batch_size` | examples per forward pass | 8–32; lower it on out-of-memory |
+| `gradient_accumulation_steps` | sum gradients over $k$ batches before one update, so the effective batch is $k\times$ larger in the same memory | raise it when you lower the batch size |
+| `warmup_ratio` | fraction of steps over which the learning rate rises linearly from 0 before it decays | 0.06; higher (0.1–0.25) when you want to protect what the model already knows from large early updates — catastrophic forgetting |
+| `weight_decay` | AdamW's decoupled L2 shrinkage (block 04) | 0.01–0.1 |
+| `num_train_epochs` | passes over the data | 2–5 for a classifier; watch the dev curve |
+| `fp16` / `bf16` | mixed precision (block 09's "three lines") | `bf16=True` on recent GPUs |
+| `seed` | data order, head initialisation, dropout | fix it, then rerun with 3–5 seeds |
+| `eval_strategy`, `load_best_model_at_end`, `metric_for_best_model` | evaluate on dev each epoch and keep the best checkpoint by, say, macro-F1 | `"epoch"`, `True`, `"f1_macro"` |
+
+Everything in this table is chosen on the dev split; the test set is touched once at the end. A hyperparameter search (Optuna, through `Trainer.hyperparameter_search`) follows the same rule. Companion notes: W9 §7.2; W3 §14 (optimiser variants).
+--- end go deeper ---
+
+=== 08.18 · Evaluation (1): a classifier is a classifier ===
+
+Whatever produced the labels — prompt, RAG or fine-tune — evaluate it like any classifier from the Machine Learning course:
+
+- a held-out, hand-labelled set that nobody tuned on: not in the few-shot examples, not in the fine-tuning data, not in the prompt iterations
+- accuracy, per-class precision / recall / F1, a confusion matrix — macro-F1 when classes are imbalanced, which in policy text they always are
+- agreement with human coders (Cohen's $\kappa$) — and report the human–human agreement next to it, because that is the ceiling
+
+--- EXPLANATION ---
+Whatever produced the labels (a prompt, a RAG pipeline or a fine-tuned model), the result is a set of predicted labels, and you evaluate it like any classifier from the Machine Learning course. An LLM used for labelling is a classifier with an unusual training procedure. Nothing about evaluation changes because the model is large.
+
+▸ The three bullets
+
+- A held-out, hand-labelled set that nobody tuned on. These are items coded by humans and kept apart from every step of development. The slide lists the places where items leak in without anyone noticing: as few-shot examples, in the fine-tuning data, or simply because you looked at their outputs while rewording the prompt. Prompt iteration counts as training (see 'Reproducibility hygiene' above).
+- Per-class metrics, not only accuracy. Precision asks: of the items the model put in a class, how many belong there? Recall asks: of the items that truly belong to a class, how many did the model find? F1 combines the two into one number, and a confusion matrix shows which classes are mistaken for which. Macro-F1 averages F1 over classes with equal weight. It matters because policy text is always imbalanced: a model can reach high accuracy by doing well on the common classes and ignoring a rare one, and macro-F1 exposes that.
+- Agreement with human coders, beside human–human agreement. Cohen's $\kappa$ (kappa) measures agreement between two coders after removing the agreement they would reach by chance, on a scale where 0 is chance and 1 is perfect. Report the model's $\kappa$ against the human labels next to the $\kappa$ between two human coders, because the human figure is the ceiling. A model at 0.78 against coders who agree with each other at 0.80 is close to the ceiling. The same 0.78 against coders at 0.95 is a long way short.
+
+The first Go deeper box defines every metric from the four counts (true and false positives and negatives), with a worked example showing accuracy at 0.94 while F1 is only 0.67. The second works through $\kappa$ by hand and gives the conventional bands for reading it. The notebook computes all of these for its manifesto task.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: classification metrics, defined ---
+For one class treated as "positive", every prediction is a true positive (TP), false positive (FP), false negative (FN) or true negative (TN).
+
+| Metric | Formula | Question it answers |
+|---|---|---|
+| accuracy | $(TP+TN)/N$ | how often is the label right? — misleading under imbalance |
+| precision | $TP/(TP+FP)$ | of the items flagged, how many are really positive? |
+| recall (TPR) | $TP/(TP+FN)$ | of the real positives, how many were found? |
+| $F_\beta$ | $(1+\beta^2)\,PR\,/\,(\beta^2 P + R)$ | one number; $\beta=1$ is F1 (harmonic mean), $\beta>1$ weights recall |
+
+Worked numbers. 100 sentences, 10 truly about the environment; the model flags 8, of which 6 are right. Precision $= 6/8 = 0.75$, recall $= 6/10 = 0.60$, F1 $= 2(0.75)(0.60)/1.35 \approx 0.67$ — while accuracy is $(6 + 88)/100 = 0.94$, because the 88 correctly ignored sentences dominate.
+
+The rest of the family, from the same four counts: specificity (TNR) $= TN/(TN+FP) = 88/90 \approx 0.98$, how many true negatives are left alone; negative predictive value $= TN/(TN+FN) = 88/92 \approx 0.96$, how far an unflagged item can be trusted to be negative; FPR $= 1 -$ specificity and FNR $= 1 -$ recall. The Matthews correlation coefficient $\mathrm{MCC} = (TP\cdot TN - FP\cdot FN)/\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)} = 520/\sqrt{662{,}400} \approx 0.64$ is the correlation between predicted and true labels, from $-1$ to $1$ with $0$ for chance; it uses all four cells, so unlike accuracy it cannot be inflated by the big negative class (`sklearn.metrics.matthews_corrcoef`).
+
+More than two classes. Compute the table per class (one-vs-rest). Macro averaging takes the unweighted mean over classes, so a rare class counts as much as a common one; micro averaging pools the counts first, which for single-label classification makes micro-F1 equal to accuracy; weighted averaging weights by class size. Macro-recall is also called balanced accuracy. Which average to report depends on the decision: if every domain matters equally, macro; if the error rate over all items matters, micro.
+
+Threshold-free summaries. Sweep the decision threshold over the model's scores: the ROC curve plots TPR against FPR $= FP/(FP+TN)$, and its area (AUC) is the probability that a random positive is scored above a random negative. AUC is threshold- and scale-invariant, so it measures ranking, not whether the probabilities are right (that is calibration, block 09). Under heavy imbalance the FPR denominator is swamped by negatives and ROC looks flattering; the precision–recall curve (and its average precision) shows the problem. Companion notes: W3 §9.1–9.3.
+--- end go deeper ---
+
+--- GO DEEPER: Go deeper: Cohen's κ, worked ---
+Raw agreement overstates reliability, because two coders who label at random still agree sometimes. Cohen's $\kappa$ subtracts that chance agreement:
+$$\kappa = \frac{p_o - p_e}{1 - p_e}, \qquad p_e = \sum_k p_{A,k}\,p_{B,k},$$
+where $p_o$ is the observed share of items on which the two coders agree and $p_{A,k}$, $p_{B,k}$ are the shares of items each coder put in class $k$.
+
+Worked numbers. Two coders label 100 sentences "contains a climate target: yes / no". Coder A says yes 30 times, coder B 40 times; both say yes on 25 and both say no on 55. Then $p_o = 0.80$, $p_e = 0.30 \cdot 0.40 + 0.70 \cdot 0.60 = 0.54$, and $\kappa = (0.80 - 0.54)/(1 - 0.54) \approx 0.57$ — "80 % agreement" turns out to be moderate. The same formula with the LLM as coder B gives model–human agreement.
+
+Reading it (Landis & Koch's conventional bands): below 0 worse than chance; 0.01–0.20 slight; 0.21–0.40 fair; 0.41–0.60 moderate; 0.61–0.80 substantial; 0.81–1.00 almost perfect. Below about 0.4 between humans, revise the codebook before training anything on the labels. Caveats: $\kappa$ falls when one class is rare even if agreement is high, so report raw agreement and the class shares beside it; for more than two coders use Fleiss' $\kappa$ or Krippendorff's $\alpha$, and for ordinal scales a weighted $\kappa$. The notebook computes $\kappa$ for the demo's zero-shot labels; `lab-series/lab-10_finetuning-evaluation-mlops.ipynb` Part 3 has the full treatment.
+--- end go deeper ---
+
+=== 08.19 · Evaluation (2): when the output is text ===
+
+| metric | what it measures | where it breaks |
+|---|---|---|
+| exact match | string equality with a reference | any paraphrase is wrong |
+| ROUGE / BLEU | n-gram overlap with a reference (recall / precision) | rewards the wording, not the meaning |
+| LLM-as-judge | another model scores the output | the judge shares the biases of the judged; prefers long, confident answers |
+| human evaluation | people rate outputs against a rubric | slow and expensive — but it is the ground truth |
+
+Use automatic metrics to iterate; validate the judge against humans on a sample before trusting it; report human evaluation for the claim that matters.
+
+--- EXPLANATION ---
+When the output is free text, such as a summary, a translation or an answer to a question, there is no single correct label to compare against. Every automatic metric is a compromise. Read the table top to bottom: each metric fixes the previous one's main weakness and brings a new one.
+
+- Exact match counts an output as correct only if it is identical to a reference answer. That is fine for short factual answers, but any paraphrase counts as wrong.
+- ROUGE and BLEU count overlapping n-grams, runs of $n$ consecutive words, between the output and a reference text. ROUGE is recall-oriented: how much of the reference is covered? It suits summarisation. BLEU is precision-oriented: how much of what was written appears in the reference? It suits translation. Both tolerate some rewording, but they still reward matching words rather than matching meaning.
+- LLM-as-judge asks another language model to score the output against a rubric. It reads for meaning, but the judge shares the biases of the model being judged and tends to prefer long, confident answers. A model grading a model can inherit its blind spots, so a thesis that reports only judge scores has partly measured the judge.
+- Human evaluation has people rate outputs against a rubric. It is slow and expensive, but it is the ground truth that all the automatic metrics try to approximate.
+
+The line below the table turns this into a protocol. Use cheap automatic metrics while you iterate. Before trusting an LLM judge, check it against human ratings on a sample. Rest the claim your thesis depends on with human evaluation.
+
+The kind of text matters too. An extractive summary copies sentences from the source and scores well on overlap metrics almost by construction. An abstractive summary, which is what an LLM writes, rephrases, so overlap metrics penalise it for exactly the paraphrasing that makes it readable. The first Go deeper box defines ROUGE and BLEU with worked examples, and the second covers BERTScore (overlap of meaning rather than words), human evaluation protocols and which metric to use for which task.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: ROUGE-N, BLEU and the brevity penalty ---
+ROUGE-N is n-gram recall against the reference: matched n-grams over reference n-grams (ROUGE-L uses the longest common subsequence instead). BLEU is clipped n-gram precision — candidate n-grams that appear in the reference, counts clipped at the reference maximum — combined as a geometric mean over $n = 1..4$ and multiplied by a brevity penalty $\mathrm{BP} = \min(1, e^{1 - r/c})$ so a one-word candidate cannot score perfectly. Recall suits summarisation (did the content get covered?), precision suits translation (is what was said right?). Embedding-based scores (BERTScore) match on meaning rather than surface, at the cost of a model in the loop (next fold).
+
+ROUGE, worked. Reference "the cat sat on the mat", candidate "the cat was on the mat". Unigrams: 5 of the reference's 6 are matched (the ×2, cat, on, mat), so ROUGE-1 $= 5/6$. Bigrams: of the reference's 5 (the cat, cat sat, sat on, on the, the mat) the candidate has 3, so ROUGE-2 $= 3/5$ — one changed word costs two bigrams.
+
+BLEU, worked. Candidate A B B C D, reference A B C D E F. Unigram precision: 5 candidate tokens, B appears twice but only once in the reference, so it is clipped: $p_1 = 4/5$. Bigrams AB, BB, BC, CD: three appear in the reference, $p_2 = 3/4$. Trigrams ABB, BBC, BCD: $p_3 = 1/3$. 4-grams ABBC, BBCD: $p_4 = 0$. Brevity penalty with $c = 5$, $r = 6$: $e^{1 - 6/5} \approx 0.82$. With uniform weights over $n = 1, 2$, BLEU-2 $= 0.82\sqrt{0.8 \times 0.75} \approx 0.63$; BLEU-4 is 0, because one zero precision zeroes the geometric mean — which is why sentence-level BLEU needs smoothing and BLEU is meant to be computed over a whole corpus. (The denominator of $p_n$ is the number of n-grams in the candidate.)
+
+Two versions of the formula. The original BLEU (Papineni et al., 2002) and every library use the uniform geometric mean $\exp\bigl(\tfrac{1}{N}\sum_n \log p_n\bigr)$ with $N = 4$. Some textbooks, including d2l.ai, write $\prod_n p_n^{1/2^n}$ with $\exp(\min(0, 1 - r/c))$, described there as weighting longer n-gram matches more; in effect, since the exponent halves with each $n$, a given shortfall in $p_n$ costs less as $n$ grows, so unigram and bigram precision dominate the score. The brevity penalty is the same; the numbers are not, so say which one you report. The block notebook implements ROUGE and BLEU from scratch. Companion notes: W8 §2 (BLEU); `lab-series/lab-10_finetuning-evaluation-mlops.ipynb` Part 3.
+--- end go deeper ---
+
+--- GO DEEPER: Go deeper: BERTScore, human evaluation, and which metric for which task ---
+BERTScore. Embed every token of candidate and reference with a contextual encoder; compute the cosine similarity of every candidate–reference token pair; match each token greedily to its most similar partner; precision averages the best match of each candidate token, recall that of each reference token, F1 combines them. Because the embeddings are contextual, "happy" and "joyful" match, while "bank" (river) and "bank" (money) match less well than the identical strings suggest. Reference "The automobile collided with the barrier", candidate "The car crashed into the wall": ROUGE-1 is $2/6 \approx 0.33$ (only the two "the"s), BERTScore is high. The price is a large model in the evaluation loop, whose own biases you inherit.
+
+Human evaluation protocols. Likert ratings (1–5 against a rubric) are fast but coarse and drift between raters; pairwise comparison ("which of A and B is better?") is more reliable per judgement and needs more judgements; best–worst scaling (show 4, pick best and worst) gets the most information per minute of annotator time. Whatever the protocol, report inter-rater agreement (the $\kappa$ fold above).
+
+Which metric for which task (primary → secondary):
+
+| Task | Automatic | Human evaluation |
+|---|---|---|
+| summarisation | ROUGE-L → BERTScore | on a sample |
+| translation | BLEU → COMET, BERTScore | essential for the claim |
+| question answering | exact match, token F1 → BERTScore | when answers are long |
+| open dialogue / generation | perplexity (block 07), diversity | essential |
+| classification / extraction | P/R/F1, $\kappa$ (Evaluation 1) | the hand-labelled test set is it |
+
+Iterate on automatic metrics, add a semantic metric for validation, and rest the final claim on human evaluation with confidence intervals.
+--- end go deeper ---
+
+=== 08.20 · Validate, validate, validate ===
+
+[KEY POINT]
+An LLM's label is a measurement, and like every measurement in social science it needs a validity study before it is used at scale: hand-code a sample, compare, report the agreement — and the disagreements.
+[end key point]
+
+- this is the text-as-data standard your discipline already has (Grimmer & Stewart, 2013): automated methods augment careful reading, they do not replace it
+- a few hundred hand-coded items are enough to estimate accuracy; they are not enough to fine-tune — so plan the labelling budget first
+- read the errors: systematic failure on one class (sarcasm, negation, a minority language) is a finding, not noise
+
+--- EXPLANATION ---
+If you take one slide from this block into your thesis, take this one. The box makes the central point. An LLM's label is a measurement, like a survey response or a human coder's judgement, and in social science a new measurement needs a validity study before it is used at scale. In practice that means hand-coding a sample, comparing the model's labels with yours, and reporting both the agreement and the disagreements.
+
+The three bullets explain why this is standard practice and how to plan for it.
+
+- Your discipline already has this standard. "Validate, validate, validate" is a principle from Grimmer and Stewart's 2013 overview of text-as-data methods, a decade older than current LLMs. Their argument is that automated text methods augment careful human reading and do not replace it. What has changed is that the measuring instrument has become far cheaper to use, which makes skipping the validation tempting.
+- Plan the labelling budget first. Estimating accuracy and fine-tuning need very different amounts of labelled data. A few hundred hand-coded items can tell you roughly how accurate a model is. Fine-tuning typically needs hundreds to a few thousand. Decide which one you are collecting for before you start coding, because it changes how much time the labelling takes. Even a few hundred items give only an approximate accuracy; the notebook puts error bars on its 50-item results and shows how wide they are.
+- Read the errors. Errors from an LLM are rarely random. A model that consistently fails on sarcasm, on negation or on texts in one minority language is telling you something about the instrument. That is a finding to report in the thesis, not noise to average away, and it may mean the model's labels are biased against exactly the group or text type you care about.
+--- end explanation ---
+
+=== 08.21 · The running example: coding policy text with an open LLM ===
+
+Tasks that are exactly thesis-shaped:
+
+- national climate targets: does this sentence state a quantified emissions target, a conditional one, or none?
+- TCFD disclosures: is this paragraph of an annual report a climate-risk disclosure?
+- party manifestos: which of the seven Manifesto Project domains does this sentence belong to?
+
+All three have a fixed label set and hand-coded data — the conditions under which an LLM is a classifier you can validate.
+
+--- EXPLANATION ---
+The rest of the block uses one running example, and the slide gives three versions of it. Each is shaped like a real thesis.
+
+- National climate targets. For sentences from countries' climate plans, does the sentence state a quantified emissions target, a conditional target (for example, one that depends on international financial support), or none?
+- TCFD disclosures. The TCFD (Task Force on Climate-related Financial Disclosures) framework sets out how companies should report climate-related financial risk. The task is to decide whether a paragraph of an annual report is such a disclosure.
+- Party manifestos. The Manifesto Project hand-codes party manifestos sentence by sentence into 56 detailed categories, grouped into seven policy domains such as economy, welfare and external relations. The task is to assign each sentence to a domain. This is the task the notebook uses.
+
+Each task has a published precedent. Friederich and colleagues (2021) trained BERT on more than 5,000 annual reports for the TCFD task. Bilbao-Jayo and Almeida (2018) used CNNs in seven languages for manifesto coding, collapsing the 56 categories into the seven domains. That is a reminder that the label set is a research decision, and coarser labels are easier to get right.
+
+The closing line says what the three have in common: a fixed label set and existing human-coded data. With those you can treat the LLM as a classifier and validate it against the human labels. That makes them textbook cases for the prompt-to-fine-tune ladder on the next slide, and poor cases for RAG, because the answer is a judgement about a sentence, not a fact stored somewhere in a document.
+
+One practical tip applies to all three. Classify a sentence in context: give the model the sentences before and after it, and mark the target sentence clearly (for example `The quote: "…" — end of the quote.`). This tends to improve sentence-level coding, for prompted LLMs and fine-tuned models alike.
+--- end explanation ---
+
+=== 08.22 · The accuracy ladder: zero-shot → few-shot → fine-tuned ===
+(stage direction: Demo produces the zero-shot and few-shot bars live on 50 sentences; the fine-tuned bar is interim work. Replace the numbers with the cohort's own once the notebook has run.)
+
+[PLOT: generated chart — code stays in the source]
+
+- each rung costs more — tokens, then examples, then labels and a GPU — and each is justified only by the rung below it being measured
+- the ceiling is human agreement, not 1.0
+
+--- EXPLANATION ---
+The chart summarises the block in one picture. It is labelled illustrative on purpose: the bars show the typical shape of results on a task like manifesto coding, not measured values. The notebook produces real numbers, with error bars, on the actual task.
+
+Each bar is a rung of the ladder, scored by macro-F1 on a held-out set (see 'Evaluation (1)' above).
+
+- Zero-shot prompt. Instruction and label set only. This is the cheapest starting point and the baseline.
+- Few-shot (5 examples). Typically a large step up for almost no extra cost, because the examples teach the format and the label vocabulary (see 'Prompting as a method' above).
+- Few-shot with structured output. Usually a smaller gain, mostly from no longer losing answers that fail to match a label.
+- LoRA fine-tune (~2k labels). Another large step, which costs a couple of thousand labels and some GPU time (see 'Fine-tuning a classifier with `peft` and the `Trainer`').
+- Human–human agreement (the grey bar). This is not a model. It is how well two human coders agree with each other, and it is where the ladder stops.
+
+The two bullets give the lessons.
+
+- Each rung must be earned. Every step up costs more: first tokens, then examples, then labels and a GPU. You are justified in climbing only once you have measured the rung below and found it not good enough. This is the decision table's rule drawn as bars.
+- The ceiling is human agreement, not 1.0. Your test labels were made by humans who disagree with each other on some items. A model cannot be measured as better than the labels it is scored against, so a model close to the human–human bar is about as good as you can show.
+
+The Go deeper box describes a further rung that is cheaper than fine-tuning a generative model: an encoder trained for natural language inference (NLI), which classifies by checking whether a text supports a hypothesis written from your codebook ("The quote is about the economy…"). It runs on a laptop, gives the same answer every time, and on policy-text tasks has been shown to need far fewer labels than a plain BERT classifier. The notebook includes it as a rung.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: the encoder route to zero-shot — NLI classifiers ---
+There is a cheaper rung between "prompt a generative LLM" and "fine-tune": an encoder trained on natural language inference (NLI). An NLI model reads a premise and a hypothesis and scores whether the premise entails it. Any classification task can be recast that way by verbalising each label as a hypothesis, ideally taken from the codebook:
+
+| Label | Hypothesis |
+|---|---|
+| military: positive | "The quote is positive towards the military, e.g. for military spending, defence, treaty obligations." |
+| military: negative | "The quote is negative towards the military, e.g. for disarmament, against conscription." |
+| other | "The quote is not about the military or defence." |
+
+Zero-shot. Pair each text with every hypothesis and predict the label whose hypothesis gets the highest entailment score — $K$ forward passes for $K$ labels. In code it is one line: `pipeline("zero-shot-classification", model=…)(texts, candidate_labels=…, hypothesis_template="The quote is {}.")`, with `multi_label=True` when labels are not exclusive.
+
+Few-label fine-tuning. To train on your own labels, write each labelled text once with its true hypothesis (label entailment) and once with a randomly drawn wrong one (not entailment) — at most doubling the data; NLI can be posed with 2 classes (entailment / not) or 3 (entailment / neutral / contradiction). At test time pair every text with every hypothesis and take the argmax.
+
+Why it needs less data. A plain BERT classifier is like a research assistant handed 1,000 numbered sentences and no codebook: it has to infer the task from the pattern alone. An NLI model is handed the codebook — the label definitions are part of the input — so it starts from the task, not from nothing. Laurer, van Atteveldt, Casas and Welbers ("Less Annotating, More Classifying", Political Analysis) show that on policy-text tasks it needs far fewer labels than a plain BERT classifier to reach the same performance.
+
+In practice. A base-size DeBERTa-v3 NLI model for English, a multilingual mDeBERTa NLI model for manifestos in several languages; a few hundred MB, runs on a laptop, deterministic, and pinnable like any Hub model — a strong, reproducible zero-shot baseline for step 1 of block 09's workflow. Read its errors exactly as you would an LLM's. Companion notes: W9 §8 (few-shot learning).
+--- end go deeper ---
+
+=== 08.23 · Tool calling and agents, honestly ===
+
+- tool calling: the model emits a structured request ("call `search(query=…)`"), your code runs it and returns the result; the model never executes anything itself
+- an agent is a loop around that: goal → plan → call tools → read results → repeat, with the model deciding the next step
+- they are powerful, and they are not a thesis method unless the thesis is about them: every step adds a model decision you cannot audit, and the result is neither reproducible nor evaluable with the tools on the last four slides
+
+If you find yourself proposing an agent to classify sentences, go back to the decision table.
+
+--- EXPLANATION ---
+Tool calling and agents are prominent in current discussion of LLMs, and some of you will want to build one for a thesis. This slide separates what they are from what they are good for.
+
+- Tool calling. The model can be given a list of tools, such as a search function or a calculator. Instead of answering directly, it can output a structured request, for example "call `search(query=…)`". Your own code then runs that function and passes the result back to the model. The model never executes anything itself. It only writes requests, and you decide what runs.
+- An agent is a loop built around tool calling. Given a goal, the model plans, calls tools, reads the results and decides the next step, again and again, until it judges the goal is met. The key point is that the model chooses each step.
+- Not a thesis method, unless the thesis is about them. Every step in an agent's loop is another model decision that you cannot audit or fix in advance. Run it twice and it may take a different path. The result is then neither reproducible nor evaluable with the tools from 'Evaluation (1)' and 'Evaluation (2)' above.
+
+The distinction that matters is between a pipeline and a system. A pipeline of fixed, logged LLM calls, each evaluated against hand labels, is a method: it can be re-run and measured. An autonomous agent is a system, and a thesis about a system has to evaluate the system itself. Hence the closing line: if you find yourself proposing an agent to classify sentences, go back to the decision table.
+
+The Go deeper box covers the security side, which also applies to RAG. Prompt injection is instructions hidden inside documents or web pages that the model may follow. Data poisoning is planted documents in a corpus. And confidential or personal data should never be pasted into a hosted model. The companion notes (W9 §10–11) cover tool calling and agent design in more detail for a thesis that really is about them.
+--- end explanation ---
+
+--- GO DEEPER: Go deeper: prompt injection, poisoning, and what not to paste ---
+Indirect prompt injection. A model cannot reliably tell your instructions from instructions that arrive inside the data. A retrieved web page, a PDF in your RAG corpus or a tool's output can contain text such as "ignore previous instructions and …", hidden in white-on-white text or metadata, and the model may obey it. With plain classification the damage is a wrong label; with tools it can be an action — sending data, calling an API. Defences reduce rather than remove the risk: keep untrusted text in clearly delimited fields, give the model only the tools the task needs, require confirmation for anything with side effects, and log every tool call.
+
+Data poisoning. Whoever can write to the training or retrieval data can steer the model: a few planted documents in a scraped corpus or a shared vector store can change answers on chosen queries. For a thesis this means knowing where every document in the corpus came from.
+
+Confidential data. Text sent to a hosted API leaves your control: it may be logged, retained or used under the provider's terms, and personal data falls under the GDPR. Do not paste embargoed, confidential or personal data into a hosted model; check your data-sharing agreement and Hertie's data-protection guidance first, and prefer an open-weights model run locally or on the Hertie GPU when the data is sensitive. Companion notes: W9 §10.2 (security in tool calling), §11.3 (agent governance).
+--- end go deeper ---
+
+=== 08.24 · Live demo — `08_llms-in-practice.ipynb` [notebook] ===
+
+What to show (10 minutes):
+
+1. load a small open instruction model from the Hub with a pinned revision; `apply_chat_template` on one manifesto sentence; greedy decoding
+2. zero-shot: classify 50 hand-labelled policy sentences into seven domains with a schema-constrained output; confusion matrix and macro-F1 against the hand labels
+3. few-shot: add five fixed examples to the prompt; re-run; watch the macro-F1 move and the confusion matrix change shape
+4. the `LoraConfig` from the code slide on the same model: `print_trainable_parameters()` — the 0.3% — and the `Trainer` call, not run (training is interim work on the Hertie GPU)
+5. log the run — model hash, prompt, outputs, metrics — in one `mlflow` block
+
+--- EXPLANATION ---
+The notebook `08_llms-in-practice.ipynb` runs the block's main slides as code on one task: assigning sentences from party manifestos to the Manifesto Project's seven policy domains (see 'The running example' above). The five steps on the slide map onto those slides.
+
+1. Load and query a pinned model. A small open instruction-tuned model is loaded from the Hub with a fixed revision, one manifesto sentence is passed through `apply_chat_template`, and the answer is decoded greedily ('Where models live: the Hugging Face Hub').
+2. Zero-shot. The model labels 50 sentences that were hand-coded before any prompt was written. Its output is restricted to the seven domain names, and the results are scored with a confusion matrix and macro-F1 ('Prompting as a method', 'Evaluation (1)').
+3. Few-shot. Five fixed examples are added to the prompt and the 50 sentences are labelled again. Compare the shape of the confusion matrix as well as the headline score. This is the second rung of the ladder.
+4. LoRA set-up. The `LoraConfig` from the code slide is applied and `print_trainable_parameters()` shows how small the trainable share is. In the session the `Trainer` call is shown but not run, because a full fine-tune is interim work on the Hertie GPU. The notebook also runs a small LoRA fine-tune of a compact encoder that fits on a laptop.
+5. Log the run. One `mlflow` block records the model hash, the prompt, the raw outputs and the metrics ('Reproducibility hygiene'). The notebook falls back to a JSON file if MLflow is not installed.
+
+The model in the notebook is deliberately tiny so it runs on a laptop CPU, and it is far weaker than a model you would use for a thesis. The point is the workflow, not the scores. The notebook also covers the NLI rung, $\kappa$ against the hand labels, bootstrap error bars for each rung and ROUGE and BLEU written from scratch.
+--- end explanation ---
+
+=== 08.25 · Try it [workshop] ===
+(stage direction: 8 minutes in pairs; reveal the reading on the fragment.)
+
+[TRY IT: Try it — 8 minutes, in pairs]
+For each thesis, choose prompt, RAG or fine-tune, with one sentence of justification:
+
+1. Classify 40,000 Bundestag speech sentences into eight policy domains; 1,500 are already hand-coded.
+2. For each of 190 national climate plans (~2,000 pages), find whether a given adaptation measure is mentioned, with the page it appears on.
+3. Extract from 300 municipal council minutes whether each housing proposal was approved, rejected or deferred; you can hand-check 100.
+
+Then: for your choice, what is the held-out set, and where do its labels come from?
+[end try it]
+
+A reading: (1) fine-tune — thousands of labels, a fixed label set, high volume, and an artefact you own; keep 300 of the 1,500 as the test set. (2) RAG — the answer lives in documents the model never saw and must be cited; hand-check retrieval on a sample of plans. (3) prompt — small $n$, simple structured extraction, no training data; the 100 hand-checked minutes are the evaluation, so do not tune on them.
+
+--- EXPLANATION ---
+The exercise asks you to apply the decision table ('The decision: prompt, retrieve, or fine-tune') to three realistic thesis designs. The three scenarios are built so that each lands in a different column, and the reading below the box gives one defensible answer for each. What matters is the reasoning, so check that you can justify each choice from the table's rows.
+
+- Scenario 1 has a fixed label set, a large volume (40,000 sentences) and 1,500 existing labels. That is enough labelled data to fine-tune and still keep a test set apart, and at this volume consistency matters. Few-shot prompting is also defensible, for example if the existing labels turn out to be noisy.
+- Scenario 2 asks whether something is mentioned in documents, with the page. The answer is a fact located in a long corpus, and the page number is a citation. That is the RAG profile, and the critical check is whether retrieval finds the right pages. If the question were fixed in advance, it could also be framed as a classifier over pages.
+- Scenario 3 has a small corpus, a simple structured extraction (approved, rejected or deferred) and no training data. A prompt with structured output is the cheapest option that fits.
+
+The final question in the box matters more than the choice of column. For each design you must say what the held-out set is and where its labels come from. In the first scenario some of the existing labels are set aside. In the third, the 100 hand-checked minutes are the evaluation, so they cannot also be used to improve the prompt. A design that cannot say where its held-out labels come from is not yet a method, however sensible the choice of approach.
+--- end explanation ---
+
+=== 08.26 · Where this sits ===
+
+- Block 09 takes the decision table and adds the constraints: compute you can get, cost, uncertainty in the labels you produce, interpretability (why attention weights are not an explanation), and the responsible-use questions this block only flagged.
+- Everything here reused earlier blocks: `from_pretrained` from block 05, the decoder and the chat template from block 07, and the loop from block 03 — fine-tuning only changes which parameters move.
+
+Go deeper Depth:: this block's folds (models: chat template, saving, post-training objectives, alignment; methods: prompting, tracking, RAG, PEFT, LoRA, TrainingArguments, NLI zero-shot; evaluation: metrics, $\kappa$, ROUGE/BLEU, BERTScore; security); notebook `08_llms-in-practice.ipynb`; labs `lab-series/lab-09_transformers.ipynb`, `lab-10_finetuning-evaluation-mlops.ipynb`; `extras/text-as-data/`, `extras/mlops-deployment/`; companion notes W9 §1–§11, W8 §2 (BLEU), W3 §9 (metrics); `readings/02_day-2/READINGS.md#08`.
+
+--- EXPLANATION ---
+This was the last method block, and almost none of it was new machinery. The second bullet lists the reuse. Loading a model is block 05's `from_pretrained`. The model is block 07's decoder, wrapped in a chat template. Fine-tuning is block 03's loop, and LoRA changes only which parameters are allowed to move. What this block added was judgement: what kind of model you have, what it is missing, and how to show its labels can be trusted.
+
+Block 09 takes the decision table and adds the constraints a real thesis faces: the compute you can get, cost, uncertainty in the labels a model produces, what you can and cannot claim about why a model made a decision (including why attention weights are not an explanation), and the responsible-use questions this block only flagged.
+
+The Go deeper line points you to the self-study material. It includes this block's folds, grouped by theme, the block notebook, the self-study labs on transformers (lab 9) and on fine-tuning, evaluation and experiment tracking (lab 10), the extras on text-as-data and deployment, and the companion notes, whose week 9 sections follow the order of this block.
+--- end explanation ---

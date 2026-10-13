@@ -15,7 +15,7 @@
 
 ### Course contents
 
-A condensed, two-day introduction to deep learning for Master of Data Science students about to start their theses. Day 1 builds the foundations (what makes deep learning different, the training loop and backpropagation, making training work, convolutions and vision). Day 2 goes from sequences to attention and transformers, to pretrained models and LLMs in practice, and closes with a practical block on using deep learning in a thesis.
+A condensed, two-day introduction to Deep Learning for Master of Data Science students about to start their theses. Day 1 builds the foundations (what makes Deep Learning different, the training loop and backpropagation, making training work, convolutions and vision). Day 2 goes from sequences to attention and transformers, to pretrained models and LLMs in practice, and closes with a practical block on using Deep Learning in a thesis.
 
 ### Main learning objectives
 
@@ -25,7 +25,7 @@ By the end of the workshop students can:
 - explain the training loop — model, loss, optimiser, backpropagation, generalisation — and diagnose a training run from its curves;
 - explain the inductive biases behind convolutional, recurrent and attention-based models, and choose between them for a given data type;
 - use pretrained models (fine-tuning, parameter-efficient methods, retrieval) and evaluate them honestly;
-- decide when *not* to use deep learning, and plan compute, uncertainty, interpretability and responsible use for a thesis project.
+- decide when *not* to use Deep Learning, and plan compute, uncertainty, interpretability and responsible use for a thesis project.
 
 ### Target group and prerequisites
 

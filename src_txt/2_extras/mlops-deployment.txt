@@ -1,0 +1,351 @@
+# Source: extras/mlops-deployment/index.qmd
+# Edit freely. Keep every === anchor line. Notes for Claude: start a line with >>
+
+TITLE: MLOps and deployment: tracking, versioning, serving, monitoring
+SUBTITLE: Deep Learning Workshop 2026 · extras
+[NOTE: Why this is an extra]
+The workshop treats a model as finished when the thesis table is written. In the live sessions, the operational side appears only as hygiene: block 08 › Reproducibility hygiene and its demo log one run with MLflow; block 08 › Where models live: the Hugging Face Hub shows how to pull a pinned model; block 09 › Splits, leakage and the thing that sinks a thesis warns that data change over time. What happens after training — the lifecycle, versioning and registries, putting a model behind an interface, and watching it drift in production — is skipped. The 2025 course spent a third of its last lab on it; this handout carries that material at full depth.
+
+Who needs it. A thesis that ends in a working tool (a demo for a ministry partner, a classifier an NGO will run on new documents), a thesis that runs many experiments and needs to keep them straight, and anyone heading for a data-science job in government or industry, where training is the smallest part of the work.
+
+Prerequisites. The training loop (block 03) and a fine-tuned model to deploy (block 08); `git`, `uv` and project layout (`extras/python-foundations/` §Tooling); the idea of dataset shift (block 09). Code: `lab-series/lab-10_finetuning-evaluation-mlops.ipynb`, Part 1.
+[end note]
+
+=== 1 · THE MACHINE-LEARNING LIFECYCLE ===
+
+A model in use is not a file but a loop:
+
+$$
+\text{data pipeline} \;\rightarrow\; \text{training} \;\rightarrow\; \text{deployment and serving} \;\rightarrow\; \text{monitoring} \;\rightarrow\; \text{retraining} \;\rightarrow\; \cdots
+$$
+
+[FIGURE mlops-lifecycle.svg: The machine-learning lifecycle as a loop. Each arrow carries an artefact the next stage depends on; monitoring feeds back into the data pipeline.]
+
+Each stage produces artefacts that the next depends on: a dataset version, a trained model with its configuration, a served endpoint, a stream of predictions and (sometimes) delayed true labels. MLOps is the set of practices that make this loop reliable — the machine-learning version of DevOps:
+
+- version control for code, data, models and experiments;
+- automation (continuous integration and delivery) of tests, training and deployment;
+- monitoring of inputs, predictions and performance once deployed;
+- a feedback loop that decides when to retrain.
+
+In a production system the model-training code is a small fraction of the whole; the 2025 lab put it at 10–20 %. The figure is a rule of thumb, but the underlying argument is from Sculley et al. (2015): data collection, feature extraction, configuration, serving infrastructure and monitoring dwarf the model, and most of the "hidden technical debt" of ML systems lives in that surrounding code — undeclared consumers of predictions, entangled features, pipeline jungles, configuration nobody can reproduce.
+
+=== 1.1 · How far along is your model? ===
+
+Lavin et al. (2022) adapt NASA's technology readiness levels to ML systems: from level 0 (a first idea) through proof of principle (levels 1–3, research code on a benchmark), system development (levels 4–6, robust code, real data, integrated with a product) to deployment (levels 7–9, tested in the field, monitored, maintained). The scale is useful for a policy thesis because it makes an honest claim easy: most thesis models are at level 3 or 4 — validated on held-out real data — and a recommendation section should not imply level 7.
+
+| Thesis artefact | What it needs from this handout |
+|---|---|
+| a table of results | experiment tracking (§[Experiment tracking]) |
+| a model others can download | versioning and a model card (§[Versioning: code, data, models]) |
+| a demo for a partner organisation | a Gradio interface (§[Serving a model]) |
+| a model a partner will run on next year's documents | monitoring and a drift check (§[Monitoring and drift]) |
+
+=== 2 · EXPERIMENT TRACKING ===
+
+Without tracking, a project ends with `model_final.pt`, `model_final_v2.pt` and `model_ACTUAL_final.pt`, a results table nobody can regenerate, and no record of which learning rate produced which number. Tracking is the lab notebook of machine learning, and it pays off even for a solo thesis: you will forget which configuration produced Table 3, why you abandoned the larger model, and what you already tried.
+
+A tracker records, for every run (one training job):
+
+| Kind | What | Logged | Examples |
+|---|---|---|---|
+| parameters | inputs set before the run | once | learning rate, batch size, model name and revision, seed, data version |
+| metrics | numbers measured during or after the run | many times, with a `step` | training and validation loss per epoch, final macro-F1 |
+| artifacts | files | at the end | the model weights, a confusion-matrix plot, the config file, predictions on the test set |
+| tags / metadata | free-form labels and provenance | once | git commit hash, "baseline", "ablation: no-LN" |
+
+Runs are grouped into experiments (one research question), and the tracker's interface lets you sort, filter and plot runs against each other.
+
+=== 2.1 · The tools ===
+
+| Tool | Strengths | Limits |
+|---|---|---|
+| MLflow | open source; runs entirely locally (files or SQLite); tracking, model registry and serving in one package | the interface is functional rather than polished; team use needs a server |
+| Weights & Biases | excellent interface, sweeps, reports, free academic tier | hosted service by default — your metrics and any logged artifacts leave your machine (check before logging confidential data) |
+| TensorBoard | ships with PyTorch (`torch.utils.tensorboard`); good for curves, histograms, embeddings | built for metrics and plots, weak at comparing many runs' parameters |
+| Neptune, Comet, Aim, ... | similar hosted or self-hosted trackers | vendor-specific; check the licence and data location |
+
+For a thesis, MLflow with a local store is the default this workshop uses (block 08 demo): no account, no server, nothing leaves your laptop or the Hertie GPU machine.
+
+=== 2.2 · MLflow in practice ===
+
+    [code]
+    import mlflow
+    
+    mlflow.set_tracking_uri("sqlite:///mlflow.db")   # or "file:./mlruns" — local, no server
+    mlflow.set_experiment("manifesto-classifier")
+    
+    with mlflow.start_run(run_name="distilbert-lr3e-5"):
+        mlflow.log_params({"model": "distilbert-base-multilingual-cased", "revision": rev,
+                           "lr": 3e-5, "batch_size": 16, "seed": 0, "data_version": data_hash})
+        mlflow.set_tag("git_commit", commit)
+        for epoch in range(n_epochs):
+            train_loss = train_one_epoch(model, train_loader, opt)
+            val_f1 = evaluate(model, val_loader)
+            mlflow.log_metric("train_loss", train_loss, step=epoch)
+            mlflow.log_metric("val_macro_f1", val_f1, step=epoch)
+        mlflow.log_artifact("confusion_matrix.png")
+    [end code]
+
+Then run `uv run mlflow ui` in the project folder and open the address it prints. Four habits make the record trustworthy:
+
+- log real runs, not simulations — the 2025 lab's demo logged randomly generated losses to show the API; the point is the record of what you actually ran;
+- log the data version (a hash of the training file, §[Data]) and the model revision next to the hyperparameters;
+- log the seed, and run several (block 09 › Reporting: seeds, variance, compute);
+- log the git commit, and do not run from uncommitted code for anything that goes in the thesis.
+
+`mlflow.autolog()` captures parameters and metrics automatically for supported libraries (scikit-learn, Hugging Face `Trainer` via its MLflow callback, PyTorch Lightning); it is a good start, but log the data version and seed yourself.
+
+[NOTE (folded): Detail: why a local store, and when to move to a server]
+A local store (`file:./mlruns`, a folder of YAML and metric files, or `sqlite:///mlflow.db`, a single database file) needs no installation, no server and no network, and it can be committed or archived with the thesis. Its limits are concurrency and sharing: several processes writing at once, or several people looking at the same runs, call for a tracking server (`mlflow server` with a database backend and an artifact store such as a shared drive or object storage). The model-registry features of §[Model registries] work best with a database backend, so SQLite is the better local default. Note that a tracker records what you told it; it is not a substitute for a pinned environment (`uv.lock`) and committed code.
+[end note]
+
+=== 3 · VERSIONING: CODE, DATA, MODELS ===
+
+Reproducing a result needs three versions at once: the code (a git commit), the data (an exact snapshot) and the model (exact weights and the configuration that produced them), plus the environment (`uv.lock`).
+
+=== 3.1 · Data ===
+
+Large data do not belong in git. Two light-weight options suffice for a thesis:
+
+- hash and record: compute a checksum of each data file (`sha256sum data/processed/train.parquet`) and log it as a parameter of every run; store the raw data read-only, outside the repository or under a `.gitignore`d `data/raw/`;
+- DVC (Data Version Control): stores small pointer files in git and the data themselves in a remote store, so `git checkout` plus `dvc checkout` restores matching code and data.
+
+For data pulled from the Hugging Face Hub, record the dataset's `revision` (commit hash) exactly as for models.
+
+=== 3.2 · Semantic versioning for models ===
+
+Software uses semantic versioning, `MAJOR.MINOR.PATCH`: increment MAJOR for changes that break existing users, MINOR for backwards-compatible additions, PATCH for backwards-compatible fixes. Applied to a model, "the user" is whatever sends inputs and reads outputs, so the contract is the input and output interface:
+
+| Bump | Meaning for a model | Examples |
+|---|---|---|
+| MAJOR (v1 → v2.0.0) | the interface changes; old callers break or misread outputs | new tokenizer or input format; a different label set; probabilities replaced by scores; a different base model whose outputs are not comparable |
+| MINOR (v1.0 → v1.1.0) | same interface, new capability or materially different behaviour | retrained on more or newer data; a new optional output; support for an additional language |
+| PATCH (v1.0.0 → v1.0.1) | same interface, a fix that should not change predictions beyond the bug | corrected preprocessing bug, fixed model card, packaging or dependency fix |
+
+The 2025 lab listed "architecture tweak" under PATCH; any change to the architecture changes the weights and every prediction, and often the interface, so it is at least MINOR. Note also that any retraining changes predictions, so for a model whose outputs feed decisions, a MINOR bump should come with an evaluation report comparing it to its predecessor on the same test set.
+
+=== 3.3 · Model registries ===
+
+A model registry is the catalogue of trained models that are candidates for use: each registered model (e.g. `manifesto-classifier`) has numbered versions, each linked to the run that produced it (and so to its parameters, metrics, data hash and commit). MLflow's registry lets you attach aliases to versions — `@champion` for the one in use, `@challenger` for the one being evaluated — and code loads by alias, so promoting a model is a metadata change, not a code change. (Older MLflow versions used fixed "Staging/Production" stages; aliases replaced them.)
+
+    [code]
+    mv = mlflow.register_model(f"runs:/{run_id}/model", "manifesto-classifier")
+    client = mlflow.MlflowClient()
+    client.set_registered_model_alias("manifesto-classifier", "champion", mv.version)
+    model = mlflow.pyfunc.load_model("models:/manifesto-classifier@champion")
+    [end code]
+
+=== 3.4 · The Hugging Face Hub as a registry ===
+
+Block 08 used the Hub to pull models; it is equally a place to publish one. Every Hub repository is a git repository, so every push is a commit with a hash you can pin, and tags (`v1.0.0`) can mark releases.
+
+    [code]
+    from huggingface_hub import login
+    login()                                            # token from huggingface.co/settings/tokens
+    model.push_to_hub("your-username/manifesto-classifier", private=True)
+    tokenizer.push_to_hub("your-username/manifesto-classifier", private=True)
+    
+    # anyone with access, later — pinned to an exact commit or tag
+    model = AutoModelForSequenceClassification.from_pretrained(
+        "your-username/manifesto-classifier", revision="v1.0.0")
+    [end code]
+
+The repository's `README.md` is the model card (block 09 › Responsible use II): intended use and out-of-scope uses, training data and its licence, evaluation on which groups and languages, known failure modes, and the compute used. Push the tokenizer with the model — a model without its tokenizer is unusable — and push privately first: a model fine-tuned on confidential or personal data can leak training examples and should not be public without checking with your data provider.
+
+=== 4 · SERVING A MODEL ===
+
+"Serving" means putting the model behind an interface that someone or something else can call. The options form a ladder of effort:
+
+| Approach | For | Effort |
+|---|---|---|
+| Gradio | interactive demos and prototypes; non-technical users; Hugging Face Spaces | low |
+| Streamlit | small data apps and dashboards with a model inside | low |
+| FastAPI | a typed HTTP API that other programs call | medium |
+| TorchServe, NVIDIA Triton, vLLM / TGI | high-throughput production serving, batching, multiple GPUs; vLLM/TGI specifically for LLMs | high |
+
+=== 4.1 · Gradio: a demo for a thesis classifier ===
+
+A Gradio interface wraps any Python function in a web page. For a thesis this is the piece most likely to be useful: a partner organisation can paste a paragraph and see the label and probabilities.
+
+    [code]
+    import gradio as gr
+    from transformers import pipeline
+    
+    clf = pipeline("text-classification", model="your-username/manifesto-classifier",
+                   revision="v1.0.0", top_k=None)
+    
+    def classify(text: str) -> dict[str, float]:
+        return {d["label"]: d["score"] for d in clf(text)[0]}
+    
+    gr.Interface(fn=classify,
+                 inputs=gr.Textbox(lines=6, label="Manifesto sentence"),
+                 outputs=gr.Label(num_top_classes=3),
+                 title="Policy-domain classifier (v1.0.0)").launch()
+    [end code]
+
+`launch()` serves on your machine only. `launch(share=True)` creates a temporary public link through Gradio's servers: anyone with the link can send text to your model, and whatever they type passes through a third party. Do not use it with confidential inputs; deploy to a private Hugging Face Space or an internal server instead.
+
+=== 4.2 · FastAPI: an API other programs call ===
+
+When the caller is another program — a document pipeline at the partner organisation, a dashboard — you want a typed HTTP endpoint with validation and documentation.
+
+    [code]
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+    from transformers import pipeline
+    
+    app = FastAPI()
+    clf = pipeline("text-classification", model="your-username/manifesto-classifier",
+                   revision="v1.0.0")          # load once, at start-up, not per request
+    
+    class Request(BaseModel):
+        text: str
+    
+    class Response(BaseModel):
+        label: str
+        score: float
+        model_version: str = "v1.0.0"
+    
+    @app.post("/classify", response_model=Response)
+    def classify(req: Request) -> Response:       # plain def: the model call blocks
+        out = clf(req.text, truncation=True)[0]
+        return Response(label=out["label"], score=out["score"])
+    # run with:  uv run uvicorn app:app --port 8000   → docs at /docs
+    [end code]
+
+Compared with Gradio, FastAPI gives request and response validation (pydantic rejects malformed input with a clear error), automatically generated OpenAPI documentation at `/docs`, and full control over authentication, rate limits and logging. Two corrections to the 2025 lab's version: declare the endpoint with plain `def`, not `async def`, because the model call is blocking CPU/GPU work — inside `async def` it stalls the server's event loop for every other request, while plain `def` handlers run in a thread pool; and return the model version with every prediction so that downstream records say which model produced them.
+
+Gradio or FastAPI? Gradio for people, FastAPI for programs. A demo for an examiner, a workshop with civil servants or a Hugging Face Space: Gradio. Integration into someone else's system, authentication, high traffic or monitoring requirements: FastAPI (often in a Docker container, `extras/python-foundations/` §Docker).
+
+=== 5 · MONITORING AND DRIFT ===
+
+A deployed model's test-set score is a statement about the past. Once deployed, the data change: new vocabulary, new topics, a new reporting standard, a reform that changes what a category means. Monitoring detects when the model's world has moved away from its training data.
+
+=== 5.1 · Kinds of shift ===
+
+Write the data-generating distribution as $P(X, Y) = P(Y \mid X)\, P(X)$. Shifts are classified by which factor changes between training (source) and deployment (target):
+
+| Name | What changes | What stays | Policy-text example |
+|---|---|---|---|
+| covariate shift ("data drift") | $P(X)$ | $P(Y \mid X)$ | a model trained on manifestos is applied to tweets: different length, vocabulary and style |
+| label (prior) shift | $P(Y)$ | $P(X \mid Y)$ | the share of climate-related paragraphs in annual reports doubles after a disclosure mandate |
+| concept drift | $P(Y \mid X)$ | — | "sustainable finance" paragraphs that coders labelled "no risk disclosure" in 2018 count as disclosure under a 2023 standard |
+
+Covariate and label shift can be detected from inputs and predictions alone. Concept drift needs ground-truth labels: the same input now has a different correct answer, and nothing in the inputs reveals it. That is why every monitoring plan needs a trickle of fresh human labels.
+
+=== 5.2 · Detecting covariate shift ===
+
+Monitor a few summary statistics of the input (document length, share of out-of-vocabulary tokens, language), the prediction distribution (share of each predicted class, mean confidence) and, for text and images, the embeddings of inputs.
+
+Kolmogorov–Smirnov test (one continuous feature). With empirical CDFs $\hat{F}_{\text{train}}$ and $\hat{F}_{\text{prod}}$ from samples of sizes $n$ and $m$, the statistic is the largest vertical gap between the two curves,
+
+$$
+D_{n,m} = \sup_{x} \big| \hat{F}_{\text{train}}(x) - \hat{F}_{\text{prod}}(x) \big| ,
+$$
+
+and the null hypothesis "same distribution" is rejected at level $\alpha$ when $D_{n,m} > c(\alpha)\sqrt{(n+m)/(nm)}$, with $c(0.05) \approx 1.36$. (`scipy.stats.ks_2samp` returns $D$ and the $p$-value.) For categorical features use a $\chi^2$ test on the category counts.
+
+[PLOT: generated chart — code stays in the source]
+
+Population stability index (binned feature or predicted-class shares). With training proportions $q_i$ and production proportions $p_i$ over bins $i$,
+
+$$
+\mathrm{PSI} = \sum_i (p_i - q_i)\,\log\frac{p_i}{q_i} \;=\; \mathrm{KL}(p \,\Vert\, q) + \mathrm{KL}(q \,\Vert\, p).
+$$
+
+A common rule of thumb reads PSI $< 0.1$ as stable, $0.1$–$0.25$ as a moderate shift worth investigating, and $> 0.25$ as a major shift.
+
+Worked example. Document length in four bins; training shares $q = (0.25, 0.35, 0.30, 0.10)$, production shares $p = (0.15, 0.30, 0.35, 0.20)$. The four terms are $(-0.10)\log(0.6) = 0.051$, $(-0.05)\log(0.857) = 0.008$, $(0.05)\log(1.167) = 0.008$, $(0.10)\log(2) = 0.069$, so PSI $= 0.136$: a moderate shift, driven by the long-document bin.
+
+The 2025 lab listed "KL divergence" among statistical tests. KL is a divergence — a number measuring distance between distributions — not a test: it has no $p$-value, is asymmetric, and is infinite when a bin is empty in one sample. PSI is its symmetrised, binned form; KS and $\chi^2$ are the tests.
+
+High-dimensional inputs. For text, compare the distributions of sentence embeddings rather than of raw tokens. Two practical methods: a domain classifier — train a logistic regression to tell training embeddings from production embeddings; if its held-out AUC is well above 0.5 the two sets are distinguishable, and its most confident examples show what changed — and a kernel two-sample test such as maximum mean discrepancy (MMD). Rabanser et al. (2019) compare these methods systematically.
+
+=== 5.3 · Performance monitoring and the human in the loop ===
+
+Statistical alarms say the inputs changed, not that the model got worse. The definitive check is performance on fresh labelled data:
+
+1. sample a small number of production inputs each period (stratified by predicted class);
+2. have them labelled by the same codebook and, ideally, the same coders;
+3. compute the same metric as in the thesis (macro-F1) with a confidence interval;
+4. retrain when performance falls below an agreed threshold, not on a fixed calendar alone — and version the retrained model as MINOR, with a comparison report.
+
+For decisions about people (benefits, inspections, asylum, hiring) a human reviews the model's output before it takes effect; the EU AI Act makes human oversight a legal requirement for such high-risk systems (`extras/policy-and-society/` §Regulating Deep Learning).
+
+=== 6 · A MINIMAL MLOPS FOR A THESIS ===
+
+| Practice | Effort | Why |
+|---|---|---|
+| `uv` project with `uv.lock` committed | minutes | the environment is reproducible |
+| git, with a commit per result in the thesis | habit | the code is reproducible |
+| data hash logged with every run | one line | the data are pinned |
+| MLflow local tracking of every run, several seeds | an hour to set up | Table 3 can be regenerated |
+| model and tokenizer pushed (privately) to the Hub, tagged `v1.0.0`, with a model card | an afternoon | the model is citable and loadable |
+| a Gradio demo | an hour | examiners and partners can try it |
+| a drift check on the newest year of data (KS / PSI on length and predicted-class shares; domain classifier on embeddings) | an afternoon | turns "it may not generalise" into a measured limitation |
+
+=== 7 · EXERCISES ===
+
+1. Parameters, metrics, artifacts. Classify each as parameter, metric, artifact or tag: (a) the learning-rate schedule name; (b) validation loss after epoch 3; (c) the confusion-matrix PNG; (d) the git commit; (e) the SHA-256 of the training file; (f) the fine-tuned weights.
+
+[NOTE (folded): Answer]
+(a) parameter; (b) metric (logged with `step=3`); (c) artifact; (d) tag (or parameter); (e) parameter (it is an input that defines the run); (f) artifact (or a logged model, which MLflow treats as a special artifact).
+[end note]
+
+2. Track a real run (the 2025 lab's exercise, with a solution). Complete `train_with_tracking(lr, epochs, hidden_size)` for a two-layer MLP on MNIST so that it logs the three hyperparameters, the training loss and validation accuracy per epoch, and the final test accuracy. Compare `(1e-3, 10, 128)` with `(1e-4, 10, 256)` in `mlflow ui`.
+
+[NOTE (folded): Answer]
+    [code]
+    def train_with_tracking(lr, epochs, hidden_size, seed=0):
+        torch.manual_seed(seed)
+        model = SimpleMLP(hidden_size=hidden_size)
+        opt = torch.optim.Adam(model.parameters(), lr=lr)
+        loss_fn = nn.CrossEntropyLoss()
+        with mlflow.start_run():
+            mlflow.log_params({"lr": lr, "epochs": epochs, "hidden_size": hidden_size, "seed": seed})
+            for epoch in range(epochs):
+                model.train(); total = 0.0
+                for x, y in train_loader:
+                    opt.zero_grad()
+                    loss = loss_fn(model(x.view(len(x), -1)), y)
+                    loss.backward(); opt.step(); total += loss.item() * len(x)
+                mlflow.log_metric("train_loss", total / len(train_loader.dataset), step=epoch)
+                mlflow.log_metric("val_acc", accuracy(model, val_loader), step=epoch)
+            mlflow.log_metric("test_acc", accuracy(model, test_loader))
+    [end code]
+where `accuracy` runs the model in `eval()` mode under `torch.no_grad()`. With Adam, `lr=1e-4` typically converges more slowly over 10 epochs despite the wider layer; the run comparison view shows this directly. The full version is in `lab-series/lab-10_finetuning-evaluation-mlops.ipynb`, Part 1.
+[end note]
+
+3. SemVer. Your manifesto classifier is at v1.2.0. Give the next version number for each change, applied separately: (a) retrained with the 2025 manifestos added; (b) labels changed from 7 domains to 56 categories; (c) a bug fix in the code that strips page headers, which affected 0.5 % of inputs; (d) base model swapped from a multilingual DistilBERT to XLM-R, same labels and output format.
+
+[NOTE (folded): Answer]
+(a) v1.3.0 — same interface, new behaviour. (b) v2.0.0 — the output contract breaks. (c) v1.2.1 — a fix; predictions change only on the affected inputs (report how many flipped). (d) Strictly v1.3.0 if inputs (raw text) and outputs (same labels, calibrated probabilities) are unchanged; v2.0.0 if callers depend on tokenizer behaviour, such as a maximum length in tokens. Many teams treat a base-model swap as MAJOR to force re-evaluation downstream — say which rule you follow.
+[end note]
+
+4. PSI by hand. A classifier's predicted-class shares were $(0.50, 0.30, 0.20)$ on the test set and are $(0.40, 0.30, 0.30)$ on this month's documents. Compute the PSI and interpret it. Which kind of shift could cause this, and what would you need to tell whether the model has got worse?
+
+[NOTE (folded): Answer]
+$(−0.10)\log(0.8) + 0 + (0.10)\log(1.5) = 0.0223 + 0.0405 = 0.063$: below 0.1, stable by the rule of thumb. A change in predicted shares is consistent with label shift (the true mix of topics moved) or with covariate shift that moves the model's errors. Only fresh labelled data can show whether accuracy fell — and only labels can reveal concept drift.
+[end note]
+
+5. Gradio vs FastAPI. For each, choose and justify: (a) a demo in your viva; (b) the Federal Statistical Office wants to classify 2 million free-text survey answers each quarter in its own pipeline; (c) an NGO's caseworkers want to paste a paragraph and see the label.
+
+[NOTE (folded): Answer]
+(a) Gradio, run locally — people, low effort. (b) Neither as a web service: a batch job (a script or container that reads the file and writes predictions, with the model version recorded) is simpler and faster than 2 million HTTP calls; if they insist on an API, FastAPI with batching and authentication. (c) Gradio on a private, access-controlled host (not `share=True`), since caseworker inputs may contain personal data.
+[end note]
+
+=== 8 · FURTHER READING ===
+
+- Sculley, D., Holt, G., Golovin, D., Davydov, E., Phillips, T., Ebner, D., Chaudhary, V., Young, M., Crespo, J.-F., & Dennison, D. (2015). Hidden technical debt in machine learning systems. Advances in Neural Information Processing Systems, 28.
+- Lavin, A., Gilligan-Lee, C. M., Visnjic, A., Ganju, S., Newman, D., Baydin, A. G., Ganguly, S., Lange, D., Sharma, A., Zheng, S., Xing, E. P., Gibson, A., Parr, J., Mattmann, C., & Gal, Y. (2022). Technology readiness levels for machine learning systems. Nature Communications, 13, 6039. doi:10.1038/s41467-022-33128-9 (arXiv:2101.03989)
+- Breck, E., Cai, S., Nielsen, E., Salib, M., & Sculley, D. (2017). The ML test score: A rubric for ML production readiness and technical debt reduction. IEEE International Conference on Big Data, 1123–1132. doi:10.1109/BigData.2017.8258038
+- Mitchell, M., Wu, S., Zaldivar, A., Barnes, P., Vasserman, L., Hutchinson, B., Spitzer, E., Raji, I. D., & Gebru, T. (2019). Model cards for model reporting. FAT\ '19*, 220–229. doi:10.1145/3287560.3287596
+- Rabanser, S., Günnemann, S., & Lipton, Z. C. (2019). Failing loudly: An empirical study of methods for detecting dataset shift. NeurIPS, 32. arXiv:1810.11953
+- Quiñonero-Candela, J., Sugiyama, M., Schwaighofer, A., & Lawrence, N. D. (Eds.) (2009). Dataset Shift in Machine Learning. MIT Press.
+- Gama, J., Žliobaitė, I., Bifet, A., Pechenizkiy, M., & Bouchachia, A. (2014). A survey on concept drift adaptation. ACM Computing Surveys, 46(4), 44. doi:10.1145/2523813
+- Preston-Werner, T. Semantic Versioning 2.0.0 (semver.org).
+- Huyen, C. (2022). Designing Machine Learning Systems. O'Reilly. (Chapters 7–9: deployment, distribution shift, monitoring.)
+- Documentation: MLflow Tracking and Model Registry; Hugging Face Hub (model repositories, model cards); Gradio; FastAPI.
+
+Companion notes: none at depth — the companion notes stop at training and evaluation. For dataset shift as a modelling problem see W1 §Safety and Robustness (distribution shift); for model cards and the evaluation side see W9 §Fine-Tuning LLMs and the block 08 folds.

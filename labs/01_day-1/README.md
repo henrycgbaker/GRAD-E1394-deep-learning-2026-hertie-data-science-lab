@@ -1,4 +1,4 @@
-# Day 1 notebooks — further work
+# Day 1 notebooks - further work
 
 Complementary, self-paced notebooks for the Day 1 blocks. Not required; bring questions to the ML Clinic.
 

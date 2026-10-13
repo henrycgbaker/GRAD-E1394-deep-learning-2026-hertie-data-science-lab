@@ -1,4 +1,4 @@
-# Notebook style guide — Deep Learning Workshop 2026
+# Notebook style guide - Deep Learning Workshop 2026
 
 Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-study labs) must be **freestanding**: a student who missed the session, opens the notebook a month later with no one to ask, and runs it top to bottom must understand what each cell does, why it is there, and what to look for in its output.
 
@@ -9,7 +9,7 @@ Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-stu
 | Job | The notebook Henry demos in block NN, extended for own-time practice | The complete reworked 2025 lab: every section of the original, rewritten for self-study |
 | Length | 25–60 cells, 30–60 min | as long as the content needs, 1–3 h |
 | Scope | exactly what the block's "Live demo" slide lists, plus the additions the audit assigned | everything in the 2025 lab (nothing dropped; bugs fixed; order improved) |
-| Overlap | may share code with its full lab; that is fine — each must stand alone | |
+| Overlap | may share code with its full lab; that is fine - each must stand alone | |
 
 ## Fixed skeleton
 
@@ -17,11 +17,11 @@ Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-stu
    - `# NN · Title` (block) or `# Lab NN · Title` (full lab), then one paragraph: what this notebook is for.
    - **Where this fits:** the block's slides (`lectures/0D_…/slides.html`, section NN) and handout; which go-deeper folds it implements; the companion notebook (block ↔ lab-series).
    - **You will:** 3–5 bullets, each "you can …".
-   - **Before you start:** the concepts you need and where they are taught (block NN, ML course lab N, an earlier notebook).
+   - **Before you start:** the concepts you need and where they are taught (block NN, the Machine Learning course, an earlier notebook).
    - **Time and compute:** honest estimate with `QUICK = True` on a laptop CPU; what changes with `QUICK = False` on the Hertie GPU.
-   - **How to use this notebook:** run top to bottom; exercises are marked **Exercise**; each has a collapsed solution — try first; the notebook runs end-to-end without you filling anything in.
-2. **Contents** — numbered list of the sections.
-3. `## 0 · Setup` — one imports cell (only what is used, grouped, versions printed), then a config cell:
+   - **How to use this notebook:** run top to bottom; exercises are marked **Exercise**; each has a collapsed solution - try first; the notebook runs end-to-end without you filling anything in.
+2. **Contents** - numbered list of the sections.
+3. `## 0 · Setup` - one imports cell (only what is used, grouped, versions printed), then a config cell:
    ```python
    SEED = 0
    QUICK = True          # True: small subsets / few epochs so this runs on a laptop CPU in minutes.
@@ -35,9 +35,9 @@ Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-stu
 4. **Numbered sections** `## 1 · …`, `## 2 · …`, subsections `### 1.1 · …`. Each section:
    - opens with a markdown cell: *why* this matters (2–5 sentences), the idea, and the formula if there is one (LaTeX, notation as in the slides: $W^{[\ell]}$, $H^{[\ell]}$, $\theta$, $\eta$, $\mathcal{L}$, $\hat y$). Link the concept to the slide/fold where it is taught ("block 04 › *Optimisers*").
    - code cells of ≤ ~25 lines, commented against the **concept**, not the syntax (`# the gradient accumulates: reset it every step`), with tensor shapes in comments where shapes matter (`# (B, C, H, W)`);
-   - after any cell with a meaningful output: a short markdown **What to notice:** — what the student should see and what it means. Never claim an exact number you have not run; give ranges or qualitative expectations ("validation loss should flatten while training loss keeps falling").
-5. **Exercises** — markdown cell:
-   > **Exercise 3.2 — Swap the optimiser.** One or two sentences of task, with what a good answer shows.
+   - after any cell with a meaningful output: a short markdown **What to notice:** - what the student should see and what it means. Never claim an exact number you have not run; give ranges or qualitative expectations ("validation loss should flatten while training loss keeps falling").
+5. **Exercises** - markdown cell:
+   > **Exercise 3.2 - Swap the optimiser.** One or two sentences of task, with what a good answer shows.
 
    then a scaffold code cell that **runs harmlessly unfilled** (`# YOUR CODE HERE` with `pass`/`...` placeholders guarded so nothing breaks), then a markdown cell with the collapsed solution:
    ```
@@ -52,7 +52,7 @@ Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-stu
    </details>
    ```
    No later cell may depend on an exercise being completed. Conceptual questions get the same `<details>` answer.
-6. `## Summary` — 4–6 takeaway bullets; **Check your understanding** (3–5 questions with `<details>` answers); **Go further** — the slide folds, `extras/<slug>/`, the companion full lab / block notebook, `readings/0D_day-D/READINGS.md#NN`, companion notes week/section.
+6. `## Summary` - 4–6 takeaway bullets; **Check your understanding** (3–5 questions with `<details>` answers); **Go further** - the slide folds, `extras/<slug>/`, the companion full lab / block notebook, `readings/0D_day-D/READINGS.md#NN`, companion notes week/section.
 
 ## Rules
 

@@ -1,0 +1,444 @@
+# Source: extras/seq2seq-attention/index.qmd
+# Edit freely. Keep every === anchor line. Notes for Claude: start a line with >>
+
+TITLE: Sequence-to-sequence models and attention
+SUBTITLE: Deep Learning Workshop 2026 · extras
+[NOTE: About this handout]
+Why this is an extra. Block 06 (Sequences to attention) uses the recurrent encoder–decoder only as the setting in which attention was invented: one slide on the bottleneck, one on Bahdanau's fix, one on reading attention weights. The slide "We're skipping this: seq2seq, teacher forcing, beam search" points here. This handout covers the rest: preparing translation data, the full encoder–decoder wiring, the decoder's conditional distribution, teacher forcing and its failure mode, the remedies, greedy and beam-search decoding, the two classic attention families (Bahdanau's additive and Luong's multiplicative) with complete equations, alignment heatmaps, and BLEU with a worked example.
+
+Who needs it. You need this if your thesis (a) reproduces or extends a 2015–2019 seq2seq system (summarising legislative text, translating survey responses, normalising historical spellings, generating codes from free text); (b) trains a small encoder–decoder from scratch for a narrow, low-resource mapping where a pretrained model is unavailable or too large; or (c) evaluates generated text with BLEU and has to explain what the number means. The training and decoding ideas here (teacher forcing, exposure bias, beam search) carry over unchanged to the transformer encoder–decoders and decoder-only models of blocks 07–08.
+
+Prerequisites. Block 06 (recurrence, the bottleneck, attention as score → softmax → weighted sum) and `extras/rnn-lstm-gru/` for the GRU cell and the character-level language model, whose generation loop this handout generalises. Block 07's tokenisation slides help for §1.
+[end note]
+
+Notation. Source sentence $x = (x_1, \dots, x_T)$, target $y = (y_1, \dots, y_{T'})$. Encoder states $h_t$, $t = 1, \dots, T$; decoder states $s_{t'}$, $t' = 1, \dots, T'$. Context vector $c$ (fixed) or $c_{t'}$ (attention). Attention scores $e_{t't}$ and weights $\alpha_{t't}$, as in block 06. Special tokens `<pad>`, `<sos>` (also written `<bos>`), `<eos>`, `<unk>`.
+
+The code in this handout and in `lab-series/lab-08_seq2seq-attention.ipynb` is adapted from the PyTorch tutorial NLP From Scratch: Translation with a Sequence to Sequence Network and Attention by Sean Robertson (PyTorch tutorials, BSD-3-Clause licence), via the 2025 lab 8.
+
+=== 1 · THE PROBLEM: MAPPING A SEQUENCE TO A SEQUENCE ===
+
+In machine translation the input and output are both sequences, of different lengths, in different orders, with no one-to-one correspondence between positions. "I would like to learn German" (6 tokens) becomes "Ich möchte Deutsch lernen" (4 tokens), and the verb moves. The same shape covers summarisation (a bill → its summary), question answering, dialogue, and turning free-text survey answers into a sequence of codes. The input language is the source, the output language the target.
+
+An encoder–decoder model splits the job in two:
+
+- the encoder reads the variable-length source and turns it into a representation of fixed shape;
+- the decoder turns that representation into a variable-length target, one token at a time.
+
+An autoencoder is the special case where source and target are the same sequence: the model is trained to reproduce its input through a narrow middle, and the middle becomes a learned compression (Machine Learning course). Translation differs only in that the target is a different sequence.
+
+=== 2 · PREPARING TRANSLATION DATA ===
+
+=== 2.1 · Sources of parallel text ===
+
+Translation models learn from parallel corpora: aligned sentence pairs. Common sources are Tatoeba (short community-contributed sentences, many languages paired with English, the source of the 2025 lab's German–English pairs), Europarl (European Parliament proceedings), the WMT shared-task datasets and the OPUS collection. Most of these are policy-adjacent and usable in a thesis; check each licence.
+
+=== 2.2 · Normalise, filter, tokenise ===
+
+The 2025 lab's pipeline, which is typical of small from-scratch systems:
+
+1. Normalise. Lowercase, strip surrounding whitespace, separate punctuation from words, and remove characters outside the alphabet. The lab also folds Unicode to ASCII (`müde` → `mude`), which keeps the vocabulary small but merges distinct words (`schon` "already" and `schön` "beautiful" become one token). For German or any language with diacritics, keep the Unicode.
+2. Filter. Keep pairs with at most $L$ words on each side (the lab uses 10) and, to make a toy problem learnable in minutes, only English sentences starting with a short list of prefixes ("i am", "he is", "they are", …). Report such filters in a thesis; they define what the model can do.
+3. Tokenise. The 2024 deck and the lab split on whitespace (word-level). Modern systems use subwords (byte-pair encoding, block 07), which removes most out-of-vocabulary problems. Target and source get separate vocabularies.
+
+=== 2.3 · Vocabulary and special tokens ===
+
+A vocabulary maps each token to an integer and back. The lab's `Language` class keeps three dictionaries: `word2index`, `index2word`, and `word2count` (so that rare words, below a minimum count, can be mapped to `<unk>`). Four special tokens are reserved:
+
+| Token | Role |
+|---|---|
+| `<pad>` | fills sequences up to a common length in a batch; ignored by the loss and by attention |
+| `<sos>` | start of sequence: the decoder's first input, before any target token exists |
+| `<eos>` | end of sequence: appended to every source and target; generating it stops decoding |
+| `<unk>` | any token not in the vocabulary |
+
+=== 2.4 · Truncate, pad, batch ===
+
+Sentences differ in length, but a minibatch is a rectangular tensor. Choose a maximum length $L$ per side (targets are often longer than sources; French or German renderings of English typically use more tokens), then for each sequence truncate to $L$ tokens (discard the rest) and pad with `<pad>` to exactly $L$. With $L = 6$, ids `<pad>`=0, `<sos>`=1, `<eos>`=2, `<unk>`=3:
+
+| Source (German) | Tokens with `<eos>` | After truncate/pad to 6 |
+|---|---|---|
+| ich bin müde . | ich bin müde . `<eos>` | ich bin müde . `<eos>` `<pad>` |
+| er ist heute nicht hier . | er ist heute nicht hier . `<eos>` | er ist heute nicht hier . |
+
+The second row shows the cost of truncation: the `<eos>` is cut off, so the model never learns where this sentence ends. Choose $L$ from the length distribution (for example its 95th percentile) and drop, rather than truncate, the few longer pairs when the task is translation.
+
+On the target side the decoder needs two shifted copies of the same sentence: the decoder input starts with `<sos>`, the decoder target ends with `<eos>`.
+
+| | position 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| decoder input | `<sos>` | i | am | tired | . |
+| decoder target | i | am | tired | . | `<eos>` |
+
+Padding costs compute. Sorting the dataset by length and forming batches from neighbours (bucketing) keeps padding to a minimum. Inside the model, padding must be invisible: pass `ignore_index=PAD` to the cross-entropy so padded positions contribute no loss, set attention scores at padded source positions to $-\infty$ before the softmax, and (for recurrent encoders) use `nn.utils.rnn.pack_padded_sequence` so that the final state is the state at the real last token rather than after several `<pad>` steps. The same padding-and-mask mechanism reappears in every transformer batch (block 07).
+
+=== 3 · THE ENCODER–DECODER WITHOUT ATTENTION ===
+
+=== 3.1 · Encoder ===
+
+The encoder is a recurrent network over the embedded source:
+
+$$
+h_t = f(x_t, h_{t-1}), \qquad c = q(h_1, \dots, h_T).
+$$
+
+$q$ can be any function of the states. The simplest and most common choice is the last state, $c = h_T$; mean-pooling the states is another. Encoders are usually bidirectional (`extras/rnn-lstm-gru/`, §7): $h_t = [\overrightarrow{h}_t; \overleftarrow{h}_t]$ summarises the whole sentence from position $t$'s point of view, which is what a translator wants since the whole source is known before translation starts.
+
+A PyTorch encoder returns two things, and both are needed later: `output`, the states $h_1, \dots, h_T$ at every position (attention will use them), and `hidden`, the final state (which initialises the decoder).
+
+    [code]
+    class Encoder(nn.Module):
+        def __init__(self, V_src, d_emb, d_h):
+            super().__init__()
+            self.emb = nn.Embedding(V_src, d_emb, padding_idx=PAD)
+            self.rnn = nn.GRU(d_emb, d_h, batch_first=True, bidirectional=True)
+            self.bridge = nn.Linear(2 * d_h, d_h)            # 2*d_h encoder → d_h decoder
+        def forward(self, src):                              # src: (n, T) token ids
+            H, h_n = self.rnn(self.emb(src))                 # H: (n, T, 2*d_h); h_n: (2, n, d_h)
+            s0 = torch.tanh(self.bridge(torch.cat([h_n[0], h_n[1]], -1)))   # (n, d_h)
+            return H, s0
+    [end code]
+
+Switching `nn.GRU` to `nn.LSTM` (the lab's `rnn_type` flag) changes only that the state is a pair $(h, c)$, which must then be handled in the bridge and the decoder.
+
+=== 3.2 · Decoder: a conditional language model ===
+
+Ignoring the encoder, the decoder is exactly the language model of `extras/rnn-lstm-gru/` §4: it predicts the next token from the previous ones. The encoder adds a condition. The model factorises the probability of the whole target as
+
+$$
+P(y \mid x) = \prod_{t'=1}^{T'} P\!\left(y_{t'} \mid y_1, \dots, y_{t'-1},\ c\right),
+$$
+
+with $y_0 = $ `<sos>` and $y_{T'} = $ `<eos>`. Each factor comes from the decoder state:
+
+$$
+s_{t'} = g\!\left(y_{t'-1},\ c,\ s_{t'-1}\right), \qquad
+P\!\left(y_{t'} \mid y_{<t'}, c\right) = \operatorname{softmax}\!\left(W_o\, s_{t'} + b_o\right) \in \Delta^{V_{\text{tgt}}},
+$$
+
+a probability vector over the target vocabulary. (The 2024 deck writes the same thing one index ahead, $P(y_{t'+1} \mid y_1, \dots, y_{t'}, c)$.)
+
+The full wiring (Cho et al., 2014; the version in Dive into Deep Learning):
+
+1. The encoder's final state initialises the decoder: $s_0 = h_T$ (through a linear "bridge" if sizes differ, or if the encoder is bidirectional).
+2. The context $c$ is concatenated with the decoder input at every step: the GRU's input at step $t'$ is $[\mathrm{emb}(y_{t'-1}); c]$, so the source is not forgotten after the first step.
+3. A fully connected layer on the top decoder layer's state produces the logits over the target vocabulary.
+
+[FIGURE seq2seq-encoder-decoder.svg: The RNN encoder–decoder without attention. The encoder's last state $c$ initialises the decoder ($s_0$) and is also concatenated with the decoder input at every step; each decoder state goes through a fully connected layer and a softmax to give the next word.]
+
+Everything the decoder knows about the source is in $c$, and $c$ has the same fixed size for a 3-word and a 60-word sentence. That is the bottleneck of block 06, and §6 removes it.
+
+=== 4 · TRAINING: TEACHER FORCING AND ITS GAP ===
+
+=== 4.1 · The loss ===
+
+Training maximises the log-likelihood of the reference translation, i.e. minimises the summed cross-entropy of each target token:
+
+$$
+\mathcal{L}(\theta) = -\sum_{t'=1}^{T'} \log P_\theta\!\left(y^{}_{t'} \mid y^{}_{<t'},\ x\right),
+$$
+
+where $y^{}$ is the reference. Note that the conditioning is on the reference prefix $y^{}_{<t'}$.
+
+=== 4.2 · Teacher forcing ===
+
+Conditioning on the reference is teacher forcing: at training step $t'$ the decoder receives the true previous token $y^{*}_{t'-1}$ as input, whatever it predicted itself. It has two large advantages. Every position gets a correct context, so the gradient signal is clean from the first epoch and training converges much faster. And the whole target is known in advance, which is why transformer decoders can compute all positions of a target in parallel (block 07).
+
+At inference there is no reference. The decoder must feed back its own previous prediction, which is free-running decoding. The two regimes differ, and the difference has a name.
+
+=== 4.3 · Exposure bias ===
+
+A model trained only with teacher forcing has only ever seen correct prefixes. At test time its first mistake produces a prefix it never saw in training, its next prediction is made from an unfamiliar state, and errors compound. This train–test mismatch is exposure bias. It shows up as translations that start well and degrade, or loop. A useful diagnostic is to compare the teacher-forced validation loss with a free-running metric (BLEU on greedily decoded validation sentences): if the first keeps improving while the second stalls, exposure bias is the likely culprit.
+
+=== 4.4 · The training step ===
+
+The 2025 lab mixes the two regimes with a `teacher_forcing_ratio`: with that probability a sequence (or, in the variant below, each step) uses the true previous token, otherwise the model's own argmax.
+
+    [code]
+    def train_step(src, tgt, src_mask, tf_ratio=0.5):
+        H, s = enc(src)                                     # all states + initial decoder state
+        y_prev = torch.full((src.size(0),), SOS)            # decoder starts from <sos>
+        loss = 0.0
+        for t in range(tgt.size(1)):                        # tgt ends with <eos>, padded with <pad>
+            logits, s, _ = dec.step(y_prev, s, H, src_mask)
+            loss = loss + F.cross_entropy(logits, tgt[:, t], ignore_index=PAD)
+            use_truth = random.random() < tf_ratio
+            y_prev = tgt[:, t] if use_truth else logits.argmax(-1).detach()   # teacher or self
+        opt.zero_grad(); (loss / tgt.size(1)).backward()
+        torch.nn.utils.clip_grad_norm_(params, 1.0)         # recurrent decoders explode too
+        opt.step()
+    [end code]
+
+With `tf_ratio = 1.0` this is pure teacher forcing; with `0.0` the decoder always trains on its own guesses, which is slow and unstable early on because those guesses are random.
+
+=== 4.5 · Remedies for the gap ===
+
+Scheduled sampling (Bengio et al., 2015). At each target position, use the true token with probability $\epsilon_i$ and the model's own sample otherwise, and decrease $\epsilon_i$ over training iterations $i$: start fully teacher-forced while the model is poor, end mostly free-running. The paper proposes three schedules,
+
+$$
+\epsilon_i = \max(\epsilon_{\min},\ k - c\,i)\ \ \text{(linear)}, \qquad
+\epsilon_i = k^{i}\ \ (k < 1,\ \text{exponential}), \qquad
+\epsilon_i = \frac{k}{k + \exp(i/k)}\ \ (k \ge 1,\ \text{inverse sigmoid}).
+$$
+
+[PLOT: generated chart — code stays in the source]
+
+Curriculum learning (Bengio et al., 2009) orders the training data from easy to hard: short sentences and frequent words first, longer ones later. For seq2seq it reduces the number of early, compounding errors and is easy to implement by sorting on length (which bucketing does anyway).
+
+Sequence-level training. Teacher forcing optimises one token at a time, but we judge whole outputs (by BLEU, say). Sequence-level methods let the model generate a complete output, score it with the evaluation metric $r(\hat{y})$, and push up the probability of high-scoring outputs with the policy-gradient (REINFORCE) estimator,
+
+$$
+\nabla_\theta\, \mathbb{E}_{\hat{y} \sim P_\theta}\!\left[r(\hat{y})\right] = \mathbb{E}_{\hat{y} \sim P_\theta}\!\left[\left(r(\hat{y}) - b\right) \nabla_\theta \log P_\theta(\hat{y} \mid x)\right],
+$$
+
+with a baseline $b$ to reduce variance. Because the model is trained on its own outputs, exposure bias disappears by construction. Ranzato et al. (2016, "MIXER") start from teacher forcing and hand over gradually to this objective, since REINFORCE from a random model learns nothing. The same idea, with a learned reward, is the reinforcement-learning step in RLHF (block 08).
+
+=== 5 · DECODING: GREEDY AND BEAM SEARCH ===
+
+=== 5.1 · Greedy decoding ===
+
+At inference, feed `<sos>`, take the most probable token, feed it back, and stop at `<eos>` or a maximum length:
+
+    [code]
+    @torch.no_grad()
+    def greedy_decode(src, max_len=20):
+        H, s = enc(src)
+        y, out, alphas = torch.tensor([SOS]), [], []
+        for _ in range(max_len):                            # hard cap: never loop forever
+            logits, s, a = dec.step(y, s, H, src != PAD)
+            y = logits.argmax(-1)                           # most probable next token
+            if y.item() == EOS: break
+            out.append(y.item()); alphas.append(a)
+        return out, torch.cat(alphas)                       # alphas: (T', T) → the heatmap
+    [end code]
+
+Greedy is fast and deterministic, but it maximises each factor of $P(y \mid x)$ separately, not their product. A token that looks best now can lead to a poor continuation.
+
+=== 5.2 · Beam search ===
+
+Beam search keeps the $k$ best partial outputs (the beam) instead of one. At each step every hypothesis in the beam is extended by every vocabulary token, each extension is scored by its total log-probability
+
+$$
+\operatorname{score}(y_{1:t'}) = \sum_{j=1}^{t'} \log P\!\left(y_j \mid y_{<j}, x\right),
+$$
+
+and the $k$ best extensions form the new beam. Hypotheses that emit `<eos>` are set aside as finished. Decoding stops when $k$ hypotheses have finished (or at the length cap), and the best finished one is returned. $k = 1$ is greedy decoding; $k = 4$ to $10$ is typical in translation. Cost is $k$ times greedy.
+
+Worked example. Vocabulary $\{A, B, \texttt{<eos>}\}$, $k = 2$.
+
+| Step 1 | $P$ | | Step 2 after $A$ | $P$ | | Step 2 after $B$ | $P$ |
+|---|---|---|---|---|---|---|---|
+| $A$ | 0.5 | | $A$ | 0.3 | | $A$ | 0.05 |
+| $B$ | 0.4 | | $B$ | 0.3 | | $B$ | 0.05 |
+| `<eos>` | 0.1 | | `<eos>` | 0.4 | | `<eos>` | 0.9 |
+
+Greedy picks $A$ (0.5), then `<eos>` (0.4): output "$A$" with probability $0.5 \times 0.4 = 0.20$ ($\log = -1.61$). Beam, $k = 2$: keep $A$ (0.5) and $B$ (0.4). Extend both: $A\,A$ 0.15, $A\,B$ 0.15, $A$ `<eos>` 0.20, $B\,A$ 0.02, $B\,B$ 0.02, $B$ `<eos>` 0.36. The two best are $B$ `<eos>` (0.36) and $A$ `<eos>` (0.20); both are finished, and the answer is "$B$" with probability 0.36 ($\log = -1.02$). Greedy lost because the best first token led to an uncertain second step.
+
+Length normalisation. Every extra token multiplies in a probability below 1, so raw log-probability favours short outputs. Divide the score by $|y|^{\alpha}$ with $\alpha \in [0.6, 1]$ before comparing finished hypotheses (Wu et al., 2016 use a smoothed version of this). Beam search finds outputs of higher model probability, which is not always higher quality: very large beams are known to produce shorter, blander translations.
+
+Sampling (temperature, top-$k$, nucleus; `extras/rnn-lstm-gru/` §4.4) is the alternative when you want diverse outputs rather than the single most probable one; it is the default for open-ended generation with LLMs, while beam search remains common for translation and summarisation.
+
+=== 6 · ATTENTION: REMOVING THE BOTTLENECK ===
+
+=== 6.1 · The idea, recalled ===
+
+Instead of one $c$ for every output step, compute a fresh context $c_{t'}$ at each step as a weighted average of all encoder states, with weights that depend on what the decoder needs now (block 06):
+
+$$
+e_{t't} = \operatorname{score}(\text{decoder state},\ h_t), \qquad
+\alpha_{t't} = \frac{\exp(e_{t't})}{\sum_{s=1}^{T} \exp(e_{t's})}, \qquad
+c_{t'} = \sum_{t=1}^{T} \alpha_{t't}\, h_t .
+$$
+
+In query–key–value language the decoder state is the query, the encoder states are both the keys (scored) and the values (averaged). The two classic families differ in which decoder state is the query, how the score is computed, and where the context enters the decoder.
+
+Uniform weights recover the bottleneck. If $\alpha_{t't} = 1/T$ for all $t$, then $c_{t'} = \frac{1}{T}\sum_t h_t$, the same mean-pooled vector at every output step: an encoder–decoder without attention, with $q$ = mean. Attention helps only to the extent that the weights differ across positions and steps.
+
+=== 6.2 · Bahdanau (additive) attention ===
+
+Bahdanau, Cho and Bengio (2015) used a bidirectional GRU encoder, $h_t = [\overrightarrow{h}_t; \overleftarrow{h}_t]$, and scored with the decoder's previous state $s_{t'-1}$ through a one-hidden-layer network:
+
+$$
+\begin{aligned}
+e_{t't} &= v_a^{\top} \tanh\!\left(W_a\, s_{t'-1} + U_a\, h_t\right) && \text{additive score} \\
+\alpha_{t't} &= \operatorname{softmax}_t\!\left(e_{t't}\right), \qquad c_{t'} = \textstyle\sum_t \alpha_{t't}\, h_t && \text{weights and context} \\
+s_{t'} &= \operatorname{GRU}\!\left([\mathrm{emb}(y_{t'-1});\ c_{t'}],\ s_{t'-1}\right) && \text{context enters the recurrence} \\
+P\!\left(y_{t'} \mid y_{<t'}, x\right) &= \operatorname{softmax}\!\left(W_o\, [s_{t'};\ c_{t'};\ \mathrm{emb}(y_{t'-1})] + b_o\right) && \text{output layer}
+\end{aligned}
+$$
+
+with $W_a \in \mathbb{R}^{d_a \times d_s}$, $U_a \in \mathbb{R}^{d_a \times 2d_h}$, $v_a \in \mathbb{R}^{d_a}$ learned jointly with everything else, and $s_0 = \tanh(W_{\text{init}}\, \overleftarrow{h}_1)$ in the original. (The paper's output layer has an extra maxout hidden layer; the linear version above is the common simplification.) The additive score works when query and key have different sizes ($d_s \neq 2 d_h$) because each is projected into a shared space of size $d_a$ first. The order of operations matters: the context is computed before the new decoder state, from $s_{t'-1}$, and then fed into the recurrence.
+
+    [code]
+    def step(self, y_prev, s_prev, H, src_mask):            # one output position
+        e = self.v(torch.tanh(self.W_a(s_prev)[:, None] + self.U_a(H))).squeeze(-1)   # (n, T)
+        e = e.masked_fill(~src_mask, float("-inf"))         # never attend to <pad>
+        alpha = e.softmax(-1)                               # (n, T), rows sum to 1
+        c = torch.bmm(alpha[:, None], H).squeeze(1)         # (n, 2*d_h): weighted sum of states
+        y = self.emb(y_prev)
+        s = self.cell(torch.cat([y, c], -1), s_prev)        # GRUCell: s_t' = g(y_{t'-1}, c_t', s_{t'-1})
+        logits = self.out(torch.cat([s, c, y], -1))         # P(y_t' | y_<t', x) = softmax(logits)
+        return logits, s, alpha
+    [end code]
+
+A caution about the 2025 lab's module. The lab's prose derives additive attention, but its `Attention` layer computes `Linear([embedding; hidden]) → softmax` over a fixed number of `max_length` slots: the scores depend on the decoder side only and never compare the query with the encoder states. That is a location-based score (Luong et al. list one, $e_{t'} = W_a s_{t'}$): it learns "at output step 3, look mostly at slot 3", not "look at the word that matches". It can work on short, similarly ordered sentences, but its heatmaps are not content alignments. The version above, which is the one in `lab-08`, scores against $h_t$.
+
+=== 6.3 · Luong (multiplicative) attention ===
+
+Luong, Pham and Manning (2015) simplified and generalised. The query is the decoder's current state $s_{t'}$, computed first by the recurrence without the context, and three scores are compared:
+
+$$
+\operatorname{score}(s_{t'}, h_t) =
+\begin{cases}
+s_{t'}^{\top} h_t & \text{dot} \\
+s_{t'}^{\top} W_a\, h_t & \text{general (bilinear)} \\
+v_a^{\top} \tanh\!\left(W_a [s_{t'};\ h_t]\right) & \text{concat (additive)}
+\end{cases}
+$$
+
+The context $c_{t'}$ is then combined with $s_{t'}$ into an attentional hidden state, which feeds the output layer:
+
+$$
+\tilde{s}_{t'} = \tanh\!\left(W_c\, [c_{t'};\ s_{t'}]\right), \qquad
+P\!\left(y_{t'} \mid y_{<t'}, x\right) = \operatorname{softmax}\!\left(W_s\, \tilde{s}_{t'}\right).
+$$
+
+Optionally ("input feeding"), $\tilde{s}_{t'}$ is concatenated to the next step's input so the decoder knows where it attended before. The paper also proposes local attention, which attends only to a window around a predicted source position, cheaper for long inputs.
+
+| | Bahdanau (2015) | Luong (2015) |
+|---|---|---|
+| Query | previous decoder state $s_{t'-1}$ | current decoder state $s_{t'}$ |
+| Score | additive MLP | dot, general (bilinear), or concat |
+| Parameters in the score | $W_a, U_a, v_a$ | none (dot), $W_a$ (general) |
+| Size constraint | none | dot needs $d_s = d_h$ |
+| Where $c$ enters | input of the recurrence | after the recurrence, via $\tilde{s}_{t'}$ |
+| Encoder | bidirectional | top layer of a stacked unidirectional LSTM |
+
+The dot score has no parameters and turns a whole batch of scores into one matrix multiplication. Scaled by $1/\sqrt{d}$ to keep the softmax from saturating, it is exactly the scaled dot-product attention of the transformer (block 06, "Scaled dot-product attention: the matrix form").
+
+=== 7 · READING ALIGNMENT HEATMAPS ===
+
+Collecting the weights $\alpha_{t't}$ during decoding gives a $T' \times T$ matrix: one row per generated word, one column per source word, rows summing to one. Plotted as a heatmap it shows a soft alignment learned without any alignment labels.
+
+[PLOT: generated chart — code stays in the source]
+
+How to read it:
+
+- Diagonal runs where the two languages share word order ("the law" ↔ "das Gesetz").
+- Jumps where order differs: generating "passed" attends to the auxiliary hat and the clause-final verb verabschiedet.
+- One-to-many and many-to-one cells where a word has no single counterpart (articles, compounds, particles).
+- Diffuse rows where the model is unsure, or where the needed information is spread out; very diffuse rows everywhere suggest the attention is barely being used.
+
+A good exercise with a trained model (in `lab-08` and the block-06 notebook) is to look at a handful of pairs, check whether patterns make linguistic sense ("nicht" ↔ "not"), and find one alignment that looks wrong and explain why. Keep block 09's caveat in mind: attention weights show what the model used, not what was decisive for its output ("attention is not explanation", Jain and Wallace, 2019; Wiegreffe and Pinter, 2019). Do not write "the model translated X because it attended to Y" in a thesis on the strength of a heatmap.
+
+=== 8 · EVALUATING TRANSLATIONS: BLEU ===
+
+=== 8.1 · Why a special metric ===
+
+A translation can be correct in many ways, and output positions do not align with reference positions, so token-by-token accuracy is meaningless. BLEU (Papineni et al., 2002) asks instead: what fraction of the n-grams in the prediction also occur in the reference?
+
+Clipped n-gram precision. For $n = 1, 2, \dots$:
+
+$$
+p_n = \frac{\sum_{g \in \text{n-grams(pred)}} \min\!\left(\operatorname{count}_{\text{pred}}(g),\ \operatorname{count}_{\text{ref}}(g)\right)}{\text{number of n-grams in the prediction}} .
+$$
+
+Clipping stops a prediction from earning credit by repeating a common word: if the reference contains "the" twice, a prediction gets credit for at most two.
+
+Brevity penalty. Precision alone rewards very short outputs (one confident correct word scores $p_1 = 1$), so BLEU multiplies by
+
+$$
+\mathrm{BP} = \exp\!\left(\min\!\left(0,\ 1 - \frac{\mathrm{len}_{\text{ref}}}{\mathrm{len}_{\text{pred}}}\right)\right),
+$$
+
+which is 1 when the prediction is at least as long as the reference and falls below 1 when it is shorter.
+
+Two combination rules you will meet.
+
+- Standard BLEU-4 (Papineni et al.; `sacrebleu`): $\mathrm{BLEU} = \mathrm{BP} \cdot \exp\!\left(\sum_{n=1}^{4} \tfrac14 \log p_n\right)$, the geometric mean of $p_1, \dots, p_4$ with equal weights.
+- The 2024 deck's form (from Dive into Deep Learning): $\mathrm{BLEU} = \mathrm{BP} \cdot \prod_{n=1}^{k} p_n^{1/2^n}$, with $k$ the longest n-gram length used. The deck says this gives longer n-grams more weight. In log terms it is the opposite: the exponents $\tfrac12, \tfrac14, \tfrac18, \dots$ make a poor $p_3$ cost much less than an equally poor $p_1$. Use the standard form in a thesis and report the configuration.
+
+Both equal 1 exactly when the prediction equals the reference. Both are 0 if any $p_n$ used is 0, which is why sentence-level BLEU needs smoothing and why BLEU is normally computed at corpus level, summing matched and total n-gram counts over all sentences before dividing.
+
+=== 8.2 · Worked example ===
+
+Prediction $A\ B\ B\ C\ D$ (5 tokens); reference $A\ B\ C\ D\ E\ F$ (6 tokens).
+
+| $n$ | n-grams in the prediction | matched (clipped) | $p_n$ |
+|---|---|---|---|
+| 1 | $A, B, B, C, D$ | $A, B, C, D$ (second $B$ clipped: reference has one) | $4/5$ |
+| 2 | $AB, BB, BC, CD$ | $AB, BC, CD$ | $3/4$ |
+| 3 | $ABB, BBC, BCD$ | $BCD$ | $1/3$ |
+| 4 | $ABBC, BBCD$ | none | $0/2$ |
+
+The denominator of $p_2$ is the number of bigrams in the prediction, four. (The annotation on the 2024 slide gives $p_2 = 3/6$, dividing by something else; under the slide's own definition the value is $3/4$.)
+
+Brevity penalty: $\mathrm{BP} = \exp(1 - 6/5) = e^{-0.2} = 0.819$.
+
+- With the deck's form and $k = 2$: $0.819 \times (4/5)^{1/2} \times (3/4)^{1/4} = 0.819 \times 0.894 \times 0.931 = 0.681$.
+- With equal weights over $n = 1, 2$: $0.819 \times \sqrt{0.8 \times 0.75} = 0.634$.
+- Standard BLEU-4 at sentence level: $p_4 = 0$, so BLEU $= 0$ without smoothing. One sentence with no matching 4-gram scores zero, which is why a single-sentence BLEU is not informative.
+
+=== 8.3 · Using BLEU responsibly ===
+
+Compute it with `sacrebleu`, which fixes tokenisation and reports a signature string you can quote; BLEU values computed with different tokenisers are not comparable. Report corpus-level scores on a held-out test set (the 2025 lab's `evaluateRandomly` sampled training pairs, which measures memorisation). Know the limits: BLEU gives no credit for synonyms or paraphrases, says little about fluency, and is unreliable for a single sentence. Character-level chrF and learned metrics such as COMET correlate better with human judgement for translation; for summarisation, ROUGE (block 08) is the recall-oriented counterpart. A small human evaluation remains the gold standard for a thesis claim about quality.
+
+=== 9 · FROM HERE TO THE TRANSFORMER ===
+
+Every piece of this handout survives in modern models. A T5-style transformer is an encoder–decoder; its decoder attends to the encoder through cross-attention, which is Luong's dot score, scaled, with learned projections and several heads (block 07). It is trained with teacher forcing, decoded with greedy, beam or sampling, and evaluated with BLEU or ROUGE. What disappears is the recurrence: the encoder and decoder become stacks of self-attention, so all positions are processed in parallel during training. If you build a seq2seq model for a thesis today, start from a pretrained encoder–decoder (T5, mT5, BART, or an NLLB/Marian translation model) and fine-tune it (block 08); build the recurrent version only to reproduce prior work or to learn.
+
+=== 10 · EXERCISES ===
+
+1. BLEU by hand. Prediction "the cat the cat on the mat", reference "the cat is on the mat". Compute $p_1$, $p_2$, the brevity penalty, and BLEU with equal weights over $n = 1, 2$.
+
+[NOTE (folded): Answer]
+Unigrams in the prediction: the ×3, cat ×2, on, mat (7). Reference counts: the ×2, cat, is, on, mat. Clipped matches: the 2, cat 1, on 1, mat 1, so $p_1 = 5/7$. Bigrams in the prediction: the-cat, cat-the, the-cat, cat-on, on-the, the-mat (6). Reference bigrams: the-cat, cat-is, is-on, on-the, the-mat. Matches: the-cat (clipped to 1), on-the, the-mat, so $p_2 = 3/6 = 1/2$. The prediction (7) is longer than the reference (6), so $\mathrm{BP} = 1$. BLEU $= \sqrt{5/7 \times 1/2} = 0.598$. Clipping is doing the work: without it $p_1$ would be $7/7$.
+[end note]
+
+2. Shapes. A bidirectional GRU encoder with $d_h = 256$ reads a batch of $n = 32$ sources padded to $T = 12$. The decoder state has size 256 and the additive attention size is $d_a = 128$. Give the shapes of $H$, $U_a H$, the scores $e$, the weights $\alpha$ and the context $c$ at one decoder step.
+
+[NOTE (folded): Answer]
+$H$: $(32, 12, 512)$, since both directions are concatenated. $U_a H$: $(32, 12, 128)$; $W_a s_{t'-1}$: $(32, 128)$, broadcast over the 12 positions. $e$ and $\alpha$: $(32, 12)$, one score per source position, with each row of $\alpha$ summing to 1 (and zero weight on padded positions after masking). $c$: $(32, 512)$, the same size as one encoder state.
+[end note]
+
+3. Uniform attention. Suppose a trained model's attention weights are all equal to $1/T$. What is $c_{t'}$, and what kind of model is this equivalent to?
+
+[NOTE (folded): Answer]
+$c_{t'} = \frac{1}{T}\sum_t h_t$ for every $t'$: the mean of the encoder states, identical at every output step. That is an encoder–decoder without attention whose context function $q$ is mean-pooling. The bottleneck is back; attention adds something only when the weights vary with $t'$.
+[end note]
+
+4. Teacher forcing ablation. You train two identical models, one with `teacher_forcing_ratio = 1.0` and one with `0.5`. The first has lower teacher-forced validation loss, but lower BLEU when decoding greedily. Explain, and say which number you would report.
+
+[NOTE (folded): Answer]
+The teacher-forced loss measures next-token prediction from correct prefixes, which is exactly what the ratio-1.0 model was trained for. Greedy decoding conditions on the model's own prefixes; the ratio-1.0 model has never seen its own mistakes (exposure bias), so its errors compound. Report the free-running metric (BLEU or chrF on decoded test sentences), since that is how the model will be used; the teacher-forced loss is a training diagnostic.
+[end note]
+
+5. Beam search. In the worked example of §5.2, what does beam search return with $k = 1$? With $k = 3$? And why can a larger beam never return a hypothesis of lower model probability than a smaller one in this example?
+
+[NOTE (folded): Answer]
+$k = 1$ is greedy: "$A$", probability 0.20. $k = 3$ keeps $A$, $B$ and `<eos>` after step 1; `<eos>` alone is a finished hypothesis with probability 0.10. After step 2 the best finished hypothesis is still $B$ `<eos>` at 0.36, so it returns "$B$". Here the outputs are at most two tokens and $k = 2$ already keeps both live prefixes, so a larger beam only adds candidates. In general beam search is a heuristic and a larger beam is not guaranteed to find a higher-probability output, although it usually does; and higher model probability is not guaranteed to mean higher quality.
+[end note]
+
+6. Additive or multiplicative. Decoder state size $d_s = 256$, bidirectional encoder states of size $512$, attention size $d_a = 128$. How many parameters do the additive, general and dot scores need? Which cannot be used as is?
+
+[NOTE (folded): Answer]
+Additive: $W_a$ $128 \times 256 = 32{,}768$, $U_a$ $128 \times 512 = 65{,}536$, $v_a$ $128$: total $98{,}432$. General (bilinear) $W_a$: $256 \times 512 = 131{,}072$. Dot: no parameters, but $s_{t'}^{\top} h_t$ needs equal sizes, and $256 \neq 512$, so it needs a projection first (a bridge on the encoder states, or a decoder of size 512).
+[end note]
+
+=== 11 · FURTHER READING ===
+
+- Papineni, K., Roukos, S., Ward, T., & Zhu, W.-J. (2002). BLEU: a method for automatic evaluation of machine translation. ACL, 311–318.
+- Bengio, Y., Louradour, J., Collobert, R., & Weston, J. (2009). Curriculum learning. ICML.
+- Cho, K., van Merriënboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H., & Bengio, Y. (2014). Learning phrase representations using RNN encoder–decoder for statistical machine translation. EMNLP. arXiv:1406.1078.
+- Sutskever, I., Vinyals, O., & Le, Q. V. (2014). Sequence to sequence learning with neural networks. NeurIPS. arXiv:1409.3215.
+- Bahdanau, D., Cho, K., & Bengio, Y. (2015). Neural machine translation by jointly learning to align and translate. ICLR. arXiv:1409.0473.
+- Luong, M.-T., Pham, H., & Manning, C. D. (2015). Effective approaches to attention-based neural machine translation. EMNLP. arXiv:1508.04025.
+- Bengio, S., Vinyals, O., Jaitly, N., & Shazeer, N. (2015). Scheduled sampling for sequence prediction with recurrent neural networks. NeurIPS. arXiv:1506.03099.
+- Ranzato, M., Chopra, S., Auli, M., & Zaremba, W. (2016). Sequence level training with recurrent neural networks. ICLR. arXiv:1511.06732.
+- Wu, Y., Schuster, M., Chen, Z., Le, Q. V., Norouzi, M., et al. (2016). Google's neural machine translation system: bridging the gap between human and machine translation. arXiv:1609.08144.
+- Post, M. (2018). A call for clarity in reporting BLEU scores. WMT. arXiv:1804.08771.
+- Jain, S., & Wallace, B. C. (2019). Attention is not explanation. NAACL. arXiv:1902.10186.
+- Wiegreffe, S., & Pinter, Y. (2019). Attention is not not explanation. EMNLP. arXiv:1908.04626.
+- Zhang, A., Lipton, Z. C., Li, M., & Smola, A. J. (2023). Dive into Deep Learning, chapters 10–11. Cambridge University Press. arXiv:2106.11342.
+- Robertson, S. NLP From Scratch: Translation with a Sequence to Sequence Network and Attention. PyTorch tutorials (BSD-3-Clause). The base of the 2025 lab 8 and of the code here.
+
+Companion notes: W8 §1 (encoder–decoder: machine translation, the framework, autoencoder as a special case, RNN encoder–decoder, bidirectional encoding, data preprocessing for MT), §2 (BLEU: evaluation, worked example, computing BLEU in practice), §3 (queries, keys, values; attention scoring functions), §4 (Bahdanau attention, soft alignment, implementation). Implementation: `lab-series/lab-08_seq2seq-attention.ipynb`; the attention heatmap demo is in `labs/02_day-2/06_sequences-to-attention.ipynb`.

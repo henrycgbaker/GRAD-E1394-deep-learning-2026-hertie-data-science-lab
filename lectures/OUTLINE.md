@@ -1,0 +1,258 @@
+# Course outline — every block and slide title (for cross-references)
+
+
+## 01 · Orientation and the Map
+- Where we are on the map
+- Learning objectives
+    - objective: understand what this workshop's structure and goals (and what it is not)
+    - objective: understand how DL relates to ML; how it builds on top of classic ML, how its practice differs
+    - objective: place your own thesis within that structure (at least provisionally!)
+- Why a workshop, and what it is for
+- You arrive knowing more than you think
+- Two days, nine blocks
+- Three tiers, explicitly linked
+- Logistics
+- The map
+- The map, as one picture
+- Row one — the loop everything shares
+- Row two — architectures as inductive biases
+- Row three — the practice layer
+- What Deep Learning is for in public policy and social science
+- What you will not be able to do after two days — and where to go
+- Try it [workshop]
+- Where this sits
+
+## 02 · Recap and What's Different
+- Where we are on the map
+- Learning objectives
+    - objective: state the supervised learning setup — data, model, loss, gradient descent, generalisation — in the notation we use all weekend
+    - objective: say in one sentence what an MLP is (a learned feature map, composed) and what backprop is (the chain rule, done for you)
+    - objective: explain what makes Deep Learning different: **representation learning** and **scale**, and what the universal approximation theorem does *not* promise
+    - objective: decide, for a thesis-shaped problem, whether Deep Learning is even the right tool
+- What you know, 1 — the supervised setup
+- What you know, 2 — gradient descent, by hand
+- What you know, 3 — the loss you minimise is not the loss you care about
+- What you know, 4 — the perceptron, XOR, and the hidden layer
+- What you know, 5 — the MLP: $\phi$ learned instead of chosen
+- What you know, 6 — training it: backprop and autograd
+- What you know, 7 — the PyTorch loop and your MNIST CNN
+- That was the recap. Now the question
+- Different, 1 — features learned, not engineered
+- Different, 1 — a representation at every layer
+- Different, 2 — scale
+- Different, 2 — why does scale not just overfit?
+- Different, 3 — the universal approximation theorem, stated once
+- Different, 3 — what the theorem does *not* say
+- Different, 4 — why depth, if one layer suffices?
+- Architecture is the assumption you make about the data
+- When is Deep Learning the right tool?
+- What has *not* changed
+- Live demo — `02_from-ml-to-dl.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 03 · The Training Loop and Backprop
+- Where we are on the map
+- Learning objectives
+    - objective: draw the training loop — **forward, loss, backward, update** — and say what each step computes
+    - objective: explain what backpropagation *is* (the chain rule, run right-to-left) and why it is cheap
+    - objective: read a PyTorch training loop and point to each of the four steps
+    - objective: say what `loss.backward()` does and what `optimizer.step()` does
+- You have already done this once
+- The loop
+- Step 1 — forward: the model is a composition
+- Step 2 — loss: one number that says how wrong we are
+- Step 3 — backward: credit assignment
+- The chain rule, on the smallest network that has a hidden layer
+- From one path to a whole layer
+- Autograd: you write the forward pass, the framework writes the backward pass
+- Step 4 — update: the optimiser
+- The loop, in PyTorch
+- Live demo — `03_training-loop-and-backprop.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 04 · Making Training Work
+- Where we are on the map
+- Learning objectives
+    - objective: read a training/validation curve, name what is wrong, and say what to change
+    - objective: say what Adam adds to SGD, what a learning-rate schedule is for, and which defaults to start from
+    - objective: explain why gradients vanish in deep sigmoid networks and name the four modern fixes
+    - objective: start every model from a written **default recipe** and debug it in a fixed order
+- The loop runs. The model is bad. Now what?
+- The first thing you look at: the curves
+- What to do for each picture
+- The split, and the one rule
+- Early stopping is the real regulariser
+- Mini-batches: the size is a knob too
+- Optimisers: SGD → momentum → Adam
+- Which optimiser, and when to change the default
+- Learning-rate schedules
+
+## ... inside the loop, after optimizer.step():
+- Initialisation: where you start matters
+- Vanishing gradients: the sigmoid story
+- The four fixes — and the dead ReLU from block 03
+- Batch norm and layer norm
+- Residual connections: a preview of blocks 05 and 07
+- Regularisation: the honest list
+- Hyperparameter search: what matters, in order
+- The default recipe
+- Debugging, in a fixed order
+- Live demo — `04_making-training-work.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 05 · CNNs and Vision
+- Where we are on the map
+- Learning objectives
+    - objective: say why an MLP on raw pixels is hopeless, and name the three assumptions a convolution builds in — and what they buy
+    - objective: read a convolutional layer (kernel, stride, padding, channels) and compute its output shape and parameter count
+    - objective: place LeNet, VGG, ResNet and ViT on one line and say what each added — and why residual connections train
+    - objective: set up transfer learning on an image dataset: freeze vs fine-tune, augmentation, class imbalance
+- Convolution, in one slide — you built this in ML Lab 11
+- An MLP on pixels is hopeless
+- What a convolution assumes — and what it buys
+- Equivariance in, invariance out
+- The mechanics you need to read code and papers
+- Reading a CNN in code
+- The architecture story, as a map
+- ResNet — why residual connections matter
+- And then the convolution was dropped: ViT
+- Transfer learning is the default workflow
+- Freeze what? Feature extraction vs fine-tuning
+- In code: a pretrained backbone, a new head
+
+## to fine-tune instead: unfreeze model.layer4 (or everything) and use lr=1e-4
+- Your data: augmentation and imbalance
+- Labels are the science
+- What a vision thesis could look like
+- The same model, the other way round
+- Not in this workshop: detection and segmentation
+- Live demo — `05_cnns-and-vision.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 06 · Sequences to Attention
+- Where we are on the map
+- Learning objectives
+    - objective: say what makes sequence data different and why a fixed-size model cannot take it as-is
+    - objective: explain the recurrent idea in one sentence and name the two reasons it struggled
+    - objective: write down attention as a **weighted average of values, weights from query–key similarity** — and recognise it as kernel regression
+    - objective: say what self-attention assumes about the data (its inductive bias) and what it costs
+- Sequence data is thesis data
+- What makes a sequence different
+- The recurrent idea, in one slide
+- Unrolled, a 100-token sentence is a 100-layer network
+- The fixes, and why they were not enough
+- We're skipping this: recurrent internals
+- Encoder–decoder: one vector has to carry the sentence
+- The first attention: let the decoder look back
+- Attention weights are a picture of what the model used
+- We're skipping this: seq2seq training
+- Attention, generalised: query, key, value
+- You already know this: it is kernel regression
+- Scaled dot-product attention: the matrix form
+- Self-attention: the sequence attends to itself
+- What self-attention assumes, buys and costs
+- The same story, told three times
+- The hand-off: a transformer is self-attention plus an MLP, stacked
+- Live demo — `06_sequences-to-attention.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 07 · Transformers
+- Where we are on the map
+- Learning objectives
+    - objective: trace a sentence from text → token ids → vectors → contextual vectors → prediction
+    - objective: draw the transformer block and say what each of its four pieces is for
+    - objective: explain why position must be injected and what the causal mask does
+    - objective: choose between encoder, decoder and encoder–decoder models for a thesis task — and say why nobody trains one from scratch
+- The whole pipeline on one slide
+- Step 1 — text becomes token ids
+- Step 2 — token ids become vectors
+- Step 3, ingredient one — self-attention, from block 06
+- The transformer block
+- What each piece is for
+- Multi-head: several attention patterns at once
+- Attention is order-blind — so position is injected
+- Three ways to build the position vector
+- The block, in PyTorch
+- Encoder or decoder: who is allowed to see what
+- How it is trained: the label is the data
+- Three families, one table
+- Scale: what the numbers on a model card mean
+- The quadratic cost, and why GPUs
+- Pretraining: why nobody trains from scratch
+- Images are sequences too: the vision transformer
+- What the heads learn — and what they do not tell you
+- Three thesis problems, mapped
+- Live demo — `07_transformers.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 08 · LLMs in Practice
+- Where we are on the map
+- Learning objectives
+    - objective: say what a base, an instruction-tuned and a chat model are, and how the last two are made from the first
+    - objective: choose between **prompting, retrieval (RAG) and fine-tuning** for a given thesis problem, and justify the choice
+    - objective: explain what LoRA changes in the training loop, and what you need to run it
+    - objective: design an evaluation that would survive a thesis committee: a held-out, hand-labelled set, and a validation of the model against it
+- The landscape: three kinds of model, two ways to get one
+- Where models live: the Hugging Face Hub
+- How a chat model is made (1): pretraining
+- How a chat model is made (2): supervised fine-tuning
+- How a chat model is made (3): preference tuning
+- What "aligned" means — and does not
+- Two words you will meet in papers: reasoning models, the bitter lesson
+- The decision: prompt, retrieve, or fine-tune
+- Prompting as a method
+- Reproducibility hygiene
+- RAG: give the model the documents
+- RAG: what it fixes and what it does not
+- Fine-tuning: full versus parameter-efficient
+- LoRA: a low-rank update on frozen weights
+- Fine-tuning a classifier with `peft` and the `Trainer`
+- Evaluation (1): a classifier is a classifier
+- Evaluation (2): when the output is text
+- Validate, validate, validate
+- The running example: coding policy text with an open LLM
+- The accuracy ladder: zero-shot → few-shot → fine-tuned
+- Tool calling and agents, honestly
+- Live demo — `08_llms-in-practice.ipynb` [notebook]
+- Try it [workshop]
+- Where this sits
+
+## 09 · DL for Your Thesis
+- Where we are on the map
+- Learning objectives
+    - objective: decide whether Deep Learning earns its place on *your* data — and defend the decision
+    - objective: run the thesis workflow: baseline → DL model → honest comparison on leak-free splits
+    - objective: put a trustworthy uncertainty on a prediction, and say what an explanation can and cannot show
+    - objective: read a DL paper with a seven-question checklist — and write a methods section that passes it
+- Should you use Deep Learning at all?
+- A pretrained model is a free dataset
+- The thesis workflow
+- You have 300 labelled examples. Now what?
+- Fine-tune, prompt, or retrieve? (block 08, one slide)
+- Splits, leakage and the thing that sinks a thesis
+- Reporting: seeds, variance, compute
+- What compute you have
+- How long things take
+- Three lines that save you
+- A softmax is not a probability you can trust
+- Fixing it: temperature scaling
+- Beyond one network: MC dropout and deep ensembles
+- Conformal prediction: intervals on top of *any* model
+- When does a thesis need intervals?
+- Interpretability: what you can and cannot say
+- "Attention is not explanation" — and the honest framing
+- Responsible use I: what the model brings with it
+- Responsible use II: cost and documentation
+- The EU AI Act in one slide
+- Reading a DL paper: seven questions
+- The map, revisited
+- The notebook — `09_dl-for-your-thesis.ipynb` [notebook]
+- Try it [workshop]
+- Closing: the ML Clinic
+- Where this sits
