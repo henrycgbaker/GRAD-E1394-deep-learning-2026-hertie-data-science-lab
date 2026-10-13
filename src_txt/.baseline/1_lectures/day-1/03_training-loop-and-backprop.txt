@@ -11,7 +11,7 @@
 Every model on this map — MLP, CNN, transformer, LLM — is trained by the same four-step loop. This block is that loop.
 
 --- EXPLANATION ---
-The map lays out the workshop's nine blocks. Blocks 01 and 02 are done, block 03 is where we are now, and the blocks marked as core (03, 04 and 07) are the ones the rest of the workshop leans on most.
+The map lays out the workshop's nine blocks. Blocks 01 and 02 are done, this block is where we are now, and the blocks marked as core (03, 04 and 07) are the ones the rest of the workshop leans on most.
 
 This block comes first among the core blocks because everything on the map, from a small MLP to a large language model, is trained in the same way. A training loop repeats four steps: forward, loss, backward, update. Later blocks change the model, which is step 1, and leave the other three alone. So when a later block feels unfamiliar, ask which of the four steps it changes. The answer is nearly always "only the model".
 --- end explanation ---
@@ -114,7 +114,7 @@ We repeat the cycle once per batch. One full pass through the training data is a
 
 ▸ Why the callout matters
 
-The callout says the model changes from block to block, but steps 2 to 4 never do. A convolutional network (block 05) or a transformer (block 07) is a different $f$ in step 1. The loss is still chosen by the type of output (Step 2), the gradient is still computed by the same automatic machinery (Step 3 and Autograd below), and the update is still a step against the gradient (Step 4). Of the four steps only the backward one involves any real machinery, and most of this block goes there.
+The callout says the model changes from block to block, but steps 2 to 4 never do. A convolutional network or a transformer is a different $f$ in step 1. The loss is still chosen by the type of output (Step 2), the gradient is still computed by the same automatic machinery, autograd (Step 3), and the update is still a step against the gradient (Step 4). Of the four steps only the backward one involves any real machinery, and most of this block goes there.
 --- end explanation ---
 
 === 03.05 · Step 1 — forward: the model is a composition ===
@@ -137,7 +137,7 @@ $$
 
 ▸ Composition: a model built from layers
 
-A multilayer perceptron (MLP) is a composition of simple functions, each one feeding the next, as in $f_3(f_2(f_1(x)))$. Block 02 recapped the MLP ("What you know, 5"). Here we only need it in enough detail to see what the backward pass has to undo.
+A multilayer perceptron (MLP) is a composition of simple functions, each one feeding the next, as in $f_3(f_2(f_1(x)))$. You have met the MLP before; here we only need it in enough detail to see what the backward pass has to undo.
 
 The displayed equation is a network with two hidden layers and one output layer. Reading it from left to right:
 
@@ -148,7 +148,7 @@ The displayed equation is a network with two hidden layers and one output layer.
 ▸ The three bullets
 
 - A linear map, and representations. $x\,W^{[\ell]} + b^{[\ell]}$ is a weighted sum of the inputs plus an offset, computed for every unit of layer $\ell$ at once. We write the example as a row vector, so the input comes first and the matrix second. The output $h^{[\ell]}$ is a representation: the same example, re-described as a new vector of features that the network has learned are useful for the task, rather than features you engineered.
-- The non-linearity $\phi$. In modern networks this is almost always the ReLU, $\max(0,z)$: keep positive values and set negative ones to zero. Older networks used the sigmoid $\sigma(z) = 1/(1+e^{-z})$, the same S-shaped function as in logistic regression. The sigmoid is worth remembering because it comes back as the output of a binary classifier, inside the gates of LSTM recurrent networks (mentioned in block 06), and as the cause of block 04's vanishing gradients.
+- The non-linearity $\phi$. In modern networks this is almost always the ReLU, $\max(0,z)$: keep positive values and set negative ones to zero. Older networks used the sigmoid $\sigma(z) = 1/(1+e^{-z})$, the same S-shaped function as in logistic regression. The sigmoid is worth remembering because it comes back as the output of a binary classifier, inside the gates of LSTM recurrent networks, and as the cause of vanishing gradients, where the gradient shrinks towards zero as it passes back through many layers.
 - The parameters $\theta$. All the weight matrices and bias vectors together. These are what training adjusts. Everything else (the number of layers, their widths, the choice of $\phi$) is fixed in advance by you.
 
 ▸ The figure
@@ -161,7 +161,7 @@ Without $\phi$ the three layers multiply out to a single matrix, $W^{[1]}W^{[2]}
 
 For the backward pass, the point to keep is that the forward pass is a chain of simple steps, each a matrix product or an elementwise $\phi$. Step 3 differentiates exactly such a chain, one link at a time.
 
-The first fold sets out the shapes of every quantity for a batch, and how our row convention relates to the $Wx$ form in textbooks and to how PyTorch stores weights. The second is a reference table of activation functions and their derivatives.
+The folds set out the shapes of every quantity for a batch, how our row convention relates to the $Wx$ form in textbooks and to how PyTorch stores weights, and a reference table of activation functions and their derivatives.
 --- end explanation ---
 
 --- GO DEEPER: Go deeper: notation, shapes and the forward pass in matrix form ---
@@ -178,7 +178,7 @@ One convention, stated once. We write examples as rows, so a layer is $xW + b$ f
 
 The bias broadcasts. $H W$ is $(n, d_\ell)$ and $b$ is $(d_\ell,)$; numpy and PyTorch add $b$ to every row (broadcasting: trailing dimensions must match or be 1). The same rule silently turns a $(n,)$ minus $(n,1)$ into an $(n,n)$ matrix — the classic `MSELoss` shape bug in the notebook. An older notation absorbs the bias instead: append a constant 1 to every input, $\tilde{x} = (1, x)$, and stack $b$ as an extra row of $W$, so the layer is just $\tilde{x}\tilde{W}$ (shapes $(d_{\ell-1}{+}1, d_\ell)$); `nn.Linear(bias=True)` keeps them separate, which is the same thing.
 
-Why matrices, not loops. Written as loops, one layer is $n \cdot d_{\ell-1} \cdot d_\ell$ multiply-adds issued one at a time; written as `H @ W` it is one call that the library hands to optimised, parallel hardware — typically two or three orders of magnitude faster in numpy on a CPU, more on a GPU. The whole forward pass is a handful of matrix multiplies, which is why GPUs matter. Without $\phi$, $W^{[1]}W^{[2]}W^{[3]}$ is a single matrix $M$ and the "deep" network is linear regression with extra steps. Companion notes: W2 §1 (notation, matrix multiplication), §2 (matrix formulation); W3 §5 (vectorisation, absorbing biases).
+Why matrices, not loops. Written as loops, one layer is $n \cdot d_{\ell-1} \cdot d_\ell$ multiply-adds issued one at a time; written as `H @ W` it is one call that the library hands to optimised, parallel hardware — typically two or three orders of magnitude faster in numpy on a CPU, more on a GPU. The whole forward pass is a handful of matrix multiplies, which is why GPUs matter. Without $\phi$, $W^{[1]}W^{[2]}W^{[3]}$ is a single matrix $M$ and the "deep" network is linear regression with extra steps.
 --- end go deeper ---
 
 --- GO DEEPER: Go deeper: one neuron, and the activation functions it can use ---
@@ -197,7 +197,7 @@ One unit. A single unit takes a weighted sum and passes it through $\phi$: $a = 
 
 [PLOT: generated chart — code stays in the source]
 
-Three things to read off the right-hand panel. Sigmoid and tanh saturate: far from zero their slope is almost nothing, so gradients through them shrink (block 04, vanishing gradients). ReLU's slope is exactly 1 or exactly 0 — cheap to compute, never saturating for $z > 0$, but a unit whose input is always negative never learns (the dead unit of this block's try-it). ReLU has a kink at 0 where no derivative exists; frameworks simply use $\mathrm{ReLU}'(0) = 0$, which never matters in practice because an input of exactly 0.0 is vanishingly rare. A non-linearity is what lets a network learn interactions that a linear regression needs you to add by hand. Companion notes: W2 §1.2 (the artificial neuron), §3 (activation functions, saturation, why ReLU dominates, dying ReLU).
+Three things to read off the right-hand panel. Sigmoid and tanh saturate: far from zero their slope is almost nothing, so gradients through them shrink (block 04, vanishing gradients). ReLU's slope is exactly 1 or exactly 0 — cheap to compute, never saturating for $z > 0$, but a unit whose input is always negative never learns (the dead unit of this block's try-it). ReLU has a kink at 0 where no derivative exists; frameworks simply use $\mathrm{ReLU}'(0) = 0$, which never matters in practice because an input of exactly 0.0 is vanishingly rare. A non-linearity is what lets a network learn interactions that a linear regression needs you to add by hand.
 --- end go deeper ---
 
 === 03.06 · Step 2 — loss: one number that says how wrong we are ===
@@ -225,7 +225,7 @@ The loss is not a free choice. It follows from what kind of target you are predi
 Each row of the table is one such probability model:
 
 - Regression (a continuous target, such as turnout in a constituency). Leave the output layer linear, so it can produce any real number. Assuming Gaussian noise around the prediction gives the mean squared error.
-- Binary classification (two outcomes, such as whether a student drops out). A sigmoid output turns the score into a probability between 0 and 1. A Bernoulli model gives binary cross-entropy, the loss from the logistic regression code above.
+- Binary classification (two outcomes, such as whether a student drops out). A sigmoid output turns the score into a probability between 0 and 1. A Bernoulli model gives binary cross-entropy, the loss you minimised for logistic regression in the Machine Learning course.
 - $K$-class classification (one of several mutually exclusive categories, such as assigning a parliamentary speech to one of $K$ policy categories). A softmax output gives $K$ probabilities, and a categorical model gives cross-entropy.
 
 The output layer has to match the range of the target. A sigmoid can never output 3.7, so it is the wrong output for a regression on a scale that goes that high.
@@ -245,7 +245,7 @@ Confident wrong answers are punished heavily, and confident right answers cost a
 
 ▸ What to take into the backward pass
 
-For each pairing in the table, the gradient of the loss with respect to the output layer's raw scores comes out as simply prediction minus target, $\hat{y} - y$. (For squared error this holds up to a constant factor: differentiating $(y - \hat y)^2$ gives $2(\hat y - y)$, and the factor 2 disappears only if the loss is written as $\tfrac12(y-\hat y)^2$. A constant factor changes the step size, not the direction.) This is the same residual as in the logistic regression gradient above, and it is the number that starts the backward pass. The first fold derives it, explains why squared error is a poor choice for classification, and lists regression losses for skewed or outlier-prone targets. The second works a softmax through with numbers. It also explains why PyTorch's `nn.CrossEntropyLoss` wants raw logits and the model should end without a softmax, which is the most common mistake in this step.
+For each pairing in the table, the gradient of the loss with respect to the output layer's raw scores comes out as simply prediction minus target, $\hat{y} - y$. (For squared error this holds up to a constant factor: differentiating $(y - \hat y)^2$ gives $2(\hat y - y)$, and the factor 2 disappears only if the loss is written as $\tfrac12(y-\hat y)^2$. A constant factor changes the step size, not the direction.) This is the same residual that appeared in the logistic regression gradient, `X.T @ (y_hat - y) / m`, and it is the number that starts the backward pass. One practical consequence: PyTorch's `nn.CrossEntropyLoss` wants raw logits, so the model should end without a softmax; adding one is the most common mistake in this step. The folds derive the residual, explain why squared error is a poor choice for classification, list regression losses for skewed or outlier-prone targets, and work a softmax through with numbers.
 --- end explanation ---
 
 --- GO DEEPER: Go deeper: losses from maximum likelihood, beyond squared error, and the gradient that falls out ---
@@ -261,7 +261,7 @@ $\partial\mathcal{L}/\partial z_j = -y_j + e^{z_j}/\sum_l e^{z_l} = \hat{y}_j - 
 
 Why not squared error for classification? It is legal, but with a sigmoid output the gradient of $\tfrac{1}{2}(y - \hat{y})^2$ with respect to $z$ is $(\hat{y} - y)\,\sigma'(z)$, and $\sigma'$ vanishes exactly when the model is confidently wrong. At $z = -5$ with $y = 1$: $\hat{y} = 0.0067$, the squared-error gradient is $-0.993 \times 0.0067 \approx -0.007$, the cross-entropy gradient is $-0.993$. Cross-entropy learns fastest when it is most wrong.
 
-Beyond squared error for regression. A Laplace likelihood gives the mean absolute error, $|y - \hat{y}|$ (`nn.L1Loss`): it predicts the conditional median, is robust to outliers, and its gradient has constant size $\pm 1$, so it does not shrink near the optimum. The Huber loss (`nn.HuberLoss`) is squared for residuals below a threshold $\delta$ and absolute beyond it — MSE's smooth minimum with MAE's robustness, a good default when a few targets are wild. Three more you will meet in papers: MAPE, $|y-\hat{y}|/|y|$, an error relative to the target's size (undefined at $y=0$ and biased towards under-prediction); MSLE, $(\log(1+y)-\log(1+\hat{y}))^2$, squared error on a log scale for positive, skewed targets such as counts or prices, so a 10 % miss costs about the same at 100 as at 100,000; and cosine similarity, $1-\cos(y,\hat{y})$ (`nn.CosineEmbeddingLoss`), for vector targets where direction matters and length does not — matching embeddings, the representation of block 07. Whatever you train on, report the metric the decision needs; a single average error hides scale, asymmetric costs and where in the data the errors sit (a point the Machine Learning course made about evaluation). Companion notes: W2 §4.3–4.5 (losses from maximum likelihood, regression and classification losses); W3 §3.4 (softmax + cross-entropy simplification).
+Beyond squared error for regression. A Laplace likelihood gives the mean absolute error, $|y - \hat{y}|$ (`nn.L1Loss`): it predicts the conditional median, is robust to outliers, and its gradient has constant size $\pm 1$, so it does not shrink near the optimum. The Huber loss (`nn.HuberLoss`) is squared for residuals below a threshold $\delta$ and absolute beyond it — MSE's smooth minimum with MAE's robustness, a good default when a few targets are wild. Three more you will meet in papers: MAPE, $|y-\hat{y}|/|y|$, an error relative to the target's size (undefined at $y=0$ and biased towards under-prediction); MSLE, $(\log(1+y)-\log(1+\hat{y}))^2$, squared error on a log scale for positive, skewed targets such as counts or prices, so a 10 % miss costs about the same at 100 as at 100,000; and cosine similarity, $1-\cos(y,\hat{y})$ (`nn.CosineEmbeddingLoss`), for vector targets where direction matters and length does not — matching embeddings, the representation of block 07. Whatever you train on, report the metric the decision needs; a single average error hides scale, asymmetric costs and where in the data the errors sit (a point the Machine Learning course made about evaluation).
 --- end go deeper ---
 
 --- GO DEEPER: Go deeper: softmax by hand, and why PyTorch wants logits ---
@@ -271,7 +271,7 @@ Why not a sigmoid per class? $\sigma(1.2) = 0.77$ and $\sigma(0.3) = 0.57$ sum t
 
 Two facts worth knowing. Softmax ignores a constant shift, $\mathrm{softmax}(z + c) = \mathrm{softmax}(z)$, so implementations subtract $\max_k z_k$ before exponentiating — $e^{1000}$ overflows, $e^{0}$ does not. And with all logits equal the loss is $\ln K$ ($2.30$ for ten classes): the loss of a model that has learned nothing, which you will see again in block 04.
 
-In code. `nn.CrossEntropyLoss` takes raw logits and applies log-softmax internally, in the numerically stable way. So the model's last layer is a plain `nn.Linear` with no softmax; adding one gives a softmax applied twice and quietly slower learning. The equivalent two-piece version is `nn.LogSoftmax` + `nn.NLLLoss` (note: log-softmax — `NLLLoss` expects log-probabilities, so `Softmax` + `NLLLoss` is a bug). Apply `softmax` yourself only when you need the probabilities for reporting. In Keras the same switch is `from_logits=True`. Companion notes: W2 §4.1–4.2 (output activations, softmax).
+In code. `nn.CrossEntropyLoss` takes raw logits and applies log-softmax internally, in the numerically stable way. So the model's last layer is a plain `nn.Linear` with no softmax; adding one gives a softmax applied twice and quietly slower learning. The equivalent two-piece version is `nn.LogSoftmax` + `nn.NLLLoss` (note: log-softmax — `NLLLoss` expects log-probabilities, so `Softmax` + `NLLLoss` is a bug). Apply `softmax` yourself only when you need the probabilities for reporting. In Keras the same switch is `from_logits=True`.
 --- end go deeper ---
 
 === 03.07 · Step 3 — backward: credit assignment ===
@@ -310,7 +310,7 @@ Backprop involves no new mathematics. It is the chain rule, with the work done i
 
 ▸ A common confusion
 
-Backpropagation is not the learning algorithm. It only computes the gradient: it measures and changes nothing. The learning happens in step 4, where an optimiser uses the gradient to move the parameters. People say "train with backprop" as shorthand for both together, but the two can be swapped independently. The same gradients can feed plain gradient descent or Adam (Step 4, and block 04).
+Backpropagation is not the learning algorithm. It only computes the gradient: it measures and changes nothing. The learning happens in step 4, where an optimiser uses the gradient to move the parameters. People say "train with backprop" as shorthand for both together, but the two can be swapped independently. The same gradients can feed plain gradient descent or Adam (Step 4).
 
 The next two slides make this concrete: first on a network small enough to write out every factor, then for a whole layer at once.
 --- end explanation ---
@@ -361,14 +361,14 @@ The second display evaluates each factor, and each underbrace says which line of
 
 - $-2(y-\hat y)$: differentiate $(y-\hat y)^2$ with respect to $\hat y$. It is negative when the prediction is too low, and its size grows with the error.
 - $w_2$: since $\hat y = w_2 h$, a unit increase in $h$ raises $\hat y$ by $w_2$.
-- $\sigma'(z)$: the slope of the sigmoid at the current $z$, which works out as $\sigma(z)(1-\sigma(z))$. It is at most 0.25, so every sigmoid in a chain shrinks the product. Block 04 ("Vanishing gradients: the sigmoid story") shows why that matters in deep networks.
+- $\sigma'(z)$: the slope of the sigmoid at the current $z$, which works out as $\sigma(z)(1-\sigma(z))$. It is at most 0.25, so every sigmoid in a chain shrinks the product. In a deep network many such factors multiply, and the gradient reaching the early layers can all but vanish.
 - $x$: since $z = w_1 x$, a unit increase in $w_1$ raises $z$ by $x$.
 
 Every factor is something the forward pass has already computed, or a weight we already have. So the forward pass must store its intermediate values, and the backward pass reads them back.
 
 ▸ The shared prefix
 
-The last line of the slide shows the step that turns the chain rule into an algorithm. $w_2$'s chain is shorter, just $\partial\mathcal{L}/\partial\hat y \cdot h$, but it begins with the same factor $\partial\mathcal{L}/\partial\hat y$ as $w_1$'s chain. So we compute that factor once, at the top, and pass it backwards. At each link we multiply by one more local derivative. Wherever a parameter enters, we stop and read off its gradient. Here the reuse saves one multiplication. In a network with many layers, the long product from the loss down to layer $\ell$ is shared by every parameter below it, and computing it only once is the whole saving described on the previous slide.
+The last line of the slide shows the step that turns the chain rule into an algorithm. $w_2$'s chain is shorter, just $\partial\mathcal{L}/\partial\hat y \cdot h$, but it begins with the same factor $\partial\mathcal{L}/\partial\hat y$ as $w_1$'s chain. So we compute that factor once, at the top, and pass it backwards. At each link we multiply by one more local derivative. Wherever a parameter enters, we stop and read off its gradient. Here the reuse saves one multiplication. In a network with many layers, the long product from the loss down to layer $\ell$ is shared by every parameter below it, and computing it only once is the whole saving: every gradient for about the cost of one forward pass, not one pass per parameter.
 
 ▸ Reading the sign
 
@@ -384,7 +384,7 @@ Backward: $\partial\mathcal{L}/\partial\hat{y} = -2(1 - 0.731) = -0.538$; $\part
 
 Update with $\eta = 0.1$: $w_1 \leftarrow 0.521$, $w_2 \leftarrow 1.039$. Both weights grow, pushing $\hat{y}$ up towards the target. The notebook runs this and then asks `torch.autograd` for the same numbers.
 
-The special case you already know. Delete the hidden unit ($\hat{y} = w x + b$) and the chain has one link: $\partial\mathcal{L}/\partial w = -2(y - \hat{y})\,x$, $\partial\mathcal{L}/\partial b = -2(y - \hat{y})$ — the linear-regression gradient you derived by hand in the Machine Learning course, averaged over the data. Backprop adds links; it never changes the first one. Companion notes: W2 §7.6 (worked example).
+The special case you already know. Delete the hidden unit ($\hat{y} = w x + b$) and the chain has one link: $\partial\mathcal{L}/\partial w = -2(y - \hat{y})\,x$, $\partial\mathcal{L}/\partial b = -2(y - \hat{y})$ — the linear-regression gradient you derived by hand in the Machine Learning course, averaged over the data. Backprop adds links; it never changes the first one.
 --- end go deeper ---
 
 === 03.09 · From one path to a whole layer ===
@@ -403,21 +403,21 @@ For a full layer the same three moves repeat, now with matrices. Where the forwa
 
 ▸ From numbers to matrices
 
-A real layer has many units and processes a batch of examples at once, so the single numbers of the previous slide become matrices. The algorithm is unchanged. Each of the three moves is one factor from the scalar example, scaled up. The notation, defined fully in Step 1's first fold, is:
+A real layer has many units and processes a batch of examples at once, so the single numbers of the previous slide become matrices. The algorithm is unchanged. Each of the three moves is one factor from the scalar example, scaled up. The notation is:
 
 - $H^{[\ell]}$: the layer's activations for the whole batch, one row per example and one column per unit; $H^{[\ell-1]}$ is the layer's input (for the first layer, the data).
 - $Z^{[\ell]} = H^{[\ell-1]}W^{[\ell]} + b^{[\ell]}$: the pre-activations, before $\phi$.
-- $\partial\mathcal{L}/\partial H^{[\ell]}$: the gradient arriving from the layer above, with the same shape as $H^{[\ell]}$. For the top layer it starts from $\hat y - y$ (Step 2).
+- $\partial\mathcal{L}/\partial H^{[\ell]}$: the gradient arriving from the layer above, with the same shape as $H^{[\ell]}$. For the top layer it starts from $\hat y - y$, prediction minus target.
 
 ▸ The three moves
 
 1. Through the activation. Multiply the incoming gradient entry by entry ($\odot$, the elementwise product) by the slope of $\phi$ at each unit's pre-activation. This is the $\sigma'(z)$ factor of the scalar example, applied to every unit and every example at once. The result $\Delta^{[\ell]}$, the gradient with respect to $Z^{[\ell]}$, is the layer's error signal: for each example and each unit, how much the loss would change if that unit's pre-activation moved. A unit whose ReLU was switched off for an example passes back zero there.
-2. To the parameters. The weight gradient is the layer's input, transposed, times the error signal. This is the "$\times x$" factor from before: a weight's gradient is the error at the unit it feeds, times the activation that came in along it. The matrix product also sums over the examples in the batch, which is how one gradient comes to summarise the whole batch. The result has the shape of $W^{[\ell]}$, as it must: one gradient entry per weight. The bias gradient is the error signal summed over the batch (first fold).
+2. To the parameters. The weight gradient is the layer's input, transposed, times the error signal. This is the "$\times x$" factor from before: a weight's gradient is the error at the unit it feeds, times the activation that came in along it. The matrix product also sums over the examples in the batch, which is how one gradient comes to summarise the whole batch. The result has the shape of $W^{[\ell]}$, as it must: one gradient entry per weight. The bias gradient is the error signal summed over the batch.
 3. To the previous layer. Multiply the error signal by $W^{[\ell]}$ transposed to get the gradient with respect to the layer's input. This is the "$\times w_2$" factor. It becomes the incoming gradient for layer $\ell-1$, and the three moves repeat until layer 1 is reached.
 
 ▸ Why the transpose
 
-In the forward pass each unit of layer $\ell-1$ sends its value to every unit of layer $\ell$. So in the backward pass it collects a contribution from every one of them, each weighted by the connecting weight. When a quantity reaches the loss by several routes, the chain rule adds up the routes (the multivariate chain rule). Adding up those weighted contributions for all units at once is exactly a multiplication by $W^\top$. The second Go deeper box below works through this, including a four-path counting exercise.
+In the forward pass each unit of layer $\ell-1$ sends its value to every unit of layer $\ell$. So in the backward pass it collects a contribution from every one of them, each weighted by the connecting weight. When a quantity reaches the loss by several routes, the chain rule adds up the routes (the multivariate chain rule). Adding up those weighted contributions for all units at once is exactly a multiplication by $W^\top$.
 
 ▸ The pattern to remember
 
@@ -426,7 +426,7 @@ The backward pass mirrors the forward pass in reverse order. Where the forward p
 - Shapes as a check. Every gradient has exactly the shape of the thing it is the gradient of. When you write or debug a backward pass, check the shapes first.
 - Memory. Moves 1 and 2 need $Z^{[\ell]}$ and $H^{[\ell-1]}$ from the forward pass, so every layer's activations are kept in memory until the backward pass is done. This, not the parameters, is often what fills a GPU.
 
-The first fold gives the full algorithm, with biases and its cost. The notebook implements these formulas in numpy and checks them against PyTorch for agreement to floating-point precision.
+The folds give the full algorithm with biases and its cost, and work the multivariate chain rule through a four-path counting exercise. The notebook implements these formulas in numpy and checks them against PyTorch for agreement to floating-point precision.
 --- end explanation ---
 
 --- GO DEEPER: Go deeper: the full backward pass for an MLP, and what it costs ---
@@ -434,7 +434,7 @@ Forward: compute and store every $Z^{[\ell]}, H^{[\ell]}$; compute the loss.
 
 Backward: start from $\delta^{[L]} = \partial\mathcal{L}/\partial z^{[L]}$ (for softmax + CE, $\hat{y} - y$). For $\ell = L, \dots, 1$: weight gradient $(H^{[\ell-1]})^\top \delta^{[\ell]}$; bias gradient $\mathbf{1}^\top\delta^{[\ell]}$ (sum over the batch); propagate $\delta^{[\ell-1]} = \left(\delta^{[\ell]} (W^{[\ell]})^\top\right) \odot \phi'(Z^{[\ell-1]})$.
 
-Cost: the same order as the forward pass — $O(n \cdot P)$ for $P$ parameters — because every intermediate stays the size of a layer's activations (the loss is a scalar, so multiplying right-to-left never forms a Jacobian). Memory: the stored activations are the price; for very deep models, gradient checkpointing recomputes them instead (block 08). The multivariate chain rule — sum over all paths from a parameter to the loss, next fold — is what the $\odot$ and the matrix products are quietly doing. Companion notes: W2 §7.4–7.5 (backpropagation in matrix form); W3 §6 (vectorised backpropagation, gradient dimensions).
+Cost: the same order as the forward pass — $O(n \cdot P)$ for $P$ parameters — because every intermediate stays the size of a layer's activations (the loss is a scalar, so multiplying right-to-left never forms a Jacobian). Memory: the stored activations are the price; for very deep models, gradient checkpointing recomputes them instead (block 08). The multivariate chain rule — sum over all paths from a parameter to the loss, next fold — is what the $\odot$ and the matrix products are quietly doing.
 --- end go deeper ---
 
 --- GO DEEPER: Go deeper: the multivariate chain rule — add up every path ---
@@ -450,7 +450,7 @@ The number of paths multiplies with depth, so nobody expands it like this. Backp
 
 Where it bites in a network: several outputs. With $K$ outputs $f_k$ (say softmax over $K$ classes), a hidden unit $h_i$ feeds every one of them, so the gradient for a first-layer weight sums over $k$:
 $$\frac{\partial \mathcal{L}}{\partial w^{[1]}_{ji}} = \sum_{k=1}^{K} \frac{\partial \mathcal{L}}{\partial z^{[2]}_k}\; w^{[2]}_{ik}\; \phi'\big(z^{[1]}_i\big)\; x_j , \qquad \frac{\partial \mathcal{L}}{\partial z^{[2]}_k} = \hat{y}_k - y_k \text{ for softmax + CE}.$$
-(Indices follow our row convention: $w^{[1]}_{ji}$ connects input $j$ to hidden unit $i$.) The sum over $k$ is exactly the matrix product $\Delta^{[2]} (W^{[2]})^\top$ on the slide: "multiply by $W^\top$" is the multivariate chain rule, done for all hidden units at once. Companion notes: W3 §2 (multivariate chain rule, with the worked example), §3 (multiple output nodes, gradient for multi-class classification), §4.3 (generic gradient form for deeper networks).
+(Indices follow our row convention: $w^{[1]}_{ji}$ connects input $j$ to hidden unit $i$.) The sum over $k$ is exactly the matrix product $\Delta^{[2]} (W^{[2]})^\top$ on the slide: "multiply by $W^\top$" is the multivariate chain rule, done for all hidden units at once.
 --- end go deeper ---
 
 === 03.10 · Autograd: you write the forward pass, the framework writes the backward pass ===
@@ -464,25 +464,25 @@ $$\frac{\partial \mathcal{L}}{\partial w^{[1]}_{ji}} = \sum_{k=1}^{K} \frac{\par
 
 ▸ What autograd does
 
-Autograd (automatic differentiation) is the chain rule of the previous slides, carried out by the library for any model you write. The four bullets describe how it works:
+Autograd (automatic differentiation) is the right-to-left chain rule, carried out by the library for any model you write. The four bullets describe how it works:
 
 - Primitive operations with known derivatives. Every model is built from a modest set of basic operations: addition, multiplication, matrix products, exponentials, ReLU and so on. For each one, PyTorch already knows the local derivative. You never supply derivatives yourself.
 - Recording during the forward pass. When you compute with tensors that require gradients (every parameter of an `nn.Module` does by default), PyTorch quietly notes each operation, its inputs and its output. That record is a computation graph: the chain, or web, of operations from the parameters to the loss. It is rebuilt every time the forward code runs, so ordinary Python, loops, `if` statements, your own layers, still gets correct gradients.
-- Walking the graph backwards. `loss.backward()` starts at the loss and goes through the record in reverse, multiplying by each operation's local derivative and adding up contributions where routes merge. This is the same right-to-left pass as on the previous two slides. When it reaches a parameter it stores the result in that parameter's `.grad` attribute, which has the same shape as the parameter.
+- Walking the graph backwards. `loss.backward()` starts at the loss and goes through the record in reverse, multiplying by each operation's local derivative and adding up contributions where routes merge. This is backpropagation, exactly as worked by hand for the tiny network. When it reaches a parameter it stores the result in that parameter's `.grad` attribute, which has the same shape as the parameter.
 - Exact and cheap. The gradients are exact up to floating-point rounding, not approximations, and computing all of them costs about as much as one forward pass. You derive nothing.
 
 This is why nobody writes backward passes by hand any more, and why a new architecture needs only a new forward pass. It also explains the two hand calculations in this block: you do them once, to see what autograd is doing, and the notebook shows its answers match yours to four decimals.
 
 ▸ Two consequences for your code
 
-- `.grad` accumulates: each `backward()` call adds to what is already stored. That is why every training step starts by clearing old gradients (see "The loop, in PyTorch" below).
-- Autograd decides nothing about training. It does not choose the loss or the learning rate, and it does not protect you from gradients that become tiny or enormous in deep networks. Those are block 04's subject.
+- `.grad` accumulates: each `backward()` call adds to what is already stored. That is why every training step starts by clearing old gradients with `optimizer.zero_grad()`.
+- Autograd decides nothing about training. It does not choose the loss or the learning rate, and it does not protect you from gradients that become tiny or enormous in deep networks. Block 04 deals with those.
 
 The fold explains why numerical differentiation (nudging each parameter and re-running the model) is no substitute, where it is still useful for checking a gradient, and how JAX expresses the same idea.
 --- end explanation ---
 
 --- GO DEEPER: Go deeper: why not finite differences, and what autograd does not do ---
-Numerical differentiation $(f(\theta + h) - f(\theta))/h$ needs one forward pass per parameter (millions of passes) and fights two errors — truncation for large $h$, floating-point cancellation for small $h$. Reverse-mode autodiff gets all parameters in one backward pass and is exact to floating point. What autograd does not do: choose the loss, choose the step size, or protect you from vanishing or exploding gradients — those are the subject of block 04. Note also that gradients accumulate in `.grad` by default, hence `optimizer.zero_grad()` at the top of every step. Finite differences still have one job: checking a hand-written gradient on a few parameters (block 04's gradient check). JAX makes the same idea explicit as a function transform — `jax.grad(loss)` returns a new function that computes the gradient — which is the cleanest way to see that autograd is the chain rule and nothing more (the JAX version of this network is in `lab-series/lab-02_feedforward-networks.ipynb`). Companion notes: W2 §7.2 (computational graphs).
+Numerical differentiation $(f(\theta + h) - f(\theta))/h$ needs one forward pass per parameter (millions of passes) and fights two errors — truncation for large $h$, floating-point cancellation for small $h$. Reverse-mode autodiff gets all parameters in one backward pass and is exact to floating point. What autograd does not do: choose the loss, choose the step size, or protect you from vanishing or exploding gradients — those are the subject of block 04. Note also that gradients accumulate in `.grad` by default, hence `optimizer.zero_grad()` at the top of every step. Finite differences still have one job: checking a hand-written gradient on a few parameters (block 04's gradient check). JAX makes the same idea explicit as a function transform — `jax.grad(loss)` returns a new function that computes the gradient — which is the cleanest way to see that autograd is the chain rule and nothing more (the JAX version of this network is in `lab-series/lab-02_feedforward-networks.ipynb`).
 --- end go deeper ---
 
 === 03.11 · Step 4 — update: the optimiser ===
@@ -511,15 +511,15 @@ $\eta$ scales every step. The gradient only says which way is downhill locally. 
 - too large: each step overshoots the valley floor, so the loss bounces around or blows up to `nan`;
 - about right: the loss falls quickly and settles.
 
-It is called the most important hyperparameter because no amount of architecture or data fixes a learning rate that is badly wrong. It is usually the first thing to adjust when training misbehaves. Block 04 gives starting values and learning-rate schedules, which change $\eta$ during training.
+It is called the most important hyperparameter because no amount of architecture or data fixes a learning rate that is badly wrong. It is usually the first thing to adjust when training misbehaves. Learning-rate schedules, which change $\eta$ during training, are a common refinement.
 
 ▸ Mini-batches and stochastic gradient descent
 
-The true gradient is the average over the whole training set. Computing it for every step would mean a full pass over the data per update. Instead, each step uses the gradient on one mini-batch, typically 32 to 512 examples. That batch gradient is a noisy but unbiased estimate of the full one: on average it points the right way, and it is far cheaper. Many cheap, slightly wrong steps beat a few expensive exact ones, and the noise turns out to do little harm and can even help. Because the batches are drawn at random, the method is called stochastic gradient descent (SGD). Batch size is a setting with its own trade-offs (block 04, "Mini-batches: the size is a knob too").
+The true gradient is the average over the whole training set. Computing it for every step would mean a full pass over the data per update. Instead, each step uses the gradient on one mini-batch, typically 32 to 512 examples. That batch gradient is a noisy but unbiased estimate of the full one: on average it points the right way, and it is far cheaper. Many cheap, slightly wrong steps beat a few expensive exact ones, and the noise turns out to do little harm and can even help. Because the batches are drawn at random, the method is called stochastic gradient descent (SGD). Batch size is a setting with its own trade-offs: larger batches give less noisy gradients but fewer updates per epoch.
 
 ▸ Adam rather than plain SGD
 
-In practice the update is usually Adam, which adds two refinements to the rule above. Momentum keeps a running average of recent gradients, which smooths out the batch noise and keeps the parameters moving through flat stretches. Per-parameter step scaling gives each parameter its own effective step size, depending on how large its gradients have been. Adam is still "move against the gradient", only with smarter step sizes, and it uses the same `.grad` values that backprop produces. Block 04 ("Optimisers: SGD → momentum → Adam") covers it properly.
+In practice the update is usually Adam, which adds two refinements to the rule above. Momentum keeps a running average of recent gradients, which smooths out the batch noise and keeps the parameters moving through flat stretches. Per-parameter step scaling gives each parameter its own effective step size, depending on how large its gradients have been. Adam is still "move against the gradient", only with smarter step sizes, and it uses the same `.grad` values that backprop produces. Block 04 covers it properly.
 
 The fold answers a natural question from the Machine Learning course. Linear regression could be solved in one step by setting the gradient to zero, so why walk downhill? It then shows what gradient descent does on a simple bowl-shaped loss, including what happens when the learning rate is too large.
 --- end explanation ---
@@ -535,7 +535,7 @@ Worked example. $f(x, y) = \tfrac12(x^2 + y^2)$, a round bowl, so $\nabla f = (x
 
 [PLOT: generated chart — code stays in the source]
 
-A bowl is convex: every downhill path ends at the one global minimum. A network's loss is not — it has many minima and very many saddle points — and why plain downhill steps still work so well there is block 04's loss-landscape fold. Companion notes: W2 §6 (why gradient descent, the algorithm, learning rate, convergence, stopping criteria); W3 §13 (optimisation landscape).
+A bowl is convex: every downhill path ends at the one global minimum. A network's loss is not — it has many minima and very many saddle points — and why plain downhill steps still work so well there is block 04's loss-landscape fold.
 --- end go deeper ---
 
 === 03.12 · The loop, in PyTorch ===
@@ -560,13 +560,13 @@ Four lines you will write for every model in this workshop, and for every model 
 
 This is the whole training loop, and each numbered comment matches a step on the cycle.
 
-- `for epoch in range(n_epochs):` repeats the pass over the training data a fixed number of times. One epoch is one full pass ("The loop" above).
-- `for xb, yb in train_loader:` takes one mini-batch at a time: `xb` holds the inputs and `yb` the targets. A `DataLoader` shuffles the data and cuts it into batches. The first fold shows where it comes from.
-- `optimizer.zero_grad()` clears the gradients left over from the previous step. It is not one of the four steps, but it is needed because `.grad` accumulates (see Autograd above). If you forget it, each update uses the sum of all gradients so far. The code raises no error. Training just goes wrong quietly, which is why this is the most common bug in hand-written loops.
+- `for epoch in range(n_epochs):` repeats the pass over the training data a fixed number of times. One epoch is one full pass.
+- `for xb, yb in train_loader:` takes one mini-batch at a time: `xb` holds the inputs and `yb` the targets. A `DataLoader` shuffles the data and cuts it into batches.
+- `optimizer.zero_grad()` clears the gradients left over from the previous step. It is not one of the four steps, but it is needed because `.grad` accumulates: each `backward()` call adds to what is already stored. If you forget it, each update uses the sum of all gradients so far. The code raises no error. Training just goes wrong quietly, which is why this is the most common bug in hand-written loops.
 - `y_hat = model(xb)` is step 1, forward. Calling the model runs its forward computation on the batch, and autograd records it.
-- `loss = loss_fn(y_hat, yb)` is step 2, loss: for example `nn.CrossEntropyLoss()` for classification, which takes the raw logits (Step 2). The result is a single number.
+- `loss = loss_fn(y_hat, yb)` is step 2, loss: for example `nn.CrossEntropyLoss()` for classification, which takes the raw logits, so the model ends without a softmax. The result is a single number.
 - `loss.backward()` is step 3, backward. Autograd walks the recorded graph from the loss back to every parameter and stores each gradient in `.grad`.
-- `optimizer.step()` is step 4, update. It reads every parameter's `.grad` and moves the parameter. The comment says "roughly" because only plain SGD is exactly `theta -= lr * grad`. Adam applies the refined rule from Step 4.
+- `optimizer.step()` is step 4, update. It reads every parameter's `.grad` and moves the parameter. The comment says "roughly" because only plain SGD is exactly `theta -= lr * grad`. Adam adds momentum and per-parameter step sizes.
 
 The optimiser is created once, before the loop, and is told which parameters it controls and with what learning rate, for example `torch.optim.Adam(model.parameters(), lr=...)`. That is how `optimizer.step()` knows what to update.
 
@@ -576,7 +576,7 @@ Put this next to the numpy logistic regression from the start of the block: same
 
 ▸ What is missing
 
-A real training script wraps more around these lines: moving data to a GPU, evaluating on validation data, logging the loss, saving the best model. None of that changes the loop. The two folds cover the pieces every thesis notebook needs. The first explains `Dataset` and `DataLoader`, with your own data. The second covers running on a GPU, why you call `model(xb)` rather than `model.forward(xb)`, and how to switch to evaluation mode.
+A real training script wraps more around these lines: moving data to a GPU, evaluating on validation data, logging the loss, saving the best model. None of that changes the loop. The folds cover the pieces every thesis notebook needs: `Dataset` and `DataLoader` with your own data; running on a GPU; why you call `model(xb)` rather than `model.forward(xb)`; and how to switch to evaluation mode.
 --- end explanation ---
 
 --- GO DEEPER: Go deeper: Dataset and DataLoader — where the batches come from ---
@@ -618,9 +618,9 @@ What to show (10 minutes):
 --- EXPLANATION ---
 The demo uses the block's notebook, and each of its cells is one of the four steps. The aim is to recognise them, not to write new code.
 
-1. Hand versus autograd. The tiny network from "The chain rule, on the smallest network that has a hidden layer" is computed by hand in numpy, then PyTorch is asked for the same gradients. They agree to four decimals. That agreement is the best evidence that autograd is the chain rule and nothing else.
+1. Hand versus autograd. The tiny one-hidden-unit network from the worked example ($x = 2$, $w_1 = 0.5$, $w_2 = 1$, $y = 1$) is computed by hand in numpy, then PyTorch is asked for the same gradients. They agree to four decimals. That agreement is the best evidence that autograd is the chain rule and nothing else.
 2. A real model. A two-layer MLP (784 inputs → 128 hidden units → 10 classes) learns to classify MNIST digits with the four-line loop. The loss starts near $\ln 10 \approx 2.30$, the cross-entropy of a model that spreads its probability evenly over ten classes, and falls quickly during the first epoch.
-3. Gradient shapes. `model[0]` is the first linear layer, and its weight gradient has exactly the parameter's shape. This is the shape check from "From one path to a whole layer". (PyTorch stores this weight as `(128, 784)`. Step 1's first fold explains why that is the transpose of our convention.)
+3. Gradient shapes. `model[0]` is the first linear layer, and its weight gradient has exactly the parameter's shape. Every gradient has the shape of the thing it is the gradient of, which makes shapes the first check when debugging. (PyTorch stores this weight as `(128, 784)`, the transpose of our row convention, because it keeps weights in the textbook $Wx$ layout.)
 4. The `zero_grad()` bug. Without it the loss often falls faster at first, then swings wildly instead of settling, and no error appears. Seeing it once makes it easy to recognise in your own work.
 
 The notebook goes further than the demo. It covers checking gradients with finite differences, the backward pass in matrix form, and an MNIST network written from scratch in numpy.
@@ -648,7 +648,7 @@ $$\frac{\partial\mathcal{L}}{\partial w_1} = (-2)\cdot w_2 \cdot \mathrm{ReLU}'(
 
 Question 3. The answer below the exercise says $w_1$ never moves. In fact neither weight moves. $\partial\mathcal{L}/\partial w_2 = \partial\mathcal{L}/\partial\hat y \cdot h = -2 \cdot 0 = 0$ too, because the hidden unit outputs nothing for $w_2$ to scale. The gradient step changes nothing. Since nothing changes, the next forward pass gives the same zeros, and so on forever, even though the loss is large.
 
-Why it should worry you. The starting weights look perfectly reasonable, and the failure is silent: no error, just a unit that has stopped learning. This is a dead unit. In a real network the ReLU is switched off only for the examples whose pre-activation is negative. A unit whose pre-activation is negative for every example gets a zero gradient on all its incoming weights. It can come back to life only if training of the earlier layers happens to shift its inputs until some pre-activations turn positive again; in practice many such units stay dead for the rest of training. It is the first of the training failures block 04 deals with ("The four fixes — and the dead ReLU from block 03"), alongside vanishing and exploding gradients.
+Why it should worry you. The starting weights look perfectly reasonable, and the failure is silent: no error, just a unit that has stopped learning. This is a dead unit. In a real network the ReLU is switched off only for the examples whose pre-activation is negative. A unit whose pre-activation is negative for every example gets a zero gradient on all its incoming weights. It can come back to life only if training of the earlier layers happens to shift its inputs until some pre-activations turn positive again; in practice many such units stay dead for the rest of training. Block 04 returns to it as one of the standard training failures, alongside vanishing and exploding gradients.
 
 The notebook's Exercise 1.1 lets you check your answer with autograd.
 --- end explanation ---
@@ -660,7 +660,7 @@ The notebook's Exercise 1.1 lets you check your answer with autograd.
 - Everything downstream reuses this loop unchanged. A CNN (block 05) changes the model; a transformer (block 07) changes the model; fine-tuning an LLM (block 08) changes which parameters get updated. Steps 2–4 are the same code.
 - Block 04 is about what goes wrong inside the loop — and the handful of fixes that make up modern training practice.
 
-Go deeper Depth:: the fold-outs in this block (shapes and conventions; activation functions; losses and softmax; the numeric example; the backward pass and the multivariate chain rule; autograd; gradient descent on a bowl; `Dataset`/`DataLoader`; GPU and `nn.Module`); notebook `03_training-loop-and-backprop.ipynb` (numpy backprop vs autograd; MNIST from scratch); the full self-study lab `lab-series/lab-02_feedforward-networks.ipynb`; for the Python underneath (`numpy` broadcasting, classes, `nn.Module`) `extras/python-foundations/` and `lab-series/lab-01_python-foundations.ipynb`; companion notes W2 §3 (activations), §4 (output layers and losses), §6 (gradient descent), §7 (backpropagation) and W3 §2–§3 (multivariate chain rule, multiple outputs), §5–§6 (vectorisation). Further reading: `readings/01_day-1/READINGS.md#03`.
+Go deeper Depth:: the fold-outs in this block (shapes and conventions; activation functions; losses and softmax; the numeric example; the backward pass and the multivariate chain rule; autograd; gradient descent on a bowl; `Dataset`/`DataLoader`; GPU and `nn.Module`); notebook `03_training-loop-and-backprop.ipynb` (numpy backprop vs autograd; MNIST from scratch); the full self-study lab `lab-series/lab-02_feedforward-networks.ipynb`; for the Python underneath (`numpy` broadcasting, classes, `nn.Module`) `extras/python-foundations/` and `lab-series/lab-01_python-foundations.ipynb`; companion notes W2 (§1–§2 notation and matrix form; §3 activations; §4 output layers and losses; §6 gradient descent; §7 backpropagation, with the worked example in §7.6) and W3 (§2–§4 multivariate chain rule and multiple outputs; §5–§6 vectorisation and vectorised backpropagation; §13 the optimisation landscape). Further reading: `readings/01_day-1/READINGS.md#03`.
 
 --- EXPLANATION ---
 The training loop is the fixed frame for everything that follows. A convolutional network (block 05) and a transformer (block 07) are new models in step 1. Fine-tuning a large language model (block 08) changes which parameters the update in step 4 touches: often only some are trained and the rest are frozen. In every case the loss, `loss.backward()` and `optimizer.step()` are the same code. Block 04 deals with what goes wrong inside the loop, such as poor learning rates, vanishing gradients and dead units, and with the fixes that make up standard practice.

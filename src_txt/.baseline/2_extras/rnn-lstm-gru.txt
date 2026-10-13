@@ -11,7 +11,7 @@ Who needs it. You need this if your thesis (a) forecasts or classifies a small t
 Prerequisites. Block 03 (the training loop and backprop as the chain rule on a graph) and block 04 (vanishing and exploding gradients, clipping, initialisation). The Machine Learning course introduced the recurrent idea and a GRU in Keras; we assume that and go deeper.
 [end note]
 
-Notation. Column vectors, as in block 06: input $x_t \in \mathbb{R}^{d_x}$, hidden state $h_t \in \mathbb{R}^{d_h}$, sequence length $T$. $[a; b]$ stacks two vectors. $\odot$ is element-wise multiplication, $\sigma$ the logistic sigmoid. When we write a minibatch, rows are examples: $X_t \in \mathbb{R}^{n \times d_x}$, $H_t \in \mathbb{R}^{n \times d_h}$. The loss is $\mathcal{L}$; parameters are $\theta$.
+Notation. Column vectors: input $x_t \in \mathbb{R}^{d_x}$, hidden state $h_t \in \mathbb{R}^{d_h}$, sequence length $T$. $[a; b]$ stacks two vectors. $\odot$ is element-wise multiplication, $\sigma$ the logistic sigmoid. When we write a minibatch, rows are examples: $X_t \in \mathbb{R}^{n \times d_x}$, $H_t \in \mathbb{R}^{n \times d_h}$. The loss is $\mathcal{L}$; parameters are $\theta$.
 
 === 1 · THE RECURRENT IDEA, RESTATED ===
 
@@ -67,7 +67,7 @@ The non-linearity is applied once per step, so whatever it does to activations a
 
 - Against sigmoid. $\sigma'(a) \le 1/4$, while $\tanh'(a) \le 1$. Each backward step through a sigmoid shrinks the gradient by at least a factor of four, before $W_{hh}$ is even counted. Sigmoid outputs are also all positive (not zero-centred), so every component of the next pre-activation is pushed in the same direction.
 - Against ReLU. ReLU is unbounded. If the recurrent map amplifies (largest singular value of $W_{hh}$ above 1), the forward pass explodes: $h_t$ grows geometrically with $t$, long before gradients are computed. Units whose pre-activation goes negative are dead for that step and pass no gradient. ReLU RNNs can be made to work with careful initialisation (the identity-initialised "IRNN" of Le, Jaitly and Hinton, 2015), but $\tanh$ is the safe default.
-- What tanh costs. Bounded outputs keep the forward pass stable, but a saturated unit ($|h| \approx 1$) has $\tanh' \approx 0$ and passes almost no gradient. Initialising $W_{xh}, W_{hh}$ to large values (`lab-06` sets them to all-ones to show this) saturates every unit within a step or two. Initialisation matters as much here as in block 04.
+- What tanh costs. Bounded outputs keep the forward pass stable, but a saturated unit ($|h| \approx 1$) has $\tanh' \approx 0$ and passes almost no gradient. Initialising $W_{xh}, W_{hh}$ to large values (`lab-06` sets them to all-ones to show this) saturates every unit within a step or two. Initialisation matters as much here as in any deep feedforward network.
 
 === 3 · TRAINING: BACKPROPAGATION THROUGH TIME ===
 
@@ -92,13 +92,13 @@ $$
 \frac{\partial h_j}{\partial h_{j-1}} = \operatorname{diag}\!\left(1 - h_j^{2}\right) W_{hh}, \qquad \frac{\partial^{+} h_k}{\partial (W_{hh})_{ab}} = \left(1 - h_{k,a}^2\right) h_{k-1,b}\, e_a .
 $$
 
-In practice nobody evaluates the double sum directly. Autograd runs the block-03 recipe right to left in time with an accumulator
+In practice nobody evaluates the double sum directly. Autograd runs backpropagation (the chain rule applied node by node, from the loss backwards) right to left in time with an accumulator
 
 $$
 \delta_t = \frac{\partial \mathcal{L}}{\partial h_t} = \frac{\partial \mathcal{L}_t}{\partial h_t} + \delta_{t+1}\, \frac{\partial h_{t+1}}{\partial h_t}, \qquad \delta_{T+1} = 0,
 $$
 
-and adds $\left(\delta_t \odot (1 - h_t^2)\right) h_{t-1}^{\top}$ into the gradient of $W_{hh}$ at each step. That is $O(T)$ sequential work and requires storing every $h_t$ from the forward pass. Companion notes: W6 §5.
+and adds $\left(\delta_t \odot (1 - h_t^2)\right) h_{t-1}^{\top}$ into the gradient of $W_{hh}$ at each step. That is $O(T)$ sequential work and requires storing every $h_t$ from the forward pass.
 [end note]
 
 === 3.2 · A numerical example ===
@@ -149,11 +149,11 @@ The direction is kept and only the step length is capped. Example: $g = (3, 4)$,
 
 === 4 · A CHARACTER-LEVEL LANGUAGE MODEL ===
 
-`lab-06` builds this model end to end, and it is the cleanest way to watch a recurrent network learn. The demo in block 06 runs a version of it.
+`lab-06` builds this model end to end, and it is the cleanest way to watch a recurrent network learn.
 
 === 4.1 · Tokens, windows and targets ===
 
-Tokens are a design choice. A text can be split into words (large vocabulary, many rare words), subwords (the transformer standard, block 07), or characters. Characters give a tiny vocabulary (lowercase letters, space and a few symbols: $V = 28$ in the lab's public-domain novel) and long sequences, which is exactly what a lab about memory wants. Each character gets an integer id from a vocabulary map; rare symbols map to `<unk>`.
+Tokens are a design choice. A text can be split into words (large vocabulary, many rare words), subwords (the transformer standard), or characters. Characters give a tiny vocabulary (lowercase letters, space and a few symbols: $V = 28$ in the lab's public-domain novel) and long sequences, which is exactly what a lab about memory wants. Each character gets an integer id from a vocabulary map; rare symbols map to `<unk>`.
 
 Training pairs. Slide a window of length $T$ (`num_steps`) over the id sequence. The input is the window, and the target is the same window shifted by one:
 
@@ -164,7 +164,7 @@ Training pairs. Slide a window of length $T$ (`num_steps`) over the id sequence.
 
 Every position is a training example: predict the next character from everything before it. With stride 1 the windows overlap, so a corpus of length $N$ gives about $N - T$ windows rather than $N / T$. Overlap multiplies the number of examples and lets every character appear at every position in the window, so the model does not learn that, say, position 0 is always a word start.
 
-Inputs. Each id is turned into a vector, either one-hot of length $V$ (the lab's choice, $d_x = V$) or a learned embedding (block 07). The read-out $W_{hy}$ produces $V$ logits at every step.
+Inputs. Each id is turned into a vector, either one-hot of length $V$ (the lab's choice, $d_x = V$) or a learned embedding (a trainable lookup table of dense vectors). The read-out $W_{hy}$ produces $V$ logits at every step.
 
 === 4.2 · Loss and perplexity ===
 
@@ -184,7 +184,7 @@ read as "the model is as uncertain as if it were choosing uniformly among PPL ch
 
 === 4.3 · The training loop ===
 
-It is the block-03 loop with two additions: reshape so that every position is a classification, and clip.
+It is the standard training loop (forward, loss, backward, step) with two additions: reshape so that every position is a classification, and clip.
 
     [code]
     for X, Y in loader:                          # X, Y: (n, T) ids; Y is X shifted by one
@@ -268,7 +268,7 @@ $$
 \frac{\partial c_t}{\partial c_k} \bigg|_{\text{direct}} = \operatorname{diag}\!\left(\prod_{j=k+1}^{t} f_j\right).
 $$
 
-Compare with the vanilla RNN's $\prod \operatorname{diag}(1-h_j^2) W_{hh}$. There is no weight matrix in the product and no derivative of a squashing function, only the gate values, and the network learns them. Where it pays to remember (the subject of the sentence, the level of a series before a holiday), the network can drive $f_j \to 1$ and $i_j \to 0$, and then $\partial c_t / \partial c_k \approx I$: the gradient passes back unchanged over many steps. This is the "constant error carousel" of the original paper, and it is the same idea as the residual connection of block 05 ($x_{\ell+1} = x_\ell + F(x_\ell)$, Jacobian $I + \partial F/\partial x$), applied across time instead of depth.
+Compare with the vanilla RNN's $\prod \operatorname{diag}(1-h_j^2) W_{hh}$. There is no weight matrix in the product and no derivative of a squashing function, only the gate values, and the network learns them. Where it pays to remember (the subject of the sentence, the level of a series before a holiday), the network can drive $f_j \to 1$ and $i_j \to 0$, and then $\partial c_t / \partial c_k \approx I$: the gradient passes back unchanged over many steps. This is the "constant error carousel" of the original paper, and it is the same idea as the residual connection of a ResNet ($x_{\ell+1} = x_\ell + F(x_\ell)$, Jacobian $I + \partial F/\partial x$), applied across time instead of depth.
 
 [NOTE (folded): Derivation: what the 'direct path' argument leaves out]
 The gates themselves depend on $h_{t-1} = o_{t-1} \odot \tanh(c_{t-1})$, so $c_t$ also depends on $c_{t-1}$ through $f_t$, $i_t$ and $\tilde{c}_t$. The full one-step Jacobian is
@@ -284,7 +284,7 @@ Two consequences used in practice:
 - Initialise the forget-gate bias to a positive value (1 is common). With $b_f = 0$, $f_t \approx 0.5$ at the start of training and the carousel halves the gradient every step; with $b_f = 1$, $f_t \approx 0.73$ and the model starts out remembering (Gers, Schmidhuber and Cummins, 2000; Jozefowicz, Zaremba and Sutskever, 2015).
 - Exploding gradients are still possible through the multiplicative paths, so keep gradient clipping on.
 
-The original 1997 LSTM had no forget gate (effectively $f_t = 1$); it was added by Gers et al. (2000). Peephole variants also feed $c_{t-1}$ (or $c_t$, for the output gate) into the gates through element-wise weights; Greff et al. (2017) compare eight variants and find that none reliably beats the standard cell above, and that the forget gate and output activation matter most. Companion notes: W6 §6.
+The original 1997 LSTM had no forget gate (effectively $f_t = 1$); it was added by Gers et al. (2000). Peephole variants also feed $c_{t-1}$ (or $c_t$, for the output gate) into the gates through element-wise weights; Greff et al. (2017) compare eight variants and find that none reliably beats the standard cell above, and that the forget gate and output activation matter most.
 [end note]
 
 [PLOT: generated chart — code stays in the source]
@@ -298,7 +298,7 @@ The plot is the whole argument in one picture. A forget gate at 0.995 keeps 60 %
 Cho et al. (2014) simplified the LSTM: merge the cell and hidden state into one $h_t$, and merge the forget and input gates into one update gate $z_t$ that interpolates between the old state and a candidate. A second gate, the reset gate $r_t$, controls how much of the old state is used to build the candidate.
 
 [KEY POINT: One convention, stated once]
-In this handout, as in the companion notes (W6 §7), $z_t$ is the weight on the new candidate:
+In this handout $z_t$ is the weight on the new candidate:
 
 $$h_t = (1 - z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t .$$
 
@@ -324,7 +324,7 @@ with $W_z, W_r, W_h \in \mathbb{R}^{d_h \times (d_h + d_x)}$.
 - Reset gate with $r_t \approx 0$ lets the candidate ignore the past entirely, so the unit can start afresh, for example at a sentence boundary; $r_t \approx 1$ gives a vanilla-RNN-style candidate.
 - No output gate. The full state $h_t$ is exposed; there is no separate private memory.
 
-Gradient path. Holding the gates fixed, $\partial h_t / \partial h_{t-1} = \operatorname{diag}(1 - z_t) + \operatorname{diag}(z_t)\, \partial \tilde{h}_t / \partial h_{t-1}$. The first term is the GRU's highway: with $z_t \approx 0$ it is $\approx I$, exactly as $f_t \approx 1$ is for the LSTM. The same caveat as in the LSTM fold applies: the gates depend on $h_{t-1}$ too, and those paths are ordinary multiplicative ones.
+Gradient path. Holding the gates fixed, $\partial h_t / \partial h_{t-1} = \operatorname{diag}(1 - z_t) + \operatorname{diag}(z_t)\, \partial \tilde{h}_t / \partial h_{t-1}$. The first term is the GRU's highway: with $z_t \approx 0$ it is $\approx I$, exactly as $f_t \approx 1$ is for the LSTM. The same caveat applies as for the LSTM: the gates depend on $h_{t-1}$ too, and those paths are ordinary multiplicative ones.
 
 The first step, worked. With $h_0 = 0$ the reset gate has nothing to act on and $h_1 = z_1 \odot \tilde{h}_1$ with $\tilde{h}_1 = \tanh(W_h [0; x_1] + b_h)$. If $z_1 = (0.2, 0.9)$ and $\tilde{h}_1 = (0.6, -0.4)$, then $h_1 = (0.12, -0.36)$. Under the reversed convention the same unit would be written with $z_1 = (0.8, 0.1)$ and $h_1 = (1 - z_1) \odot \tilde{h}_1$. (A common slip is to ask for "the update of $C$" at the first step of a GRU; a GRU has no $C$, and the question means this $h_1$.)
 
@@ -358,7 +358,7 @@ $$
 h_t = \left[\overrightarrow{h}_t; \overleftarrow{h}_t\right] \in \mathbb{R}^{2 d_h} .
 $$
 
-In batch form $H_t = [\overrightarrow{H}_t, \overleftarrow{H}_t] \in \mathbb{R}^{n \times 2 d_h}$. Every position now summarises the whole sequence. Use it when the whole sequence is available at prediction time: tagging, classifying a complete document, the encoder of a translation model. Never use it when predicting the future: in forecasting or text generation the backward RNN would read the very values it is meant to predict, which is a form of look-ahead leakage (see `extras/time-series-forecasting/`). Encoder transformers (BERT, block 07) are bidirectional for the same reason, and decoder transformers are masked for the opposite one.
+In batch form $H_t = [\overrightarrow{H}_t, \overleftarrow{H}_t] \in \mathbb{R}^{n \times 2 d_h}$. Every position now summarises the whole sequence. Use it when the whole sequence is available at prediction time: tagging, classifying a complete document, the encoder of a translation model. Never use it when predicting the future: in forecasting or text generation the backward RNN would read the very values it is meant to predict, which is a form of look-ahead leakage (see `extras/time-series-forecasting/`). Encoder transformers (BERT) are bidirectional for the same reason, and decoder transformers are masked for the opposite one.
 
 === 7.3 · The PyTorch API ===
 
@@ -434,7 +434,7 @@ When a vanilla RNN is enough. When the dependencies that matter are genuinely sh
 
 GRU or LSTM. Large empirical comparisons (Chung et al., 2014; Jozefowicz et al., 2015; Greff et al., 2017) find no consistent winner. The GRU has fewer parameters and trains faster, and is a good default on small datasets. The LSTM's separate memory sometimes helps on very long dependencies and large corpora. If it matters for your thesis, treat the cell type as a hyperparameter and compare on your validation set.
 
-Against everything else. For text, pretrained transformers (blocks 07–08) have replaced recurrent models almost everywhere: they parallelise over positions during training, connect any two positions in one hop, and transfer across tasks, which recurrent models never did well. For time series the picture is more mixed. A one- or two-layer GRU or LSTM on a modest univariate or multivariate series is a reasonable deep baseline, but it must beat persistence, seasonal-naive, ETS/ARIMA and gradient boosting on lag features before anyone should trust it (`extras/time-series-forecasting/`). Recurrent models also remain natural where data arrive as a stream and the state must be updated online.
+Against everything else. For text, pretrained transformers have replaced recurrent models almost everywhere: they parallelise over positions during training, connect any two positions in one hop, and transfer across tasks, which recurrent models never did well. For time series the picture is more mixed. A one- or two-layer GRU or LSTM on a modest univariate or multivariate series is a reasonable deep baseline, but it must beat persistence, seasonal-naive, ETS/ARIMA and gradient boosting on lag features before anyone should trust it (`extras/time-series-forecasting/`). Recurrent models also remain natural where data arrive as a stream and the state must be updated online.
 
 The comparison worth running. The experiment, which `lab-07` carries, is: (1) train vanilla RNN, LSTM and GRU with the same hidden size, optimiser and clipping on the same corpus and plot validation perplexity against epochs and against wall-clock time; (2) repeat with window lengths $T = 32, 64, 128, 256$; (3) record $\|\partial \mathcal{L} / \partial h_t\|$ for each $t$ in a long window (register a hook on the hidden states) and plot it against the distance from the end. The vanilla curve falls off exponentially with distance, while the gated curves stay roughly flat for much longer, which is the plot above measured on a real network.
 
@@ -493,4 +493,4 @@ In the lab's convention $Z_t = 1$ gives $H_t = H_{t-1}$: the state is copied and
 - Greff, K., Srivastava, R. K., Koutník, J., Steunebrink, B. R., & Schmidhuber, J. (2017). LSTM: a search space odyssey. IEEE Transactions on Neural Networks and Learning Systems, 28(10), 2222–2232. arXiv:1503.04069.
 - Zhang, A., Lipton, Z. C., Li, M., & Smola, A. J. (2023). Dive into Deep Learning, chapters 9–10. Cambridge University Press. arXiv:2106.11342. (Uses the reversed GRU convention.)
 
-Companion notes: W6 §4 (RNNs, architectures, bidirectional, output layers), §5 (BPTT, vanishing and exploding gradients, truncated BPTT), §6 (LSTM: gates, gradient flow, variants), §7 (GRU, GRU vs LSTM, limitations). Implementation: `lab-series/lab-06_rnn-foundations.ipynb`, `lab-series/lab-07_lstm-gru.ipynb`; the condensed char-RNN demo is in `labs/02_day-2/06_sequences-to-attention.ipynb`.
+Companion notes: W6 §4 (RNNs, architectures, bidirectional, output layers), §5 (BPTT, vanishing and exploding gradients, truncated BPTT), §6 (LSTM: gates, gradient flow, variants), §7 (GRU, GRU vs LSTM, limitations; same gate convention as this handout). Implementation: `lab-series/lab-06_rnn-foundations.ipynb`, `lab-series/lab-07_lstm-gru.ipynb`; the condensed char-RNN demo is in `labs/02_day-2/06_sequences-to-attention.ipynb`.

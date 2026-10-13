@@ -15,11 +15,11 @@ format:
 ---
 
 ::: {.callout-note title="Why this is an extra"}
-In the workshop, block 09 (*DL for your thesis*, Day 2) gives uncertainty five slides: **"A softmax is not a probability you can trust"** (reliability diagrams, ECE), **"Fixing it: temperature scaling"**, **"Beyond one network: MC dropout and deep ensembles"**, **"Conformal prediction: intervals on top of *any* model"** and **"When does a thesis need intervals?"**. That is an overview with a recommendation. The fold *"Go deeper: what the two methods actually estimate"* points here. This handout is the full version: the two kinds of uncertainty and how to separate them, calibration and its measurement, Bayesian neural networks (variational inference and the Laplace approximation, in outline), MC dropout and deep ensembles in detail, conformal prediction on top of a network, how to evaluate uncertainty, and what to report.
+In the workshop, block 09 (*DL for your thesis*, Day 2) gives uncertainty five slides: why a softmax output is not a trustworthy probability (reliability diagrams, ECE), temperature scaling, MC dropout and deep ensembles, conformal prediction, and when a thesis needs intervals. That is an overview with a recommendation. This handout is the full version: the two kinds of uncertainty and how to separate them, calibration and its measurement, Bayesian neural networks (variational inference and the Laplace approximation, in outline), MC dropout and deep ensembles in detail, conformal prediction on top of a network, how to evaluate uncertainty, and what to report.
 
 **Who needs it.** Anyone whose thesis turns a network's output into a **decision** or an **estimate**: a risk score with a threshold, a triage rule that sends uncertain cases to a human, a map of predicted deforestation or poverty, an aggregate (counts, shares) built from many predictions, or a comparison of models that will be read as a policy recommendation. Also anyone whose model will be applied to data that differ from the training data — a new year, a new country, a new document type.
 
-**Prerequisites.** Block 03 (cross-entropy as negative log-likelihood), block 04 (dropout, weight decay, `model.eval()`), block 09's uncertainty slides. From the Machine Learning course: maximum likelihood, the bootstrap, Gaussian processes and split conformal prediction (Machine Learning course), and precision/recall. Basic probability: conditional expectation, entropy, the law of total variance.
+**Prerequisites.** Block 03 (cross-entropy as negative log-likelihood), block 04 (dropout, weight decay, `model.eval()`), block 09's uncertainty slides. From the Machine Learning course: maximum likelihood, the bootstrap, Gaussian processes and split conformal prediction, and precision/recall. Basic probability: conditional expectation, entropy, the law of total variance.
 :::
 
 # What a prediction should come with
@@ -30,7 +30,7 @@ A network trained with cross-entropy returns a vector of class probabilities $\h
 2. **Why is it uncertain?** Because the outcome is genuinely noisy for inputs like this one, or because the model has seen too few inputs like this one? This is the *aleatoric/epistemic* distinction (§[-@sec-kinds]).
 3. **Can I give a range with a guarantee?** A set of labels or an interval that contains the truth 90 % of the time. This is *conformal prediction* (§[-@sec-conformal]).
 
-The tools differ by question. Block 09 compressed this into one line — temperature scaling for **probabilities**, conformal for **intervals**, an ensemble if the data will **shift** — and the rest of this handout explains why that line is right and when it is not enough.
+The tools differ by question. The workshop compresses this into one line — temperature scaling for **probabilities**, conformal for **intervals**, an ensemble if the data will **shift** — and the rest of this handout explains why that line is right and when it is not enough.
 
 A thesis example to keep in mind. A model classifies 50,000 parliamentary questions into policy areas; the analysis then reports the share of questions on climate per party per year. A point prediction per question gives a share; uncertainty tells us (i) whether the shares inherit a bias from overconfident misclassification, (ii) which questions are ambiguous by nature (aleatoric) and which merely unfamiliar, perhaps because the topic did not exist in the training years (epistemic), and (iii) how many questions need a human coder to guarantee a target accuracy.
 
@@ -38,7 +38,7 @@ A thesis example to keep in mind. A model classifies 50,000 parliamentary questi
 
 ## Aleatoric and epistemic
 
-**Aleatoric uncertainty** is the randomness in the data-generating process itself: the $\varepsilon$ in $y = f(x) + \varepsilon$ (companion notes W1 §1). Two coders disagree about whether a question is about climate or energy; two households with identical survey answers have different incomes. It cannot be reduced by collecting more data of the same kind — only by measuring more features. It may vary with $x$ (*heteroscedastic*): some questions are inherently ambiguous, others are not.
+**Aleatoric uncertainty** is the randomness in the data-generating process itself: the $\varepsilon$ in $y = f(x) + \varepsilon$. Two coders disagree about whether a question is about climate or energy; two households with identical survey answers have different incomes. It cannot be reduced by collecting more data of the same kind — only by measuring more features. It may vary with $x$ (*heteroscedastic*): some questions are inherently ambiguous, others are not.
 
 **Epistemic uncertainty** is uncertainty about the model: which parameters $\theta$, among all those consistent with a finite training set, are the right ones. It is large where training data are sparse and shrinks as data accumulate. It is the uncertainty that should rise when the model is applied **out of distribution** — to a region, period or document type it has not seen — and it is exactly what a single trained network does not represent, because training returns one $\theta$.
 
@@ -280,7 +280,7 @@ For a thesis, full VI over all weights is rarely worth the engineering. Two chea
 
 ## The idea
 
-Dropout (block 04) multiplies hidden units by random Bernoulli masks during training and switches them off at test time. Gal & Ghahramani (2016) showed that a network trained with dropout and weight decay can be read as **approximate variational inference**: the variational family is "the weight matrices with whole columns randomly zeroed", and the dropout-plus-L2 training objective approximates the ELBO for that family (and corresponds to a deep Gaussian process in a limiting case). It follows that leaving dropout **on** at test time and averaging $T$ stochastic forward passes approximates the posterior predictive:
+Dropout multiplies hidden units by random Bernoulli masks during training and switches them off at test time. Gal & Ghahramani (2016) showed that a network trained with dropout and weight decay can be read as **approximate variational inference**: the variational family is "the weight matrices with whole columns randomly zeroed", and the dropout-plus-L2 training objective approximates the ELBO for that family (and corresponds to a deep Gaussian process in a limiting case). It follows that leaving dropout **on** at test time and averaging $T$ stochastic forward passes approximates the posterior predictive:
 $$
 \bar{p}(x) = \frac{1}{T}\sum_{t=1}^{T} \mathrm{softmax}\bigl(z(x; \hat{\theta} \odot m_t)\bigr), \qquad m_t \sim \text{dropout masks}.
 $$
@@ -288,7 +288,7 @@ For regression the predictive mean and variance are
 $$
 \mathbb{E}[y \mid x] \approx \frac{1}{T}\sum_t \hat{y}_t, \qquad \operatorname{Var}[y \mid x] \approx \underbrace{\tau^{-1}}_{\text{aleatoric}} + \underbrace{\frac{1}{T}\sum_t \hat{y}_t^2 - \Bigl(\frac{1}{T}\sum_t \hat{y}_t\Bigr)^2}_{\text{epistemic (spread over passes)}},
 $$
-where $\hat{y}_t = \hat{y}(x; \hat{\theta} \odot m_t)$ and $\tau$ is the precision of the observation noise. The companion notes (W3, Dropout) give only the second term; without $\tau^{-1}$ the "variance" is the epistemic part alone and intervals built from it will undercover. In practice $\tau$ is replaced by a learned, input-dependent noise variance from a heteroscedastic head (§[-@sec-hetero]; Kendall & Gal, 2017).
+where $\hat{y}_t = \hat{y}(x; \hat{\theta} \odot m_t)$ and $\tau$ is the precision of the observation noise. Some textbook versions give only the second term; without $\tau^{-1}$ the "variance" is the epistemic part alone and intervals built from it will undercover. In practice $\tau$ is replaced by a learned, input-dependent noise variance from a heteroscedastic head (§[-@sec-hetero]; Kendall & Gal, 2017).
 
 ## In code
 
@@ -316,7 +316,7 @@ def mc_predict(model, x, T=30):
 - **Cost.** No retraining; $T$ forward passes per prediction. $T = 20$–$50$ is usually enough for the mean; the variance needs more.
 - **Applicability.** The model must have been trained with dropout. Pretrained transformers (BERT and descendants) are, with rate 0.1 in every layer, so MC dropout is available on a fine-tuned text classifier at no cost; many vision backbones have dropout only before the head, which yields little diversity.
 - **The dropout rate is a fixed design choice, not learned**, so the amount of epistemic uncertainty does not shrink properly as data grow. *Concrete dropout* (Gal et al., 2017) learns the rate.
-- **Quality.** MC dropout's uncertainty is usually better than a single network's and worse than a deep ensemble's, especially under shift (Ovadia et al., 2019). Whether it is meaningfully Bayesian has been questioned (Osband, 2016; Le Folgoc et al., 2021). Treat its spread as a **relative** signal — which inputs are more uncertain — and calibrate before reading it as a probability, as block 09 says.
+- **Quality.** MC dropout's uncertainty is usually better than a single network's and worse than a deep ensemble's, especially under shift (Ovadia et al., 2019). Whether it is meaningfully Bayesian has been questioned (Osband, 2016; Le Folgoc et al., 2021). Treat its spread as a **relative** signal — which inputs are more uncertain — and calibrate before reading it as a probability.
 
 # Deep ensembles {#sec-ensembles}
 
@@ -346,7 +346,7 @@ Different initialisations lead SGD to **different modes** of the loss surface, a
 
 ## Cost, and cheaper variants
 
-$M$ networks cost $M$ times the training and inference. Three arguments make this acceptable for a thesis: the seed runs that block 09 already asks you to report **are** an ensemble; $M = 5$ captures most of the benefit; and inference cost rarely binds for an offline analysis. When it does bind:
+$M$ networks cost $M$ times the training and inference. Three arguments make this acceptable for a thesis: the several seed runs you should report anyway **are** an ensemble; $M = 5$ captures most of the benefit; and inference cost rarely binds for an offline analysis. When it does bind:
 
 | Variant | Idea | Cost |
 |---|---|---|
@@ -355,7 +355,7 @@ $M$ networks cost $M$ times the training and inference. Three arguments make thi
 | BatchEnsemble (Wen et al., 2020) | members share weights, differ by rank-1 factors | ~1 network |
 | multi-head / last-layer ensemble | shared backbone, $M$ heads | ~1 network |
 
-With a **pretrained** backbone (the default workflow of blocks 05 and 08), members fine-tuned from the same checkpoint with different seeds differ less than independently trained networks, so the ensemble's epistemic estimate is narrower. It still helps; when shift matters, add diversity by varying the head initialisation, the data order and augmentations, or by ensembling different backbones or LoRA adapters.
+With a **pretrained** backbone (the default transfer-learning workflow), members fine-tuned from the same checkpoint with different seeds differ less than independently trained networks, so the ensemble's epistemic estimate is narrower. It still helps; when shift matters, add diversity by varying the head initialisation, the data order and augmentations, or by ensembling different backbones or LoRA adapters.
 
 # The Laplace approximation {#sec-laplace}
 
@@ -492,7 +492,7 @@ Three habits keep the evaluation honest. Use a **separate calibration set** for 
 The risk–coverage curve deserves emphasis because it turns uncertainty into a policy statement. "If a human codes the 15 % of documents the model is least sure about, the error rate on the remaining 85 % falls from 8 % to 3 %" is a sentence a reader can act on, and it is exactly what a well-calibrated, well-ranked uncertainty score buys.
 
 ::: {.callout-note collapse="true" title="A note on large language models"}
-Block 08's LLM workflow raises the same questions with different tools. Token **log-probabilities** of a constrained answer ("A"/"B"/"C") give a softmax that can be temperature-scaled and conformalised exactly as above. **Verbalised confidence** ("I am 80 % sure") is usually poorly calibrated and should be checked against a reliability diagram before use. **Sampling consistency** — ask several times at non-zero temperature and measure agreement — is an ensemble-like signal; *semantic entropy* (Kuhn, Gal & Farquhar, 2023; Farquhar et al., 2024) clusters sampled answers by meaning before computing entropy and is an effective detector of confabulation. For a classification thesis using an LLM as annotator, the simplest sound recipe is: constrain the answer to a label, read the label probabilities, calibrate them on a few hundred hand-coded examples, and use split conformal or a risk–coverage curve to decide which items need a human.
+Using an LLM as a classifier or annotator raises the same questions with different tools. Token **log-probabilities** of a constrained answer ("A"/"B"/"C") give a softmax that can be temperature-scaled and conformalised exactly as above. **Verbalised confidence** ("I am 80 % sure") is usually poorly calibrated and should be checked against a reliability diagram before use. **Sampling consistency** — ask several times at non-zero temperature and measure agreement — is an ensemble-like signal; *semantic entropy* (Kuhn, Gal & Farquhar, 2023; Farquhar et al., 2024) clusters sampled answers by meaning before computing entropy and is an effective detector of confabulation. For a classification thesis using an LLM as annotator, the simplest sound recipe is: constrain the answer to a label, read the label probabilities, calibrate them on a few hundred hand-coded examples, and use split conformal or a risk–coverage curve to decide which items need a human.
 :::
 
 # What to report in a thesis {#sec-report}

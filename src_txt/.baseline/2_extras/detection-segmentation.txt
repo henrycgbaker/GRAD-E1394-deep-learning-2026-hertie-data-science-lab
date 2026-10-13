@@ -4,7 +4,7 @@
 TITLE: Object detection and segmentation
 SUBTITLE: Deep Learning Workshop 2026 · extras
 [NOTE: Why this is an extra]
-In the workshop, block 05 (CNNs and vision, Day 1) teaches the classification workflow — a pretrained backbone with a new head — and then stops at the slide "Not in this workshop: detection and segmentation". That slide names the topics (bounding boxes, anchors, IoU, non-maximum suppression, the R-CNN family, SSD, YOLO, fully convolutional networks, transposed convolutions, U-Net) and points here. This handout covers them at the depth they had in the twelve-week course, plus a complete fine-tuning walkthrough for an instance-segmentation model.
+In the workshop, block 05 (CNNs and vision, Day 1) teaches the classification workflow — a pretrained backbone with a new head — and then stops at the slide "Not in this workshop: detection and segmentation". That slide names the topics (bounding boxes, anchors, IoU, non-maximum suppression, the R-CNN family, SSD, YOLO, fully convolutional networks, transposed convolutions, U-Net) and points here. This handout covers them at full depth, plus a complete fine-tuning walkthrough for an instance-segmentation model.
 
 Who needs it. Anyone whose quantity of interest is a count of things (trucks at a border crossing, dwellings in a settlement, animals on camera-trap images, solar installations) or an area (hectares cleared, flood extent, rooftop surface, panel capacity) rather than one label per image. Also anyone reading remote-sensing, medical-imaging or urban-analytics papers, where detection and segmentation are the default tasks.
 
@@ -37,7 +37,7 @@ Detection is harder than classification for five reasons, each of which shapes t
 4. Overlap and occlusion. Objects hide each other; boxes of different objects overlap.
 5. Extreme imbalance. Almost every candidate region is background.
 
-The good news for a thesis is that every model below is still a CNN (or a transformer) backbone with task-specific heads, and the workflow from block 05 — start from pretrained weights, replace the head, fine-tune — carries over unchanged (§(→walkthrough)).
+The good news for a thesis is that every model below is still a CNN (or a transformer) backbone with task-specific heads, and the transfer-learning workflow — start from pretrained weights, replace the head, fine-tune — carries over unchanged (§(→walkthrough)).
 
 === 2 · DETECTION AS A PREDICTION PROBLEM ===
 
@@ -111,7 +111,7 @@ Worked example. Anchor centred at $(100, 100)$ with $w_a = h_a = 64$; ground tru
 
 For each anchor the network also outputs a score for each of $K$ object classes plus a background class (index 0 in torchvision; this is why `num_classes = 2` for "pedestrian or not" in §(→walkthrough)). A softmax turns the scores into a distribution; the highest-scoring non-background class is the predicted class, and its probability is the confidence score. Confidence is used twice: to rank detections for non-maximum suppression and to trade precision against recall when computing average precision. Some architectures (the Faster R-CNN proposal network, YOLO) add a separate objectness score, the probability that the anchor contains any object at all.
 
-A warning carried over from block 09: these confidences are softmax outputs and are usually not calibrated probabilities. A 0.9-confidence detection is not right 90 % of the time unless you have checked.
+A warning that applies to any classifier: these confidences are softmax outputs and are usually not calibrated probabilities. A 0.9-confidence detection is not right 90 % of the time unless you have checked.
 
 === 4 · INTERSECTION OVER UNION ===
 
@@ -220,7 +220,7 @@ $$
 Near zero it is quadratic, so the gradient shrinks as the box converges (stable fine-tuning of well-matched boxes); far from zero it is linear, so the gradient is bounded and a badly annotated box or a poor early prediction cannot dominate the update, as it would under squared error. It is differentiable everywhere, unlike plain L1 at 0. Note that $L_{\text{loc}}$ only sees positives: a background box has no target box to regress to.
 [end note]
 
-Hard negative mining. After matching, the vast majority of the 8,732 boxes are negatives, and the confidence loss would be dominated by easy background. SSD sorts the negatives by their confidence loss and keeps only the highest-loss ones, so that negatives : positives is at most 3 : 1. Training is faster and more stable. The modern replacement is the focal loss of RetinaNet (Lin et al., 2017), $\mathrm{FL}(p_t) = -\alpha_t (1 - p_t)^\gamma \log p_t$ with $\gamma \approx 2$, which down-weights well-classified examples smoothly instead of discarding them; the same idea appears in block 05's imbalance fold.
+Hard negative mining. After matching, the vast majority of the 8,732 boxes are negatives, and the confidence loss would be dominated by easy background. SSD sorts the negatives by their confidence loss and keeps only the highest-loss ones, so that negatives : positives is at most 3 : 1. Training is faster and more stable. The modern replacement is the focal loss of RetinaNet (Lin et al., 2017), $\mathrm{FL}(p_t) = -\alpha_t (1 - p_t)^\gamma \log p_t$ with $\gamma \approx 2$, which down-weights well-classified examples smoothly instead of discarding them; it is also a standard remedy for class imbalance in ordinary classification.
 
 Augmentation. Each training image is used as is, or replaced by a random patch, either an unconstrained patch or one sampled so that its minimum Jaccard overlap with the objects is 0.1, 0.3, 0.5, 0.7 or 0.9 (so that patches still contain objects), then resized and flipped with probability 0.5, with photometric distortions on top. Boxes are cropped with the patch, and a box is kept if its centre lies inside it. This "zoom in" augmentation is a large part of SSD's accuracy on small objects. The general rule for any geometric augmentation in detection or segmentation: the transform must move the labels too (§(→walkthrough)).
 
@@ -445,7 +445,7 @@ Dice equals the F1 score of the pixel classifier. Pixel accuracy is misleading u
 | ADE20K | semantic segmentation | 150 classes | scene parsing |
 | xView, SpaceNet, DOTA | detection / building footprints in satellite imagery | varies | remote-sensing starting points; DOTA uses rotated boxes |
 
-The COCO JSON format is the lingua franca: a list of `images` (id, file name, size), a list of `categories`, and a list of `annotations`, each with `image_id`, `category_id`, `bbox` in `XYWH`, `area`, `iscrowd` and `segmentation` (polygons, or run-length encoding for crowd regions). `iscrowd = 1` marks a region containing many objects labelled as one, which evaluation ignores. Annotation tools (CVAT, Label Studio) export it directly. Labelling cost is the binding constraint: a class label takes seconds, a box tens of seconds, a polygon mask minutes — budget for it before choosing segmentation over detection (block 05, Labels are the science).
+The COCO JSON format is the lingua franca: a list of `images` (id, file name, size), a list of `categories`, and a list of `annotations`, each with `image_id`, `category_id`, `bbox` in `XYWH`, `area`, `iscrowd` and `segmentation` (polygons, or run-length encoding for crowd regions). `iscrowd = 1` marks a region containing many objects labelled as one, which evaluation ignores. Annotation tools (CVAT, Label Studio) export it directly. Labelling cost is the binding constraint: a class label takes seconds, a box tens of seconds, a polygon mask minutes — budget for it before choosing segmentation over detection, because the labels, not the architecture, usually limit what a thesis can measure.
 
 === 14 · A POLICY EXAMPLE: A GLOBAL INVENTORY OF SOLAR PV ===
 
@@ -460,7 +460,7 @@ Kruitwagen et al. (2021, Nature) built a global inventory of commercial-, indust
 
 === 15 · WALKTHROUGH: FINE-TUNING MASK R-CNN ON PENN-FUDAN ===
 
-This walkthrough is based on the torchvision object-detection tutorial. It shows that the block 05 workflow — take a pretrained model, replace the head, fine-tune on a small dataset — carries over to detection and instance segmentation unchanged. The snippets are meant to be read in order. The runnable version is the final section of `lab-series/lab-05_modern-cnns-transfer.ipynb` (§13, Beyond classification: fine-tuning Mask R-CNN on Penn-Fudan), which downloads the data and runs this walkthrough end to end — a short run on a laptop CPU with `QUICK = True`, the full schedule on a GPU. The block notebook `labs/01_day-1/05_cnns-and-vision.ipynb` covers classification and transfer only.
+This walkthrough is based on the torchvision object-detection tutorial. It shows that the transfer-learning workflow — take a pretrained model, replace the head, fine-tune on a small dataset — carries over to detection and instance segmentation unchanged. The snippets are meant to be read in order. The runnable version is the final section of `lab-series/lab-05_modern-cnns-transfer.ipynb` (§13, Beyond classification: fine-tuning Mask R-CNN on Penn-Fudan), which downloads the data and runs this walkthrough end to end — a short run on a laptop CPU with `QUICK = True`, the full schedule on a GPU. The block notebook `labs/01_day-1/05_cnns-and-vision.ipynb` covers classification and transfer only.
 
 Aims. Build a data pipeline for detection; adapt a pretrained model to a dataset of 170 images; train on an external GPU.
 
@@ -539,7 +539,7 @@ Two points carry over to any thesis dataset. First, splitting the colour-coded m
 
 === 15.3 · The model: replace the head ===
 
-Faster R-CNN predicts boxes and class scores; Mask R-CNN adds the mask branch (§(→rcnn)). Both are available pretrained on COCO's 80 categories. As in block 05, we keep the backbone, RPN and RoI heads and replace only the final predictors so that they output our number of classes.
+Faster R-CNN predicts boxes and class scores; Mask R-CNN adds the mask branch (§(→rcnn)). Both are available pretrained on COCO's 80 categories. As in transfer learning for classification, we keep the backbone, RPN and RoI heads and replace only the final predictors so that they output our number of classes.
 
     [code]
     import torchvision
@@ -559,7 +559,7 @@ Faster R-CNN predicts boxes and class scores; Mask R-CNN adds the mask branch (�
     model = get_model_instance_segmentation(num_classes=2)   # background + pedestrian
     [end code]
 
-For boxes only, the first four lines with `fasterrcnn_resnet50_fpn` are enough. This is the best demonstration that the transfer-learning workflow generalises: the swapped `fc` of block 05 becomes a swapped `box_predictor` and `mask_predictor`.
+For boxes only, the first four lines with `fasterrcnn_resnet50_fpn` are enough. This is the best demonstration that the transfer-learning workflow generalises: the swapped final `fc` layer of an image classifier becomes a swapped `box_predictor` and `mask_predictor`.
 
 === 15.4 · Alternative: a different backbone ===
 
@@ -671,7 +671,7 @@ The torchvision tutorial downloads its reference scripts (`engine.py`, `utils.py
         print(epoch, f"box AP {res['bbox_map']:.3f}  mask AP {res['segm_map']:.3f}")
     [end code]
 
-SGD with momentum, weight decay and a step schedule is the standard recipe for these models; Adam works too, at a lower learning rate. After fine-tuning, expect a clearly high AP@0.5 for both boxes and masks (AP@0.5 is more lenient than the averaged AP@[.5:.95]); the exact values move from run to run, because the split is random and 50 test images is a small sample. Report the spread over a few seeds, as block 09 asks, before reading anything into a difference of a few points.
+SGD with momentum, weight decay and a step schedule is the standard recipe for these models; Adam works too, at a lower learning rate. After fine-tuning, expect a clearly high AP@0.5 for both boxes and masks (AP@0.5 is more lenient than the averaged AP@[.5:.95]); the exact values move from run to run, because the split is random and 50 test images is a small sample. Report the spread over a few seeds before reading anything into a difference of a few points.
 
 === 15.8 · Look at the predictions ===
 
@@ -700,7 +700,7 @@ Two thresholds appear: the score threshold decides which detections to show (it 
 - For semantic segmentation (areas, no instances), use a U-Net with a pretrained encoder or torchvision's `deeplabv3_resnet50` / `fcn_resnet50`, replacing the final classifier convolution.
 - For satellite imagery with more than three bands, the first convolution must accept them: either a model pretrained on multispectral data, or copy the RGB filter weights into the extra channels and fine-tune.
 - Small objects benefit from larger input sizes (`min_size`/`max_size` in the model constructor) and smaller anchor sizes.
-- Hold out entire regions or time periods, not random tiles, when the thesis claim is about generalising to new places (spatial leakage; block 09, Splits, leakage).
+- Hold out entire regions or time periods, not random tiles, when the thesis claim is about generalising to new places (spatial leakage: neighbouring tiles are near-duplicates, so a random split overstates performance).
 
 === 16 · EXERCISES ===
 
@@ -749,7 +749,7 @@ Swapped (TP, TP, FP, TP, FP, FP): precision at the three TPs is 1, 1, 0.75. AP $
 6. Choosing the task. For each thesis question, choose classification, detection, semantic or instance segmentation and name the evaluation you would report: (a) the share of each municipality's area covered by informal settlements; (b) the number of cargo ships at anchor outside each major port per week; (c) whether a satellite tile shows any new road construction since last year; (d) the rooftop area of each building in a city, for a solar-potential estimate.
 
 [TIP (folded): Answer]
-(a) Semantic segmentation; mIoU (settlement class IoU) plus the error in area share per municipality. (b) Detection (boxes, possibly rotated); AP50 plus count MAE and bias per port-week, with the score threshold chosen on validation counts. (c) Classification on stacked two-date input (block 05's change-detection trick); precision, recall, calibrated probabilities. (d) Instance segmentation (one mask per building); mask AP plus the error in area per building, and the aggregate error per district. In (b) and (d), hold out whole ports or districts in the test set.
+(a) Semantic segmentation; mIoU (settlement class IoU) plus the error in area share per municipality. (b) Detection (boxes, possibly rotated); AP50 plus count MAE and bias per port-week, with the score threshold chosen on validation counts. (c) Classification on stacked two-date input (the two images as extra input channels); precision, recall, calibrated probabilities. (d) Instance segmentation (one mask per building); mask AP plus the error in area per building, and the aggregate error per district. In (b) and (d), hold out whole ports or districts in the test set.
 [end tip]
 
 === 17 · FURTHER READING ===

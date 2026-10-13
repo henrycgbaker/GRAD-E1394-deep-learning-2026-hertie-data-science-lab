@@ -26,7 +26,7 @@ Blocks that *skip* a topic (05 detection/segmentation; 06 RNN/LSTM/GRU internals
 ## Voice and depth
 
 - Workshop, not semester course. **Overview with a mental model on the main slides; the formal mathematics complete but folded.** Main-slide maths: at most one displayed equation per slide, and only when it carries the idea. Every derivation, proof, shape table, or multi-line algebra goes in a fold.
-- Fold syntax, placed *immediately after the slide it deepens*: `::: {.callout-note .go-deeper collapse="true" title="Go deeper: …"}` … `:::`. End each fold with a pointer *Companion notes: W? §?* where the material exists there.
+- Fold syntax, placed *immediately after the slide it deepens*: `::: {.callout-note .go-deeper collapse="true" title="Go deeper: …"}` … `:::`. Do not end folds with companion-notes pointers; list the companion-notes chapters once on the block's "Where this sits" Go deeper line. Keep internal pointers rare: everything should be self-intelligible (see EXPLANATION_PASS.md).
 - One `::: {.callout-important}` box per block, at most two: the sentence they should remember.
 - Students have done the ML course (see coverage doc). Don't re-teach what they have (MLP, backprop concept, CNN on MNIST, PyTorch loop); refer to it as "in the Machine Learning course" — never by lecture or lab number and go to what they lack: depth, practice, the modern workflow, and the map.
 - Public-policy / social-science framing where it is natural (the 2024 decks have good examples: crop maps, deforestation, manifestos, climate-risk disclosure, policy text classification). Students are writing MDS theses; examples should look like thesis problems.

@@ -4,7 +4,7 @@
 TITLE: Time-series forecasting: from baselines to deep models
 SUBTITLE: Deep Learning Workshop 2026 · extras
 [NOTE: About this handout]
-Why this is an extra. The workshop treats sequences through text: block 06 builds from recurrence to attention, and block 09's table "Should you use Deep Learning at all?" gives time series one row ("boosting on lag features or a pretrained sequence model"). The 12-week course spent the second half of a session on forecasting. This handout restores it: what you can ask of a time series, the baselines any forecasting thesis must report, hand-made lag and calendar features, the classical statistical models in outline, local versus global models, gradient-boosted trees on lag features, convolutional sequence models (1-D, causal, dilated, WaveNet, TCN), the leakage traps specific to time, rolling-origin evaluation, and when a deep model earns its place.
+Why this is an extra. The workshop treats sequences through text: block 06 builds from recurrence to attention, and block 09 gives time series one row of a table ("boosting on lag features or a pretrained sequence model"). This handout covers forecasting properly: what you can ask of a time series, the baselines any forecasting thesis must report, hand-made lag and calendar features, the classical statistical models in outline, local versus global models, gradient-boosted trees on lag features, convolutional sequence models (1-D, causal, dilated, WaveNet, TCN), the leakage traps specific to time, rolling-origin evaluation, and when a deep model earns its place.
 
 Who needs it. You need this if your thesis forecasts or models a quantity over time: energy demand, prices, unemployment claims, emissions, migration flows, hospital admissions, traffic, protest counts, sensor or satellite-derived indices. It is equally relevant if you classify or detect anomalies in time series (fraud, outages, illegal logging from satellite time series), because the evaluation traps are the same.
 
@@ -26,7 +26,7 @@ A time series is sequential data indexed by time, usually at equally spaced inte
 | Anomaly detection | which subsequence is unlike the rest (a discord)? | detecting meter tampering, outages, sudden forest loss |
 | Motif detection | which subsequence recurs? | recurring daily routines in mobility data |
 
-Search-query completion is forecasting on text: predict the next token. That is the setting of blocks 06–08, and much of what follows (no peeking at the future, strong naive baselines) applies there too.
+Search-query completion is forecasting on text: predict the next token. That is the setting of language models, and much of what follows (no peeking at the future, strong naive baselines) applies there too.
 
 Three ways to model a sequence. (1) Hand-made features from domain knowledge (lags, calendar effects, weather) fed to a tabular model. (2) Automated feature extraction (libraries such as `tsfresh` compute hundreds of summary statistics per window) followed by a tabular model. (3) End-to-end models that take the raw sequence and learn their own representation, which is what Deep Learning does in vision. For forecasting, (1) is often as good as (3), and it is always the comparison (3) must win.
 
@@ -107,7 +107,7 @@ The first seven days have no $y_{t-7}$ and are dropped (or the lag is left missi
 
 === 5 · STATISTICAL MODELS IN OUTLINE ===
 
-These are the second rung of the baseline ladder and, for a single series at low resolution, often the right final model. Each line is the idea; Hyndman and Athanasopoulos's free textbook (see Further reading) teaches them properly.
+These are the second rung of the baseline ladder and, for a single series at low resolution, often the right final model. Each line is the idea; Hyndman and Athanasopoulos's free textbook (listed under Further reading) teaches them properly.
 
 | Model | Equation (idea) | Right tool when |
 |---|---|---|
@@ -164,7 +164,7 @@ A one- or two-layer GRU or LSTM reading the last $w$ observations (and covariate
 
 === 8.2 · Convolutions over time ===
 
-A CNN can process a sequence by sliding a 1-D kernel along it, the time analogue of block 05's 2-D filters. For a kernel of size $2p + 1$ with weights $w_{-p}, \dots, w_p$:
+A CNN can process a sequence by sliding a 1-D kernel along it, the time analogue of the 2-D filters of an image CNN. For a kernel of size $2p + 1$ with weights $w_{-p}, \dots, w_p$:
 
 $$
 h_j = (x * w)_j = \sum_{k=-p}^{p} x_{j+k}\, w_{-k}.
@@ -181,7 +181,7 @@ Worked example. $x = (1, 3, 3, 0, 1, 2)$, kernel laid down as $(w_1, w_0, w_{-1}
 | $h_4$ | (3, 0, 1) | $6 + 0 + 1 = 7$ |
 | $h_5$ | (0, 1, 2) | $0 + 0 + 2 = 2$ |
 
-Output length is $n - k + 1 = 6 - 3 + 1 = 4$; zero-padding $p = 1$ on each side keeps length 6. (The companion notes W6 §8 print the window sum as $x_{j-1} w_{-1} + x_j w_0 + x_{j+1} w_1$ next to the same numbers; with the labels as given that would yield $7, 3, 5, 4$. The table above follows the definition $h_j = \sum_k x_{j+k} w_{-k}$, which gives the printed $5, 6, 7, 2$.)
+Output length is $n - k + 1 = 6 - 3 + 1 = 4$; zero-padding $p = 1$ on each side keeps length 6.
 
 Causal convolutions. The kernel above uses $x_{j+1}$ to compute $h_j$. For forecasting that is look-ahead leakage: the model sees the value it is supposed to predict and validation scores become unrealistically good. A causal convolution uses only the present and the past,
 
@@ -209,11 +209,11 @@ With $k = 2$ and $L = 10$ layers, $R = 1024$ steps, with only 20 weights per cha
 
 [FIGURE ts-wavenet-dilated.svg: Dilated causal convolutions, as in WaveNet (after van den Oord et al. 2016): kernel size 2, dilations 1, 2, 4, 8. Every node reads itself and one node $d$ steps in the past in the layer below. The highlighted tree shows that the newest output sees exactly the last 16 inputs ($R = 1 + 1 \times 15 = 16$) and nothing from the future.]
 
-Convolutions versus recurrence. Convolutions process all positions in parallel (fast on GPUs), have a fixed computation depth and therefore stable gradients, but a fixed receptive field: anything older than $R$ is invisible. They handle variable length only through padding. Recurrent models have no hard limit on memory, but compute step by step and suffer the gradient problems of block 06.
+Convolutions versus recurrence. Convolutions process all positions in parallel (fast on GPUs), have a fixed computation depth and therefore stable gradients, but a fixed receptive field: anything older than $R$ is invisible. They handle variable length only through padding. Recurrent models have no hard limit on memory, but compute step by step and suffer vanishing and exploding gradients over long sequences.
 
 === 8.3 · WaveNet and temporal convolutional networks ===
 
-WaveNet (van den Oord et al., 2016) was built for raw audio, a very high-frequency series (16,000 samples per second), to generate speech and music. It stacks dilated causal convolutions with dilations $1, 2, 4, \dots, 512$, repeated several times; uses a gated activation $\tanh(W_f * x) \odot \sigma(W_g * x)$, the same filter-and-gate idea as an LSTM; adds residual and skip connections as in ResNet (block 05); and predicts a softmax over quantised sample values.
+WaveNet (van den Oord et al., 2016) was built for raw audio, a very high-frequency series (16,000 samples per second), to generate speech and music. It stacks dilated causal convolutions with dilations $1, 2, 4, \dots, 512$, repeated several times; uses a gated activation $\tanh(W_f * x) \odot \sigma(W_g * x)$, the same filter-and-gate idea as an LSTM; adds residual and skip connections as in ResNet; and predicts a softmax over quantised sample values.
 
 Temporal convolutional networks (TCN; Bai, Kolter and Koltun, 2018) generalise the recipe to sequences and time series. A TCN residual block is: dilated causal convolution → weight normalisation → ReLU → dropout, twice, plus a residual connection $\text{output} = \text{ReLU}(x + F(x))$, with a $1 \times 1$ convolution on $x$ when the channel counts differ. Blocks are stacked with dilations $1, 2, 4, 8, \dots$. Bai et al. found TCNs matching or beating LSTMs and GRUs across a range of sequence benchmarks while training faster.
 
@@ -225,7 +225,7 @@ N-BEATS (Oreshkin et al., 2020) is a deep stack of fully connected blocks that w
 
 === 9.1 · Look-ahead leakage: the traps specific to time ===
 
-Block 09 covers leakage through the split. Time series add leakage through the features and the model. Each of these produces validation scores that will not survive contact with the future:
+The familiar leakage runs through the split, when test-period information reaches training. Time series add leakage through the features and the model. Each of these produces validation scores that will not survive contact with the future:
 
 | Trap | What happens | Fix |
 |---|---|---|
@@ -309,4 +309,4 @@ Absolute errors against $(54, 56, 55, 57, 52, 41, 40)$: $0, 1, 0, 1, 0, 1, 0$, s
 - Ansari, A. F., et al. (2024). Chronos: learning the language of time series. arXiv:2403.07815.
 - Das, A., Kong, W., Sen, R., & Zhou, Y. (2024). A decoder-only foundation model for time-series forecasting. ICML. arXiv:2310.10688.
 
-Companion notes: W6 §1 (time series in public policy), §2 (sequence modelling tasks: forecasting, classification, clustering, pattern matching, anomaly and motif detection), §3 (approaches to sequence modelling, feature engineering), §8 (CNNs for sequences: 1-D, causal and dilated convolutions), §9 (temporal convolutional networks), §11 (time series forecasting: when to use Deep Learning). Recurrent forecasters: `extras/rnn-lstm-gru/` and `lab-series/lab-07_lstm-gru.ipynb`.
+Companion notes: W6 §1 (time series in public policy), §2 (sequence modelling tasks: forecasting, classification, clustering, pattern matching, anomaly and motif detection), §3 (approaches to sequence modelling, feature engineering), §8 (CNNs for sequences: 1-D, causal and dilated convolutions), §9 (temporal convolutional networks), §11 (time series forecasting: when to use Deep Learning). The notes' 1-D convolution example (§8) prints the window sum as $x_{j-1} w_{-1} + x_j w_0 + x_{j+1} w_1$, which with its labels would give $7, 3, 5, 4$; this handout follows $h_j = \sum_k x_{j+k} w_{-k}$, which gives the printed $5, 6, 7, 2$. Recurrent forecasters: `extras/rnn-lstm-gru/` and `lab-series/lab-07_lstm-gru.ipynb`.

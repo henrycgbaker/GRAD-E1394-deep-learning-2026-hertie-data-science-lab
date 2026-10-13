@@ -15,11 +15,11 @@ format:
 ---
 
 ::: {.callout-note title="Why this is an extra"}
-In the live sessions, text enters the workshop already tokenised: block 07 (*Step 1 — text becomes token ids*) goes straight to subword tokenisers and learned embeddings, and block 09 (*The thesis workflow*) tells you to start every text thesis with a **tf-idf + logistic regression** baseline. The Machine Learning course did not cover text features, so nothing in the workshop defines that baseline. This handout does: the vocabulary of text as data, classical preprocessing, bag of words, $n$-grams, tf-idf with a worked example, and the linear classifier that sits on top. It ends where block 07 begins, with word embeddings.
+In the live sessions, text enters the workshop already tokenised: block 07 goes straight to subword tokenisers and learned embeddings, and block 09 tells you to start every text thesis with a **tf-idf + logistic regression** baseline. The Machine Learning course did not cover text features, so nothing in the workshop defines that baseline. This handout does: the vocabulary of text as data, classical preprocessing, bag of words, $n$-grams, tf-idf with a worked example, and the linear classifier that sits on top. It ends where block 07 begins, with word embeddings.
 
 **Who needs it.** Anyone whose thesis classifies, scales or searches documents — manifestos, speeches, laws, court rulings, consultation responses, annual reports, social-media posts — and therefore owes the examiner a classical baseline before any transformer result. Also anyone with fewer than a few hundred labelled documents, for whom the classical pipeline may simply be the answer.
 
-**Prerequisites.** Logistic regression and cross-entropy (Machine Learning course; block 02 › *What you know, 2*); train/validation/test splits and leakage (block 04 › *The split, and the one rule*); basic `pandas` and `scikit-learn` (see `extras/python-foundations/`).
+**Prerequisites.** Logistic regression and cross-entropy (Machine Learning course; block 02); train/validation/test splits and leakage (block 04); basic `pandas` and `scikit-learn` (see `extras/python-foundations/`).
 :::
 
 # Text and public policy
@@ -41,7 +41,7 @@ Both are **supervised text classification**: a human codebook defines the labels
 
 ## The task zoo
 
-Text classification is one task among many. The common ones, with the model family that usually handles them today (block 07 › *Three families, one table*):
+Text classification is one task among many. The common ones, with the model family that usually handles them today:
 
 | Task | Input → output | Typical family |
 |---|---|---|
@@ -74,7 +74,7 @@ $$
 f(r) \propto \frac{1}{r^{\alpha}}, \qquad \alpha \approx 1 .
 $$
 
-A handful of words ("the", "of", "and") account for a large share of all tokens, while most of the vocabulary appears once or twice. This one fact explains most of the design choices below: why raw counts are dominated by function words (§[Bag of words]), why tf-idf down-weights them (§[tf-idf]), why vocabularies are pruned, and why modern tokenisers split rare words into frequent subword pieces (block 07, BPE fold).
+A handful of words ("the", "of", "and") account for a large share of all tokens, while most of the vocabulary appears once or twice. This one fact explains most of the design choices below: why raw counts are dominated by function words (§[Bag of words]), why tf-idf down-weights them (§[tf-idf]), why vocabularies are pruned, and why modern tokenisers split rare words into frequent subword pieces.
 
 ## From strings to integers
 
@@ -151,7 +151,7 @@ The price is size. With a vocabulary of $|\mathcal{V}|$ unigrams there are up to
 - drop rare $n$-grams — `min_df=3` or `5`;
 - cap the feature count — `max_features=50_000`, or hash features into a fixed number of buckets (`HashingVectorizer`).
 
-Beyond trigrams the counts are too sparse to learn from; capturing long-range order is the job of sequence models (block 06).
+Beyond trigrams the counts are too sparse to learn from; capturing long-range order is the job of sequence models.
 
 # tf-idf
 
@@ -173,8 +173,6 @@ I(t) = -\log P(t) = -\log \frac{\mathrm{df}(t)}{N} = \log \frac{N}{\mathrm{df}(t
 $$
 
 So idf is the number of nats (or bits, with $\log_2$) you learn about *which* document you are looking at when you see the word. Observing "the" tells you nothing — every document has it; observing "anthropocene" narrows the field to a handful. tf-idf multiplies this information per occurrence by the number of occurrences, giving a rough measure of how much identifying information token $t$ contributes to document $d$. The argument is a heuristic justification, not a derivation from a probabilistic model of text (Robertson, 2004, discusses what it does and does not justify); its value is that it explains the logarithm and the zero weight for ubiquitous words.
-
-*Companion notes: W7 §TF-IDF.*
 :::
 
 ## The variants you will meet
@@ -256,7 +254,7 @@ plt.show()
 
 # A classical classifier baseline
 
-The recipe that block 09 prescribes as step 1 of every text thesis:
+The recipe the workshop prescribes as step 1 of every text thesis:
 
 1. tokenise and (optionally) preprocess;
 2. build bag-of-words counts, unigrams and bigrams;
@@ -292,7 +290,7 @@ print(search.score(test_texts, test_labels))                # touch the test set
 Four details in those lines matter more than the model:
 
 - **The vectoriser is inside the pipeline**, so vocabulary and idf are learned from the training folds only. Fitting `TfidfVectorizer` on all documents before splitting leaks test-set vocabulary and document frequencies into training.
-- **Group the split** by the unit that generates correlated documents — party, speaker, company, year — as in block 04 › *The split, and the one rule*. Sentences from the same manifesto in train and test inflate every score.
+- **Group the split** by the unit that generates correlated documents — party, speaker, company, year. Sentences from the same manifesto in train and test inflate every score.
 - **Macro-F1** weights every class equally; with 7 or 56 unbalanced categories, accuracy is dominated by the largest.
 - **`class_weight="balanced"`** reweights the loss by inverse class frequency, a cheap first answer to imbalance.
 
@@ -308,7 +306,7 @@ Reading the model: the largest positive coefficients in $\mathbf{w}_k$ are the $
 | 3 | zero-/few-shot LLM with a fixed prompt | none (validate on a labelled set) | very few labels; must be measured, not trusted |
 | 4 | fine-tuned encoder (BERT family) or LoRA on a small LLM | trained head | 1,000+ labels, or when rungs 0–3 plateau |
 
-Recurrent networks (LSTM) were long the next rung after tf-idf; for a 2026 thesis they are skipped in favour of pretrained transformers (block 06, and `extras/rnn-lstm-gru/` for the history). Block 09 › *You have 300 labelled examples. Now what?* turns this ladder into a decision by label count.
+Recurrent networks (LSTM) were long the next rung after tf-idf; for a 2026 thesis they are skipped in favour of pretrained transformers (`extras/rnn-lstm-gru/` has the history). Block 09 turns this ladder into a decision by label count.
 
 # Where this leads: word embeddings
 
@@ -316,7 +314,7 @@ Bag of words and tf-idf represent each word as its own axis. In vector terms, ea
 
 Word embeddings replace the one-hot axis by a dense vector $\mathbf{v}_t \in \mathbb{R}^{m}$, $m$ in the hundreds, learned so that words used in similar contexts get nearby vectors (the *distributional hypothesis*: "you shall know a word by the company it keeps"). Cosine similarity between these vectors then measures relatedness, and directions in the space can carry meaning: the famous analogy $\mathbf{v}_{\text{king}} - \mathbf{v}_{\text{man}} + \mathbf{v}_{\text{woman}} \approx \mathbf{v}_{\text{queen}}$.
 
-The full story — word2vec's skip-gram and CBOW objectives, the softmax over the vocabulary and its gradient, negative sampling, GloVe's co-occurrence loss, and why *contextual* embeddings from transformers superseded static ones — is the fold **"Go deeper: word2vec and GloVe — embeddings before transformers"** on block 07 › *Step 2 — token ids become vectors*, with the complete derivations in the companion notes (W7 §Word Embeddings I–III, §Contextual Embeddings). Block 07's fold *the embedding matrix is a linear layer on one-hot inputs* shows that a transformer's first layer is the same object, trained jointly with the rest of the model.
+The full story — word2vec's skip-gram and CBOW objectives, the softmax over the vocabulary and its gradient, negative sampling, GloVe's co-occurrence loss, and why *contextual* embeddings from transformers superseded static ones — is in block 07's *Go deeper* fold on word2vec and GloVe, with the complete derivations in the companion notes listed at the end. A transformer's first layer is the same object: its embedding matrix is a linear layer applied to one-hot inputs, trained jointly with the rest of the model.
 
 # Exercises
 
@@ -362,4 +360,4 @@ Use `search.best_estimator_.named_steps["tfidfvectorizer"].get_feature_names_out
 - Mikolov, T., Chen, K., Corrado, G., & Dean, J. (2013). Efficient estimation of word representations in vector space. arXiv:1301.3781
 - Zhang, A., Lipton, Z. C., Li, M., & Smola, A. J. *Dive into Deep Learning*, ch. 15 (NLP pretraining) — d2l.ai.
 
-*Companion notes: W7 §Text and Public Policy, §Common NLP Tasks, §Text as Data, §Text Preprocessing (incl. §Further Preprocessing Techniques), §Classical Document Representations (§Bag of Words, §TF-IDF, §Simple NLP Pipeline for Document Classification), §Word Embeddings I: One-Hot Encoding.*
+*Companion notes: W7 §Text and Public Policy, §Common NLP Tasks, §Text as Data, §Text Preprocessing (incl. §Further Preprocessing Techniques), §Classical Document Representations (§Bag of Words, §TF-IDF, §Simple NLP Pipeline for Document Classification), §Word Embeddings I–III (one-hot encoding, word2vec, GloVe), §Contextual Embeddings.*

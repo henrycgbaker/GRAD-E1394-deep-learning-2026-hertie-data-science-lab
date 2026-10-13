@@ -57,7 +57,7 @@ Many tutorials teach `python -m venv` plus `requirements.txt`, conda, or Poetry.
 
 **Notebooks.** Open the project folder in VS Code, open a notebook, and pick the kernel in `.venv` (it appears once `ipykernel` is a dev dependency). In a terminal, `uv run jupyter lab` works too if `jupyterlab` is added.
 
-**Google Colab as a fallback.** Colab gives a free, time-limited GPU in the browser with nothing to install, which is useful when your laptop has no GPU and the Hertie machine is busy (block 09 › *What compute you have*). Its costs: sessions time out and lose all files, package versions are Colab's rather than your lock file, and data you upload leave Hertie's infrastructure — do not upload confidential or personal data. If you use it, install your pinned packages at the top (`!pip install torch==… transformers==…`), mount Google Drive for checkpoints, and treat it as a scratch machine, not your thesis environment.
+**Google Colab as a fallback.** Colab gives a free, time-limited GPU in the browser with nothing to install, which is useful when your laptop has no GPU and the Hertie machine is busy. Its costs: sessions time out and lose all files, package versions are Colab's rather than your lock file, and data you upload leave Hertie's infrastructure — do not upload confidential or personal data. If you use it, install your pinned packages at the top (`!pip install torch==… transformers==…`), mount Google Drive for checkpoints, and treat it as a scratch machine, not your thesis environment.
 
 **Git.** One repository per thesis, a commit per meaningful change, and a commit for every result that goes into the thesis (`extras/mlops-deployment/` §Experiment tracking). Ignore data, environments and outputs:
 
@@ -284,7 +284,7 @@ Methods named `__like_this__` ("dunder" methods) hook into Python syntax: `__rep
 - a **`Dataset`** is any object with `__len__` and `__getitem__(i)` returning one example; the `DataLoader` uses exactly these two to sample and batch;
 - **`nn.Module.__call__`** runs any registered hooks, then your `forward`, then more hooks. Calling `model(x)` goes through `__call__`; calling `model.forward(x)` directly skips the hooks (which libraries use for profiling, gradient checkpointing and parameter-efficient fine-tuning). Always call the model, never `forward`.
 
-Two more methods inherited from `nn.Module` matter in every loop: `model.train()` and `model.eval()` switch layers such as dropout and batch normalisation between their training and inference behaviour (block 04).
+Two more methods inherited from `nn.Module` matter in every loop: `model.train()` and `model.eval()` switch layers such as dropout and batch normalisation between their training and inference behaviour.
 
 # NumPy: arrays, broadcasting, views
 
@@ -319,7 +319,7 @@ When two arrays of different shapes meet in an element-wise operation, NumPy (an
 | (3, 1) | (1, 4) | (3, 4) | outer sum |
 | (100,) | (100, 1) | **(100, 100)** | no error — and almost certainly a bug |
 
-The last row is the silent killer: `y_pred` of shape `(n, 1)` minus `y` of shape `(n,)` gives an $n \times n$ matrix, and its mean is a meaningless loss that still decreases. When a loss looks plausible but the model does not learn, print the shapes (block 04 › *Debugging, in a fixed order*). `np.broadcast_shapes(a.shape, b.shape)` tells you the result shape, or raises, before you compute anything.
+The last row is the silent killer: `y_pred` of shape `(n, 1)` minus `y` of shape `(n,)` gives an $n \times n$ matrix, and its mean is a meaningless loss that still decreases. When a loss looks plausible but the model does not learn, print the shapes. `np.broadcast_shapes(a.shape, b.shape)` tells you the result shape, or raises, before you compute anything.
 
 ## Views and copies
 
@@ -384,7 +384,7 @@ df = pd.get_dummies(df, columns=["state"])       # one-hot encode a categorical
 
 Imputing missing capacity with 0 invents power plants of zero megawatts; prefer the median, a group-wise median, or dropping the rows, and add an indicator column `capacity_missing` so the model can learn whether missingness matters.
 
-**Scaling.** Standardisation $z = (x - \mu)/\sigma$ suits roughly symmetric features and is what most networks expect; min–max scaling $x' = (x - x_{\min})/(x_{\max} - x_{\min})$ maps to $[0, 1]$ and suits bounded inputs such as pixel values, but a single outlier compresses everything else. The rule that matters more than the choice: **fit the scaler on the training set only**, then apply it to validation and test; statistics computed on all data leak information about the test set (block 04 › *The split, and the one rule*). The same holds for imputation values.
+**Scaling.** Standardisation $z = (x - \mu)/\sigma$ suits roughly symmetric features and is what most networks expect; min–max scaling $x' = (x - x_{\min})/(x_{\max} - x_{\min})$ maps to $[0, 1]$ and suits bounded inputs such as pixel values, but a single outlier compresses everything else. The rule that matters more than the choice: **fit the scaler on the training set only**, then apply it to validation and test; statistics computed on all data leak information about the test set. The same holds for imputation values.
 
 ```python
 from sklearn.preprocessing import StandardScaler
@@ -410,7 +410,7 @@ The `.where(rng_ > 0)` guards against a state with a single plant, where max $=$
 
 ## When pandas is not enough
 
-pandas holds the whole table in memory on one CPU core and slows down beyond a few million rows. Alternatives: **Polars** (fast, multi-threaded, similar ideas), **DuckDB** (SQL on files larger than memory), **GeoPandas** for spatial data, and the Hugging Face **`datasets`** library for text and image corpora, which memory-maps data from disk and integrates with tokenisers (block 08 › *Where models live: the Hugging Face Hub*). For CPU-heavy per-row preprocessing, `datasets.map(..., num_proc=8)` or Python's `multiprocessing` parallelises across cores.
+pandas holds the whole table in memory on one CPU core and slows down beyond a few million rows. Alternatives: **Polars** (fast, multi-threaded, similar ideas), **DuckDB** (SQL on files larger than memory), **GeoPandas** for spatial data, and the Hugging Face **`datasets`** library for text and image corpora, which memory-maps data from disk and integrates with tokenisers and the Hugging Face Hub. For CPU-heavy per-row preprocessing, `datasets.map(..., num_proc=8)` or Python's `multiprocessing` parallelises across cores.
 
 ## Visualising
 
@@ -431,7 +431,7 @@ a = t.numpy()                                # shares memory (CPU tensors only)
 a = t.detach().cpu().numpy()                 # the safe idiom from a model output
 ```
 
-**Dtypes.** Models use `float32` (or `bfloat16`/`float16` for speed, block 08); class labels for `CrossEntropyLoss` must be `int64` (`torch.long`). NumPy defaults to `float64`, so `torch.from_numpy` on NumPy data often needs `.float()`.
+**Dtypes.** Models use `float32` (or `bfloat16`/`float16` for speed); class labels for `CrossEntropyLoss` must be `int64` (`torch.long`). NumPy defaults to `float64`, so `torch.from_numpy` on NumPy data often needs `.float()`.
 
 **Devices.** Pick the best available device once and move both model and data to it:
 
@@ -449,7 +449,7 @@ model = model.to(device); xb, yb = xb.to(device), yb.to(device)
 
 Every tensor in an operation must be on the same device; the error *"Expected all tensors to be on the same device"* means one was not moved.
 
-**Autograd in one paragraph.** A tensor created with `requires_grad=True` (every `nn.Parameter` is one) makes PyTorch record each operation performed on it. Calling `.backward()` on a scalar result walks that record backwards and stores $\partial \mathcal{L} / \partial \theta$ in each parameter's `.grad` (block 03). `torch.no_grad()` switches recording off for evaluation; `.detach()` returns a tensor cut off from the record; `.item()` turns a one-element tensor into a Python number — use it when logging losses, or you keep the whole graph alive in memory.
+**Autograd in one paragraph.** A tensor created with `requires_grad=True` (every `nn.Parameter` is one) makes PyTorch record each operation performed on it. Calling `.backward()` on a scalar result walks that record backwards and stores $\partial \mathcal{L} / \partial \theta$ in each parameter's `.grad`. `torch.no_grad()` switches recording off for evaluation; `.detach()` returns a tensor cut off from the record; `.item()` turns a one-element tensor into a Python number — use it when logging losses, or you keep the whole graph alive in memory.
 
 # A maths refresher
 
@@ -457,7 +457,7 @@ The workshop's derivations (all in folds) use four tools from the Machine Learni
 
 **Partial derivatives and the gradient.** For $f(w_1, w_2) = w_1^2 w_2 + 3 w_2$, hold the other variable fixed: $\partial f / \partial w_1 = 2 w_1 w_2$ and $\partial f / \partial w_2 = w_1^2 + 3$. The gradient stacks them, $\nabla f = (2 w_1 w_2,\; w_1^2 + 3)^\top$, and points in the direction of steepest increase; gradient descent steps against it, $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$.
 
-**The chain rule.** If $\mathcal{L} = \ell(z)$ and $z = g(w)$, then $\dfrac{d\mathcal{L}}{dw} = \dfrac{d\ell}{dz}\,\dfrac{dz}{dw}$. Example: $\mathcal{L} = (wx - y)^2$ with $z = wx - y$ gives $\dfrac{d\mathcal{L}}{dw} = 2z \cdot x = 2(wx - y)x$. Backpropagation is this rule applied layer by layer from the loss back to the inputs (block 03).
+**The chain rule.** If $\mathcal{L} = \ell(z)$ and $z = g(w)$, then $\dfrac{d\mathcal{L}}{dw} = \dfrac{d\ell}{dz}\,\dfrac{dz}{dw}$. Example: $\mathcal{L} = (wx - y)^2$ with $z = wx - y$ gives $\dfrac{d\mathcal{L}}{dw} = 2z \cdot x = 2(wx - y)x$. Backpropagation is this rule applied layer by layer from the loss back to the inputs.
 
 **Matrix products and shapes.** $A B$ is defined when the inner dimensions agree: $(n \times d)(d \times k) = (n \times k)$. In a layer $Z = X W + \mathbf{b}$, a batch $X$ of shape $(n, d)$ times weights $W$ of shape $(d, k)$ gives $(n, k)$, and $\mathbf{b}$ of shape $(k,)$ broadcasts over the $n$ rows.
 
@@ -471,7 +471,7 @@ $$
 \frac{\partial \mathcal{L}}{\partial b} = \frac{2}{n} \mathbf{1}^\top \mathbf{r} = \frac{2}{n}\sum_{i} r_i .
 $$
 
-Shapes: $X^\top$ is $(d \times n)$ and $\mathbf{r}$ is $(n \times 1)$, so the gradient is $(d \times 1)$, like $\mathbf{w}$. This is the no-hidden-layer special case of block 03's worked example; `lab-01` Part 7.3 implements it and checks it against scikit-learn.
+Shapes: $X^\top$ is $(d \times n)$ and $\mathbf{r}$ is $(n \times 1)$, so the gradient is $(d \times 1)$, like $\mathbf{w}$. This is backpropagation for a network with no hidden layer; `lab-01` Part 7.3 implements it and checks it against scikit-learn.
 :::
 
 # A guide to `lab-01_python-foundations.ipynb`
