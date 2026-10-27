@@ -1,0 +1,1533 @@
+# 01 · The Engine: what a neural network is, and how it learns {#sec-01}
+
+## Where we are on the map
+<!-- Open on this slide while people settle; ~2 min. Read the sentence aloud. -->
+
+::: {.map}
+[**01 The engine**]{.node .here .core} [02 PyTorch & making it work]{.node .core} [03 CNNs & vision]{.node}
+[04 Sequences → attention]{.node} [05 Transformers]{.node .core} [06 LLMs in practice]{.node} [07 DL for your thesis]{.node}
+:::
+
+Everything on this map is built from **one engine**: a stack of weighted sums, and one way of training it.
+
+::: {.explanation}
+This strip opens every block. It lists the seven blocks of the two days in order, so you always know where you are and what comes next. The **bold** node is the block you are in. A **heavier border** marks a *core* block: 01 The engine, 02 PyTorch and making it work, and 05 Transformers. These three are taken in real depth; the others give you enough to recognise a method, judge whether it matters for your thesis, and know where to go further.
+
+This block builds the engine that every later block reuses. It starts from nothing: a model is a function, one neuron is a weighted sum, a layer is a matrix multiplication, a stack of layers is a network, and a loss, a gradient and an update turn that network into something that learns. Each idea comes three times: as a picture, as one equation, and as a few lines of PyTorch that you run in the in-class notebook.
+:::
+
+## Learning objectives
+<!-- 1 min. Point at the tier line: three depths, one block. -->
+
+By the end of this block you can:
+
+- draw a forward pass through an MLP and write every shape
+- explain what the loss, the gradient and the update each compute
+- read the four-line PyTorch loop and point to each step
+- build an MLP in `nn.Sequential` and count its parameters
+
+[workshop]{.tier .workshop} the engine as a mental model · [notebook]{.tier .notebook} `day-1-in-class.ipynb` §1 · [depth]{.tier .depth} the full forward and backward algebra, folded
+
+::: {.explanation}
+The four objectives follow the order of the block, and each is something you can check yourself on.
+
+- **The forward pass, with shapes.** Given a network such as 64 → 32 → 16 → 10, you can say what each layer computes and what shape every matrix and vector has. Shapes are the most useful debugging tool in Deep Learning: most errors in practice are shape errors.
+- **Loss, gradient, update.** The loss is one number that says how wrong the model is; the gradient says, for every parameter, which way to move it to make that number smaller; the update takes a small step that way. You should be able to say what each one computes and why it is needed.
+- **The four-line loop.** Every PyTorch training script contains the same four lines: forward, loss, backward, update. Reading a script means finding them.
+- **Build and count.** `nn.Sequential` is the quickest way to write an MLP, and counting its parameters by hand is the best test that you understand what each layer contains.
+
+The tier line names the three depths at which this block exists. **Workshop**: the slides and this handout, which give the mental model. **Notebook**: `day-1-in-class.ipynb`, section 1, whose numbered cells 1.1 to 1.8 match the code on the slides and which you run as the slides reach them. **Depth**: the *Go deeper* boxes in this handout, which hold the full forward and backward algebra for readers whose thesis needs it.
+:::
+
+## What Deep Learning is for in your field
+<!-- Tell the COVID story in full. ~4 min. -->
+
+What it does well - the examples are all thesis-shaped:
+
+- **images and remote sensing**: crop and land-use maps, deforestation, settlement detection
+- **text at scale**: manifestos, parliamentary speech, climate-risk disclosures
+- **physical and sequential data**: flood forecasting; sensor and market time series
+- **inside government already**: translation, customs risk scoring, border control
+
+And where it fails, instructively: COVID-19 chest-X-ray models that learned the hospital, not the disease.
+
+::: {.explanation}
+The point of this slide is to see Deep Learning in your own field rather than to tour applications. Each example involves a choice of data type and architecture, and each raises questions about evaluation and responsible use that a thesis has to answer.
+
+- **Images and remote sensing.** Satellite and aerial images are grids of pixels. Mapping crops and land use, tracking deforestation or detecting settlements replaces slow manual coding with a model that can cover a whole country.
+- **Text at scale.** Party manifestos, parliamentary speeches and companies' climate-risk disclosures are far too numerous to read by hand. Models for text, usually pretrained, can classify, extract from and summarise them.
+- **Physical and sequential data.** River levels, sensors and market prices are time series, ordered in time. Flood forecasting is the instructive case, because the extreme floods a warning exists for are rare in the data.
+- **Inside government already.** Translation, risk scoring in customs and identity checks at borders are in use today. Because these systems affect people directly, questions of bias, oversight and recourse are unavoidable.
+
+**The failure.** During the COVID-19 pandemic, hundreds of models were published that detected the disease from chest X-rays with excellent scores, and they proved useless in practice. They had learned shortcuts: which hospital an image came from, how the patient was positioned, or duplicated images shared between training and test sets, rather than signs of the disease. Two problems combine here. *Leakage* is information in the training data that would not be available in real use, or overlap between training and test data. *Distribution shift* is the difference between the data a model was built on and the data it meets. A flexible model will learn whatever predicts the label, including a hospital's watermark. That is the clearest reason why evaluation is never an afterthought.
+
+The two boxes below go further: how the German federal government reports its own use of AI, why flood forecasting needs more than data, and when Deep Learning is the wrong tool altogether.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: Deep Learning inside government - and where data alone is not enough"}
+**German federal government, by its own account.** Asked by the Bundestag in 2024 (printed paper BT-Drs. 20/11648), the federal government listed its uses of AI and Deep Learning: **text** (translation, summarisation, chatbots answering citizens' questions); **risk assessment** (in customs applications and in interviews with asylum seekers); **computer vision** (detecting wind turbines in remote-sensing images, reading handwritten documents, matching crime-scene photos to items); **science** (the toxicity of pesticides); and **face recognition and other surveillance**. Face recognition shows how fast the technology moved: it was built on eigenfaces (see the box on eigenfaces below) and is now Deep Learning throughout; at border control, systems fail to authenticate around 0.2% of travellers, rising to 1-2% with face masks, a gap vendors narrowed during the pandemic. Every item raises the same practical question: who has recourse when a risk score is wrong, and who can audit it (block 07)?
+
+**When the data cannot teach the model.** Flood warning is the instructive case. A model trained on the observed record sees few extreme floods, which are exactly the events a warning exists for. Google's operational flood forecasting (HydroNets; Moshe et al., 2020) therefore builds the structure of the river basin into the architecture, upstream gauges feeding downstream ones, rather than asking a generic network to rediscover hydrology from scarce extremes. The general lesson for a thesis: when the target lives in the tail of the distribution, add domain knowledge (physical models, structure, constraints) to the data.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: when Deep Learning, and when not"}
+Deep Learning earns its place when the input is high-dimensional and unstructured (images, audio, text), when there is a lot of data or a pretrained model to start from, when features are hard to engineer by hand, and when compute is available. Classical methods are usually preferable when the data is tabular with meaningful features, when $n$ is in the hundreds or low thousands, when interpretability or calibrated uncertainty is a requirement, or when domain knowledge makes good features cheap. For tabular data in particular, gradient-boosted trees (XGBoost, LightGBM, CatBoost; covered in the Machine Learning course) remain the default even at millions of rows; TabPFN and FT-Transformer are promising but not yet the first thing to reach for. If your thesis question is causal (did the policy change the outcome?), the argument rests on the research design, and a network is at most a *nuisance estimator*: a flexible predictor used inside a causal method for a part of the problem you do not interpret directly. Block 07 turns all of this into a decision procedure.
+:::
+
+## The map, as one picture
+<!-- Thirty seconds on the picture, then the one-line framing. -->
+
+![The workshop map as layers. Row 1, the training loop (forward → loss → backward → update, with generalisation and optimisers, initialisation and regularisation), is the base every model stands on. Row 2 rises from it as three columns, one per data type: tabular → MLP (often not Deep Learning at all), images → CNN and ViT, sequences and text → attention and transformers, with RNN/LSTM dashed as history; pretrained models sit across the top of all three. Row 3, the practice layer (fine-tune, prompt or RAG; evaluation; uncertainty; interpretability; responsible use), wraps around everything.](../../assets/figures/01-map-layers.svg){.nostretch fig-alt="Layered diagram of the workshop map. At the bottom, a red band labelled 'Row 1, one loop, shared by everything' contains a four-step cycle - forward, loss, backward, update - and two boxes, generalisation and optimisers, init, regularisation. Three blue columns stand on this band: tabular leading to MLP, often not Deep Learning at all; images leading to CNN and ViT; sequences and text leading to attention and transformers, with a dashed box for RNN/LSTM as history. A teal band across the top of the three columns reads 'pretrained models on top of all of these'. A purple frame around the whole picture is labelled 'Row 3, the practice layer, around every trained model' and lists fine-tune, prompt, RAG; evaluation; uncertainty; interpretability; responsible use." width="72%"}
+
+Today builds the **floor** (the loop) and **one column** (the MLP); every later block swaps the model and keeps the loop.
+
+::: {.explanation}
+This picture is the map of the whole field, and every method you will meet sits somewhere on it. It has three layers, and the layout shows how they depend on each other.
+
+- **The loop is the floor** (red band). Training any model repeats four steps: *forward* (compute a prediction), *loss* (measure how wrong it is), *backward* (work out which way to change each parameter) and *update* (change them a little). Next to the loop sit **generalisation**, how well the trained model does on data it has *not* seen, which is what training is ultimately judged by, and the practical tools that make the loop work and close that gap: **optimisers**, **initialisation** and **regularisation**.
+- **The data-type columns rise from it** (blue). An architecture is a bet about the structure of the data, built into the model so that it does not have to be learned from scratch. Tables suggest no particular bet, so the generic MLP fits them, and gradient boosting often beats it. Images reward a bet that nearby pixels matter and a pattern means the same thing anywhere (convolutional networks). Text and sequences reward a bet that what matters is which parts relate to which (attention). The columns sit side by side because they are alternatives.
+- **Pretrained models sit across the top** (teal band). A pretrained model is not a new architecture: it is one of the architectures below, already trained by someone else on far more data than a thesis has, which you adapt.
+- **The practice layer frames everything** (purple). Using a pretrained model (fine-tuning, prompting, retrieval), evaluation, uncertainty, interpretability and responsible use apply to any trained model, whichever column it comes from.
+
+The line under the figure says what today does. This block builds the floor, the training loop, and one column, the MLP, because the MLP is the simplest model that has everything the loop needs. Block 02 makes the loop work in practice; block 03 swaps the MLP for a convolutional network and keeps the loop. The first box below explains why the workshop is built this way; the second places the milestones of the field on the map.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why a workshop, and what success looks like"}
+Deep Learning is normally a twelve-week course. This workshop has two days, and it does not try to squeeze twelve weeks into them. Its aim is to make you **able to self-direct** in Deep Learning for your thesis: to find, judge and learn the methods you need, when you need them. Three things make that possible.
+
+- **A map of the field.** A small number of organising ideas (the picture on this slide) into which any method or paper can be placed. With it you can tell what a method is, what it is related to, and what you do and do not yet know about it.
+- **Layered material.** Every topic exists at more than one depth: the slides, the notebooks, the *Go deeper* boxes and companion notes, and the `extras/` handouts and `lab-series/` self-study labs. You can go deeper on exactly the topic your thesis needs without reading everything else first.
+- **A tiny core, understood properly.** A few ideas carry everything else: the training loop that every model shares, and the idea that each architecture builds in an assumption about the data. Those are the parts this block and block 02 insist on.
+
+**What success looks like.** You read a Deep Learning method in your domain, decide whether it applies to your thesis question, and know which notebook, notes chapter or reading to open next. It does not say "implement any method": the limits of two days are real, and the ML Clinic, the drop-in that runs all semester, is where notebooks get finished and thesis questions get asked.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: a short tour of milestones, placed on the map"}
+| Year | Milestone | Where on the map |
+|---|---|---|
+| 2015 | **AlphaGo** beats a professional Go player (Fan Hui). Chess programs had been competitive since the 1980s; Go needed deep networks: CNNs to read the board, reinforcement learning and self-play to improve | images-as-grids + reinforcement learning |
+| 2020 | **GPT-3**: 175 billion parameters trained on ~300 billion tokens (word pieces) to predict the next one | sequences → transformers; self-supervised pretraining |
+| 2021 | **AlphaFold 2** predicts a protein's 3-D shape directly from its amino-acid sequence, using attention over residues and residue pairs; a decades-old problem, with aims in rare diseases and drug design | attention over sequences and pairs |
+| 2021-22 | **CLIP** links images and captions; **DALL-E 2** and diffusion models generate images from text, after GAN faces around 2019-20 that were already hard to tell from photographs but had persistent artefacts (hands, text in images) | pretrained models across modalities |
+| 2022 | **ChatGPT**: a GPT model fine-tuned on human-written answers, then with reinforcement learning from human feedback | the practice layer: fine-tuning and alignment (block 06) |
+
+Alongside these, the unglamorous successes are everywhere: speech recognition in phones and smart speakers, machine translation, targeted advertising. Self-driving shows the limits: on the industry's scale from level 0 (no automation) through 1 (shared control), 2 (hands off), 3 (eyes off) and 4 (mind off) to 5 (steering wheel optional), level 3 is on sale only in small numbers.
+:::
+
+## A model is a function
+<!-- Words first; the two equations are the classical and the deep version of the same line. -->
+
+$\hat{y} = f(x;\theta)$: data in, prediction out; $\theta$ is everything we learn.
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.muted}
+[Classical Machine Learning]{.subheader}
+
+1. raw data
+2. features you engineer, $\phi(x)$
+3. linear model
+4. prediction
+:::
+:::
+::: {.column width="50%"}
+[Deep Learning]{.subheader}
+
+1. raw data
+2. [network]{.highlight-red}
+3. learned features
+4. prediction
+:::
+::::
+
+::: {.fragment}
+Classical: $f(x) = \theta_2^\top \phi(x)$, with the feature map $\phi$ chosen by you.
+:::
+
+::: {.fragment}
+$$f(x) = \theta_2^\top\,\phi(x;\theta_1)$$
+:::
+
+::: {.fragment}
+The feature map gets parameters $\theta_1$ and is learned by the same gradient descent as the head $\theta_2$.
+:::
+
+::: {.explanation}
+#### A model is a function
+
+Every supervised model, from a linear regression to a large language model, is a function $f$ that takes an input $x$ (a row of a table, an image, a document) and returns a prediction $\hat{y}$. What it returns depends on its **parameters** $\theta$, the numbers that training adjusts. The semicolon in $f(x;\theta)$ separates the data, which we are given, from the parameters, which we learn. Everything in this block is about two questions: what $f$ looks like for a neural network, and how $\theta$ is chosen.
+
+#### The classical pipeline
+
+In the left column, a person stands between the raw data and the model. **Feature engineering** means deciding by hand which numbers the model gets to see, written $\phi(x)$:
+
+- **images**: edge detectors (filters that respond where brightness changes sharply) and colour histograms;
+- **text**: bag-of-words (counts of each word, ignoring order) and TF-IDF (those counts reweighted so that words common in every document count less);
+- **tables**: ratios such as debt per capita, and interaction terms such as income × urban; polynomial regression uses $\phi(x) = (x, x^2, x^3, \dots)$.
+
+The model is then linear in those features: $f(x) = \theta_2^\top \phi(x)$, a weighted sum of features with weights $\theta_2$. However good the fitting, the model cannot recover information the features threw away. Bag-of-words cannot tell "the minister did not support the bill" from a sentence with the same words in another order. The features set a **ceiling** on performance, and domain expertise, and the time to apply it, was the bottleneck.
+
+#### The Deep Learning pipeline
+
+In the right column, the feature extractor is part of the model. The equation marks the single change: $\phi$ now has its own parameters $\theta_1$, and they are fitted from data *jointly* with the linear head $\theta_2$, by the same gradient descent. The network takes something close to raw data (pixels, characters or word pieces), and its early layers compute features chosen for the task at hand rather than for a task someone imagined in advance. A neural network is, in one line, **a linear model on a learned feature map**. The rest of this block opens up $\phi(x;\theta_1)$: it is built from neurons, arranged in layers, stacked.
+
+A text-as-data thesis shows the shift. A 2010 thesis coding parliamentary speeches would have built a dictionary or a TF-IDF matrix and fed it to a logistic regression; a 2026 one would more likely start from a pretrained language model that has learned its own text features. Some preprocessing never goes away: inputs still need scaling, and text still needs splitting into tokens.
+
+A note on symbols: $\phi$ appears only here, for the feature map. From the next slides on, the activation function of a neuron is written $g$.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: what makes a representation good, and why high dimensions are not fatal"}
+Formally, a representation is a map $\phi: \mathcal{X} \to \mathbb{R}^m$; layer $\ell$'s output $h^{[\ell]}(x)$ *is* a representation of $x$. A representation $\phi$ is useful when it is *informative* ($I(Y;\phi(X)) \approx I(Y;X)$: nothing needed is thrown away), *predictive* ($H(Y \mid \phi(X))$ small: a linear head suffices), *invariant* to nuisance transformations (a cat shifted is the same cat) and *smooth* (nearby inputs map to nearby codes). Classical learning suffers the curse of dimensionality: sample size must grow like $c^d$ to cover a $d$-dimensional input, and a $256 \times 256$ image has $d \approx 200{,}000$. Deep Learning sidesteps this in three ways: **compositionality** (a hierarchical function needs $O(d)$ parameters, not $O(2^d)$), **weight sharing** (a convolution filter is learned once and applied everywhere, block 03), and the **manifold hypothesis** (natural images, sentences and digits occupy a thin, low-dimensional sheet inside the ambient space; the network learns to flatten that sheet).
+:::
+
+## One neuron: weighted sum, bias, squash
+<!-- Build: words, symbols, gloss. Then run cell 1.1. -->
+
+:::: {.columns}
+::: {.column width="55%"}
+![One artificial neuron. Three inputs $x_1, x_2, x_3$ are each multiplied by a weight $w_1, w_2, w_3$ and summed; the bias $b$ is added, giving the pre-activation $z = x\,w + b$; the activation function $g$ turns it into the neuron's output $h = g(z)$.](../../assets/figures/s1-neuron.svg){fig-alt="Diagram of one neuron, left to right. Three blue circles labelled x1, x2, x3 send arrows labelled w1, w2, w3 into a teal circle marked with a capital sigma. An arrow labelled plus b enters the sigma node from below. The sum feeds a box labelled g, which outputs an amber circle labelled h. Beneath the diagram: z = x w + b, h = g(z)." width="100%"}
+:::
+::: {.column width="45%"}
+Multiply each input by a weight, add them up, add an offset, squash.
+
+::: {.fragment}
+$$z = \sum_j w_j x_j + b = x\,w + b, \qquad h = g(z)$$
+:::
+
+::: {.fragment}
+$x$: one observation, a row of $d$ numbers · $w$: one weight per input · $b$: the bias · $g$: the activation. $z = 0$ is a line (a hyperplane): **one neuron draws one boundary**.
+:::
+:::
+::::
+
+[notebook 1.1]{.tier .notebook}
+```python
+x = torch.tensor([1.0, 2.0, 3.0])        # one observation, d = 3 features
+w = torch.tensor([0.1, 0.2, 0.3]); b = torch.tensor(0.5)
+z = x @ w + b                             # weighted sum + bias   -> tensor(1.9)
+h = torch.relu(z)                         # activation            -> tensor(1.9)
+```
+
+::: {.explanation}
+The **artificial neuron** (also called a *unit*) is the building block of every network in this workshop. It receives numbers, combines them, and produces one number. A neuron does three things, in order.
+
+#### Step 1: a weighted sum
+
+The neuron receives $d$ input values $x_1, \dots, x_d$, the features of one observation. Each input is multiplied by its own **weight** $w_j$, and the products are added: $\sum_j w_j x_j$. The weights say how much each input matters to this neuron. A large positive weight amplifies an input's influence; a negative weight inverts it; a weight near zero ignores it. Written with vectors, the sum is the product of the input row $x$ with the weight column $w$, $x\,w$. We write an observation as a **row** of numbers, because that is how a data table stores it; the Part C slides make this precise.
+
+#### Step 2: add a bias
+
+A **bias** $b$ is added to the weighted sum. The result $z = x\,w + b$ is the **pre-activation**. The bias acts like an adjustable threshold: it shifts the point at which the neuron starts to respond, making it more or less "excitable". Without a bias, the neuron's boundary would be forced through the origin. Some sources, including parts of the companion notes, write the pre-activation as $a$; we use $z$ throughout.
+
+#### Step 3: squash
+
+Finally an **activation function** $g$ is applied, giving the neuron's output, its **activation**, $h = g(z)$. $g$ is a fixed non-linear function such as the ReLU, which keeps positive values and sets negative ones to zero. The next slide explains why it must be non-linear.
+
+#### The geometry: one neuron, one boundary
+
+The points where $z = x\,w + b = 0$ form a straight line when there are two inputs, a flat plane with three, and in general a **hyperplane**. Every input lies on one side or the other: $z > 0$ on one side, $z < 0$ on the other, and the size of $z$ grows with the distance from the boundary (scaled by the length of $w$). The activation then turns this signed distance into the output, deciding how strongly the input is on the positive side. So a single neuron can act as a linear classifier, and that is all it can do: one neuron draws one boundary.
+
+#### The code
+
+The four lines in notebook cell 1.1 compute exactly this. `x` is one observation with three features, `w` holds three weights and `b` the bias. `x @ w` is the weighted sum ($1 \times 0.1 + 2 \times 0.2 + 3 \times 0.3 = 1.4$), and adding `b` gives `z = 1.9`. Because $z$ is positive, `torch.relu` leaves it unchanged. Change `b` to $-2$ and the ReLU outputs 0: the input now sits on the negative side of the neuron's boundary.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the neuron as logistic regression, and the biological analogy (and why to drop it)"}
+**Logistic regression is one neuron.** Take a single neuron and choose the sigmoid as its activation, $g = \sigma$, with $\sigma(z) = 1/(1 + e^{-z})$. Its output $h = \sigma(x\,w + b)$ is a number between 0 and 1, and fitted with cross-entropy it estimates $P(y = 1 \mid x)$: this *is* logistic regression, with $w$ the coefficients and $b$ the intercept. Replace the sigmoid by a hard threshold (output 1 if $z > 0$, else 0) and you have Rosenblatt's **perceptron** (1958). Either way the decision boundary is the hyperplane $z = 0$, which is why a single neuron, like logistic regression, cannot separate classes that need a bent boundary (the XOR slide below).
+
+**The biological picture.** The name comes from the biological neuron: signals arrive on the dendrites, are weighted by the strength of the synapses, summed in the cell body, and the neuron "fires" an impulse down its axon once a threshold is passed. McCulloch and Pitts (1943) modelled exactly this as a threshold unit, and the perceptron is that picture made learnable. The analogy is loose: real neurons are far more complex, communicate in spikes over time, and do not learn by backpropagation. Modern Deep Learning is engineering and statistics, not neuroscience. Keep the name, drop the analogy.
+:::
+
+## Two activations you need: sigmoid and ReLU
+<!-- Point at the dashed derivative curves: those slopes come back in the backward pass. -->
+
+![Left: the sigmoid $\sigma(z) = 1/(1+e^{-z})$ (blue) and its derivative $\sigma'(z)$ (red, dashed), whose maximum is 0.25 at $z = 0$. Right: the ReLU, $\max(0, z)$ (blue), and its derivative (red, dashed), which is 0 for negative $z$ and 1 for positive $z$.](../../assets/figures/s1-activations.svg){.nostretch fig-alt="Two side-by-side plots over z from minus 6 to 6. Left panel: a blue S-shaped sigmoid curve rising from 0 to 1, and a red dashed bell-shaped derivative curve peaking at 0.25 at z = 0, annotated 'max slope 0.25 at z = 0'. Right panel: a blue ReLU line, flat at 0 for negative z and rising with slope 1 for positive z, and a red dashed step derivative at 0 then 1, annotated 'slope exactly 0 or 1'." width="85%"}
+
+- sigmoid squashes to $(0, 1)$; its slope is at most 0.25
+- ReLU keeps positives, zeros negatives; its slope is exactly 0 or 1
+- **ReLU inside, sigmoid or softmax only at the output**
+
+::: {.explanation}
+#### Why a non-linearity at all
+
+The activation $g$ is the only non-linear part of a neuron, and it is essential. A layer without it computes $x\,W + b$, a linear map. Stack two such layers and you get $(x\,W^{[1]} + b^{[1]})\,W^{[2]} + b^{[2]} = x\,(W^{[1]} W^{[2]}) + \text{const}$, and the product of two matrices is just another matrix. However many layers you stack, the result is a single linear model with many redundant parameters: a very expensive linear regression. The non-linearity is what lets each layer bend the representation a little, so that the stack can capture thresholds and interactions that a linear model would need you to type in by hand as product terms.
+
+#### The sigmoid
+
+The **sigmoid** $\sigma(z) = 1/(1 + e^{-z})$ is the S-shaped curve of logistic regression (left panel). It squashes any real number into the interval $(0, 1)$, so its output can be read as a probability. Its slope, the red dashed curve, is $\sigma'(z) = \sigma(z)\,(1 - \sigma(z))$, which is largest at $z = 0$, where it equals 0.25, and almost zero far from zero: the sigmoid **saturates**. That matters for training. The backward pass multiplies slopes together, layer by layer, and every sigmoid contributes a factor of at most 0.25; through many layers the product shrinks towards zero and the early layers stop learning. This is the *vanishing gradient* problem, which block 02 takes up.
+
+#### The ReLU
+
+The **ReLU** (rectified linear unit), $\max(0, z)$, keeps positive values unchanged and sets negative ones to zero (right panel). Its slope is exactly 1 for positive inputs and exactly 0 for negative ones. That makes it cheap to compute and, for positive inputs, it never saturates, so gradients pass through it undiminished. It is the default activation inside modern networks. Its weakness is the other half of the slope: a unit whose pre-activation is negative for every input passes back a zero gradient and stops learning, a "dead" unit (block 02).
+
+#### The rule of thumb
+
+The last bullet is the practical summary. Use ReLU (or a close relative) in the **hidden** layers. Use a sigmoid or a softmax only at the **output**, where you need a probability: a sigmoid for a yes/no outcome, a softmax for one of $K$ classes (the output-layer slide in Part D). The box below lists the other activations you will meet, with their derivatives.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the activation table"}
+| $g$ | Formula | Range | Derivative $g'(z)$ | Where you meet it |
+|---|---|---|---|---|
+| identity | $z$ | $\mathbb{R}$ | $1$ | regression output |
+| Heaviside | $\mathbf{1}[z > 0]$ | $\{0, 1\}$ | $0$ (undefined at 0) | the original perceptron; unusable with gradients |
+| sigmoid | $\sigma(z) = \dfrac{1}{1+e^{-z}}$ | $(0, 1)$ | $\sigma(z)\,(1-\sigma(z)) \le 0.25$ | binary output; gates in LSTMs |
+| tanh | $\dfrac{e^z - e^{-z}}{e^z + e^{-z}} = 2\sigma(2z) - 1$ | $(-1, 1)$ | $1 - \tanh^2(z) \le 1$ | RNN hidden states; zero-centred |
+| ReLU | $\max(0, z)$ | $[0, \infty)$ | $\mathbf{1}[z > 0]$ | the default hidden activation |
+| Leaky ReLU | $z$ if $z>0$, else $\alpha z$ ($\alpha \approx 0.01$) | $\mathbb{R}$ | $1$ or $\alpha$ | fixes dead units (block 02) |
+| GELU | $z\,\Phi(z)$, $\Phi$ the standard-normal CDF | $\approx[-0.17, \infty)$ | $\Phi(z) + z\,\varphi(z)$ | transformers (blocks 05-06) |
+| softmax | $\hat{y}_k = e^{z_k}/\sum_l e^{z_l}$ (a vector map) | probabilities | Jacobian $\hat{y}_k(\delta_{kj} - \hat{y}_j)$ | $K$-class output |
+
+```{python}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 2.6
+import math, numpy as np, matplotlib.pyplot as plt
+z = np.linspace(-4, 4, 401)
+sig = 1 / (1 + np.exp(-z)); Phi = 0.5 * (1 + np.vectorize(math.erf)(z / math.sqrt(2)))
+acts = {"sigmoid": (sig, sig * (1 - sig)), "tanh": (np.tanh(z), 1 - np.tanh(z) ** 2),
+        "ReLU": (np.maximum(0, z), (z > 0).astype(float)),
+        "GELU": (z * Phi, Phi + z * np.exp(-z ** 2 / 2) / math.sqrt(2 * math.pi))}
+fig, (a1, a2) = plt.subplots(1, 2, figsize=(8, 2.6))
+for (name, (f, df)), c in zip(acts.items(), ["C0", "C1", "C3", "C2"]):
+    a1.plot(z, f, color=c, lw=1.5, label=name); a2.plot(z, df, color=c, lw=1.5)
+a1.set_title(r"$g(z)$", fontsize=10); a2.set_title(r"$g'(z)$", fontsize=10)
+a1.set_ylim(-1.2, 2.2); a1.legend(fontsize=8, frameon=False)
+for a in (a1, a2): a.axhline(0, color="0.8", lw=0.8); a.axvline(0, color="0.8", lw=0.8)
+plt.tight_layout()
+```
+
+Three things to read off the right-hand panel. Sigmoid and tanh **saturate**: far from zero their slope is almost nothing, so gradients through them shrink (vanishing gradients, block 02). ReLU's slope is exactly 1 or exactly 0: cheap to compute, never saturating for $z > 0$, but a unit whose input is always negative never learns. ReLU has a kink at 0 where no derivative exists; frameworks simply use $\mathrm{ReLU}'(0) = 0$, which never matters in practice because an input of exactly 0.0 is vanishingly rare.
+:::
+
+## One neuron draws one line. XOR needs two.
+<!-- Reveal the fragment after they have tried to draw a line in their heads. -->
+
+:::: {.columns}
+::: {.column width="45%"}
+- XOR: output 1 when exactly one input is 1
+- no line separates the two classes: a single neuron cannot represent it
+
+::: {.fragment}
+- a hidden layer is like *drawing new axes*: in $(h_1, h_2)$ the four XOR points *are* linearly separable
+:::
+:::
+::: {.column width="55%"}
+![XOR in two coordinate systems. Left: in input space $(x_1, x_2)$ the two classes sit on opposite corners of the square and no line separates them. Right: after the hidden layer $h_1 = \mathrm{ReLU}(x_1 + x_2)$, $h_2 = \mathrm{ReLU}(x_1 + x_2 - 1)$, both class-1 points land on $(1, 0)$ and the line $h_1 - 2h_2 = 0.5$ separates the classes.](../../assets/figures/02-xor-two-panel.svg){fig-alt="Two scatter plots. Left, input space: points (0,0) and (1,1) are class 0 (blue circles), (0,1) and (1,0) are class 1 (red squares); two dashed lines show that no single line puts both squares on one side. Right, hidden space with axes h1 = ReLU(x1 + x2) and h2 = ReLU(x1 + x2 minus 1): class 0 maps to (0,0) and (2,1), both class-1 points map to (1,0), and a teal line h1 minus 2 h2 = 0.5 separates them." width="100%"}
+
+Earlier layers warp the input space until the last layer's job becomes easy.
+:::
+::::
+
+::: {.explanation}
+#### One unit draws one line
+
+A single neuron's boundary is the line where its weighted sum is zero, $w_1 x_1 + w_2 x_2 + b = 0$ (with two inputs). Whatever activation follows, the neuron can only say which side of that line an input is on. So it can learn AND or OR, whose classes can be split by a line, but no pattern that needs a bent boundary.
+
+#### XOR: the classic case no line can split
+
+XOR ("exclusive or") outputs 1 when exactly one of two binary inputs is 1. In the left panel of the figure, the class-1 points $(0,1)$ and $(1,0)$ sit on one diagonal of the square and the class-0 points $(0,0)$ and $(1,1)$ on the other. Any line that puts both red squares on one side also puts at least one blue circle with them. So no **linear model**, however it is trained, can represent XOR. Minsky and Papert made this limitation famous in 1969, and with no known way of training multi-layer networks, it contributed to the first collapse of interest in neural networks.
+
+#### The fix: new coordinates, not a cleverer line
+
+A **hidden layer** computes new features from the inputs, and the output unit then draws its line in the space of those new features. The figure uses two hidden units with the ReLU activation:
+
+- $h_1 = \mathrm{ReLU}(x_1 + x_2)$ counts how many inputs are on;
+- $h_2 = \mathrm{ReLU}(x_1 + x_2 - 1)$ is positive only when both are on.
+
+Map the four points: $(0,0) \to (0,0)$, both $(0,1)$ and $(1,0) \to (1,0)$, and $(1,1) \to (2,1)$. In the right panel the two class-1 points have landed on the same spot, and the line $h_1 - 2h_2 = 0.5$ has both of them on one side ($1 - 0 = 1 > 0.5$) and both class-0 points on the other ($0$ and $2 - 2 = 0$, both below $0.5$).
+
+These weights were set by hand to make the picture clean; a trained network finds its own, usually less tidy, ones. What matters is the sentence under the figure: **earlier layers warp the input space until the last layer's job becomes easy**. The final layer is still just a linear model; the hidden layer has changed what it looks at. In the language of the later slides, the hidden layer is a learned *representation* and the output unit a linear *head* reading it, here in their smallest possible form. Notice also that $h_2$ is a switch that detects "both inputs on": an interaction term that the network built for itself, where a linear regression would need you to add $x_1 x_2$ by hand.
+:::
+
+## What hidden units build: ridges, bumps, anything
+<!-- Read the four panels left to right; then the one line, slowly: "says nothing about learning it". -->
+
+![Four panels over $x \in [-3, 3]$. (1) One hidden unit, $h_1 = \sigma(8(x+1))$: a soft step up at $x = -1$. (2) A second unit, $h_2 = \sigma(8(x-1))$: the same step at $x = 1$. (3) Their difference $h_1 - h_2$: a bump. (4) Many bumps ≈ any curve: a wiggly target (grey) and its approximation by a sum of six shifted bumps (red).](../../assets/figures/s1-ridges-to-bump.svg){.nostretch fig-alt="Four small plots in a row. Panel 1, titled h1 = sigma(8(x + 1)): an S-shaped step rising from 0 to 1 around x = -1. Panel 2, titled h2 = sigma(8(x - 1)): the same step shifted to x = 1. Panel 3, titled h1 - h2: a flat-topped bump between x = -1 and x = 1. Panel 4, titled many bumps approximately any curve: a grey wiggly target curve and a red curve built from six shifted bumps that follows it closely." width="95%"}
+
+Enough units in one hidden layer can approximate any continuous function ([universal approximation]{.emph}) - but that says nothing about *learning* it, or about how many units it takes.
+
+::: {.explanation}
+#### From steps to bumps
+
+The figure shows what a hidden layer can build, one panel at a time. Each panel is a function of a single input $x$.
+
+1. **One unit is a soft step.** $h_1 = \sigma(8(x + 1))$ is a sigmoid neuron with weight 8 and bias 8. It is close to 0 for $x$ well below $-1$ and close to 1 well above it. The weight sets how sharp the step is (a larger weight gives a steeper step), and the bias sets where it sits.
+2. **A second unit, shifted.** $h_2 = \sigma(8(x - 1))$ is the same step moved to $x = 1$.
+3. **Their difference is a bump.** The output layer is a weighted sum of hidden units, so it can compute $h_1 - h_2$ (weights $+1$ and $-1$). Left of $-1$ both are 0; between $-1$ and $1$ only $h_1$ is on; right of $1$ both are on and cancel. The result is a bump. In more dimensions the same construction gives ridges and, with more units, localised bumps.
+4. **Many bumps make any curve.** Place enough bumps of the right heights at the right places and their sum follows any continuous curve as closely as you like. The last panel approximates a wiggly target with six bumps (twelve hidden units); more units would follow it more closely still.
+
+#### Universal approximation
+
+This picture is the idea behind the **universal approximation theorem**: a network with a single hidden layer and enough units can approximate any continuous function on a bounded domain to any accuracy. "Continuous" rules out functions with jumps; "bounded domain" means the inputs stay within a finite range. It is the result behind the slogan that neural networks are "universal approximators".
+
+#### What it does not say
+
+The second half of the sentence on the slide matters more. The theorem is an **existence result**: it proves that suitable weights exist, not that training will find them, and it says nothing about how many units are needed, which for some functions grows exponentially with the number of inputs. It says nothing about generalisation either: a model flexible enough to represent anything is also flexible enough to memorise noise. The same kind of guarantee holds for polynomials (the Weierstrass theorem), and it never made a degree-50 polynomial a good idea. So the theorem is not why Deep Learning works in practice. Networks work because of the structure we give them, depth and architecture, and because gradient descent on real data finds good solutions, which is an empirical fact rather than a theorem.
+
+The first box below states the theorem formally, with its extensions and the table of what it does and does not guarantee. The second asks the obvious next question: if one hidden layer suffices, why do we use many?
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the universal approximation theorem, its extensions, and what it does not say"}
+**The statement.** Write a one-hidden-layer network with $N$ sigmoid units as
+$$F_N(x) = \sum_{j=1}^{N} \alpha_j\, \sigma\!\left(x\,w_j + b_j\right),$$
+where $x\,w_j + b_j$ is unit $j$'s pre-activation, $\sigma$ the sigmoid and $\alpha_j$ the output weight that scales unit $j$'s contribution. **Cybenko (1989)**: for any continuous $f$ on $[0,1]^d$ and any $\epsilon > 0$ there exist $N$ and weights $\{w_j, b_j, \alpha_j\}$ such that $\sup_{x \in [0,1]^d} |f(x) - F_N(x)| < \epsilon$. The $\sup$ (supremum) is the worst case over all $x$, so the guarantee holds everywhere, not only on average. **Hornik (1991)** extends this to any bounded non-constant continuous activation, and to derivatives and $L^p$ norms. **Leshno et al. (1993)**: density holds if and only if the activation is not a polynomial, so ReLU qualifies. **Lu et al. (2017)**: width $d + 4$ suffices for ReLU networks if depth may grow.
+
+*Proof idea.* A single unit $\sigma(x\,w + b)$ is a soft indicator of a half-space; scaling $w, b$ sharpens it to a step. The difference of two parallel steps is a bump on a slab (the figure, in one dimension). Sums of such bumps are dense in the continuous functions by the Stone-Weierstrass theorem. The network partitions the input space with hyperplanes and assigns a height to each cell.
+
+**What the theorem does not say.**
+
+| It guarantees | It does not guarantee |
+|---|---|
+| a wide enough network *can* represent $f$ | that gradient descent will *find* those weights |
+| the error can be made arbitrarily small | how many units: possibly exponential in $d$ |
+| expressive power | generalisation to new data, or tractable training |
+
+Three misreadings follow from forgetting this: that networks can learn anything, that a shallow network is as good as a deep one, and that more units are always better. The polynomial analogy is the quickest antidote: "some polynomial fits" never made high-degree polynomial regression a good idea, and "some network fits" is no better a reason to use a network.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why depth, if one layer suffices"}
+If one wide hidden layer can approximate anything, depth has to earn its place. Three reasons.
+
+**Efficiency: reuse.** A deep network can reuse what earlier layers computed; a shallow one has to build everything from scratch in one go. For some functions a single hidden layer needs on the order of $2^n$ units, while a network with $n$ layers needs only $O(n)$ in total. The **tent function** $t(x) = 2\min(x, 1-x)$ rises from 0 to 1 on $[0, \tfrac12]$ and falls back on $[\tfrac12, 1]$; two ReLU units compute it exactly. Applying it again to its own output doubles the number of peaks each time:
+
+```{python}
+#| echo: false
+#| fig-width: 6
+#| fig-height: 2.6
+import numpy as np, matplotlib.pyplot as plt
+xs = np.linspace(0, 1, 2000)
+t = lambda x: 2 * np.minimum(x, 1 - x)
+fig, axes = plt.subplots(1, 3, figsize=(6, 2.6), sharey=True)
+y = xs.copy()
+for i, ax in enumerate(axes, start=1):
+    y = t(y)
+    ax.plot(xs, y, color="C3", lw=1.2)
+    ax.set_title(f"$t^{{\\circ {i}}}$", fontsize=10)
+    ax.set_xticks([0, 1]); ax.set_yticks([])
+plt.tight_layout()
+```
+
+Composing $k$ times gives $2^{k-1}$ peaks, with $k$ layers of two units each. A single hidden layer would need exponentially many units to draw the same zig-zag, because it has no way to reuse one tent inside another.
+
+**Compositionality: matching the data.** Images and text are hierarchical (pixels make edges, edges make parts, parts make objects), and a stack of layers has the same shape, so each layer only has to learn one level from the level below.
+
+**Transfer: reusable middles.** The intermediate representations of a deep network are useful beyond the task they were trained for: edge and texture detectors learned on photos help with satellite images too. Keep the body, replace the head (block 03). A single wide layer has no such reusable middle.
+
+**Depth-separation results.** *Telgarsky (2016)*: $t^{\circ k}$ oscillates $2^{k-1}$ times, is computed exactly by a depth-$k$ ReLU network with $O(k)$ units, and any single-hidden-layer network needs $\Omega(2^{k/2})$ units to approximate it to constant accuracy. *Eldan and Shamir (2016)* give a radial function in high dimension expressible by a depth-3 network of polynomial width that no depth-2 network can approximate unless its width is exponential in the dimension. The practical reading: for hierarchically structured targets, depth buys exponential savings in parameters. The remaining reason depth works, that very deep networks are *trainable* at all, needed residual connections, normalisation and good initialisation (blocks 02-03).
+:::
+
+## One observation, one unit: a dot product
+<!-- The neuron slide again, now with shapes under every symbol. -->
+
+![One observation times one unit's weights. A row $x$ of four numbers, shape $(1 \times d)$, times a column $w$ of four weights, shape $(d \times 1)$, plus a single bias $b$, gives a single number $z$.](../../assets/figures/s1-matmul-1.svg){.nostretch fig-alt="Grid diagram. A horizontal row of four blue cells labelled x with the shape (1 by d) beneath it, a multiplication sign, a vertical column of four teal cells labelled w with the shape (d by 1), a plus sign, a single cell labelled b, an equals sign, and a single amber cell labelled z with the shape (1) beneath." width="86%"}
+
+$$\underbrace{z}_{(1)} \;=\; \underbrace{x}_{(1 \times d)}\;\underbrace{w}_{(d \times 1)} \;+\; \underbrace{b}_{(1)}$$
+
+One row times one column: multiply pairwise, add up, add the bias.
+
+::: {.explanation}
+This is the neuron of the previous slides, written with the **shape** of every quantity underneath it. Nothing new is computed; what is new is the habit of reading every formula as a statement about shapes.
+
+- $x$ is **one observation**, written as a row vector of its $d$ features: shape $(1 \times d)$, one row and $d$ columns. In the figure, $d = 4$.
+- $w$ is **one unit's weights**, written as a column vector with one weight per feature: shape $(d \times 1)$.
+- Their product $x\,w$ multiplies the first entry of the row by the first entry of the column, the second by the second, and so on, and adds the results. That is the **dot product**, $\sum_j x_j w_j$. A $(1 \times d)$ times a $(d \times 1)$ gives a $(1 \times 1)$: a single number.
+- $b$ is the bias, a single number, and $z$ the pre-activation, also a single number.
+
+The rule that makes a matrix product legal is that the **inner dimensions match**: the number of columns of the left factor equals the number of rows of the right one, and both are $d$ here. The result has the **outer dimensions**, $(1 \times 1)$. Checking inner and outer dimensions is the quickest way to tell whether a formula, or a line of code, can possibly be right.
+
+#### Why rows
+
+We write an observation as a **row** because that is how data is stored: a data table, a numpy array and a PyTorch tensor all keep one observation per row and one feature per column. With observations as rows, the data comes first and the weights second, $x\,w$, and the same formula will scale up to a whole batch on the next two slides without any transposes. Many mathematics textbooks make the opposite choice and write observations as columns, $w^\top x$; the numbers are the same. The box below sets out the two conventions, and how PyTorch sits between them.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: row vectors or column vectors - the two conventions"}
+There are two consistent ways to write a linear layer, and sources mix them freely.
+
+1. **The ML-library convention** (used throughout this workshop and the companion notes): inputs are **row vectors**, the weight matrix has shape $W \in \mathbb{R}^{d_{\text{in}} \times d_{\text{out}}}$, and a layer computes $x\,W + b$ for one observation and $X W + b$ for a batch. The input comes first.
+2. **The mathematics convention**: inputs are **column vectors**, the weight matrix has shape $(d_{\text{out}} \times d_{\text{in}})$, and a layer computes $W x + b$.
+
+Both are correct; one $W$ is the transpose of the other, and nothing else changes. If inputs are rows, always write $XW$; if they are columns, write $Wx$. When a formula from another source looks wrong, check its convention before its algebra.
+
+**PyTorch sits in between.** `nn.Linear(d_in, d_out)` *stores* its weight in the mathematics layout, `weight.shape == (d_out, d_in)`, but takes inputs as rows, so it computes $x\,W_{\text{stored}}^\top + b$. For example `nn.Linear(64, 32).weight.shape` is `(32, 64)`. The layer behaves exactly like our $x\,W + b$ with $W = W_{\text{stored}}^\top$ of shape $(64, 32)$. This matters only when you read or set weights by hand, or when you copy code that assumed the other layout and get a shape error.
+:::
+
+## One observation, all units: a vector times a matrix
+<!-- Point at one coloured column at a time: each is one neuron. -->
+
+![One observation times a whole layer. The row $x$, shape $(1 \times d)$, times the weight matrix $W$, shape $(d \times H)$, whose column $j$ (one colour per column) holds unit $j$'s weights, plus the bias row $b$, shape $(1 \times H)$, gives the row $z$ of $H$ pre-activations, shape $(1 \times H)$.](../../assets/figures/s1-matmul-2.svg){.nostretch fig-alt="Grid diagram. A row of four blue cells labelled x, times a four-by-three matrix labelled W whose three columns are drawn in three different colours with the caption column j = unit j, plus a row of three cells labelled b, equals a row of three amber cells labelled z. Beneath: (1 by d)(d by H) + (1 by H) = (1 by H)." width="86%"}
+
+$$\underbrace{z}_{(1 \times H)} \;=\; \underbrace{x}_{(1 \times d)}\;\underbrace{W}_{(d \times H)} \;+\; \underbrace{b}_{(1 \times H)}$$
+
+Column $j$ of $W$ is unit $j$'s weight vector: $H$ units run **in parallel**.
+
+::: {.explanation}
+A single neuron computes one number. To describe an observation in several ways at once, we arrange many neurons into a **layer**. All the neurons in a layer receive the **same input**, but each has its **own weights and bias**, so each can learn to detect a different pattern. If the input is a small image, one unit might come to respond to horizontal edges, another to vertical edges, a third to bright regions. The $H$ outputs together form a new description of the observation: a vector of $H$ numbers instead of the original $d$.
+
+#### Packing the units into a matrix
+
+Instead of computing each unit separately, we place the weight columns of all $H$ units side by side. The result is the **weight matrix** $W$, with $d$ rows (one per input feature) and $H$ columns (one per unit):
+
+- **column $j$** holds all the weights of unit $j$: how each of the $d$ inputs feeds into that one unit;
+- **row $k$** holds the weights leaving input $k$: how that one input feeds into each of the $H$ units.
+
+Multiplying the row $x$ by $W$ computes $H$ dot products at once: $x$ with column 1 gives $z_1$, $x$ with column 2 gives $z_2$, and so on. The shapes check: $(1 \times d)$ times $(d \times H)$ gives $(1 \times H)$. The bias is now a row of $H$ numbers, one per unit, and the activation $g$ is applied to each of the $H$ entries separately.
+
+#### Fully connected
+
+Every input is connected to every unit, so the layer has $d \times H$ weights, one for each connection. That is why it is called a **fully-connected** (or **dense**) layer. Later blocks meet layers that are wired more sparsely: a convolutional layer connects each unit only to a small patch of the input and reuses the same weights everywhere (block 03).
+
+#### A matrix changes the dimension
+
+The matrix $W$ turns a $d$-dimensional description of the observation into an $H$-dimensional one. $H$ can be larger than $d$ (spreading the information out into more features) or smaller (compressing it). This is the fundamental operation of a network: **matrix multiplication changes the dimensionality of the representation**, and the network learns what the new dimensions mean.
+:::
+
+## A batch: a matrix times a matrix
+<!-- Highlighted row i, highlighted column j, highlighted cell ij. Then the fragment. -->
+
+![A batch through a layer. The data matrix $X$, shape $(n \times d)$, with row $i$ highlighted in red, times the weight matrix $W$, shape $(d \times H)$, with column $j$ highlighted in blue, plus the bias row $b$ broadcast to every row, gives $Z$, shape $(n \times H)$, whose cell $(i, j)$ is highlighted: $z_{ij}$ is row $i$ of $X$ dotted with column $j$ of $W$.](../../assets/figures/s1-matmul-3.svg){.nostretch fig-alt="Grid diagram. A five-by-four matrix X with its row i shaded red, times a four-by-three matrix W with its column j shaded blue, plus a single row b captioned broadcast to every row, equals a five-by-three matrix Z with the cell in row i and column j shaded purple. Caption inside the figure: z_ij = row i of X dot column j of W. Shapes are written under each matrix." width="78%"}
+
+
+:::: {.columns}
+::: {.column width="50%"}
+$$\underbrace{Z}_{(n \times H)} \;=\; \underbrace{X}_{(n \times d)}\;\underbrace{W}_{(d \times H)} \;+\; \underbrace{b}_{(1 \times H)}$$
+
+::: {.fragment}
+$z_{ij} = \sum_k x_{ik}\, w_{kj}$: row $i$ of $X$ dotted with column $j$ of $W$.
+:::
+:::
+::: {.column width="50%"}
+- the bias **broadcasts**: it is added to every row
+- the batch dimension $n$ survives every layer; only the feature dimension changes
+:::
+::::
+
+::: {.explanation}
+In practice a network never processes one observation at a time. It takes a **batch** of $n$ observations, stacked as the rows of a data matrix $X$ of shape $(n \times d)$, and pushes them through together. Because we wrote one observation as a row, the batch version of the layer is the same formula with capital letters: $Z = XW + b$.
+
+#### Many dot products at once
+
+**Matrix multiplication is just many dot products computed simultaneously.** In $Z = XW$:
+
+- each **row** of $X$ is one observation;
+- each **column** of $W$ holds the weights of one unit;
+- each entry $z_{ij}$ of the result is the dot product of observation $i$ with unit $j$'s weights, $z_{ij} = \sum_k x_{ik} w_{kj}$, where $k$ runs over the $d$ input features.
+
+That is what the highlighted cells in the figure show: the red row $i$ of $X$ and the blue column $j$ of $W$ meet in cell $(i, j)$ of $Z$. Moving down a column of $Z$ changes the observation; moving along a row changes the unit. The shapes check as before: inner dimensions $d$ match, outer dimensions give $(n \times H)$.
+
+#### Reading the result
+
+The output matrix is worth reading in both directions.
+
+- **A row of $Z$** holds all $H$ unit values for one observation: that observation's new description, the same row you would get by running it through the layer on its own.
+- **A column of $Z$** holds one unit's values across all $n$ observations: how that unit responds to each example in the batch.
+
+#### The bias broadcasts
+
+$XW$ has shape $(n \times H)$, but $b$ has only one row, $(1 \times H)$: one bias per unit, the same for every observation. The libraries add it to every row automatically, which is called **broadcasting**. The bias does not depend on the observation, so this is exactly what we want. Broadcasting is convenient and occasionally treacherous; the box below explains the rule and the classic bug it causes.
+
+#### Only the feature dimension changes
+
+The batch has $n$ rows going in and $n$ rows coming out. A layer re-describes each observation; it never mixes observations or changes how many there are. Only the second dimension, the number of features, changes from $d$ to $H$. This holds through every layer of the network, and it is the first thing to check when shapes go wrong.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: broadcasting, and the $(n,)$ vs $(n,1)$ bug"}
+**The rule.** When numpy or PyTorch combine two arrays of different shapes elementwise, they align the shapes from the right. Each pair of dimensions must either be equal or one of them must be 1 (or missing); a dimension of size 1 is stretched to match the other. So $(n, H) + (H,)$ works: $b$ is treated as $(1, H)$ and repeated down the $n$ rows. Formally the batch layer is $Z = XW + \mathbf{1}_n b$, where $\mathbf{1}_n$ is a column of $n$ ones, and broadcasting computes it without ever building the repeated matrix.
+
+**The bug.** A regression network ending in `nn.Linear(h, 1)` returns predictions of shape $(n, 1)$, a column. Targets loaded from a table often have shape $(n,)$, a flat vector. Subtracting them, `y_hat - y`, aligns $(n, 1)$ with $(n,)$, treats the second as $(1, n)$, stretches both, and returns an $(n \times n)$ matrix of every prediction minus every target. The mean of that is a number, so the loss computes and training runs, but it is the wrong loss and the model learns badly. PyTorch's `nn.MSELoss` prints a `UserWarning` about "a target size that is different to the input size"; numpy says nothing. The fix is to make the shapes agree, with `y_hat.squeeze(1)` or `y.unsqueeze(1)` (equivalently `y.view(-1, 1)`), and the habit that prevents it is printing `.shape` on both before computing a loss.
+
+**Absorbing the bias.** An older notation removes the bias altogether: append a constant 1 to every input, $\tilde{x} = (1, x)$, and stack $b$ as an extra first row of $W$, so the layer is $\tilde{x}\tilde{W}$ with $\tilde{W}$ of shape $(d + 1) \times H$. It is the same computation; `nn.Linear` simply keeps $W$ and $b$ separate.
+:::
+
+## With numbers
+<!-- Work z_11 aloud on the fragment, then run 1.2. -->
+
+$$\underbrace{\begin{pmatrix}1&2&3\\4&5&6\end{pmatrix}}_{X\ (2 \times 3)}\;\underbrace{\begin{pmatrix}0.1&0.4\\0.2&0.5\\0.3&0.6\end{pmatrix}}_{W\ (3 \times 2)} \;=\; \underbrace{\begin{pmatrix}1.4&3.2\\3.2&7.7\end{pmatrix}}_{XW\ (2 \times 2)}$$
+
+::: {.fragment}
+$z_{11} = 1(0.1) + 2(0.2) + 3(0.3) = 0.1 + 0.4 + 0.9 = 1.4$: row 1 of $X$ dotted with column 1 of $W$.
+:::
+
+[notebook 1.2]{.tier .notebook}
+```python
+X = torch.tensor([[1., 2., 3.], [4., 5., 6.]])      # (n=2, d=3)
+W = torch.tensor([[.1, .4], [.2, .5], [.3, .6]])    # (d=3, H=2)
+b = torch.tensor([0., 0.])                          # (H,)   broadcasts over rows
+Z = X @ W + b                                       # (2, 2) -> [[1.4, 3.2], [3.2, 7.7]]
+H1 = torch.relu(Z)
+```
+
+::: {.explanation}
+The previous slide in miniature, with numbers you can check by hand. The batch has $n = 2$ observations with $d = 3$ features each, and the layer has $H = 2$ units.
+
+- **Row 1 of $X$**, $(1, 2, 3)$, is the first observation; row 2, $(4, 5, 6)$, the second.
+- **Column 1 of $W$**, $(0.1, 0.2, 0.3)$, holds the weights of unit 1; column 2, $(0.4, 0.5, 0.6)$, those of unit 2.
+
+Each entry of the result is one dot product:
+
+- $z_{11} = 1(0.1) + 2(0.2) + 3(0.3) = 0.1 + 0.4 + 0.9 = 1.4$ (observation 1, unit 1);
+- $z_{12} = 1(0.4) + 2(0.5) + 3(0.6) = 0.4 + 1.0 + 1.8 = 3.2$ (observation 1, unit 2);
+- $z_{21} = 4(0.1) + 5(0.2) + 6(0.3) = 0.4 + 1.0 + 1.8 = 3.2$ (observation 2, unit 1);
+- $z_{22} = 4(0.4) + 5(0.5) + 6(0.6) = 1.6 + 2.5 + 3.6 = 7.7$ (observation 2, unit 2).
+
+Read the result as on the previous slide. **Row 1**, $(1.4, 3.2)$, is the new two-number description of observation 1: it started as three numbers and the layer turned it into two. **Column 1**, $(1.4, 3.2)$, is how unit 1 responds to the two observations. That the two happen to share the value 3.2 is a coincidence of these numbers.
+
+#### The code
+
+Notebook cell 1.2 runs exactly this. The comments give each tensor's shape, which is the habit to copy. `X @ W` is the matrix product (the `@` operator); adding the bias `b`, shape $(2,)$, broadcasts it to both rows, and with a zero bias it changes nothing here. `torch.relu(Z)` applies the activation to every entry; all four values are positive, so they pass through unchanged, and `H1` is the layer's output, ready to be the input of the next layer. The notebook also checks `Z[0, 0]` against the hand computation $1(0.1) + 2(0.2) + 3(0.3)$, and prints `Z.shape`.
+:::
+
+## An image is a matrix; a row is an observation
+<!-- The bridge to real data. Run 1.3 and show the picture coming back from the row. -->
+
+![From a picture to a row of the data matrix. An $8 \times 8$ grid of grey pixels showing a crude "7" is flattened (a reshape, nothing learned) into one long row of 64 numbers, one row of $X$, shape $(1 \times 64)$, which is then multiplied by the first weight matrix $W^{[1]}$, shape $(64 \times H)$. The same holds for a $28 \times 28$ MNIST digit, which becomes a row of 784.](../../assets/figures/s1-image-to-row.svg){.nostretch fig-alt="Diagram, left to right. An eight-by-eight grid of grey squares in which dark cells draw the digit 7; beneath it, 28 by 28 MNIST arrow 784. An arrow labelled flatten (reshape) leads to a long horizontal row of cells, sixteen drawn with an ellipsis in the middle, labelled one row of X, (1 by 64). It is followed by times W superscript 1, (64 by H)." width="76%"}
+
+- flatten = reshape: nothing is learned
+- a dataset of $n$ images is the matrix $X$, $(n \times 64)$; one **epoch** = every row once
+
+[notebook 1.3]{.tier .notebook}
+```python
+from sklearn.datasets import load_digits
+digits = load_digits()                       # 1797 images of 8x8 pixels
+X = torch.tensor(digits.data, dtype=torch.float32) / 16   # (1797, 64): one row per image
+y = torch.tensor(digits.target)                           # (1797,)  : digit 0-9
+X[0].reshape(8, 8)                                        # back to a picture
+```
+
+::: {.explanation}
+So far the rows of $X$ have been abstract observations. This slide makes them concrete with the data set we use for the rest of the block: small images of handwritten digits.
+
+#### A picture is a grid of numbers
+
+A greyscale image is a grid of pixels, and each pixel is a number for its brightness. The figure's $8 \times 8$ grid is therefore 64 numbers arranged in a square. An MLP, however, expects each observation as one row of features. So we **flatten** the grid: read the pixels row by row and lay them end to end, giving a row of 64 numbers. Flattening is a reshape: it moves numbers around without changing any of them, and nothing about it is learned. The row then enters the first layer like any other observation, multiplied by $W^{[1]}$ of shape $(64 \times H)$. The standard MNIST digits are $28 \times 28$ pixels and become rows of 784.
+
+Flattening throws away one thing: which pixels were neighbours. To the MLP, pixel 9 (row 2, column 1) is no closer to pixel 1 (directly above it) than to pixel 64. The network can still learn, but it has to discover the image's geometry from data. Convolutional networks (block 03) are built to keep it.
+
+#### A data set is a matrix
+
+Stack the rows of $n$ images and you have the data matrix $X$ of shape $(n \times 64)$, exactly the $X$ of the previous slides. Training passes the rows through the network in batches. One full pass over all $n$ rows is an **epoch**; training usually runs for many epochs, so each image is seen many times.
+
+#### The code
+
+Notebook cell 1.3 loads scikit-learn's built-in digits data, which needs no download: 1,797 images of $8 \times 8$ pixels. `digits.data` already holds them flattened, one row of 64 per image. The pixel values run from 0 to 16, so dividing by 16 scales them to $[0, 1]$; inputs on a small, common scale make training much easier (block 02 explains why). `y` holds the label of each image, a digit from 0 to 9. The last line reverses the flattening: `X[0].reshape(8, 8)` turns the first row back into a picture, which the notebook then displays. The notebook also splits the rows into a training and a test set, used when we train the network at the end of the block.
+:::
+
+## Notation and shapes, on one slide
+<!-- The reference slide. Students should photograph it. -->
+
+| Tensor | Shape | Description |
+|---|---|---|
+| $X$ | $(n, d)$ | input batch: one row per observation |
+| $W$ | $(d, H)$ | weights: one column per unit |
+| $b$ | $(H,)$ | bias: one per unit, broadcast over rows |
+| $Z = XW + b$ | $(n, H)$ | pre-activations |
+| $H = g(Z)$ | $(n, H)$ | activations |
+
+Stacked layers: superscript $[\ell]$ marks the layer (an index, not a power); $d_\ell$ is the width of layer $\ell$, $d_0 = d$, $H^{[0]} = X$.
+
+::: {.callout-important}
+The batch dimension is preserved; only the feature dimension changes.
+:::
+
+::: {.explanation}
+This slide collects Part C in one table, for reference. Each row is one tensor (a tensor is the general name for a scalar, vector, matrix or higher-dimensional array of numbers) with its shape and its role.
+
+- $X$, $(n, d)$: the input batch, $n$ observations of $d$ features.
+- $W$, $(d, H)$: the layer's weights, one column per unit.
+- $b$, $(H,)$: the bias, one number per unit; the shape $(H,)$ is how the libraries write a flat vector of length $H$. It is broadcast, added to every row.
+- $Z = XW + b$, $(n, H)$: the pre-activations, one row per observation and one column per unit.
+- $H = g(Z)$, $(n, H)$: the activations, $g$ applied entry by entry, so the shape does not change.
+
+#### From one layer to many
+
+A network has several layers, so each symbol needs a label saying which layer it belongs to. We write it as a superscript in square brackets: $W^{[2]}$ is the weight matrix of layer 2, $H^{[1]}$ the activations of layer 1. The brackets are there to signal that $[\ell]$ is a **layer index, not a power**: $W^{[2]}$ is not $W$ squared.
+
+Within one layer the table uses $H$ for two things: the number of units and the activation matrix. With many layers we remove the clash by writing the **width** of layer $\ell$ (its number of units) as $d_\ell$. The input width is $d_0 = d$, and the input itself counts as layer 0, $H^{[0]} = X$. Layer $\ell$ then reads from layer $\ell - 1$:
+
+- weights $W^{[\ell]}$ of shape $(d_{\ell-1}, d_\ell)$, bias $b^{[\ell]}$ of shape $(d_\ell,)$;
+- pre-activations $Z^{[\ell]} = H^{[\ell-1]} W^{[\ell]} + b^{[\ell]}$ and activations $H^{[\ell]} = g(Z^{[\ell]})$, both of shape $(n, d_\ell)$.
+
+For a single observation we use lower case: $z^{[\ell]}$ and $h^{[\ell]}$ are rows of $Z^{[\ell]}$ and $H^{[\ell]}$, and $h^{[0]} = x$.
+
+#### The one sentence
+
+The callout is the rule that makes shapes predictable. Every layer keeps the $n$ rows of the batch and changes only the number of columns, from $d_{\ell-1}$ to $d_\ell$. So if you know the widths of the layers, you know the shape of every tensor in the network, for any batch size.
+:::
+
+## Stack layers: the multilayer perceptron
+<!-- Build: words, the three lines, the gloss. Trace one shape through the bottom of the figure. -->
+
+![A multilayer perceptron, drawn twice. Top: as a network of units, 3 inputs → 4 hidden → 4 hidden → 2 outputs, every unit connected to every unit in the next layer. Bottom, aligned with it: the same network as a pipeline of shapes. The input $x$, $(1 \times d)$, is multiplied by $W^{[1]}$, $(d \times d_1)$, and shifted by $b^{[1]}$ to give $z^{[1]}$; $g$ turns it into $h^{[1]}$, $(1 \times d_1)$; $W^{[2]}$ and $g$ give $h^{[2]}$; $W^{[3]}$ gives the output $\hat{y}$, the logits, $(1 \times K)$.](../../assets/figures/s1-mlp-dims.svg){.nostretch fig-alt="Two aligned diagrams. Top: a fully connected network with three blue input circles, two columns of four teal hidden circles and two amber output circles, joined by grey edges. Bottom: a block pipeline under the same layers: x (1 by d), then a grey box with red border W1 (d by d1) and b1, then z1, then a box g, then h1 (1 by d1), then W2, z2, g, h2, then W3, and finally y-hat, the logits (1 by K)." width="88%"}
+
+:::: {.columns}
+::: {.column width="50%"}
+Each layer: a linear map, then a squash; each layer's output is the next one's input.
+
+::: {.fragment fragment-index=2}
+$W^{[\ell]}$: $(d_{\ell-1} \times d_\ell)$ · $g$: ReLU, entry by entry · the **last layer is linear only**: its outputs are the logits.
+:::
+:::
+::: {.column width="50%"}
+::: {.fragment fragment-index=1}
+$$\begin{aligned}
+h^{[1]} &= g\big(x\,W^{[1]} + b^{[1]}\big)\\
+h^{[2]} &= g\big(h^{[1]} W^{[2]} + b^{[2]}\big)\\
+\hat{y} &= h^{[2]} W^{[3]} + b^{[3]}
+\end{aligned}$$
+:::
+:::
+::::
+
+::: {.explanation}
+#### Composition: a model built from layers
+
+A **multilayer perceptron** (MLP) is what you get when you stack layers: the output of one layer becomes the input of the next. Mathematically it is a **composition** of simple functions, $f(x) = f_3(f_2(f_1(x)))$, each $f_\ell$ one layer. The three lines of the display are a network with two hidden layers and an output layer. Read them top to bottom.
+
+- **First hidden layer.** Take the input $x$, a row of $d$ features (for the digits, 64 pixel values). Multiply by the weight matrix $W^{[1]}$ and add the bias $b^{[1]}$: this is the layer of Part C, giving the pre-activations $z^{[1]}$. Apply $g$ to each entry to get $h^{[1]}$, a row of $d_1$ numbers.
+- **Second hidden layer.** Do the same to $h^{[1]}$, with the layer's own parameters $W^{[2]}, b^{[2]}$, to get $h^{[2]}$, a row of $d_2$ numbers.
+- **Output layer.** The last layer is **linear only**, with no $g$. Its output $\hat{y}$ is a row of raw scores, the **logits**, one per output (for the digits, $K = 10$, one per class). Turning those scores into probabilities, or leaving them as a number for regression, is the job of the output function and the loss (the output-layer slide).
+
+Each hidden layer's output $h^{[\ell]}$ is a **representation**: the same observation, re-described as a new vector of features that the network has learned are useful for the task. The final layer is a linear model on the last representation. This is the equation of the very first concept slide, $\theta_2^\top\phi(x;\theta_1)$, opened up: $\phi$ is the stack of hidden layers, and $\theta_2$ is the last layer.
+
+#### The figure
+
+The figure draws the same network twice. Above, as units and connections: 3 inputs, two hidden layers of 4 units and 2 outputs, every grey line one weight, an entry of some $W^{[\ell]}$. Beneath, aligned with it, as a pipeline of shapes. Following one observation through it: $x$ is $(1 \times d)$; times $W^{[1]}$, $(d \times d_1)$, it becomes $(1 \times d_1)$; $g$ keeps the shape; $W^{[2]}$ turns $d_1$ into $d_2$; $W^{[3]}$ turns $d_2$ into $K$. Each weight matrix's first dimension matches the width coming in and its second sets the width going out. That is the rule on the gloss line, $W^{[\ell]}$ of shape $(d_{\ell-1} \times d_\ell)$.
+
+#### The parameters
+
+All the weight matrices and bias vectors together are the parameters $\theta = \{W^{[\ell]}, b^{[\ell]}\}$: what training adjusts. Everything else, the number of layers, their widths and the choice of $g$, is fixed in advance by you; these are the **architecture** and its *hyperparameters*. The small network in the figure has $(3 \cdot 4 + 4) + (4 \cdot 4 + 4) + (4 \cdot 2 + 2) = 46$ parameters.
+
+#### Why the last layer has no $g$
+
+A ReLU in the last layer would cut off every negative score, which is wrong for a regression on a scale that includes negative values and wasteful for classification, where the softmax that turns logits into probabilities is better handled inside the loss. The output-layer slide comes back to this.
+
+The box below writes the forward pass for a batch and for any number of layers, with the shape of every quantity.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the forward pass in matrix form, for $L$ layers"}
+**One hidden layer, written out.** For one observation $x$ with $d$ features, a hidden layer of $H$ units and one output, each hidden unit $i$ computes a weighted sum of *all* inputs plus its bias, and the output is a weighted sum of all hidden units:
+$$f(x) = o\Big(b^{[2]} + \sum_{i=1}^{H} w^{[2]}_i\; g\Big(b^{[1]}_i + \sum_{j=1}^{d} x_j\, w^{[1]}_{ji}\Big)\Big),$$
+where $w^{[1]}_{ji}$ is the entry of $W^{[1]}$ in row $j$ (input $j$) and column $i$ (unit $i$), $g$ is the hidden activation and $o$ the output function (identity, sigmoid or softmax, chosen by the task). The hidden activations replace the raw inputs: the output layer sees a transformed version of $x$, not $x$ itself.
+
+**Matrix form, one observation** (row vectors):
+$$z^{[1]} = x\,W^{[1]} + b^{[1]}, \quad h^{[1]} = g(z^{[1]}), \quad z^{[2]} = h^{[1]} W^{[2]} + b^{[2]}, \quad \hat{y} = o(z^{[2]}).$$
+(With column vectors, as some sources write it, the same layer is $z^{[1]} = W^{[1]\top} x + b^{[1]}$: the same numbers.)
+
+**Matrix form, a batch** $X \in \mathbb{R}^{n \times d}$, for $L$ layers. With $H^{[0]} = X$, for $\ell = 1, \dots, L$:
+$$Z^{[\ell]} = H^{[\ell-1]} W^{[\ell]} + \mathbf{1}_n b^{[\ell]}, \qquad H^{[\ell]} = g\big(Z^{[\ell]}\big) \ (\ell < L), \qquad \hat{Y} = o\big(Z^{[L]}\big),$$
+where $\mathbf{1}_n b^{[\ell]}$ is the bias row repeated $n$ times (what broadcasting does).
+
+| Quantity | Shape | Computation |
+|---|---|---|
+| $H^{[\ell-1]}$ | $(n, d_{\ell-1})$ | input to the layer (for $\ell = 1$: the data $X$) |
+| $W^{[\ell]}$, $b^{[\ell]}$ | $(d_{\ell-1}, d_\ell)$, $(d_\ell,)$ | parameters |
+| $Z^{[\ell]} = H^{[\ell-1]}W^{[\ell]} + b^{[\ell]}$ | $(n, d_\ell)$ | pre-activation |
+| $H^{[\ell]} = g(Z^{[\ell]})$ | $(n, d_\ell)$ | activation |
+| $\hat{Y} = o(Z^{[L]})$ | $(n, K)$ | output |
+
+**Parameter count.** Layer $\ell$ has $d_{\ell-1} d_\ell$ weights and $d_\ell$ biases, so the network has $\sum_{\ell=1}^{L} (d_{\ell-1} + 1)\, d_\ell$ parameters; for one hidden layer, $(d + 1)H + (H + 1)K$.
+
+**Why matrices, not loops.** Written as loops, one layer is $n \cdot d_{\ell-1} \cdot d_\ell$ multiply-adds issued one at a time; written as `H @ W` it is one call that the library hands to optimised, parallel hardware, typically two or three orders of magnitude faster in numpy on a CPU, more on a GPU. The whole forward pass is a handful of matrix multiplies, which is why GPUs matter. And without $g$, $W^{[1]}W^{[2]}W^{[3]}$ is a single matrix: the "deep" network would be a linear regression with extra steps.
+:::
+
+## The same network in PyTorch
+<!-- Read each line against the shapes; then reveal the error everyone will meet. -->
+
+[notebook 1.4]{.tier .notebook}
+```python
+model = nn.Sequential(
+    nn.Linear(64, 32), nn.ReLU(),      # x (n,64) -> z1 (n,32) -> h1
+    nn.Linear(32, 16), nn.ReLU(),      # h1       -> z2 (n,16) -> h2
+    nn.Linear(16, 10),                 # h2       -> logits (n,10): no activation here
+)
+logits = model(X[:5])                  # (5, 10)
+```
+
+- `nn.Linear(d_in, d_out)` **is** $W^{[\ell]}, b^{[\ell]}$
+- you must know every shape: the `in` of one layer is the `out` of the previous
+
+::: {.fragment}
+Otherwise: `RuntimeError: mat1 and mat2 shapes cannot be multiplied (5x64 and 32x16)`
+:::
+
+::: {.explanation}
+This is the network of the previous slide, for the digits: 64 inputs, hidden layers of 32 and 16 units, and 10 outputs, one per digit.
+
+#### Line by line
+
+- `nn.Sequential(...)` chains layers so that each one's output is the next one's input: the composition $f_3(f_2(f_1(x)))$. Calling `model(x)` runs them in order.
+- `nn.Linear(64, 32)` is the first layer's $W^{[1]}$ and $b^{[1]}$: it maps a row of 64 numbers to a row of 32, computing $x\,W^{[1]} + b^{[1]}$ for every row of the batch at once. PyTorch creates the weights and biases for you, filled with small random numbers.
+- `nn.ReLU()` is the activation $g$, applied entry by entry. It has no parameters.
+- `nn.Linear(32, 16)` and the second `nn.ReLU()` are the second hidden layer.
+- `nn.Linear(16, 10)` is the output layer. As the comment says, it has **no activation**: it returns ten raw scores, the logits. PyTorch's classification loss applies the softmax itself (the loss slide).
+- `model(X[:5])` passes the first five digit images, a batch of shape $(5, 64)$, through the network and returns logits of shape $(5, 10)$: one row of ten scores per image. The batch dimension 5 survives every layer; only the feature dimension changes, $64 \to 32 \to 16 \to 10$.
+
+#### Shapes must chain
+
+The second bullet is the rule you will break most often. Each `nn.Linear` is told its input width and output width, and the input width of one layer must equal the output width of the previous one: 32 out, 32 in; 16 out, 16 in. The first layer's input width must match the data (64 pixels) and the last layer's output width the task (10 classes). If they do not, the matrix product inside the layer is illegal, and PyTorch stops with the error on the fragment. Read it as Part C taught: "mat1" is the batch, $(5 \times 64)$, and "mat2" is the layer's weight in our row convention, $(32 \times 16)$; the inner dimensions, 64 and 32, do not match. This exact error appears when you feed the raw data to the second layer, `nn.Linear(32, 16)(X[:5])`, and the notebook triggers it on purpose so you recognise it.
+
+`nn.Sequential` is enough for any plain stack of layers. When the computation is not a simple chain, you write the model as a class yourself, as the box below shows.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: `nn.Module` and writing `forward` yourself"}
+`nn.Sequential` is a ready-made `nn.Module`, the base class of every PyTorch model. The same network written as your own subclass:
+
+```python
+class MLP(nn.Module):
+    def __init__(self):
+        super().__init__()                  # registers every layer assigned below
+        self.fc1 = nn.Linear(64, 32)
+        self.fc2 = nn.Linear(32, 16)
+        self.fc3 = nn.Linear(16, 10)
+
+    def forward(self, x):                   # x: (n, 64)
+        h1 = torch.relu(self.fc1(x))        # (n, 32)
+        h2 = torch.relu(self.fc2(h1))       # (n, 16)
+        return self.fc3(h2)                 # logits (n, 10)
+
+model = MLP()
+```
+
+`__init__` creates the layers, which hold the parameters; `forward` says how data flows through them. It must start with `super().__init__()`: that is what registers each layer assigned as an attribute, so that `model.parameters()` finds every weight and `model.to(device)` moves them. In `forward` you can write any Python: loops, `if` statements, skip connections that add an earlier layer's output to a later one, several inputs. Autograd differentiates whatever you write. Call the model as `model(x)`, never `model.forward(x)`: calling the module runs `__call__`, which fires any registered hooks and then `forward`. For classes and inheritance in plain Python, see `extras/python-foundations/` and `lab-series/lab-01_python-foundations.ipynb`.
+:::
+
+## Try it: count the parameters
+<!-- 3 minutes in pairs. Reveal the first answer, take questions, then the MNIST one. -->
+
+::: {.callout-tip .try-it title="Try it - 3 minutes, in pairs"}
+For the network above, 64 → 32 → 16 → 10: how many weights, how many biases, how many parameters in total?
+
+And for an MNIST network, 784 → 256 → 128 → 10?
+:::
+
+::: {.fragment}
+$(64{\cdot}32 + 32) + (32{\cdot}16 + 16) + (16{\cdot}10 + 10) = 2{,}080 + 528 + 170 = 2{,}778$
+:::
+
+::: {.fragment}
+MNIST: $200{,}960 + 32{,}896 + 1{,}290 = 235{,}146$ · in general $\sum_\ell (d_{\ell-1} + 1)\, d_\ell$
+:::
+
+[notebook 1.4]{.tier .notebook}
+```python
+sum(p.numel() for p in model.parameters())     # 2778
+```
+
+::: {.explanation}
+Counting parameters is the best quick test that you know what each layer contains.
+
+#### The method
+
+A fully-connected layer from $d_{\ell-1}$ inputs to $d_\ell$ units has a weight matrix of shape $(d_{\ell-1} \times d_\ell)$, so $d_{\ell-1} \cdot d_\ell$ weights, one per connection, and one bias per unit, $d_\ell$ biases. Together that is $(d_{\ell-1} + 1)\, d_\ell$ parameters: each unit has one weight per input plus its bias. Activations have no parameters. Sum over the layers.
+
+#### The digits network, 64 → 32 → 16 → 10
+
+- layer 1: $64 \cdot 32 = 2{,}048$ weights and 32 biases, $2{,}080$;
+- layer 2: $32 \cdot 16 = 512$ weights and 16 biases, $528$;
+- layer 3: $16 \cdot 10 = 160$ weights and 10 biases, $170$.
+
+Total: $2{,}720$ weights, $58$ biases, $2{,}778$ parameters.
+
+#### The MNIST network, 784 → 256 → 128 → 10
+
+- layer 1: $784 \cdot 256 = 200{,}704$ weights and 256 biases, $200{,}960$;
+- layer 2: $256 \cdot 128 = 32{,}768$ weights and 128 biases, $32{,}896$;
+- layer 3: $128 \cdot 10 = 1{,}280$ weights and 10 biases, $1{,}290$.
+
+Total: $235{,}146$ parameters.
+
+#### What to notice
+
+The first layer dominates. In the MNIST network 85% of all parameters sit in $W^{[1]}$, because the input is wide (784 pixels) and every pixel connects to every unit. This is the price of full connection on images, and one of the reasons convolutional networks, which connect each unit to a small patch only and share weights across the image, need far fewer parameters (block 03). Notice also that biases are a rounding error: almost all parameters are weights.
+
+The count matters for two practical reasons. Every parameter needs a gradient, so the count is also the size of the gradient vector that the backward pass computes (Part E). And it gives a feel for scale: this network has a quarter of a million parameters, a modern language model hundreds of billions.
+
+#### The code
+
+`model.parameters()` yields every weight matrix and bias vector of the model, and `p.numel()` is the number of entries in one of them. Their sum is the total, 2,778, which notebook cell 1.4 prints so you can check your count.
+:::
+
+## Output layer: logits, and what to do with them
+<!-- The table first, then the softmax fragment. -->
+
+| Task | Output function | Loss |
+|---|---|---|
+| regression | identity | mean squared error |
+| binary classification | sigmoid | binary cross-entropy |
+| $K$-class classification | softmax | cross-entropy |
+
+::: {.fragment}
+$$\hat{y}_k = \frac{e^{z_k}}{\sum_{l=1}^{K} e^{z_l}}$$
+:::
+
+::: {.fragment}
+Softmax turns $K$ logits $z_k$ into probabilities: positive, summing to one. Predict $\arg\max_k \hat{y}_k$.
+:::
+
+::: {.explanation}
+The last linear layer produces raw scores, the **logits**: any real numbers, one per output. What to do with them depends on what you are predicting, and the choice of output function and the choice of loss go together. Each row of the table is one standard pairing.
+
+- **Regression** (a continuous target, such as turnout in a constituency). Leave the output as it is, the **identity**, so it can produce any real number. The loss is the **mean squared error**.
+- **Binary classification** (two outcomes, such as whether a student drops out). One logit, passed through a **sigmoid**, gives a probability between 0 and 1. The loss is **binary cross-entropy**, the loss of logistic regression.
+- **$K$-class classification** (one of several mutually exclusive categories, such as a digit from 0 to 9, or a parliamentary speech assigned to one of $K$ policy categories). $K$ logits, passed through a **softmax**, give $K$ probabilities. The loss is **cross-entropy**.
+
+The output must match the range of the target. A sigmoid can never output 3.7, so it is the wrong output for a regression on a scale that goes that high.
+
+#### Softmax
+
+Softmax is the multi-class version of the sigmoid. It exponentiates each logit, $e^{z_k}$, which makes every value positive, and divides by the sum of all of them, so that the results add up to one. A larger logit means a larger probability, and the order is preserved: the predicted class, $\arg\max_k \hat{y}_k$ ("the $k$ with the largest $\hat{y}_k$"), is also the class with the largest logit. For two classes, softmax reduces to the sigmoid of the difference of the two logits.
+
+#### Where the output function lives in code
+
+In the PyTorch network of the previous slides, the last layer is a plain `nn.Linear` with no softmax. That is deliberate: `nn.CrossEntropyLoss` takes the raw logits and applies the softmax inside, in a numerically stable way. So the output function sits in the loss during training, and you apply `torch.softmax` yourself only when you want to report probabilities. Adding a softmax to the model as well is the most common mistake at this step. The box below works a softmax through with numbers and explains the logits rule.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: softmax by hand, and why PyTorch wants logits"}
+Two classes, logits $z = (1.2,\ 0.3)$. Then $e^{1.2} = 3.32$, $e^{0.3} = 1.35$, sum $4.67$, so $\hat{y} = (0.71,\ 0.29)$ and the prediction is class 1. If class 1 is right, $\mathcal{L} = -\ln 0.71 = 0.34$ and $\partial\mathcal{L}/\partial z = (0.71 - 1,\ 0.29 - 0) = (-0.29,\ 0.29)$: raise the right logit, lower the wrong one. If class 2 is right, $\mathcal{L} = -\ln 0.29 = 1.24$.
+
+*Why not a sigmoid per class?* $\sigma(1.2) = 0.77$ and $\sigma(0.3) = 0.57$ sum to $1.34$: not a distribution over mutually exclusive classes. Per-class sigmoids are right only for **multi-label** problems, where a document can carry several codes at once (`BCEWithLogitsLoss`).
+
+*Two facts worth knowing.* Softmax ignores a constant shift, $\mathrm{softmax}(z + c) = \mathrm{softmax}(z)$, so implementations subtract $\max_k z_k$ before exponentiating: $e^{1000}$ overflows, $e^{0}$ does not. And with all logits equal the loss is $\ln K$ ($2.30$ for ten classes): the loss of a model that has learned nothing, and the value you should see at the very start of training.
+
+*In code.* `nn.CrossEntropyLoss` takes **raw logits** and applies log-softmax internally, in the numerically stable way. So the model's last layer is a plain `nn.Linear` with no softmax; adding one gives a softmax applied twice and quietly slower learning. The equivalent two-piece version is `nn.LogSoftmax` + `nn.NLLLoss` (note: *log*-softmax; `NLLLoss` expects log-probabilities, so `Softmax` + `NLLLoss` is a bug). Apply `softmax` yourself only when you need the probabilities for reporting. In Keras the same switch is `from_logits=True`.
+:::
+
+## Every layer is a representation
+<!-- Short slide: let the figure do the work, then read the callout aloud. -->
+
+![A representation at every layer, schematically: pixels pass through layers whose units respond to edges, then textures, then parts, then whole objects; a linear head reads the prediction off the last representation. Abstract tiles of our own, after the feature-visualisation idea of Zeiler and Fergus (2014).](../../assets/figures/02-representation-hierarchy.svg){.nostretch fig-alt="Left-to-right schematic. A small pixel grid is the input. Four panels follow, each with four abstract tiles: layer 1, edges, shows line segments at four orientations; layer 2, textures, shows stripes, dots, a checkerboard and waves; layer 3, parts, shows an eye, an ear, a wheel and a window; layer 4, objects, shows a cat, a car, a house and a bird. An arrow leads to a teal box, linear head, which outputs the prediction cat." width="90%"}
+
+- layers build on each other: pixels → edges → parts → objects; characters → words → meaning
+- the last layer is a linear model on the last representation: the **head** reads off what the **body** learned
+
+::: {.callout-important}
+An MLP is the engine. Every architecture in this workshop is a different way of wiring weighted sums; every one of them is trained the same way.
+:::
+
+::: {.explanation}
+#### What a representation is
+
+A **representation** is a description of the input as a vector of numbers. The raw pixels of a photo are one representation; the 32 numbers a network's last hidden layer computes for that photo are another. "Layer" and "representation" are the same thing seen from two sides: each layer's output, its vector of activations, *is* a new description of the input. A common confusion is to picture a representation as something stored separately inside the model. It is not: it is just the activations, computed afresh every time an input passes through.
+
+#### A hierarchy of features
+
+The first bullet and the figure show what trained networks tend to learn. Read the figure left to right. The input is a grid of pixels. Units in the first layer respond to simple local patterns, such as edges at different orientations. The second layer combines edges into textures (stripes, dots, checks). The third combines textures into parts (an eye, an ear, a wheel). The fourth responds to whole objects. Each level is built from the one below, which is why depth matters. Text has the same shape: characters combine into words, words into phrases, phrases into meaning. The figure is a schematic of our own, after the visualisations of Zeiler and Fergus (2014), who showed what real units in an image network respond to; real features are messier, but the progression from simple and local to abstract and global is genuine.
+
+#### Body and head
+
+The last step in the figure is a **linear head**: an ordinary linear (or logistic) model that reads the prediction off the final representation. Everything before it is the **body**. The body's whole job is to produce a representation in which the head's job is easy. This is the equation of the slide "A model is a function" again: the body is $\phi(x;\theta_1)$, the stack of hidden layers you have just built, and the head is $\theta_2$, the last linear layer. The vocabulary pays off twice later. A body trained on one task can be reused for another by attaching a new head (transfer learning, block 03). And pretrained language models are bodies that someone else has already trained, on far more data than any thesis has.
+
+#### One engine, many wirings
+
+The callout is the sentence to keep from Parts B to D. Everything so far, a neuron, a layer, a stack of layers, is built from one operation: a weighted sum, followed by a squash. Every architecture in this workshop is a different way of **wiring** those weighted sums. A convolutional network (block 03) computes each weighted sum over a small patch of the image and reuses the same weights at every position. Attention (blocks 04 and 05) computes weighted sums whose weights are themselves computed from the data. Underneath, each is still matrices of weights, biases and activations, and every one of them is trained the same way: by the loss, the gradient and the update of Parts E and F.
+
+The first box below looks at a representation learner you may already know, PCA applied to face photos: learned, but linear and single-layer, which is precisely the limitation depth removes. The second asks why networks with millions or billions of parameters do not simply memorise their training data.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: eigenfaces - a linear representation learner, and what depth adds"}
+Take a few thousand face photos, each flattened to a vector of $d \approx 10{,}000$ pixels, and run PCA (covered in the Machine Learning course). The principal components are themselves $d$-vectors, so they can be displayed as images: ghostly **eigenfaces**. Every face is then approximately the mean face plus a weighted sum of the first $k$ eigenfaces, $x \approx \bar{x} + \sum_{j=1}^{k} c_j v_j$, with $k \approx 100$. The coefficients $c = (c_1, \dots, c_k)$ are a **learned representation**: nobody designed them, they come from the data, and they compress the face a hundredfold. Eigenfaces (Turk and Pentland, 1991) were the standard face-recognition method for two decades.
+
+What PCA cannot do is the point. The representation is **linear** and **flat** (one layer), so the same person under different lighting, pose or expression lands far apart, because those variations are non-linear in pixel space. A deep network composes non-linear layers (edges → parts → identity) and can learn a code that is *invariant* to exactly those nuisances. That is why, from around 2014, deep models replaced eigenfaces, and why Deep Learning is now the technology inside border-control face matching. The connection is exact: a one-hidden-layer *linear* autoencoder trained to reconstruct its input learns the PCA subspace; a deep, non-linear autoencoder is its generalisation.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: scale, and why it does not just overfit"}
+**Scale.** Three landmarks, each of which marked an era:
+
+| Model | Year | Parameters | Trained on |
+|---|---|---|---|
+| LeNet | 1998 | ~60 thousand | 60k digit images |
+| AlexNet | 2012 | ~62 million | 1.2M labelled images |
+| GPT-3 | 2020 | 175 billion | ~300 billion tokens |
+
+That is roughly six orders of magnitude in parameters in about twenty years, with a similar jump in data. Strikingly little of it is new method: neural networks, backpropagation and convolutions are mostly ideas from the 1980s and 1990s. What changed around 2010 were the resources. **GPUs** turned out to be very fast at the matrix multiplications a network consists of; **large labelled datasets** such as ImageNet gave the models enough examples; **open frameworks** made the software freely available.
+
+![Training compute of twelve landmark models, 2012-2024, on a log scale; the two red points are the AlexNet and GPT-3 rows of the table. The dashed line is a least-squares trend through these twelve points (roughly ×5 per year). Approximate values after Epoch AI (2024); orders of magnitude, not exact figures.](../../assets/figures/02-training-compute.svg){fig-alt="Scatter plot of training compute in FLOP on a log scale against publication date, 2012 to 2024. AlexNet (2012) is near 5 times 10 to the 17; the Transformer (2017) about 2 times 10 to the 19; BERT-Large (2018) about 3 times 10 to the 20; GPT-2 (2019) about 10 to the 21; AlphaGo Zero (2017) and GPT-3 (2020) about 3 times 10 to the 23; Chinchilla and Llama 2 70B near 10 to the 24; PaLM (2022) about 2.5 times 10 to the 24; GPT-4 (2023), Gemini 1.0 Ultra (2023) and Llama 3.1 405B (2024) between 2 and 5 times 10 to the 25. A dashed trend line rises about five-fold per year, eight orders of magnitude in twelve years." width="70%"}
+
+The figure shows the same story for **training compute**, the total number of arithmetic operations (FLOP) used to train a model. The vertical axis is logarithmic, and the trend rises about five-fold per year. As data, parameters and compute grow together, performance has kept improving smoothly and predictably: on log scales, test loss falls along a nearly straight line. These **scaling laws** are an observed regularity, not a theorem, and nothing guarantees they continue; but they explain why the field has paid to build bigger, and why block 06 is about *using* pretrained models rather than training your own.
+
+**Why does scale not just overfit?** The classical picture says a model with more parameters than data points can pass through every training example, noise included, and so should generalise badly. A standard image classifier such as ResNet-18 has about 11 million parameters and is commonly trained on 50,000 images. Worse, in a well-known experiment (Zhang et al., 2017) a standard network fitted an image dataset whose labels had been shuffled at random, so it clearly had the capacity to memorise; yet the same kind of network, trained on the real labels, generalised well. The modern picture is **benign overfitting**, often drawn as **double descent**: as parameters are added, test error first follows the classical U-shape, peaks around the *interpolation point* where the model can just fit the training data exactly, and then falls again. Deep networks typically live on that far side. Why is not fully understood; the working explanations are *implicit regularisation* (among the many settings that fit the data, mini-batch gradient descent tends to find simpler, smoother ones), *architecture* (the structure we build in restricts which functions are easy to learn) and the *structure of real data* (real images and text lie close to a low-dimensional manifold). The practical lesson: Deep Learning is not exempt from the bias-variance trade-off, but the classical *counting* argument, parameters against observations, stops being the right diagnostic. You still need a held-out set, and you will still overfit (block 02).
+
+**A short history: why it took sixty years.** *1940s-60s*: McCulloch and Pitts model a neuron as a threshold unit (1943); Rosenblatt's perceptron learns its weights from data (1958). *1969*: Minsky and Papert show that a single-layer perceptron cannot represent XOR; with no known way to train multi-layer networks, interest collapses, the first "AI winter". *1986*: Rumelhart, Hinton and Williams popularise backpropagation, and multi-layer networks become trainable. *1989-98*: LeCun's convolutional networks read handwritten digits and are deployed on bank cheques (LeNet). *1990s-2000s*: networks beyond a few layers remain hard to train (vanishing gradients), slow on the hardware of the day and short of labelled data; support vector machines and other kernel methods win most benchmarks. *2006-12*: layer-wise pretraining (Hinton, 2006), ImageNet (2009) and GPU training come together; AlexNet wins ImageNet 2012 by a wide margin and the field turns within two years. *2017-22*: the transformer (2017), BERT and GPT (2018), GPT-3 (2020), ChatGPT (2022). The ideas are mostly old; what changed was data, compute, and a handful of tricks (ReLU, good initialisation, normalisation, residual connections) that made depth trainable (block 02).
+:::
+
+## The loss: one number that says how wrong we are
+<!-- Build: words, the two losses, the gloss. Then run 1.5. -->
+
+Compare each prediction with its target; average over the batch.
+
+::: {.fragment}
+$$\mathcal{L}_{\text{CE}} = -\sum_{k} y_k \log \hat{y}_k \qquad\qquad \mathcal{L}_{\text{MSE}} = \frac{1}{n}\sum_{i=1}^{n} (\hat{y}_i - y_i)^2$$
+:::
+
+::: {.fragment}
+Cross-entropy for classes, squared error for numbers. For both, the error signal that starts the backward pass is $\hat{y} - y$.
+:::
+
+[notebook 1.5]{.tier .notebook}
+```python
+loss_fn = nn.CrossEntropyLoss()        # takes logits; applies softmax + log inside
+loss = loss_fn(model(X[:5]), y[:5])    # one number
+```
+
+::: {.explanation}
+#### Why one number
+
+Training needs a single quantity to push down. The **loss** $\mathcal{L}$ compares the model's predictions with the true targets and summarises how wrong they are, over the whole batch, as one number. Once the model's quality is one number, "improve the model" becomes a precise instruction: change the parameters so that this number gets smaller.
+
+#### Where losses come from
+
+The loss is not a free choice. It follows from what kind of target you are predicting, through **maximum likelihood** (covered in the Machine Learning course). In one sentence: choose a probability model for the target given the input, and use its negative log-likelihood as the loss. Making the loss small then means making the observed data as probable as possible under the model. Assuming Gaussian noise around a continuous prediction gives the squared error; assuming a categorical outcome gives cross-entropy. Choosing a loss is therefore a modelling decision: a count or a heavy-tailed target may call for a different likelihood.
+
+#### Cross-entropy
+
+In $\mathcal{L}_{\text{CE}} = -\sum_k y_k \log \hat{y}_k$, $\hat{y}_k$ is the probability the model gives to class $k$ (the softmax output), and the target $y$ is **one-hot**: $y_k = 1$ for the true class and $0$ for all others. Every term in the sum vanishes except one, so the loss is just $-\log$ of the probability the model gave to the correct answer. Read it as surprise:
+
+- probability 0.9 on the true class gives $-\log 0.9 \approx 0.11$, a small surprise;
+- probability 0.01 gives $-\log 0.01 \approx 4.6$, a large one.
+
+Confident wrong answers are punished heavily, and confident right answers cost almost nothing. The formula is for one observation; over a batch the loss is the average of these values.
+
+#### Mean squared error
+
+For a numerical target, $\mathcal{L}_{\text{MSE}} = \frac{1}{n}\sum_i (\hat{y}_i - y_i)^2$ squares each prediction's error and averages over the $n$ observations of the batch. Squaring makes every error count positively and makes large errors count much more than small ones.
+
+#### The error signal
+
+The gloss names what the backward pass starts from. For each standard pairing (identity output with squared error, sigmoid with binary cross-entropy, softmax with cross-entropy), the derivative of the loss with respect to the output layer's logits comes out as simply **prediction minus target**, $\hat{y} - y$. (For squared error this holds up to a constant factor 2, which changes the step size, not the direction.) The bigger the miss, the bigger the signal. This residual is where the backward pass of the next slides begins.
+
+#### The code
+
+Notebook cell 1.5 creates the loss as an object, `nn.CrossEntropyLoss()`, and calls it on the model's logits for five images and their five true labels. It returns one number, a tensor with a single entry. As the comment says, it takes **logits**: the softmax and the log happen inside. The labels `y[:5]` are plain class numbers (0 to 9), not one-hot vectors; PyTorch picks out the right probability itself. Before training, with random weights, expect a value near $\ln 10 \approx 2.30$, the loss of a model that spreads its probability evenly over ten classes.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: losses from maximum likelihood, beyond squared error, and the gradient that falls out"}
+Choosing a likelihood for $y \mid x$ and taking the negative log gives the loss: a Gaussian gives MSE, a Bernoulli gives binary cross-entropy, a categorical gives cross-entropy. Over a batch of $n$ examples the loss is the average, $\mathcal{L} = -\frac{1}{n}\sum_{i}\sum_k y_{ik}\log \hat{y}_{ik}$ (PyTorch's default `reduction="mean"`). The pay-off at the output layer is the same in all three cases: the gradient of the loss with respect to the pre-activation $z$ is simply
+
+$$\frac{\partial \mathcal{L}}{\partial z} = \hat{y} - y,$$
+
+prediction minus target. This is why these pairings are the defaults: the error signal that starts the backward pass is the residual.
+
+**The softmax + cross-entropy derivation, in four lines.** With $\hat{y}_k = e^{z_k}/\sum_l e^{z_l}$, $\log\hat{y}_k = z_k - \log\sum_l e^{z_l}$. So
+$\mathcal{L} = -\sum_k y_k z_k + \big(\sum_k y_k\big)\log\sum_l e^{z_l} = -\sum_k y_k z_k + \log\sum_l e^{z_l}$, because the one-hot $y$ sums to one. Differentiating,
+$\partial\mathcal{L}/\partial z_j = -y_j + e^{z_j}/\sum_l e^{z_l} = \hat{y}_j - y_j$. (Going through the softmax Jacobian $\partial \hat{y}_k / \partial z_j = \hat{y}_k(\delta_{kj} - \hat{y}_j)$ gives the same answer more slowly.) Notebook cell 1.5 shows this residual, `softmax(logits) - one_hot(y)`.
+
+**Why not squared error for classification?** It is legal, but with a sigmoid output the gradient of $\tfrac{1}{2}(y - \hat{y})^2$ with respect to $z$ is $(\hat{y} - y)\,\sigma'(z)$, and $\sigma'$ vanishes exactly when the model is confidently wrong. At $z = -5$ with $y = 1$: $\hat{y} = 0.0067$, the squared-error gradient is $-0.993 \times 0.0067 \approx -0.007$, the cross-entropy gradient is $-0.993$. Cross-entropy learns fastest when it is most wrong.
+
+**Beyond squared error for regression.** A Laplace likelihood gives the mean *absolute* error, $|y - \hat{y}|$ (`nn.L1Loss`): it predicts the conditional median, is robust to outliers, and its gradient has constant size $\pm 1$, so it does not shrink near the optimum. The **Huber** loss (`nn.HuberLoss`) is squared for residuals below a threshold $\delta$ and absolute beyond it: MSE's smooth minimum with MAE's robustness, a good default when a few targets are wild. Three more you will meet in papers: **MAPE**, $|y-\hat{y}|/|y|$, an error relative to the target's size (undefined at $y=0$ and biased towards under-prediction); **MSLE**, $(\log(1+y)-\log(1+\hat{y}))^2$, squared error on a log scale for positive, skewed targets such as counts or prices, so a 10% miss costs about the same at 100 as at 100,000; and **cosine similarity**, $1-\cos(y,\hat{y})$ (`nn.CosineEmbeddingLoss`), for vector targets where direction matters and length does not, such as matching embeddings (Day 2). Whatever you train on, report the metric the decision needs; a single average error hides scale, asymmetric costs and where in the data the errors sit.
+:::
+
+## Backward: which weight is to blame?
+<!-- 5 min. Build: words, product, underbraces, shared prefix. Show the numeric fold only if the room is comfortable. -->
+
+One input, one hidden unit, one output, squared loss: $z = w_1 x,\; h = \sigma(z),\; \hat{y} = w_2 h,\; \mathcal{L} = (y - \hat{y})^2$.
+
+The loss reaches $w_1$ only through $\hat{y}$, $h$ and $z$: its gradient is one local derivative per link, multiplied.
+
+::: {.fragment}
+$$
+\frac{\partial\mathcal{L}}{\partial w_1} =
+\frac{\partial\mathcal{L}}{\partial \hat{y}}\cdot
+\frac{\partial \hat{y}}{\partial h}\cdot
+\frac{\partial h}{\partial z}\cdot
+\frac{\partial z}{\partial w_1}
+$$
+:::
+
+::: {.fragment}
+$$
+= \underbrace{-2(y-\hat y)}_{\text{from the loss}}\cdot
+\underbrace{w_2}_{\text{from } \hat y = w_2 h}\cdot
+\underbrace{\sigma'(z)}_{\text{from } h = \sigma(z)}\cdot
+\underbrace{x}_{\text{from } z = w_1 x}
+$$
+:::
+
+::: {.fragment}
+$\partial\mathcal{L}/\partial w_2 = \dfrac{\partial\mathcal{L}}{\partial \hat{y}}\cdot h$: the **same first factor**. Compute it once, pass it backwards, multiply by each local derivative as you go. That is the entire algorithm.
+:::
+
+::: {.explanation}
+#### The question
+
+After the forward pass and the loss, we have one number, say 0.72, and a model with perhaps two million parameters. To improve the model we need to know, for each parameter separately, whether nudging it up would raise or lower that number, and by how much. This is the **credit assignment** problem: sharing out responsibility for the error among everything that contributed to it. The answer for every parameter is its partial derivative, $\partial\mathcal{L}/\partial w$, and the **backward pass** computes all of them.
+
+#### The smallest network with a hidden layer
+
+The slide answers the question on a network small enough that every quantity is a single number, so the chain rule can be seen without matrices. The four equations are its forward pass:
+
+- $z = w_1 x$: the input $x$ times the first weight (no bias, to keep it short);
+- $h = \sigma(z)$: the hidden unit applies the sigmoid;
+- $\hat{y} = w_2 h$: the output is the hidden value times the second weight;
+- $\mathcal{L} = (y - \hat{y})^2$: squared error against the target $y$.
+
+The parameters are $w_1$ and $w_2$. We want both gradients.
+
+#### The chain for $w_1$
+
+$w_1$ does not touch the loss directly. It changes $z$, which changes $h$, which changes $\hat{y}$, which changes $\mathcal{L}$. The **chain rule** of calculus says that the derivative of such a chain is the product of the **local derivatives** of its links: how much each quantity moves when the one it is computed from moves slightly. So the first display writes $\partial\mathcal{L}/\partial w_1$ as a product of four fractions, one per link, from the loss back to $w_1$. The intermediate quantities cancel visually, top against bottom, which is a useful check that a chain is complete.
+
+The second display evaluates each factor, and each underbrace says which line of the forward pass it comes from:
+
+- $-2(y-\hat y)$: the derivative of $(y-\hat y)^2$ with respect to $\hat y$. It is negative when the prediction is too low, and its size grows with the error.
+- $w_2$: since $\hat y = w_2 h$, a unit increase in $h$ raises $\hat y$ by $w_2$.
+- $\sigma'(z)$: the slope of the sigmoid at the current $z$, $\sigma(z)(1-\sigma(z))$. It is at most 0.25, so every sigmoid in a chain shrinks the product; in a deep network many such factors multiply, and the gradient reaching the early layers can all but vanish (block 02).
+- $x$: since $z = w_1 x$, a unit increase in $w_1$ raises $z$ by $x$.
+
+Every factor is something the forward pass has already computed, or a weight we already have. So the forward pass must **store** its intermediate values, and the backward pass reads them back.
+
+#### The shared first factor
+
+The last line turns the chain rule into an algorithm. $w_2$'s chain is shorter, $\partial\mathcal{L}/\partial\hat y \cdot h$, but it begins with the **same factor** $\partial\mathcal{L}/\partial\hat y$ as $w_1$'s chain. So we compute that factor once, at the loss, and pass it backwards. At each link we multiply by one more local derivative, and wherever a parameter enters, we read off its gradient. Here the reuse saves one multiplication. In a network with many layers, the long product from the loss down to layer $\ell$ is shared by every parameter below it, and computing it once is the whole saving: every gradient for about the cost of one forward pass, instead of one pass per parameter. That procedure, the chain rule applied **right to left** from the loss with shared factors reused, is **backpropagation**. It involves no new mathematics.
+
+#### Reading the sign
+
+A negative gradient means that increasing the weight lowers the loss, so the update $w \leftarrow w - \eta\,\partial\mathcal{L}/\partial w$ increases it. The box below works the example with numbers ($x = 2$, $w_1 = 0.5$, $w_2 = 1$, $y = 1$): both gradients come out negative, both weights grow, and the prediction moves up towards the target. Notebook cell 1.6 computes the same numbers by hand and then with PyTorch.
+
+One common confusion: backpropagation is not the learning algorithm. It only *computes* the gradient; the learning happens in the update, which uses it.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the same example with numbers"}
+Take $x = 2$, $w_1 = 0.5$, $w_2 = 1$, $y = 1$.
+
+*Forward:* $z = 1$, $h = \sigma(1) \approx 0.731$, $\hat{y} = 0.731$, $\mathcal{L} = (1 - 0.731)^2 = 0.072$.
+
+*Backward:* $\partial\mathcal{L}/\partial\hat{y} = -2(1 - 0.731) = -0.538$; $\partial\mathcal{L}/\partial w_2 = -0.538 \times 0.731 = -0.393$; $\partial\mathcal{L}/\partial h = -0.538 \times 1 = -0.538$; $\sigma'(1) = 0.731 \times 0.269 = 0.197$; $\partial\mathcal{L}/\partial z = -0.538 \times 0.197 = -0.106$; $\partial\mathcal{L}/\partial w_1 = -0.106 \times 2 = -0.212$.
+
+*Update* with $\eta = 0.1$: $w_1 \leftarrow 0.521$, $w_2 \leftarrow 1.039$. Both weights grow, pushing $\hat{y}$ up towards the target. Notebook cell 1.6 runs this and then asks `torch.autograd` for the same numbers.
+
+*The special case without a hidden unit.* Delete the hidden unit ($\hat{y} = w x + b$) and the chain has one link: $\partial\mathcal{L}/\partial w = -2(y - \hat{y})\,x$, $\partial\mathcal{L}/\partial b = -2(y - \hat{y})$: the linear-regression gradient, averaged over the data in practice. Backprop adds links; it never changes the first one.
+:::
+
+## Many paths: add them up
+<!-- Trace one red path with a finger, then all four; reveal the formula. -->
+
+![A dependency graph (in the style of *Dive into Deep Learning*): $w, x, y, z$ each feed both $a$ and $b$; $a$ and $b$ each feed both $u$ and $v$; $u$ and $v$ feed $f$. The four routes from $w$ to $f$ are highlighted and listed with the product of local derivatives along each; $\partial f/\partial w$ is their sum.](../../assets/figures/03-dependency-graph.svg){.nostretch fig-alt="Directed graph, left to right. Inputs w, x, y, z each have arrows to both a and b; a and b each have arrows to both u and v; u and v have arrows to f. The edges leaving w and every edge from a, b, u and v are red; the edges from x, y, z are grey. On the right, four rows show the four paths w to a to u to f, w to a to v to f, w to b to u to f, and w to b to v to f, each with its product: df/du times du/da times da/dw, and so on. Beneath: df/dw is the sum of all four products." width="85%"}
+
+When a weight reaches the loss by several routes, its gradient is the **sum over routes**. Backprop computes each shared piece once and passes it backwards.
+
+::: {.fragment}
+$$\frac{\partial f}{\partial a} = \frac{\partial f}{\partial u}\frac{\partial u}{\partial a} + \frac{\partial f}{\partial v}\frac{\partial v}{\partial a}$$
+:::
+
+::: {.explanation}
+#### Real networks branch
+
+In the smallest network every quantity fed exactly one other, so there was one path from the weight to the loss. Real networks branch. In a fully-connected layer each unit sends its value to *every* unit of the next layer, so a weight early in the network reaches the loss along many routes at once. The chain rule has an answer for this, the **multivariate chain rule**: when a quantity affects the output along several routes, its derivative is the **sum** of the contributions along each route, and each contribution is a product of local derivatives, exactly as before.
+
+#### Reading the graph
+
+The figure draws a computation as a **dependency graph**: each node is a quantity, and an arrow means "is computed from". Here $w, x, y, z$ each feed both $a$ and $b$; $a$ and $b$ each feed both $u$ and $v$; and $u$ and $v$ feed the output $f$ (think of $f$ as the loss). The formula on the fragment is the rule at one node: $a$ reaches $f$ through $u$ and through $v$, so $\partial f/\partial a$ adds the two routes.
+
+Go one layer further down and the routes multiply. $w$ reaches $f$ along **four** paths, highlighted in red: $w \to a \to u \to f$, $w \to a \to v \to f$, $w \to b \to u \to f$ and $w \to b \to v \to f$. Each path contributes a product of three local derivatives, and $\partial f/\partial w$ is the sum of the four products, as listed on the right of the figure.
+
+#### Why nobody expands the sum
+
+The number of paths multiplies with every layer: two choices at each of $L$ layers gives $2^L$ paths, and a real network has hundreds of units per layer. Expanding the sum path by path would be hopeless. Backpropagation instead **factors** it. Working backwards from $f$, it computes $\partial f/\partial u$ and $\partial f/\partial v$ once; combines them into $\partial f/\partial a$ and $\partial f/\partial b$ once (two terms each, the formula on the slide); and only then fans out to $w, x, y, z$. Every intermediate result is computed once and reused by everything below it. This is the "shared first factor" of the previous slide, generalised to a graph: the cost grows with the number of arrows, not with the number of paths.
+
+#### In a network
+
+For a layer, the sum over routes has a compact form. A hidden unit feeds every unit of the layer above, so its gradient adds up one contribution from each of them, each weighted by the connecting weight. Doing that for all units at once is a multiplication by the transpose of the weight matrix, $W^\top$. The box below writes out the complete backward pass of an MLP in matrix form, with what it costs.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: the full backward pass for an MLP, in matrix form, and what it costs"}
+**From one path to a whole layer.** For a full layer the three moves of the scalar example repeat with matrices. Where the forward pass multiplied by $W$, the backward pass multiplies by $W^\top$; where it applied $g$, the backward pass multiplies by $g'$. With $\partial\mathcal{L}/\partial H^{[\ell]}$ the gradient arriving from the layer above (same shape as $H^{[\ell]}$, $(n, d_\ell)$):
+
+1. **Through the activation**: $\Delta^{[\ell]} = \dfrac{\partial\mathcal{L}}{\partial H^{[\ell]}} \odot g'(Z^{[\ell]})$, the layer's *error signal*, the gradient with respect to $Z^{[\ell]}$; $\odot$ is the entrywise product. A unit whose ReLU was off for an example passes back zero there.
+2. **To the parameters**: $\dfrac{\partial\mathcal{L}}{\partial W^{[\ell]}} = (H^{[\ell-1]})^\top \Delta^{[\ell]}$, shape $(d_{\ell-1}, d_\ell)$, the same as $W^{[\ell]}$; the matrix product also sums over the examples of the batch. The bias gradient is $\mathbf{1}_n^\top \Delta^{[\ell]}$, the error signal summed over the batch.
+3. **To the previous layer**: $\dfrac{\partial\mathcal{L}}{\partial H^{[\ell-1]}} = \Delta^{[\ell]} (W^{[\ell]})^\top$, and repeat for $\ell - 1$.
+
+**The algorithm.** *Forward:* compute and **store** every $Z^{[\ell]}, H^{[\ell]}$; compute the loss. *Backward:* start from $\Delta^{[L]} = \partial\mathcal{L}/\partial Z^{[L]}$ (for softmax + cross-entropy, $\hat{Y} - Y$, divided by $n$ for the batch mean). For $\ell = L, \dots, 1$: weight gradient $(H^{[\ell-1]})^\top \Delta^{[\ell]}$; bias gradient $\mathbf{1}_n^\top\Delta^{[\ell]}$; propagate $\Delta^{[\ell-1]} = \big(\Delta^{[\ell]} (W^{[\ell]})^\top\big) \odot g'(Z^{[\ell-1]})$.
+
+**Cost and memory.** The backward pass costs the same order as the forward pass, $O(n \cdot P)$ for $P$ parameters, because every intermediate stays the size of a layer's activations: the loss is a scalar, so multiplying right to left never forms a large Jacobian. The price is memory: moves 1 and 2 need $Z^{[\ell]}$ and $H^{[\ell-1]}$, so every layer's activations are kept until the backward pass is done. This, not the parameters, is often what fills a GPU; for very deep models, *gradient checkpointing* recomputes them instead.
+
+**The multivariate chain rule, inside a network.** With $K$ outputs (say softmax over $K$ classes), a hidden unit $h_i$ feeds every one of them, so the gradient for a first-layer weight sums over $k$:
+$$\frac{\partial \mathcal{L}}{\partial w^{[1]}_{ji}} = \sum_{k=1}^{K} \frac{\partial \mathcal{L}}{\partial z^{[2]}_k}\; w^{[2]}_{ik}\; g'\big(z^{[1]}_i\big)\; x_j , \qquad \frac{\partial \mathcal{L}}{\partial z^{[2]}_k} = \hat{y}_k - y_k \text{ for softmax + cross-entropy}.$$
+(Indices follow our row convention: $w^{[1]}_{ji}$ connects input $j$ to hidden unit $i$.) The sum over $k$ is exactly the matrix product $\Delta^{[2]} (W^{[2]})^\top$ of move 3: "multiply by $W^\top$" is the multivariate chain rule, done for all hidden units at once.
+
+**The four-path example in full.** For the graph on the slide,
+$$\frac{\partial f}{\partial w} = \frac{\partial f}{\partial u}\frac{\partial u}{\partial a}\frac{\partial a}{\partial w} + \frac{\partial f}{\partial v}\frac{\partial v}{\partial a}\frac{\partial a}{\partial w} + \frac{\partial f}{\partial u}\frac{\partial u}{\partial b}\frac{\partial b}{\partial w} + \frac{\partial f}{\partial v}\frac{\partial v}{\partial b}\frac{\partial b}{\partial w},$$
+which backprop evaluates as $\frac{\partial f}{\partial a}\frac{\partial a}{\partial w} + \frac{\partial f}{\partial b}\frac{\partial b}{\partial w}$, with $\partial f/\partial a$ and $\partial f/\partial b$ computed once and reused for $x, y, z$ as well.
+:::
+
+## The gradient has the shape of its parameter
+<!-- Point at one parameter box and its gradient box. Then run 1.6. -->
+
+:::: {.columns}
+::: {.column width="66%"}
+![Parameters and their gradients for the MNIST network 784 → 256 → 128 → 10. Left: the six parameter tensors, $W^{[1]}$ $(784 \times 256)$, $b^{[1]}$ $(256)$, $W^{[2]}$ $(256 \times 128)$, $b^{[2]}$ $(128)$, $W^{[3]}$ $(128 \times 10)$, $b^{[3]}$ $(10)$, drawn with proportions that hint at their shapes. Middle: the matching gradients $\partial\mathcal{L}/\partial W^{[1]}$ and so on, identical in shape. Right: all of them together are $\nabla_\theta\mathcal{L}$, one number per parameter, $P = 235{,}146$, which the optimiser uses to update $\theta \leftarrow \theta - \eta\nabla_\theta\mathcal{L}$.](../../assets/figures/s1-gradient-shapes.svg){fig-alt="Diagram in three columns. Left column, titled parameters theta: six rectangles labelled W1 (784 by 256), b1 (256), W2 (256 by 128), b2 (128), W3 (128 by 10), b3 (10), with proportions hinting at their shapes. Middle column: six rectangles of identical shapes with red outlines, labelled dL/dW1 and so on. A brace on the right groups them: gradient of L with respect to theta, one number per parameter, P = 235,146. An arrow leads to a box: optimiser, theta becomes theta minus eta times the gradient." width="100%"}
+:::
+::: {.column width="34%"}
+- $\partial\mathcal{L}/\partial W^{[\ell]}$ is a matrix the same shape as $W^{[\ell]}$: that is what `.grad` holds
+- all of them together are $\nabla_\theta\mathcal{L}$: one number per parameter, $P = 235{,}146$ for the MNIST net
+- this vector is what the backward pass hands to the optimiser
+:::
+::::
+
+[notebook 1.6]{.tier .notebook}
+```python
+loss.backward()                                  # autograd runs the chain rule
+for name, p in model.named_parameters():
+    print(name, tuple(p.shape), tuple(p.grad.shape))   # grad has the parameter's shape
+```
+
+::: {.explanation}
+#### One gradient entry per parameter
+
+The backward pass produces one partial derivative for every parameter: for each weight and each bias, how the loss would change if that one number moved slightly. So the gradients come in exactly the same arrangement as the parameters. The gradient of the loss with respect to $W^{[1]}$, a $(784 \times 256)$ matrix of weights, is a $(784 \times 256)$ matrix of partial derivatives, where entry $(j, i)$ belongs to the weight connecting input $j$ to unit $i$. The gradient for the bias $b^{[1]}$, a vector of 256, is a vector of 256. The figure draws this side by side: every parameter box on the left has a gradient box of identical shape next to it.
+
+#### The gradient vector
+
+Collect all of these into one long list, and you have the **gradient** of the loss with respect to all the parameters, $\nabla_\theta\mathcal{L}$ (read "nabla theta L"). A common misreading is to picture it as a single number. It has as many entries as the model has parameters: for the MNIST network of the Try-it, $P = 235{,}146$. Each entry says how the loss responds to its own parameter, and its sign says which way to move it. Geometrically, $\nabla_\theta\mathcal{L}$ is a vector in a space with one dimension per parameter, pointing in the direction in which the loss rises fastest.
+
+#### Handed to the optimiser
+
+The third bullet and the arrow on the right of the figure say what happens next. The backward pass only computes this vector; it changes nothing. The **optimiser** takes it and moves every parameter a small step in the opposite direction, $\theta \leftarrow \theta - \eta\nabla_\theta\mathcal{L}$ (the update slide).
+
+#### The code
+
+In PyTorch every parameter is a tensor with a `.grad` attribute, empty until a backward pass runs. `loss.backward()` runs the chain rule from the loss back through the whole network (the next slide explains how) and fills in each parameter's `.grad`. The loop in notebook cell 1.6 then prints, for every parameter, its name, its shape and its gradient's shape; they match line by line. For the digits network the first line reads `0.weight (32, 64) (32, 64)`: layer 0 of the `nn.Sequential`, with its weight stored in PyTorch's transposed layout (the box on row and column vectors explains why). The habit to take away: when debugging a backward pass, check shapes first, because every gradient has exactly the shape of the thing it is the gradient of.
+:::
+
+## Autograd: you write forward, the framework writes backward
+<!-- Four bullets; land the last one. -->
+
+- PyTorch knows the local derivative of every primitive operation (`+`, `*`, `matmul`, `exp`, `relu`, …)
+- as your forward code runs, it **records** every operation into a computation graph
+- `loss.backward()` walks that graph **in reverse**, multiplying local derivatives, and leaves $\partial\mathcal{L}/\partial\theta$ in each parameter's `.grad`
+- exact gradients, at about the cost of one forward pass, with no derivation by you
+
+::: {.explanation}
+#### What autograd does
+
+Autograd (automatic differentiation) is the right-to-left chain rule of the last three slides, carried out by the library for any model you write. The four bullets describe how it works.
+
+- **Primitive operations with known derivatives.** Every model is built from a modest set of basic operations: addition, multiplication, matrix products, exponentials, ReLU and so on. For each one, PyTorch already knows the local derivative. You never supply derivatives yourself.
+- **Recording during the forward pass.** When you compute with tensors that require gradients (every parameter of an `nn.Module` does by default), PyTorch notes each operation, its inputs and its output. That record is a **computation graph**: the dependency graph of the previous slides, from the parameters to the loss. It is rebuilt every time the forward code runs, so ordinary Python (loops, `if` statements, your own layers) still gets correct gradients.
+- **Walking the graph backwards.** `loss.backward()` starts at the loss and goes through the record in reverse, multiplying by each operation's local derivative and adding up contributions where routes merge. This is backpropagation, exactly as worked by hand for the smallest network. When it reaches a parameter it stores the result in that parameter's `.grad`, which has the parameter's shape.
+- **Exact and cheap.** The gradients are exact up to floating-point rounding, not approximations, and computing all of them costs about as much as one forward pass. You derive nothing.
+
+This is why nobody writes backward passes by hand any more, and why a new architecture needs only a new forward pass. It also explains the hand calculation in this block: you do it once, to see what autograd is doing, and notebook cell 1.6 shows that its answers match yours.
+
+#### Two consequences for your code
+
+- `.grad` **accumulates**: each `backward()` call *adds* to what is already stored. That is why every training step starts by clearing old gradients with `optimizer.zero_grad()` (Part F).
+- Autograd decides nothing about training. It does not choose the loss or the learning rate, and it does not protect you from gradients that become tiny or enormous in deep networks. Block 02 deals with those.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why not finite differences, and what autograd does not do"}
+Numerical differentiation $(f(\theta + h) - f(\theta))/h$ needs one forward pass *per parameter* (millions of passes) and fights two errors: truncation for large $h$, floating-point cancellation for small $h$. Reverse-mode automatic differentiation gets all parameters in one backward pass and is exact to floating point. What autograd does *not* do: choose the loss, choose the step size, or protect you from vanishing or exploding gradients (block 02). Finite differences still have one job: *checking* a hand-written gradient on a few parameters (a gradient check). JAX makes the same idea explicit as a function transform, `jax.grad(loss)` returns a new function that computes the gradient, which is the cleanest way to see that autograd is the chain rule and nothing more (the JAX version of a small network is in `lab-series/lab-02_feedforward-networks.ipynb`).
+:::
+
+## Update: a small step downhill
+<!-- Build: words, the rule, the gloss. Point at the two paths. Then run 1.7. Do not open the optimiser discussion here. -->
+
+:::: {.columns}
+::: {.column width="55%"}
+Move every parameter a small step against its gradient.
+
+::: {.fragment}
+$$\theta \leftarrow \theta - \eta\, \nabla_\theta \mathcal{L}$$
+:::
+
+::: {.fragment}
+$\eta$: the **learning rate** · $\nabla_\theta\mathcal{L}$ estimated on a **mini-batch** of 32-512 rows: *stochastic* gradient descent · in practice Adam (block 02)
+:::
+:::
+::: {.column width="45%"}
+![Gradient descent on the bowl-shaped loss $\tfrac12(x^2 + 8y^2)$, both runs starting from $(2.2, 1.2)$. Blue: full-batch gradient descent, a smooth path of 12 steps. Red: mini-batch stochastic gradient descent, a noisy path of 40 steps, each using a gradient with random error. Both head for the minimum, marked with a black +.](../../assets/figures/s1-minibatch-sgd.svg){fig-alt="Contour plot of an elongated elliptical bowl in grey. A smooth blue path of 12 steps runs from the upper right towards the centre, labelled full batch. A jagged red path of 40 steps from the same start wanders towards the centre, labelled mini-batch. A black plus sign marks the minimum at the centre." width="100%"}
+:::
+::::
+
+[notebook 1.7]{.tier .notebook}
+```python
+with torch.no_grad():
+    for p in model.parameters():
+        p -= 0.1 * p.grad                     # one SGD step, by hand
+# the same thing, as an object:
+optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+optimizer.step()
+```
+
+::: {.explanation}
+#### The rule
+
+Once the backward pass has filled in a gradient for every parameter, the update moves each parameter a small step **against** its gradient. The gradient points in the direction in which the loss rises fastest, so the minus sign sends us downhill. Picture standing on a hillside in fog: you cannot see the valley, but you can feel which way the ground slopes under your feet, so you take a small step downhill, feel again, and repeat. In symbols, $\theta \leftarrow \theta - \eta\,\nabla_\theta\mathcal{L}$: overwrite every parameter with itself minus the step size times its gradient. This is **gradient descent**; the Machine Learning course covers it in detail for linear and logistic regression, and nothing about it changes when the model becomes deep.
+
+#### The learning rate $\eta$
+
+$\eta$ (eta) scales every step. The gradient only says which way is downhill *here*; it says nothing about how far the slope continues, so $\eta$ controls how far we trust it.
+
+- **Too small**: the loss falls, but so slowly that training takes far longer than it needs to, or seems to stall.
+- **Too large**: each step overshoots the valley floor, so the loss bounces around or blows up to `nan`.
+- **About right**: the loss falls quickly and settles.
+
+It is the most important setting in training: no amount of architecture or data fixes a learning rate that is badly wrong, and it is usually the first thing to adjust when training misbehaves.
+
+#### Mini-batches and *stochastic* gradient descent
+
+The true gradient is the average over the whole training set, and computing it for every step would mean a full pass over the data per update. Instead, each step uses the gradient on one **mini-batch**, typically 32 to 512 rows. That batch gradient is a noisy but unbiased estimate of the full one: on average it points the right way, and it is far cheaper. Because the batches are drawn at random, the method is called **stochastic gradient descent** (SGD). The figure shows the trade on a simple bowl-shaped loss. The blue full-batch path is smooth and takes 12 steps; the red mini-batch path wobbles, because each step's gradient carries random error, and takes more steps, but each step costs a fraction as much. Many cheap, slightly wrong steps beat a few expensive exact ones, and the noise does little harm.
+
+In practice the update is usually **Adam**, which adds momentum (a running average of recent gradients) and a separate step size for each parameter. It still moves against the same `.grad` values; block 02 covers it.
+
+#### The code
+
+Notebook cell 1.7 does one update twice. First by hand: for every parameter `p`, subtract `0.1 * p.grad`, a learning rate of 0.1. The loop runs inside `torch.no_grad()`, which tells autograd not to record these operations: the update is not part of the model, and it must not end up in the next backward pass. Then the same step as an **optimiser** object: `torch.optim.SGD` is told once which parameters it controls and with what learning rate, and each call to `optimizer.step()` reads every `.grad` and applies the rule. Swapping SGD for Adam changes this one line. The notebook prints the loss before and after the step: it goes down.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: why gradient descent, and what it does on a bowl"}
+**Why not just solve $\nabla_\theta\mathcal{L} = 0$?** For linear regression you can: the normal equations $X^\top X\beta = X^\top y$ are linear and have a closed form. With one hidden layer, $\nabla_\theta\mathcal{L} = 0$ is a system of $P$ *non-linear* equations in $P$ unknowns, millions of them, with no closed form and many solutions. Gradient descent never solves it. It only needs the gradient *at the current point*, which backprop makes cheap, and it walks downhill from there.
+
+**Why "against the gradient".** The gradient is the vector of partial derivatives, $\nabla f = (\partial f/\partial\theta_1, \dots, \partial f/\partial\theta_P)$. The slope of $f$ in a unit direction $u$ is $\nabla f \cdot u$, which is largest for $u \propto \nabla f$: the gradient points straight uphill, at right angles to the contour lines, so $-\nabla f$ is the steepest way down. To first order, $f(\theta - \eta\nabla f) \approx f(\theta) - \eta\,\lVert\nabla f\rVert^2$, which is a decrease for any small enough $\eta$. (If the curvature of $f$ is at most $\beta$, any $\eta \le 1/\beta$ guarantees it.)
+
+**The algorithm.** Start at $\theta^{(0)}$. Repeat: $\theta^{(k+1)} = \theta^{(k)} - \eta\,\nabla f(\theta^{(k)})$, until $\lVert\nabla f\rVert \le \epsilon$. Deep Learning keeps the update and drops the stopping rule: we do not want the training minimum, we want the model that does best on held-out data, so we stop on the validation curve (early stopping, block 02) or after a fixed budget of epochs.
+
+**Worked example.** $f(x, y) = \tfrac12(x^2 + y^2)$, a round bowl, so $\nabla f = (x, y)$ and the update is $(x, y) \leftarrow (1 - \eta)(x, y)$. From $(2, 1)$ with $\eta = 0.1$: $(1.8, 0.9)$, $(1.62, 0.81)$, … : each step is 10% shorter than the last, because the gradient shrinks as the bowl flattens; reaching $\lVert\nabla f\rVert \le 10^{-3}$ takes 74 steps. With $\eta = 1$ it lands on the minimum in one step; with $\eta = 2$ it bounces between $(2,1)$ and $(-2,-1)$ for ever; with $\eta > 2$ it diverges. Squash the bowl to $\tfrac12(x^2 + 10y^2)$ and the steep direction caps $\eta$ below $2/10$, so the shallow direction crawls and the path zig-zags: the reason block 02 standardises inputs and adds momentum and Adam.
+
+```{python}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 3
+import numpy as np, matplotlib.pyplot as plt
+def run(a, eta, start, n):
+    p = np.array(start, float); path = [p.copy()]
+    for _ in range(n): p = p - eta * np.array([p[0], a * p[1]]); path.append(p.copy())
+    return np.array(path)
+xs, ys = np.meshgrid(np.linspace(-2.5, 2.5, 200), np.linspace(-1.6, 1.6, 200))
+fig, axes = plt.subplots(1, 2, figsize=(8, 3))
+for ax, a, eta, title in [(axes[0], 1, 0.3, r"$\frac{1}{2}(x^2+y^2)$, $\eta=0.3$"),
+                          (axes[1], 10, 0.18, r"$\frac{1}{2}(x^2+10y^2)$, $\eta=0.18$")]:
+    ax.contour(xs, ys, 0.5 * (xs ** 2 + a * ys ** 2), levels=12, colors="0.75", linewidths=0.8)
+    p = run(a, eta, (2.2, 1.2), 25)
+    ax.plot(p[:, 0], p[:, 1], "o-", color="C3", ms=3, lw=1.2)
+    ax.plot(0, 0, "k+", ms=10); ax.set_title(title, fontsize=10)
+    ax.set_xticks([]); ax.set_yticks([]); ax.set_aspect("equal")
+plt.tight_layout()
+```
+
+A bowl is **convex**: every downhill path ends at the one global minimum. A network's loss is not: it has many minima and very many saddle points, and why plain downhill steps still work so well there is taken up in block 02.
+:::
+
+## Where you start matters: initialisation, in one line
+<!-- Keep it to one minute. It exists so the loop slide can say "start from random weights". -->
+
+- weights start **random and small**; `nn.Linear` does this for you
+- why the scale matters (vanishing and exploding gradients) is block 02
+
+::: {.explanation}
+Gradient descent needs a starting point: before the first update, every weight and bias must already have some value. This is **initialisation**, and the rule is short: start the weights at **small random** numbers. `nn.Linear` does this automatically when it is created, which is why the model of the PyTorch slide produced logits straight away.
+
+#### Why random
+
+Why not start every weight at zero, or at the same value? Because then every unit in a layer would compute the same thing, receive the same gradient, take the same step, and stay identical for ever: a layer of 256 units would behave like one unit copied 256 times. Random starting values **break the symmetry**, so that units can specialise into different features.
+
+#### Why small, and why the scale matters
+
+Each layer multiplies its input by a weight matrix. If the weights are too large, the values grow layer after layer and the activations, and later the gradients, explode; if they are too small, they shrink towards zero and the signal fades out. Sigmoid units add a further problem: large pre-activations push them into their flat regions, where the slope, and with it the gradient, is almost zero. The right scale depends on how many inputs each unit adds up, so standard schemes set the spread of the random weights from the layer's width. The box below gives the two you will see named in papers and code. Block 02 shows what goes wrong with a bad scale, because it is one of the main causes of networks that refuse to train.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: Xavier and Kaiming initialisation"}
+For a unit $z = \sum_{j=1}^{d_{\text{in}}} x_j w_j$ with independent, zero-mean inputs and weights, $\mathrm{Var}(z) = d_{\text{in}}\,\mathrm{Var}(w)\,\mathrm{Var}(x)$. To keep the scale of the signal constant from layer to layer, choose $\mathrm{Var}(w) \approx 1/d_{\text{in}}$.
+
+- **Xavier (Glorot) initialisation** (2010), for sigmoid and tanh, balances the forward and backward passes: $\mathrm{Var}(w) = 2/(d_{\text{in}} + d_{\text{out}})$, for example $w \sim U(-a, a)$ with $a = \sqrt{6/(d_{\text{in}} + d_{\text{out}})}$ (`nn.init.xavier_uniform_`).
+- **Kaiming (He) initialisation** (2015), for ReLU, doubles the variance because a ReLU zeroes about half its inputs: $\mathrm{Var}(w) = 2/d_{\text{in}}$, for example $w \sim \mathcal{N}(0, 2/d_{\text{in}})$ (`nn.init.kaiming_normal_`).
+
+Biases are usually started at zero; random weights already break the symmetry. PyTorch's default for `nn.Linear` is a Kaiming-style uniform draw, $U(-1/\sqrt{d_{\text{in}}}, 1/\sqrt{d_{\text{in}}})$ for both weights and biases, which is adequate for the networks of Day 1.
+:::
+
+## The loop
+<!-- Walk the cycle once slowly; words first, then symbols, then the gloss. -->
+
+:::: {.columns}
+::: {.column width="55%"}
+1. **Forward**: push a batch through the model to get predictions
+2. **Loss**: score the predictions against the targets - one number
+3. **Backward**: how much did each parameter contribute to the error?
+4. **Update**: nudge every parameter against its gradient
+
+::: {.fragment}
+In symbols: $\hat{y} = f(x;\theta)$ → $\mathcal{L}(\hat{y}, y)$ → $\nabla_\theta \mathcal{L}$ → $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$
+:::
+
+::: {.fragment}
+Start from random $\theta$ · repeat over batches; one full pass over the data is an **epoch**.
+:::
+:::
+::: {.column width="45%"}
+![The training loop as a cycle: forward computes predictions $\hat{y} = f(x;\theta)$, the loss $\mathcal{L}(\hat{y}, y)$ scores them, backward computes the gradient $\nabla_\theta \mathcal{L}$, and update moves the parameters, $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$; the next forward pass uses the new parameters. Repeat for every batch.](../../assets/figures/03-training-loop.svg){fig-alt="Cycle diagram with four boxes connected clockwise by arrows. Top, blue: 1, forward, y-hat equals f of x and theta. Right, amber: 2, loss, L of y-hat and y. Bottom, red: 3, backward, the gradient of L with respect to theta. Left, teal: 4, update, theta becomes theta minus eta times the gradient. The centre reads: repeat for every batch." width="100%"}
+
+::: {.callout-important}
+The model changes from block to block. **Steps 2-4 never do.**
+:::
+:::
+::::
+
+::: {.explanation}
+Parts B to E built the four pieces one at a time. This slide puts them together into the **training loop**, the procedure that trains every model on the map.
+
+#### The four steps in words
+
+The numbered list on the left and the cycle diagram on the right show the same thing.
+
+1. **Forward.** A batch of examples goes through the model and comes out as predictions (Parts B to D). A **batch** is a small subset of the training data, say 64 rows, processed together as the rows of $X$.
+2. **Loss.** A formula compares the predictions with the true targets and returns a single number: how wrong the model is on this batch.
+3. **Backward.** For every parameter, the gradient: how the loss would change if that parameter moved slightly. Autograd computes it by running the chain rule backwards.
+4. **Update.** Every parameter takes a small step in the direction that lowers the loss.
+
+The arrow from update back to forward closes the cycle. The next batch is pushed through a model whose parameters have just changed, so its predictions should be slightly better.
+
+#### The same thing in symbols
+
+- $\hat{y} = f(x;\theta)$: the model $f$ maps an input $x$ to a prediction $\hat{y}$, using the current parameters $\theta$.
+- $\mathcal{L}(\hat{y}, y)$: the loss, a function of the prediction and the true target $y$.
+- $\nabla_\theta \mathcal{L}$: the gradient, one entry per parameter.
+- $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$: overwrite each parameter with itself minus the learning rate $\eta$ times its gradient.
+
+#### Starting, batches and epochs
+
+The loop starts from **random** parameters (the initialisation slide): before training, the model's predictions are no better than guessing. We repeat the cycle once per batch. One full pass through the training data is an **epoch**. With about 1,440 training images of digits and batches of 64, one epoch is 23 updates; with MNIST's 60,000 images, about 940. Training usually runs for many epochs, so each example is seen many times.
+
+#### Why the callout matters
+
+The callout is the sentence that organises the rest of the workshop. A convolutional network or a transformer is a different $f$ in step 1. The loss is still chosen by the type of output (step 2), the gradient is still computed by the same automatic machinery (step 3), and the update is still a step against the gradient (step 4). So when a later block feels unfamiliar, ask which of the four steps it changes. The answer is nearly always "only the model".
+:::
+
+## The loop, in PyTorch
+<!-- Read the commented lines against the four steps. Then run 1.8. -->
+
+[notebook 1.8]{.tier .notebook}
+```python
+loader = DataLoader(TensorDataset(X_train, y_train), batch_size=64, shuffle=True)
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)   # Adam: block 02
+for epoch in range(30):
+    for xb, yb in loader:                       # a mini-batch
+        optimizer.zero_grad()                   # clear last step's gradients
+        y_hat = model(xb)                       # 1. forward
+        loss  = loss_fn(y_hat, yb)              # 2. loss
+        loss.backward()                         # 3. backward  (autograd runs the chain rule)
+        optimizer.step()                        # 4. update    (theta -= lr * grad, roughly)
+```
+
+Four lines you will write for every model in this workshop, and for every model in your thesis.
+
+::: {.explanation}
+#### Line by line
+
+This is the whole training loop for the digits network, and each numbered comment matches a step on the cycle.
+
+- `loader = DataLoader(TensorDataset(X_train, y_train), batch_size=64, shuffle=True)` prepares the batches. `TensorDataset` pairs each training image with its label; the `DataLoader` shuffles the pairs at the start of every epoch and serves them 64 at a time.
+- `optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)` creates the optimiser once, before the loop, and tells it which parameters it controls and with what learning rate. Adam is the usual default; plain `torch.optim.SGD` works too, more slowly here.
+- `for epoch in range(30):` repeats the pass over the training data 30 times. One epoch is one full pass.
+- `for xb, yb in loader:` takes one mini-batch at a time: `xb` holds 64 images, shape $(64, 64)$, and `yb` their labels.
+- `optimizer.zero_grad()` clears the gradients left over from the previous step. It is not one of the four steps, but it is needed because `.grad` accumulates: each `backward()` call adds to what is already stored. If you forget it, each update uses the sum of all gradients so far. The code raises no error; training just goes wrong quietly, which is why this is the most common bug in hand-written loops.
+- `y_hat = model(xb)` is **step 1, forward**. Calling the model runs its layers on the batch, and autograd records the computation.
+- `loss = loss_fn(y_hat, yb)` is **step 2, loss**: `nn.CrossEntropyLoss()`, which takes the raw logits. The result is a single number.
+- `loss.backward()` is **step 3, backward**. Autograd walks the recorded graph from the loss back to every parameter and stores each gradient in `.grad`.
+- `optimizer.step()` is **step 4, update**. It reads every parameter's `.grad` and moves the parameter. The comment says "roughly" because only plain SGD is exactly `theta -= lr * grad`; Adam adds momentum and per-parameter step sizes.
+
+#### What the notebook shows
+
+Notebook cell 1.8 runs this loop on the training split of the digits, prints the loss every five epochs, and then measures accuracy on the held-out test images. The loss starts near $\ln 10 \approx 2.30$, the loss of a model that knows nothing, and falls quickly; test accuracy ends above 95%. The whole run takes a few seconds on a laptop.
+
+#### What is missing
+
+A real training script wraps more around these lines: moving data to a GPU, evaluating on validation data every epoch, logging, saving the best model. None of that changes the loop. The boxes below cover the two pieces every thesis notebook needs first: `Dataset` and `DataLoader` with your own data, and running on a GPU. Block 02 adds the rest.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: Dataset and DataLoader - where the batches come from"}
+A **`Dataset`** answers two questions: how many examples (`__len__`) and what is example $i$ (`__getitem__`). For tensors already in memory, `TensorDataset(X, y)` is all you need. For your own files, write the two methods:
+
+```python
+class PhotoDataset(torch.utils.data.Dataset):
+    def __init__(self, paths, labels, transform):
+        self.paths, self.labels, self.transform = paths, labels, transform
+    def __len__(self):
+        return len(self.paths)
+    def __getitem__(self, i):                       # open one file, only when asked
+        img = PIL.Image.open(self.paths[i]).convert("RGB")
+        return self.transform(img), self.labels[i]
+```
+
+Images sorted into one folder per class need no code at all: `torchvision.datasets.ImageFolder(root, transform)`. A **`DataLoader`** wraps a `Dataset` and is an *iterable*: each pass of the `for` loop asks it for the next mini-batch, which it assembles by calling `__getitem__` `batch_size` times and stacking the results. The arguments that matter: `batch_size`; `shuffle=True` for training only (validation and test order should not change); `num_workers` to load batches in parallel processes (start at 0 in a notebook; on Windows and macOS, workers > 0 need the code guarded by `if __name__ == "__main__":`); `pin_memory=True` speeds copies to a CUDA GPU; `drop_last=True` discards a final short batch. Because `__getitem__` runs again every epoch, random augmentation inside the `transform` gives a fresh variant of each image every time (block 03). The full image pipeline is in `lab-series/lab-04_cnns.ipynb` and `lab-05_modern-cnns-transfer.ipynb`.
+:::
+
+::: {.callout-note .go-deeper collapse="true" title="Go deeper: running on a GPU, and evaluating"}
+*Device.* Pick it once: `device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"` (MPS is the GPU in Apple-silicon Macs). Then move the model once, `model.to(device)`, and every batch inside the loop, `xb, yb = xb.to(device), yb.to(device)`. Model and data on different devices is an immediate `RuntimeError` naming both; that error is the whole debugging story. Keep tensors in `float32` (MPS has no `float64`, and doubles are slower everywhere). Move each batch in the training loop, not inside `__getitem__`, which breaks with `num_workers`.
+
+*Evaluating.* Wrap evaluation in `model.eval()` and `with torch.no_grad():`. `eval()` switches layers such as dropout and batch normalisation to their inference behaviour (block 02); `no_grad()` stops autograd recording, saving memory. Switch back with `model.train()` before the next training epoch. To hand results to numpy or scikit-learn: `y_hat.detach().cpu().numpy()`. Which hardware you have, and when a laptop is enough, is block 07.
+:::
+
+## Try it: read the loop
+<!-- 4 minutes in pairs. Reveal (a), then (b). -->
+
+::: {.callout-tip .try-it title="Try it - 4 minutes, in pairs"}
+(a) Which of the four lines changes when the model becomes a CNN? A transformer?
+
+(b) Someone deletes `optimizer.zero_grad()` from the loop. What happens? Does PyTorch complain?
+:::
+
+::: {.fragment}
+(a) **None of them.** Only the line `model = …` changes.
+:::
+
+::: {.fragment}
+(b) Gradients **accumulate** across steps: each update uses the sum of all gradients so far. No error, no warning; training is silently wrong.
+:::
+
+::: {.explanation}
+The two questions test the two halves of the block: what the loop is for, and how it works.
+
+#### (a) What changes with the architecture
+
+The four lines are `model(xb)`, `loss_fn(...)`, `loss.backward()` and `optimizer.step()`, and none of them names the architecture. A convolutional network or a transformer is a different `model` object, defined once above the loop; calling it still runs its forward pass, the loss still compares logits with labels, autograd still differentiates whatever the forward pass recorded, and the optimiser still updates whatever `model.parameters()` returns. That is the callout of the loop slide in code. Two qualifications keep the answer honest. The *data* often changes shape with the model (a CNN takes images as grids, not flattened rows), and the *loss* changes if the task changes (regression instead of classification). But for the same task, swapping the architecture touches none of the four lines. When you fine-tune a pretrained model later in the workshop, the change is again outside the loop: which parameters are handed to the optimiser.
+
+#### (b) The missing `zero_grad()`
+
+`loss.backward()` does not overwrite `.grad`; it **adds** the new gradient to whatever is stored there. Without `optimizer.zero_grad()`, the gradient after step $t$ is the sum of the gradients of all $t$ batches so far, and every update moves by that growing, stale sum rather than by the current batch's gradient. Typically the loss falls quickly at first, as if the learning rate were large, and then swings wildly instead of settling, or diverges.
+
+PyTorch does not complain, because accumulating gradients is a legitimate technique: it is how you simulate a large batch on a small GPU, by calling `backward()` on several small batches before one `step()`. The library cannot tell a deliberate accumulation from a forgotten reset. That is why this is the most common bug in hand-written loops, and why the reset sits on the first line of every step. Notebook cell 1.8 runs a copy of the loop without it, so you can see what the loss curve looks like.
+:::
+
+## In class: `day-1-in-class.ipynb` §1 [notebook]{.tier .notebook}
+<!-- Students run 1.1-1.8 now, ~10 min. Walk the room. -->
+
+1. **1.1** one neuron by hand; sigmoid, ReLU and their slopes
+2. **1.2** the worked matrix product, `X @ W + b`
+3. **1.3** the digits: images as rows of $X$
+4. **1.4** the MLP in `nn.Sequential`; shapes; 2,778 parameters; the shape error
+5. **1.5** logits, softmax and cross-entropy
+6. **1.6** the chain rule by hand, then autograd; gradient shapes
+7. **1.7** one SGD step, by hand and with an optimiser
+8. **1.8** the loop on the digits; then without `zero_grad()`
+
+Run 1.1-1.8 now; each takes seconds; the plots are the ones you have seen on the slides.
+
+::: {.explanation}
+The in-class notebook, `day-1-in-class.ipynb`, follows this block cell for cell: section 1.1 matches the `[notebook 1.1]` label on the neuron slide, and so on up to 1.8 on the PyTorch loop slide. It runs on Colab or locally with nothing to install beyond the usual `torch`, `numpy`, `matplotlib` and `scikit-learn`, uses only the built-in digits data, and finishes in under a minute on a laptop.
+
+- **1.1** computes one neuron by hand and plots the sigmoid and ReLU with their slopes, obtained from autograd rather than formulas.
+- **1.2** reproduces the worked matrix product and checks one entry by hand.
+- **1.3** loads the digits, shows an image coming back from its row, and splits the data into training and test sets.
+- **1.4** builds the MLP, prints every layer's shapes, counts the parameters, and triggers the shape error on purpose.
+- **1.5** computes the softmax and the cross-entropy by hand and compares them with `nn.CrossEntropyLoss`, and shows the residual $\hat{y} - y$.
+- **1.6** runs the smallest network's chain rule by hand ($-0.212$ and $-0.393$) and then with autograd, and prints the gradient shapes of the MLP.
+- **1.7** takes one update step by hand and with `torch.optim.SGD`, and shows the loss going down.
+- **1.8** trains the network with the loop, reports test accuracy, plots the loss curve, and repeats the run without `zero_grad()`.
+
+If you are reading this handout on your own, run each cell when you reach the matching slide: seeing the numbers you have just read about come out of your own machine is the point of the notebook.
+:::
+
+## Where this sits
+<!-- Close by pointing back at the map. -->
+
+- **Block 02** makes this engine train well: PyTorch in practice, optimisers, initialisation, regularisation, debugging
+- **Blocks 03-05** swap the model (CNNs, attention, transformers) and keep the loop
+
+**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (Deep Learning in government; when Deep Learning and when not; why a workshop; milestones; good representations; the neuron and logistic regression; activations; universal approximation; why depth; the two conventions; broadcasting; the forward pass in matrix form; `nn.Module`; softmax and logits; eigenfaces; scale; losses; the chain rule with numbers; the backward pass in matrix form; finite differences; gradient descent on a bowl; initialisation; `Dataset`/`DataLoader`; GPU); notebook `day-1-in-class.ipynb` §1; the self-study lab `lab-series/lab-02_feedforward-networks.ipynb`; companion notes W1 §1-5 and W2 §1-7. Further reading: `readings/01_day-1/READINGS.md#01`.
+
+::: {.explanation}
+This block built the engine: a network is a stack of weighted sums and activations, written as matrix multiplications, and it learns by a loop of forward pass, loss, backward pass and update. Every later block uses it unchanged.
+
+- **Block 02** is about making that loop work in practice: PyTorch beyond the four lines, better optimisers than plain SGD, initialisation and why its scale matters, regularisation against overfitting, and how to diagnose a network that will not train.
+- **Blocks 03 to 05** change only step 1, the model. Block 03 replaces the fully-connected layers with convolutions for images; blocks 04 and 05 build attention and the transformer for sequences and text. Each is a new way of wiring weighted sums, trained by the same loop.
+
+The *Go deeper* list gathers the formal material of this block: the fold-outs, the in-class notebook, the self-study lab on feed-forward networks, and the companion notes, week 1 (what Deep Learning is, Machine Learning versus Deep Learning, universal approximation and depth, representation learning) and week 2 (notation, the neuron and layers, the matrix forward pass, activations, losses, gradient descent and backpropagation).
+:::
