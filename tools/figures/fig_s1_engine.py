@@ -6,7 +6,10 @@ Writes into assets/figures/:
   s1-ridges-to-bump.svg    plot: two sigmoid steps -> a bump -> many bumps fit a curve
   s1-matmul-1.svg          diagram: row x times column w plus b = z
   s1-matmul-2.svg          diagram: row x times matrix W plus row b = row z
+  s1-matmul-2b.svg         diagram: matrix X times column w plus b = column z
   s1-matmul-3.svg          diagram: matrix X times W plus b = Z, row i / column j / cell ij lit
+  s1-output-widths.svg     diagram: one body, three heads (regression, yes/no, K classes)
+  s1-first-layer-weights.svg plot: first-layer weights of the trained digits MLP as 8x8 images
   s1-image-to-row.svg      diagram: an 8x8 digit flattened to one row of X
   s1-mlp-dims.svg          diagram: circles network above a block pipeline with every shape
   s1-gradient-shapes.svg   diagram: each gradient has the shape of its parameter
@@ -573,11 +576,127 @@ def minibatch_sgd():
     save(fig, "s1-minibatch-sgd.svg")
 
 
+def matmul_2b():
+    W, H = 640, 280
+    cell = 30
+    items = [
+        dict(rows=5, cols=4, cell=cell, style=solid(RED_T, RED, 2.2), label="X", dims="(n × d)"),
+        "×",
+        dict(rows=4, cols=1, cell=cell, style=solid(BLUE_T, BLUE, 2.2), label="w",
+             dims="(d × 1)"),
+        "+",
+        dict(rows=1, cols=1, cell=cell, style=solid(G100, INK_SOFT), label="b", dims="(1)"),
+        "=",
+        dict(rows=5, cols=1, cell=cell, style=solid(AMBER_T, AMBER, 2), label="z",
+             dims="(n × 1)"),
+    ]
+    body, boxes = matrix_equation(items, W, cy=128, label_y=30, dims_y=226, gap=26)
+    x, y, w, h = boxes["b"]
+    body.append(text(x + w / 2, 248, "added to every row", 15, fill=INK_SOFT))
+    body.append(text(W / 2, 270, "same unit, every row: n dot products in one column", 17,
+                     italic=True))
+    svg_doc("s1-matmul-2b.svg", W, H, "A batch through one unit",
+            "A batch X of n = 5 rows and d = 4 features, every row highlighted in red, times one "
+            "unit's weight column w (4 by 1, blue), plus its bias b, gives a column z of n "
+            "pre-activations (5 by 1). Shapes (n × d)(d × 1) + (1) = (n × 1).", body)
+
+
+def output_widths():
+    W, H = 900, 360
+    centres = [150, 450, 750]
+    y_in, y_hid, y_out = 300, 210, 120
+    r = 12
+    heads = [
+        ("regression", 1, None, "ŷ ∈ ℝ", "1 unit, no squash"),
+        ("yes/no", 1, "σ", "P(y = 1)", "1 unit, sigmoid"),
+        ("one of K classes", 3, "softmax", "p" + sub("1") + " … p" + sub("K") + ", sum to 1", "K units, softmax"),
+    ]
+    body = []
+    for cx, (title, k, squash, out, note) in zip(centres, heads):
+        ins = [(cx + (i - 1) * 40, y_in) for i in range(3)]
+        hid = [(cx + (i - 1.5) * 40, y_hid) for i in range(4)]
+        outs = [(cx + (i - (k - 1) / 2) * 40, y_out) for i in range(k)]
+        for a, b, colour in ((ins, hid, G200), (hid, outs, G400)):
+            for (xa, ya) in a:
+                for (xb, yb) in b:
+                    d = np.hypot(xb - xa, yb - ya)
+                    ux, uy = (xb - xa) / d, (yb - ya) / d
+                    body.append(line(xa + r * ux, ya + r * uy, xb - r * ux, yb - r * uy,
+                                     colour, 1.1))
+        for (x, y) in ins:
+            body.append(circle(x, y, r, G100, G400, 1.6))
+        for (x, y) in hid:
+            body.append(circle(x, y, r, G100, G400, 1.6))
+        for (x, y) in outs:
+            body.append(circle(x, y, r, AMBER_T, AMBER, 2.2))
+        top = y_out - r - 8
+        if squash:
+            bw = 34 if squash == "σ" else 86
+            body.append(rect(cx - bw / 2, top - 28, bw, 26, TEAL_T, TEAL, 1.8, rx=5))
+            body.append(ctext(cx, top - 15, squash, 16, italic=squash == "σ", fill=TEAL,
+                              weight=600))
+            top -= 34
+        body.append(text(cx, top - 6, out, 16, italic=True))
+        body.append(text(cx, 30, title, 19, weight=600))
+        body.append(text(cx, y_in + r + 26, note, 15, fill=INK_SOFT))
+    body.append(line(300, 50, 300, 330, G200, 1.2, dash="4 4"))
+    body.append(line(600, 50, 600, 330, G200, 1.2, dash="4 4"))
+    svg_doc("s1-output-widths.svg", W, H, "The same body, three heads",
+            "Three copies of the same small network, 3 inputs and 4 hidden units in grey. Only "
+            "the output layer differs. Left, regression: one output unit, no squash, any real "
+            "number. Middle, yes/no: one output unit with a sigmoid, a probability. Right, one "
+            "of K classes: K output units passed together through a softmax.", body)
+
+
+def first_layer_weights():
+    import torch
+    import torch.nn as nn
+    from sklearn.datasets import load_digits
+    from torch.utils.data import DataLoader, TensorDataset
+
+    # the in-class notebook's final network, trained the same way (cell 1.8)
+    seed = 0
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+    digits = load_digits()
+    X = torch.tensor(digits.data, dtype=torch.float32) / 16
+    y = torch.tensor(digits.target)
+    perm = torch.randperm(len(X), generator=torch.Generator().manual_seed(seed))
+    n_train = int(0.8 * len(X))
+    X_train, y_train = X[perm[:n_train]], y[perm[:n_train]]
+    torch.manual_seed(seed)
+    model = nn.Sequential(nn.Linear(64, 32), nn.ReLU(), nn.Linear(32, 16), nn.ReLU(),
+                          nn.Linear(16, 10))
+    loss_fn = nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    loader = DataLoader(TensorDataset(X_train, y_train), batch_size=64, shuffle=True)
+    for _ in range(30):
+        for xb, yb in loader:
+            optimizer.zero_grad()
+            loss_fn(model(xb), yb).backward()
+            optimizer.step()
+    w = model[0].weight.detach().numpy()          # (32, 64): one row per unit
+
+    fig, axes = plt.subplots(2, 4, figsize=(6.4, 3.6))
+    for u, ax in enumerate(axes.flat):
+        m = np.abs(w[u]).max()
+        ax.imshow(w[u].reshape(8, 8), cmap="gray", vmin=-m, vmax=m)
+        ax.set_title(f"unit {u + 1}", fontsize=12)
+        ax.set_xticks([]); ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_visible(False)
+    plt.tight_layout()
+    save(fig, "s1-first-layer-weights.svg")
+
+
 if __name__ == "__main__":
     neuron()
     matmul_1()
     matmul_2()
+    matmul_2b()
     matmul_3()
+    output_widths()
+    first_layer_weights()
     image_to_row()
     mlp_dims()
     gradient_shapes()
