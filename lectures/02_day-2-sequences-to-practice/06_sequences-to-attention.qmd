@@ -1,119 +1,98 @@
-# 06 · Sequences to Attention {#sec-06}
+# S5 · Reading: sequences → attention {#sec-06}
+
+# Sequences to attention
 
 ## Where we are on the map
 <!-- Open Day 2 here; keep this to a minute. -->
 
 ::: {.map}
-[01 Orientation]{.node .done} [02 Recap]{.node .done} [03 Training loop]{.node .done .core} [04 Making it work]{.node .done .core} [05 CNNs & vision]{.node .done}
-[**06 Sequences → attention**]{.node .here} [07 Transformers]{.node .core} [08 LLMs in practice]{.node} [09 DL for your thesis]{.node}
+[S1 The engine I]{.node .done .core} [S2 The engine II]{.node .done .core} [S3 Making it work]{.node .done .core} [S4 Seeing: CNNs]{.node .done}
+[**S5 Reading: sequences → attention**]{.node .here} [S6 Transformers & LLMs]{.node .core} [S7 Your thesis]{.node}
 :::
 
-Day 2 is about models that read. This block is the **inductive-bias story for sequences**: what recurrence assumed, why it lost, and what attention assumes instead.
+Day 2 is about models that read. This session is the **inductive-bias story for sequences**: what recurrence assumed, why it lost, and what attention assumes instead.
 
 ::: {.explanation}
-Day 1 built the training loop and the first **inductive bias**, convolution. An inductive bias is the assumption an architecture makes about the data before it has seen any: a convolution assumes that useful patterns are local and look the same wherever they appear. Day 2 is about models that read text and other sequences, and this block tells the matching story for sequences. Recurrent networks assumed that the past is best summarised in a running state, read left to right. That assumption made them slow and forgetful, and attention replaced it with a different one. On the map, blocks 03, 04 and 07 are marked core: the training loop, making it work, and the transformer, which is built around attention and for which this block supplies the motivation. The last two blocks then put that model to work: large language models in practice, and Deep Learning for your own thesis.
+- Day 1 built the training loop and the first **inductive bias**, convolution.
+- Remember: an inductive bias is the assumption an architecture makes about the data before it has seen any: a convolution assumes that useful patterns are local and look the same wherever they appear.
+- Day 2 is about models that read text and other sequences, and this session tells the matching story for sequences.
+- Recurrent networks assumed that the past is best summarised in a running state, read left to right. That assumption made them slow and forgetful, and attention replaced it with a different one.
 :::
 
 ## Learning objectives
 
-By the end of this block you can:
+By the end of this session you can:
 
 - say what makes sequence data different and why a fixed-size model cannot take it as-is
-- explain the recurrent idea in one sentence and name the two reasons it struggled
+- explain the recurrent idea, and the reasons it struggled
 - write down attention as a **weighted average of values, weights from query–key similarity** — and recognise it as kernel regression
 - say what self-attention assumes about the data (its inductive bias) and what it costs
 
 [workshop]{.tier .workshop} the arc from recurrence to attention · [notebook]{.tier .notebook} `06_sequences-to-attention.ipynb` · [depth]{.tier .depth} BPTT, Bahdanau and the QKV algebra, folded below
 
-::: {.explanation}
-The four objectives follow the arc of the block. First comes the problem (sequences do not fit fixed-size models), then the first answer (recurrence) and why it struggled, then the replacement (attention), and finally what that replacement assumes and what it costs.
-
-The third objective matters most. By the end you should be able to write attention down from memory as one sentence: *output = a weighted average of values, where the weights come from how similar a query is to each key*. You should also see that this is a formula you already know from the Machine Learning course, kernel regression (averaging training targets, weighted by how similar each training input is to the new point), under new names.
-
-Some things are deliberately missing from the list: the gate equations of the LSTM and GRU, and the tricks for training recurrent translators. They are not needed for a 2026 thesis, and two 'We're skipping this' slides below say where they are kept at full depth.
-
-The tier line tells you where each layer of the material lives:
-
-- **workshop**: the argument from recurrence to attention, which the slides carry;
-- **notebook**: `06_sequences-to-attention.ipynb`, which runs every step of that argument in code;
-- **depth**: the *Go deeper* folds in this handout (backprop through time, Bahdanau's attention, the query–key–value algebra), which you can skip on a first read without losing the thread.
-:::
-
 ## Sequence data is thesis data
 <!-- Ask the room for two theses with text and one with a time series; use whichever is closest to this cohort. -->
 
-| Kind | Examples near your thesis |
-|---|---|
-| text | manifestos, parliamentary speeches, climate-risk disclosures, court rulings |
-| time series | electricity load, emissions, prices, mobility counts, polling |
-| event sequences | legislative histories, protest events, patient or case trajectories |
-| audio, video, images over time | parliamentary debates, campaign ads, hearings, satellite image series |
-
-In every row, an observation is not a vector $x \in \mathbb{R}^d$ — it is an ordered list $(x_1, x_2, \ldots, x_T)$ whose length $T$ changes from one observation to the next.
-
-::: {.explanation}
-Much of the data in policy and social-science research is sequential. Each row of the table is a different kind:
-
-- **Text.** A manifesto or a court ruling is a sequence of words, and the order of the words carries meaning.
-- **Time series.** Electricity load or polling numbers are values measured repeatedly over time, usually at equal intervals.
-- **Event sequences.** A bill's legislative history or a patient's trajectory through care is an ordered list of discrete events, often irregularly spaced.
-- **Audio, video and image series.** A recorded debate is a sequence of sound samples or frames. A satellite image series is a sequence of images of the same place.
-
-The sentence under the table states what all four have in common. Every model so far took an observation as a fixed-length vector $x \in \mathbb{R}^d$: one row of a table, with the same $d$ columns for every observation. A sequence is instead an ordered list $(x_1, x_2, \ldots, x_T)$, where each $x_t$ is one element (a word, a reading, a frame) and $T$ is the length. $T$ differs between observations, because one speech has 300 words and the next has 3,000. The order also matters, and neighbouring elements depend on each other, so the tabular assumption that observations are independent and the same size no longer holds.
-
-The fold lists six questions you can ask of a sequence, from forecasting to motif detection, each with a policy example. It is worth reading for your thesis, because a thesis question usually maps onto exactly one of these tasks. That choice decides what the model has to output: one label for the whole sequence, one value per step, or the next value.
-:::
-
-::: {.callout-note .go-deeper collapse="true" title="Go deeper: what you can ask of a sequence"}
-*Definitions.* A **time series** is sequential data indexed by time, usually at equal spacing (hourly load, daily prices, monthly unemployment). Text is a sequence indexed by position rather than time. What both break is the tabular assumption from the Machine Learning course that rows are **independent and of the same size**: in a sequence, neighbouring elements depend on each other and the order carries information.
-
-*Six questions you can ask of a sequence,* each with a policy example:
-
-| Task | What it returns | Policy example |
+| Kind | Examples relevant to MDS theses | Definition |
 |---|---|---|
-| forecasting / next-step prediction | the next value(s) | tomorrow's electricity load; the next word in a search query |
-| classification | one label for the whole sequence | which appliance is running from a smart-meter trace (load monitoring); the topic of a speech |
-| clustering | groups of similar sequences | k-means on daily load profiles of industrial customers |
-| pattern matching / querying | where a given shape occurs | find every week whose consumption looks like a known heatwave week |
-| anomaly detection | the subsequence least like the rest (a *discord*) | a meter-tampering episode; an unusual spike in procurement spending |
-| motif detection | subsequences that recur | the recurring daily commuting pattern in mobility counts |
-
-Deep Learning is most often used for the first two; clustering, matching and anomaly detection are usually done on learned representations (for example, the encoder states of this block) or with classical time-series methods. Beyond text and numbers, sequences include **audio** (the Nixon tapes, parliamentary debate recordings, sampled at 16 kHz), **video** (political communication, televised debates), **logs** (system and sensor logs) and **biological sequences** (DNA, proteins).
-:::
+| time series | electricity load, emissions, prices, mobility counts, polling | Values measured repeatedly over time, sequential data indexed by time usually at equal intervals. |
+| event sequences | legislative histories, protest events, case trajectories, system/sensor logs | An ordered list of discrete events, often irregularly spaced. |
+| audio, video, images over time | parliamentary debates, campaign ads, hearings, satellite image series | A sequence of sound samples or image frames. |
+| text | manifestos, parliamentary speeches, climate-risk disclosures, court rulings | Text is a sequence of words, and the order of the words carries meaning. (A sequence indexed by position, not time) |
 
 ## What makes a sequence different
-<!-- Two minutes. Reveal the fixed-length-tricks line as the turn. -->
+<!-- Two minutes. Reveal the three-requirements line as the turn. -->
 
-- **variable length** — every model so far computed $f: \mathbb{R}^d \to \mathbb{R}^k$ for a fixed $d$
-- **order matters** — "the court overturned the ban" ≠ "the ban overturned the court"; bag-of-words throws this away
+An observation is not a vector $x \in \mathbb{R}^d$, rather it is an ordered list $(x_1, x_2, \ldots, x_T)$.
+
+- **variable length** — $T$ differs
+- **order matters** — "the court overturned the ban" ≠ "the ban overturned the court"
 - **long-range dependencies** — the word that resolves "it" may be forty tokens back; the demand spike may depend on last winter
 
 ::: {.fragment}
-Fixed-length tricks (pad, truncate, $n$-grams, hand-made lags) work until the dependency is further away than the window. Then you need a model built for sequences.
+= the three requirements a sequence model must meet; we can score recurrence and attention against them.
 :::
 
 ::: {.explanation}
-The three bullets are the three requirements a sequence model must meet. The rest of the block scores recurrence and attention against them.
+- Every model so far took an observation as a fixed-length vector $x \in \mathbb{R}^d$: one row of a table, with the same $d$ columns for every observation.
+- A sequence is instead an ordered list $(x_1, x_2, \ldots, x_T)$, where each $x_t$ is one element (a word, a reading, a frame) and $T$ is the length.
+  - **1. $T$ differs** between observations, because one speech has 300 words and the next has 3,000.
+    - Every model so far was a function $f: \mathbb{R}^d \to \mathbb{R}^k$: it takes exactly $d$ numbers in and returns $k$ numbers out.
+    - Its weight matrices have $d$ built into their shapes, so it cannot take a 300-word speech one day and a 3,000-word speech the next.
+  - **2. Order also matters**, and neighbouring elements depend on each other, so the tabular assumption that observations are independent and the same size no longer holds.
+    - "The court overturned the ban" ≠ "the ban overturned the court"
+  - **3. Long range dependencies**: fixed-length tricks (pad, truncate, $n$-grams, hand-made lags) work until the dependency is further away than the window. Then you need a model built for sequences.
+:::
 
-- **Variable length.** Every model so far was a function $f: \mathbb{R}^d \to \mathbb{R}^k$: it takes exactly $d$ numbers in and returns $k$ numbers out. Its weight matrices have $d$ built into their shapes, so it cannot take a 300-word speech one day and a 3,000-word speech the next.
-- **Order matters.** "The court overturned the ban" and "the ban overturned the court" contain exactly the same words with the same counts. A **bag-of-words** representation counts how often each word appears and discards the order, so it sees these two sentences as the same document, although they mean opposite things.
-- **Long-range dependencies.** The information you need can sit far from where you need it. To fill the gap in "the clouds are in the ___" you need only the last few words. To fill it in "I grew up in France … so I speak fluent ___" you need a clue from much earlier. Time series work the same way: this winter's demand may depend on last winter's.
+## The limits of fixed-length tricks (... and a caveat)
 
-#### Fixed-length tricks, and where they stop working
+Standard ways of forcing a sequence into a fixed-size vector:
 
-The text under the bullets lists the standard ways of forcing a sequence into a fixed-size vector:
+- **padding**
+- **$n$-grams**
+- **hand-made lags**
+
+*Thesis caveat: for many problems, the simplest model (bag-of-words with logistic regression, or lagged features with gradient boosting) is the right baseline and is sometimes the right final model.*
+
+::: {.explanation}
+Standard ways of forcing a sequence into a fixed-size vector:
 
 - **padding** short sequences with zeros and **truncating** long ones to a fixed $T$;
 - **$n$-grams**, which count pairs or triples of adjacent words and so restore some local order;
-- **hand-made lags**, such as "load 24 hours ago", as extra columns in a table.
+- **hand-made lags** (e.g. "load 24 hours ago"), as extra columns in a table.
 
-All of these look through a window whose size you choose in advance. They work well as long as the dependency that matters fits inside the window, and they fail as soon as it does not. A model built for sequences is supposed to discover for itself how far back to look.
+→ look through window whose size you choose in advance.
 
-One caveat matters for a thesis. For many problems, bag-of-words with logistic regression, or lagged features with gradient boosting, is the right baseline and is sometimes the right final model. The fold shows what these hand-made features look like in practice, and why $n$-gram vectors become huge and sparse.
+- work well as long as the dependency that matters fits inside the window → fail as soon as it does not.
+- A model built for sequences is supposed to discover for itself how far back to look.
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: hand-made features versus learned representations"}
-There are three ways to feed a sequence to a model: (1) the **raw sequence** into a model built for sequences; (2) **hand-made features** that turn it into a fixed-length vector for any tabular model; (3) **learned features**, where a network computes the representation and the classifier on top of it, trained end to end — the approach that won in vision (block 05) and, with transformers, in text.
+There are three ways to feed a sequence to a model:
+
+1. **raw sequence** into a model built for sequences
+2. **hand-made features** that turn it into a fixed-length vector for any tabular model
+3. **learned features**, where a network computes the representation and the classifier on top of it, trained end to end
 
 *Text, by hand: bag of words.* Count each vocabulary word per document. Three documents — "the cat sat", "the cat sat on the cat", "the mat sat on the cat" — over the vocabulary (the, cat, sat, on, mat) become
 
@@ -123,11 +102,36 @@ There are three ways to feed a sequence to a model: (1) the **raw sequence** int
 | doc 2 | 2 | 2 | 1 | 1 | 0 |
 | doc 3 | 2 | 1 | 1 | 1 | 1 |
 
-Word order is gone: "the cat sat on the mat" and "the mat sat on the cat" get the same row. Adding $n$-grams (pairs, triples of adjacent words) puts some order back, but the number of possible features grows like $V^n$ — with $V = 20{,}000$ words there are $4 \times 10^8$ possible bigrams — so the vectors become huge and sparse. tf-idf reweights the counts; both are in `extras/text-as-data/`.
+Word order is gone: "the cat sat on the mat" and "the mat sat on the cat" get the same row.
 
-*Time series, by hand: load forecasting.* The classic feature set is weather (temperature, irradiance), calendar and seasonality (hour of day, day of week, holidays, month), lagged values (load 1 hour, 24 hours and 168 hours ago) and socioeconomic covariates — then any regression model or gradient boosting. This is a strong baseline and often the right answer; the full recipe is in `extras/time-series-forecasting/`.
+- Adding $n$-grams (pairs, triples of adjacent words) puts some order back,
+  - but the number of possible features grows like $V^n$ — with $V = 20{,}000$ words there are $4 \times 10^8$ possible bigrams — so the vectors become huge and sparse.
+  - tf-idf reweights the counts
+
+*Time series, by hand: load forecasting.*
+
+The classic feature set is weather (temperature, irradiance), calendar and seasonality (hour of day, day of week, holidays, month), lagged values (load 1 hour, 24 hours and 168 hours ago) and socioeconomic covariates — then any regression model or gradient boosting.
 
 Hand-made features need domain knowledge and fix the window in advance; learned representations find the features themselves, at the price of data and compute.
+:::
+
+## What you can ask of a sequence
+<!-- TODO (author note in the SSOT doc): need to design slide. -->
+
+::: {.explanation}
+Consider this slide when developing thesis research questions, because a thesis question usually maps onto exactly one of these tasks. That choice decides what the model has to output: one label for the whole sequence, one value per step, or the next value.
+
+| Task | What it returns | Policy example |
+|---|---|---|
+| forecasting / next-step prediction | the next value(s) | tomorrow's electricity load; the next word in a search query |
+| classification | one label for the whole sequence | the topic of a speech |
+| clustering\*\* | groups of similar sequences | k-means on daily load profiles of industrial customers |
+| pattern matching / querying\*\* | where a given shape occurs | find every week whose consumption looks like a known heatwave week |
+| anomaly detection\*\* | the subsequence least like the rest (a *discord*) | a meter-tampering episode; an unusual spike in procurement spending |
+| motif detection\*\* | subsequences that recur | the recurring daily commuting pattern in mobility counts |
+
+- Deep Learning is most often used for the first two;
+- Clustering, matching and anomaly detection are usually done on learned representations (for example, the encoder states of this session) or with classical time-series methods.
 :::
 
 ## The recurrent idea, in one slide
@@ -181,7 +185,7 @@ The simplest $f_\theta$ is one affine map and a $\tanh$:
 
 $$h_t = \tanh\!\left(W_{hh}\, h_{t-1} + W_{xh}\, x_t + b_h\right), \qquad o_t = W_{hy}\, h_t + b_y$$
 
-with $W_{hh} \in \mathbb{R}^{d_h \times d_h}$, $W_{xh} \in \mathbb{R}^{d_h \times d_x}$, $W_{hy} \in \mathbb{R}^{d_y \times d_h}$; stacking $[h_{t-1}; x_t]$ gives the single-matrix form $h_t = \tanh(W[h_{t-1}; x_t] + b_h)$ with $W \in \mathbb{R}^{d_h \times (d_h + d_x)}$ — so the classic question "how many weight matrices, and what shape?" has the answer *one, $d_h \times (d_h + d_x)$*. For a batch of $n$ sequences stored as rows, $X_t \in \mathbb{R}^{n \times d_x}$ and $H_{t-1} \in \mathbb{R}^{n \times d_h}$, the same update reads $H_t = \tanh(X_t W_{xh}^\top + H_{t-1} W_{hh}^\top + b_h^\top) \in \mathbb{R}^{n \times d_h}$. Why $\tanh$ rather than the sigmoid: $\tanh'$ peaks at 1 where $\sigma'$ peaks at $0.25$ (block 04), so each step shrinks the gradient less, and $\tanh$ is zero-centred, so the state can move up or down without drifting to one side. Architectures differ only in where outputs are read: many-to-one (classification), aligned many-to-many (tagging, one output per input), and unaligned many-to-many via an encoder–decoder (translation, below).
+with $W_{hh} \in \mathbb{R}^{d_h \times d_h}$, $W_{xh} \in \mathbb{R}^{d_h \times d_x}$, $W_{hy} \in \mathbb{R}^{d_y \times d_h}$; stacking $[h_{t-1}; x_t]$ gives the single-matrix form $h_t = \tanh(W[h_{t-1}; x_t] + b_h)$ with $W \in \mathbb{R}^{d_h \times (d_h + d_x)}$ — so the classic question "how many weight matrices, and what shape?" has the answer *one, $d_h \times (d_h + d_x)$*. For a batch of $n$ sequences stored as rows, $X_t \in \mathbb{R}^{n \times d_x}$ and $H_{t-1} \in \mathbb{R}^{n \times d_h}$, the same update reads $H_t = \tanh(X_t W_{xh}^\top + H_{t-1} W_{hh}^\top + b_h^\top) \in \mathbb{R}^{n \times d_h}$. Why $\tanh$ rather than the sigmoid: $\tanh'$ peaks at 1 where $\sigma'$ peaks at $0.25$ (S3), so each step shrinks the gradient less, and $\tanh$ is zero-centred, so the state can move up or down without drifting to one side. Architectures differ only in where outputs are read: many-to-one (classification), aligned many-to-many (tagging, one output per input), and unaligned many-to-many via an encoder–decoder (translation, below).
 :::
 
 ## Unrolled, a 100-token sentence is a 100-layer network
@@ -197,7 +201,7 @@ $$\frac{\partial h_T}{\partial h_k} = \prod_{j=k+1}^{T} \frac{\partial h_j}{\par
 ::: {.fragment}
 - each factor: one step of the **same** update, $f_\theta$
 - there are $T - k$ factors — one per step of distance
-- block 04: a long product of similar matrices **vanishes** or **explodes**, exponentially in $T - k$
+- S3: a long product of similar matrices **vanishes** or **explodes**, exponentially in $T - k$
 :::
 :::
 ::: {.column width="50%"}
@@ -248,14 +252,14 @@ For the $\tanh$ cell, $\partial h_j / \partial h_{j-1} = \mathrm{diag}(1 - h_j^2
 
 $$\left\| \frac{\partial h_t}{\partial h_k} \right\| \le \sigma_{\max}^{\,t-k}.$$
 
-$\sigma_{\max} < 1$ guarantees vanishing; $\sigma_{\max} > 1$ is necessary for exploding, not sufficient (the $\tanh$ factors can still shrink the product); at $0.9$ the signal from 50 steps back is scaled by $0.005$. The backward pass itself is the block-03 recipe run right-to-left in time with the accumulator $\delta_t = \partial \mathcal{L}_t / \partial h_t + \delta_{t+1}\, \partial h_{t+1} / \partial h_t$. It is $O(T)$ sequential steps and stores every $h_t$. *Truncated BPTT* cuts the backward pass at $k$ steps and therefore cannot learn anything longer.
+$\sigma_{\max} < 1$ guarantees vanishing; $\sigma_{\max} > 1$ is necessary for exploding, not sufficient (the $\tanh$ factors can still shrink the product); at $0.9$ the signal from 50 steps back is scaled by $0.005$. The backward pass itself is the S2 recipe run right-to-left in time with the accumulator $\delta_t = \partial \mathcal{L}_t / \partial h_t + \delta_{t+1}\, \partial h_{t+1} / \partial h_t$. It is $O(T)$ sequential steps and stores every $h_t$. *Truncated BPTT* cuts the backward pass at $k$ steps and therefore cannot learn anything longer.
 :::
 
 ## The fixes, and why they were not enough
 <!-- One breath on gating, then reveal the limits. -->
 
 - **Gating (LSTM 1997, GRU 2014):** learned gates let the state pass through *additively* — a residual path through time
-- plus clipping for explosions, truncation for memory — block-04 tools
+- plus clipping for explosions, truncation for memory — S3 tools
 
 ::: {.fragment}
 What gating does **not** fix:
@@ -292,7 +296,7 @@ These two problems, sequential computation and the bottleneck, are exactly the o
 :::
 
 ::: {.explanation}
-This slide marks material we leave out of the workshop: the internal gate equations of the LSTM and GRU, deep and bidirectional recurrent networks, and backprop through time worked by hand. A **deep** RNN stacks several recurrent layers, so the sequence of hidden states from one layer becomes the input sequence of the next. A **bidirectional** RNN runs one recurrent network left to right and a second right to left, and joins their states, so each position's representation reflects both what came before and what comes after; this only works when the whole sequence is available, as in classifying a finished document, not in forecasting. What you need from this block is the failure mode (previous two slides) and the idea that replaced it.
+This slide marks material we leave out of the workshop: the internal gate equations of the LSTM and GRU, deep and bidirectional recurrent networks, and backprop through time worked by hand. A **deep** RNN stacks several recurrent layers, so the sequence of hidden states from one layer becomes the input sequence of the next. A **bidirectional** RNN runs one recurrent network left to right and a second right to left, and joins their states, so each position's representation reflects both what came before and what comes after; this only works when the whole sequence is available, as in classifying a finished document, not in forecasting. What you need from this session is the failure mode (previous two slides) and the idea that replaced it.
 
 The 'You would still want this' paragraph is a real exception. For a small forecasting thesis, with a few thousand observations of one or a few series, a one-layer GRU is still a sensible, cheap baseline. It should still be compared with simple benchmarks, such as lagged features with gradient boosting. You also need the internals to read applied papers from roughly 2015–2019, many of which use LSTMs. The handout, the two self-study labs and the forecasting handout listed on the slide cover all of it in full depth.
 :::
@@ -330,7 +334,7 @@ The fold explains how the decoder works as a language model conditioned on $c$, 
 
 *Decoder.* A language model for the target, conditioned on $c$: it models $P(y_{t'+1} \mid y_1, \ldots, y_{t'}, c)$ with state $s_{t'} = g(y_{t'-1}, c, s_{t'-1})$ and output $P(y_{t'} \mid \cdot) = \mathrm{softmax}(W_o s_{t'} + b_o)$ over the target vocabulary. In the usual wiring the encoder's final state initialises $s_0$, and $c$ is concatenated with the decoder's input at every step. Output starts from a `<bos>` token and stops when the model emits `<eos>`.
 
-*Training versus use.* In training the decoder is fed the **true** previous word $y_{t'-1}$ at every step (*teacher forcing*): fast and stable, and all steps of the loss are available at once. In use there is no true word, so it is fed its **own** previous prediction — greedily the arg-max token, or the best few partial outputs kept in parallel (*beam search*). The mismatch between the two regimes is *exposure bias*: the model never practised recovering from its own mistakes. Block 08 meets the same objective again in supervised fine-tuning.
+*Training versus use.* In training the decoder is fed the **true** previous word $y_{t'-1}$ at every step (*teacher forcing*): fast and stable, and all steps of the loss are available at once. In use there is no true word, so it is fed its **own** previous prediction — greedily the arg-max token, or the best few partial outputs kept in parallel (*beam search*). The mismatch between the two regimes is *exposure bias*: the model never practised recovering from its own mistakes. S6 meets the same objective again in supervised fine-tuning.
 
 *The autoencoder is the special case source = target*, which you met in the Machine Learning course: the encoder compresses $x$ to a code $z$, the decoder reconstructs $\hat{x}$, and the loss is $\lVert x - \hat{x} \rVert^2$. A linear autoencoder recovers the PCA subspace; denoising autoencoders reconstruct clean inputs from corrupted ones; a VAE puts a distribution on $z$ and becomes a generative model; and a high reconstruction error flags anomalies.
 :::
@@ -363,7 +367,7 @@ Because $s_{t'-1}$ changes as the decoder moves along the output, the weights an
 
 #### Why this matters structurally
 
-Before, information from source word 3 reached output word 10 only by passing through the rest of the encoder and then through the decoder's chain of updates. Now it reaches it in **one hop**, through a single weight $\alpha$. This removes the bottleneck from the previous slide and addresses the 'one hop per step' limit of recurrence, where information from 40 tokens back had to pass through 40 updates. It is also the first appearance of the formula this block is built around: **score, softmax, weighted sum**. Everything after this slide relabels and generalises it.
+Before, information from source word 3 reached output word 10 only by passing through the rest of the encoder and then through the decoder's chain of updates. Now it reaches it in **one hop**, through a single weight $\alpha$. This removes the bottleneck from the previous slide and addresses the 'one hop per step' limit of recurrence, where information from 40 tokens back had to pass through 40 updates. It is also the first appearance of the formula this session is built around: **score, softmax, weighted sum**. Everything after this slide relabels and generalises it.
 
 The fold gives Bahdanau's additive score and works through the weights on "I love cats" → "J'aime les chats".
 :::
@@ -389,7 +393,7 @@ Rows: output words. Columns: input words. Cell: $\alpha_{t't}$.
 :::
 ::::
 
-Block 09 returns to the caveat: attention weights show what was **used**, not what was **decisive** — "attention is not explanation".
+S7 returns to the caveat: attention weights show what was **used**, not what was **decisive** — "attention is not explanation".
 
 ::: {.explanation}
 Because each output word gets a full set of weights over the input words, the weights form a table, and the table can be drawn. The caption under the figure explains how to read it. Each **row** is one output word, each **column** is one input word, and each **cell** is the weight $\alpha_{t't}$ the model put on that input word while writing that output word. Each row sums to one, because it is the softmax from the previous slide.
@@ -409,7 +413,7 @@ The sentence under the columns adds a caveat. A large weight shows that the mode
 ::: {.callout-note .skipped title="We're skipping this: seq2seq, teacher forcing, beam search"}
 **Skipped:** building and training an encoder–decoder recurrent translator — tokenising pairs, start/end tokens, teacher forcing versus free-running decoding and the exposure-bias gap between them, greedy decoding versus beam search, BLEU. In one sentence each: *teacher forcing* trains the decoder on the true previous word, while *free-running* use feeds it its own previous prediction, and the gap between the two (*exposure bias*) is why errors compound; *beam search* keeps the $k$ best partial outputs instead of committing to the single most likely next word.
 
-**Why:** the pretrained transformer models of blocks 07–08 do all of this better out of the box, and the training tricks are specific to recurrent decoders. **You would still want this** if your thesis builds on a legacy model from the literature — a 2016–2019 seq2seq system for, say, summarising legislative text or forecasting with an encoder–decoder — and you need to reproduce or extend it. It is also the cleanest small setting in which to see attention weights learned from scratch.
+**Why:** the pretrained transformer models of S6 do all of this better out of the box, and the training tricks are specific to recurrent decoders. **You would still want this** if your thesis builds on a legacy model from the literature — a 2016–2019 seq2seq system for, say, summarising legislative text or forecasting with an encoder–decoder — and you need to reproduce or extend it. It is also the cleanest small setting in which to see attention weights learned from scratch.
 
 **Full handout:** `extras/seq2seq-attention/index.html` — the full GRU encoder, attention decoder, teacher-forced training loop and attention visualiser, plus a short note on BLEU and beam search. Self-study lab: `lab-series/lab-08_seq2seq-attention.ipynb`.
 :::
@@ -453,7 +457,7 @@ The highlighted analogy is the easiest way to remember it. A Python dictionary `
 
 The names come from an analogy with human attention. You take in more than you can process, and what you attend to is drawn both by what you are looking for (the query) and by what stands out in front of you (the keys).
 
-Why separate keys from values, when the translator used the same vectors for both? What makes an item a good *match* need not be the same as what is useful to *retrieve*. A word might be found because it is a noun that fits a verb, while what you want from it is its meaning. From self-attention onwards, queries, keys and values are separate learned transformations, and keeping the three roles distinct makes the rest of this block and the transformer much easier to read.
+Why separate keys from values, when the translator used the same vectors for both? What makes an item a good *match* need not be the same as what is useful to *retrieve*. A word might be found because it is a noun that fits a verb, while what you want from it is its meaning. From self-attention onwards, queries, keys and values are separate learned transformations, and keeping the three roles distinct makes the rest of this session and the transformer much easier to read.
 :::
 
 ## You already know this: it is kernel regression
@@ -633,7 +637,7 @@ The figure follows one query. To build the new representation of "overturned" in
 | cost in sequence length | $O(T)$ | $O(T^2)$ |
 
 ::: {.callout-important}
-Attention replaced recurrence because it makes **every position one hop from every other** and **every position computable at once**. The price is that it is blind to order and quadratic in length — block 07 pays both.
+Attention replaced recurrence because it makes **every position one hop from every other** and **every position computable at once**. The price is that it is blind to order and quadratic in length — S6 pays both.
 :::
 
 ::: {.explanation}
@@ -644,7 +648,7 @@ The table compares the two architectures row by row. This is the inductive-bias 
 - **What it assumes about order.** Recurrence builds order in: it reads left to right. Self-attention assumes nothing about order. Nothing in the formula on the previous slide refers to where a token sits. If you shuffle the input tokens, each token's output is unchanged and the outputs come out shuffled the same way, so "the court overturned the ban" and "the ban overturned the court" look like the same set of words, much as with bag-of-words. Order has to be added back explicitly, which the transformer does with positional encodings.
 - **Cost in sequence length.** A recurrent network does one update per position, so its work grows in proportion to $T$. Self-attention computes a score for every pair of positions, a $T \times T$ table, so doubling the length quadruples the work and the memory. This is why language models have a maximum context window.
 
-The boxed sentence is the one to remember from the block. Attention won on the first two rows: short paths between distant positions, which real data rewards, and parallel computation, which hardware rewards. It pays on the last two: blindness to order and quadratic cost. Neither bet is free. Block 07 shows how the transformer deals with both costs.
+The boxed sentence is the one to remember from the session. Attention won on the first two rows: short paths between distant positions, which real data rewards, and parallel computation, which hardware rewards. It pays on the last two: blindness to order and quadratic cost. Neither bet is free. S6 shows how the transformer deals with both costs.
 :::
 
 ## The same story, told three times
@@ -653,7 +657,7 @@ The boxed sentence is the one to remember from the block. Attention won on the f
 | Architecture | Weights shared across | The bet | Breaks when |
 |---|---|---|---|
 | MLP | nothing | any feature can matter to any other | inputs have structure it must relearn |
-| CNN (block 05) | **space** | what matters is local and position-independent | the relevant pattern is global |
+| CNN (S4) | **space** | what matters is local and position-independent | the relevant pattern is global |
 | RNN | **time** | the past is a state updated left to right | the dependency is far away; you want parallelism |
 | self-attention | **pairs of positions** | relevance is a learned similarity, anywhere to anywhere | sequences are long; order must be added back |
 
@@ -662,7 +666,7 @@ The table puts the four architectures you now know into one frame. Each row is a
 
 - **MLP.** Nothing is shared: every input connects to every unit with its own weight. It assumes nothing, so it must learn every structure from scratch, and it struggles when inputs have structure, such as pixels in an image, that it has to relearn at every position.
 - **CNN.** One filter is shared across **space**. It assumes useful patterns are local and mean the same wherever they appear, and it struggles when the relevant pattern is spread across the whole input.
-- **RNN.** One update is shared across **time**. It assumes the past can be summarised in a state updated left to right, and it struggles with distant dependencies and cannot be parallelised (this block's first half).
+- **RNN.** One update is shared across **time**. It assumes the past can be summarised in a state updated left to right, and it struggles with distant dependencies and cannot be parallelised (this session's first half).
 - **Self-attention.** The same projections $W_Q, W_K, W_V$ are applied at every position, and every pair of positions is scored with the same learned similarity. It assumes relevance can be computed between any two positions, regardless of distance, and it struggles on long sequences (quadratic cost) and needs order added back (previous slide).
 
 When you meet a new architecture in a paper, place it in this table by asking three questions. What does it share? What does it therefore assume? When would that assumption be wrong for your data?
@@ -671,7 +675,7 @@ The CNN row is not only about images. A one-dimensional convolution slides along
 :::
 
 ::: {.callout-note .go-deeper collapse="true" title="Go deeper: convolutions over time — 1-D kernels, causality, dilation"}
-The CNN row also applies to sequences: slide a 1-D kernel along time (or along a sentence) instead of across an image. With a kernel of size $k = 2p + 1$, implemented as cross-correlation like its 2-D cousin in block 05,
+The CNN row also applies to sequences: slide a 1-D kernel along time (or along a sentence) instead of across an image. With a kernel of size $k = 2p + 1$, implemented as cross-correlation like its 2-D cousin in S4,
 
 $$h_j = \sum_{m=-p}^{p} w_m\, x_{j+m}.$$
 
@@ -680,7 +684,7 @@ $h_2 = 2 \cdot 1 + 0 \cdot 3 + 1 \cdot 3 = 5$, $h_3 = 2 \cdot 3 + 0 + 0 = 6$, $h
 
 *Causal convolution.* The kernel above uses $x_{j+1}$, a **future** value. For forecasting that is leakage: the model looks ahead and the validation scores are unrealistically good. A causal kernel uses only the present and the past, $h_t = \sum_{m=0}^{k-1} w_m\, x_{t-m}$, implemented by left-padding with $k - 1$ zeros. Non-causal kernels are fine when the whole sequence is available (classifying a finished document).
 
-*Dilation.* A stack of ordinary size-$k$ kernels sees only $L(k-1) + 1$ steps after $L$ layers. A dilated kernel skips $d - 1$ inputs, $h_t = \sum_m w_m\, x_{t - d m}$; doubling $d$ each layer ($1, 2, 4, \ldots$) gives a receptive field $R = 1 + (k-1)(2^L - 1)$ — with $k = 2$ and $L = 10$, $R = 1024$ steps from ten small layers. This is the $O(\log_k n)$ path length in block 07's complexity table.
+*Dilation.* A stack of ordinary size-$k$ kernels sees only $L(k-1) + 1$ steps after $L$ layers. A dilated kernel skips $d - 1$ inputs, $h_t = \sum_m w_m\, x_{t - d m}$; doubling $d$ each layer ($1, 2, 4, \ldots$) gives a receptive field $R = 1 + (k-1)(2^L - 1)$ — with $k = 2$ and $L = 10$, $R = 1024$ steps from ten small layers. This is the $O(\log_k n)$ path length in S6's complexity table.
 
 *Against recurrence.* Every position is computed in parallel and the graph has fixed depth, so gradients are stable and training is fast; but the receptive field is fixed in advance, variable lengths need padding, and order is only local. **WaveNet** (2016, raw audio at 16 kHz) stacks dilated causal convolutions; **temporal convolutional networks** (TCNs) add residual connections, normalisation and dropout and are a strong, cheap forecasting baseline — see `extras/time-series-forecasting/index.html`.
 :::
@@ -690,18 +694,18 @@ $h_2 = 2 \cdot 1 + 0 \cdot 3 + 1 \cdot 3 = 5$, $h_3 = 2 \cdot 3 + 0 + 0 = 6$, $h
 
 - one **block** = self-attention (tokens exchange information) → position-wise MLP (each token alone), with residuals and normalisation
 - stack $N$ blocks: each layer is a kernel regression on top of the last
-- that is the body of every model in blocks 07 and 08 — BERT, GPT, ViT, the model behind the chat window
+- that is the body of every model in S6 — BERT, GPT, ViT, the model behind the chat window
 
-Block 07: multiple heads, positional encodings, the causal mask, and what "pretrained" means.
+S6: multiple heads, positional encodings, the causal mask, and what "pretrained" means.
 
 ::: {.explanation}
-This slide names the two ingredients of a transformer, so that the next block, which gives the full treatment, starts from familiar ground.
+This slide names the two ingredients of a transformer, so that the next session, which gives the full treatment, starts from familiar ground.
 
 - **One block** has two parts. First, self-attention (previous slides), in which tokens exchange information with each other. Then a **position-wise MLP**, a small feedforward network applied to each token separately, with the same weights for every token, which processes what each token has just gathered. Both parts are wrapped in **residual connections** and **normalisation** (a residual connection adds each part's input to its output; normalisation rescales each token's activations to a stable range), which keep a deep stack trainable.
 - **Stacking $N$ blocks.** The output of one block is the input of the next. Viewed as kernel regression, each layer is a kernel regression whose inputs are the outputs of the layer below, so later layers can relate tokens through increasingly abstract features.
 - **Every model in the rest of the workshop** has this body: BERT (which reads text), GPT (which generates it), ViT (which treats an image as a sequence of patches) and the models behind chat assistants.
 
-One limitation motivates the first item on the slide's last line. A single attention operation produces one set of weights per query, so it can only follow one pattern of relevance at a time. The fix is to run several attention operations in parallel, which is multi-head attention. That line lists what the next block adds: multiple heads, positional encodings, the causal mask, and what "pretrained" means.
+One limitation motivates the first item on the slide's last line. A single attention operation produces one set of weights per query, so it can only follow one pattern of relevance at a time. The fix is to run several attention operations in parallel, which is multi-head attention. That line lists what the next session adds: multiple heads, positional encodings, the causal mask, and what "pretrained" means.
 :::
 
 ## Live demo — `06_sequences-to-attention.ipynb` [notebook]{.tier .notebook}
@@ -710,17 +714,17 @@ One limitation motivates the first item on the slide's last line. A single atten
 
 What the notebook shows:
 
-1. a character-level RNN on a small text corpus: the four-line loop from block 03, unchanged; train for about two minutes, sample text from the prompt `"the "` at epoch 1 and at the end — gibberish becomes almost-words; `print` the shapes in and out of `nn.RNN` — `(batch, steps, features)` → one hidden state per step
+1. a character-level RNN on a small text corpus: the four-line loop from S2, unchanged; train for about two minutes, sample text from the prompt `"the "` at epoch 1 and at the end — gibberish becomes almost-words; `print` the shapes in and out of `nn.RNN` — `(batch, steps, features)` → one hidden state per step
 2. lengthen the training window from 16 to 128 characters: time per epoch grows in step, and the loss curve goes nowhere — sequential cost and vanishing gradient in one cell; swap in `nn.GRU`: the loss moves again, the epochs stay slow
 3. the attention translator (trained and cached on the notebook's first run) on a probe sentence pair; print the $\alpha$ matrix and plot it as a heatmap — near-diagonal with a jump at the verb
 4. the three-line scaled dot-product function from the fold, applied to the try-it vectors
 
 ::: {.explanation}
-The notebook runs the block's argument in code, in four steps.
+The notebook runs the session's argument in code, in four steps.
 
 1. **A character-level RNN.** The network reads text one character at a time (the notebook uses H. G. Wells's *The Time Machine*) and learns to predict the next character. The training loop is the same four-line loop as before (forward pass, loss, backward pass, update), which is the first point: only the model inside is new. Samples generated from the prompt `"the "` after the first epoch are gibberish with roughly the right letter frequencies, and by the end they contain real short words. Printing the shapes shows how PyTorch represents a sequence: a `(batch, steps, features)` tensor goes in, and one hidden state per step comes out.
 2. **Longer windows, then a GRU.** The training window is how many characters the model reads per example. Raising it from 16 to 128 while keeping the same number of windows per epoch means each epoch processes eight times as many characters, and the 128 steps of each window cannot run in parallel across time, so the epoch takes several times longer (close to eight times on a CPU, less on a GPU, which parallelises across the batch but not across time). Per second of training the longer window is no better, because the gradient from far-back characters vanishes. Both failures of recurrence, sequential cost and the vanishing gradient, appear in one experiment. Swapping `nn.RNN` for `nn.GRU` is a one-word change. The loss improves again because gating rescues the gradient, but each epoch is as slow as before, because gating does not remove the sequential chain.
-3. **The attention translator.** A small French–English encoder–decoder with attention. Its weight matrix $\alpha$ for a test sentence is printed and drawn as a heatmap, which is the real counterpart of the constructed German–English heatmap earlier in the block.
+3. **The attention translator.** A small French–English encoder–decoder with attention. Its weight matrix $\alpha$ for a test sentence is printed and drawn as a heatmap, which is the real counterpart of the constructed German–English heatmap earlier in the session.
 4. **Attention in three lines.** The three-line scaled dot-product function, applied to the vectors from the try-it below, so that you can check your hand calculation.
 :::
 
@@ -756,16 +760,16 @@ In a real model you would not write the vectors by hand. The projections $W_Q$ a
 
 ## Where this sits
 
-- **Block 07 is this block's last three slides, taken seriously:** multi-head attention, positional encodings to restore the order we just discarded, the causal mask that turns self-attention into a language model, and the encoder/decoder split (BERT vs GPT) that is the encoder–decoder idea with the recurrence removed.
-- **Blocks 08 and 09 inherit the costs:** quadratic length is why context windows and chunking exist (RAG, block 08); "attention is not explanation" is a block-09 argument; and the small-time-series case where a GRU is still the right tool is on block 09's *when not to use DL* list.
+- **S6 expands this session's last three slides:** multi-head attention, positional encodings to restore the order we just discarded, the causal mask that turns self-attention into a language model, and the encoder/decoder split (BERT vs GPT) that is the encoder–decoder idea with the recurrence removed.
+- **S6 and S7 inherit the costs:** quadratic length is why context windows and chunking exist (RAG, S6); "attention is not explanation" is an S7 argument; and the small-time-series case where a GRU is still the right tool is on S7's *when not to use DL* list.
 
-**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (sequence tasks; hand-made features; the Elman RNN; BPTT; the decoder and teacher forcing; Bahdanau; learnable bandwidth; √d; 1-D, causal and dilated convolutions); notebook `labs/02_day-2/06_sequences-to-attention.ipynb` (char-RNN, sequence shapes, RNN vs GRU, the attention heatmap, the three-line attention function); self-study labs `lab-series/lab-06_rnn-foundations.ipynb`, `lab-07_lstm-gru.ipynb`, `lab-08_seq2seq-attention.ipynb`; companion notes W6 §1–§5 (sequence tasks, features, RNNs, BPTT), §8–§10 (CNNs for sequences, TCNs, attention introduced) and W8 §1, §3–§4 (encoder–decoder, QKV and kernel-regression view, Bahdanau); handouts `extras/rnn-lstm-gru/`, `extras/seq2seq-attention/`, `extras/time-series-forecasting/`, `extras/text-as-data/`. Further reading: `readings/02_day-2/READINGS.md#06`.
+**Go deeper** [depth]{.tier .depth}: the fold-outs in this session (sequence tasks; hand-made features; the Elman RNN; BPTT; the decoder and teacher forcing; Bahdanau; learnable bandwidth; √d; 1-D, causal and dilated convolutions); notebook `labs/02_day-2/06_sequences-to-attention.ipynb` (char-RNN, sequence shapes, RNN vs GRU, the attention heatmap, the three-line attention function); self-study labs `lab-series/lab-06_rnn-foundations.ipynb`, `lab-07_lstm-gru.ipynb`, `lab-08_seq2seq-attention.ipynb`; companion notes W6 §1–§5 (sequence tasks, features, RNNs, BPTT), §8–§10 (CNNs for sequences, TCNs, attention introduced) and W8 §1, §3–§4 (encoder–decoder, QKV and kernel-regression view, Bahdanau); handouts `extras/rnn-lstm-gru/`, `extras/seq2seq-attention/`, `extras/time-series-forecasting/`, `extras/text-as-data/`. Further reading: `readings/02_day-2/READINGS.md#06`.
 
 ::: {.explanation}
 Two sequence architectures are now on the map. Recurrence is the one that lost, and attention, a formula you can write from memory, is the one that won.
 
-- **Block 07** takes the last few slides of this block and builds the full model: multi-head attention, positional encodings to restore the order self-attention ignores, the causal mask that turns self-attention into a language model, and the encoder/decoder split behind BERT and GPT.
-- **Blocks 08 and 09** deal with the costs identified here. Quadratic cost in length is why context windows and retrieval (RAG, block 08) exist. Reading attention weights as explanations is the trap block 09 addresses. Small time-series problems where a GRU is still the right tool appear on block 09's list of when not to use Deep Learning.
+- **S6** takes the last few slides of this session and builds the full model: multi-head attention, positional encodings to restore the order self-attention ignores, the causal mask that turns self-attention into a language model, and the encoder/decoder split behind BERT and GPT.
+- **S6 and S7** deal with the costs identified here. Quadratic cost in length is why context windows and retrieval (RAG, S6) exist. Reading attention weights as explanations is the trap S7 addresses. Small time-series problems where a GRU is still the right tool appear on S7's list of when not to use Deep Learning.
 
-The *Go deeper* paragraph collects everything in this block for self-study: the folds, the notebook, the self-study labs, the companion notes and the handouts.
+The *Go deeper* paragraph collects everything in this session for self-study: the folds, the notebook, the self-study labs, the companion notes and the handouts.
 :::
