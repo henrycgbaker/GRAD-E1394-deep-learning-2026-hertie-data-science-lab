@@ -129,7 +129,7 @@
 - What a vision thesis could look like
 - The same model, the other way round
 - Not in this workshop: detection and segmentation
-- Live demo — `05_cnns-and-vision.ipynb` [notebook]
+- The second half: transfer learning, end to end — `day-1-transfer-learning.ipynb` [notebook] (no slides; own-time practice in `05_cnns-and-vision.ipynb`)
 - Try it [workshop]
 - Where this sits
 
