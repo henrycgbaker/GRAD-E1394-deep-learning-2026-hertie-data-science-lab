@@ -573,10 +573,13 @@ def main() -> None:
     a = ap.parse_args()
     conv = Converter(load_images(a.image_map, a.tab), a.rel, a.anchor)
     text = conv.convert(a.export.read_text().splitlines(), a.drop_title)
-    a.out.write_text(text)
+    changed = not a.out.exists() or a.out.read_text() != text
+    if changed:  # leave an unchanged file alone, so its timestamp and the render caches stay valid
+        a.out.write_text(text)
     for w in conv.warnings:
         print(f"[{a.tab}] {w}")
-    print(f"[{a.tab}] wrote {a.out} ({len(conv.used)}/{len(conv.images)} images used)")
+    state = "wrote" if changed else "unchanged"
+    print(f"[{a.tab}] {state} {a.out} ({len(conv.used)}/{len(conv.images)} images used)")
 
 
 if __name__ == "__main__":
