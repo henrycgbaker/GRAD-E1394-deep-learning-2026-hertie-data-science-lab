@@ -1,12 +1,13 @@
 # Deep Learning Workshop 2026 — build pipeline.
 #
 #   sources (edit these)                  build (never edit)
-#   lectures/*/slides.qmd + NN_*.qmd  ->   _site/lectures/*/slides.html, handout.html
+#   lectures/*/slides.qmd + NN_*.qmd  ->   _site/lectures/*/slides.html, handout.html (+ .pdf of each)
 #   extras/*/index.qmd                ->   _site/extras/*/index.html
 #   labs/, lab-series/ (*.ipynb)      ->   _site/labs/…, _site/lab-series/… (read-only pages)
-#   tools/figures/fig_*.py            ->   assets/figures/*.svg (committed; diagrams are hand-drawn SVGs)
+#   tools/figures/fig_*.py            ->   assets/figures/*.svg (committed; a figure a fig_*.py writes is regenerated, the rest are hand-drawn SVGs)
 #
-# Everything rendered goes to _site/ (git-ignored). Requires Quarto (brew install quarto) and uv.
+# Everything rendered goes to _site/ (git-ignored). Requires Quarto (brew install quarto) and uv;
+# the PDFs (tools/render_pdfs.sh, run by Quarto after every render) also need Google Chrome.
 #
 #   make            render the whole site into _site/
 #   make open       open the rendered site in the browser
@@ -34,7 +35,7 @@ open:
 	open _site/index.html 2>/dev/null || xdg-open _site/index.html
 
 preview:
-	$(QUARTO) preview
+	RENDER_PDFS=0 $(QUARTO) preview   # no PDF printing on every save
 
 slides:
 	$(QUARTO) render lectures/01_day-1-foundations/slides.qmd

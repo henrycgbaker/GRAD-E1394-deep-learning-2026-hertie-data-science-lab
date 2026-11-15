@@ -1,22 +1,19 @@
-# 07 · Transformers {#sec-07}
+# S6 · Transformers & LLMs {#sec-07}
+
+# Transformers
 
 ## Where we are on the map
 <!-- Point at the map; frame as assembly. -->
 
-::: {.map}
-[01 Orientation]{.node .done} [02 Recap]{.node .done} [03 Training loop]{.node .done .core} [04 Making it work]{.node .done .core} [05 CNNs & vision]{.node .done}
-[06 Sequences → attention]{.node .done} [**07 Transformers**]{.node .here .core} [08 LLMs in practice]{.node} [09 DL for your thesis]{.node}
-:::
-
-Block 06 ended with one operation: attention. This block builds the **one architecture** you will meet in every 2026 thesis out of it — and nothing else.
+S5 ended with one operation: attention. This session builds the **one architecture** you will meet in every 2026 thesis out of it — and nothing else.
 
 ::: {.explanation}
-Everything before this on the map is done; this is the third *core* block, alongside the training loop and the fixes that make it work. It introduces almost nothing new: the training loop, residual connections and normalisation, the idea that an architecture is a bet about the data, and attention are bolted together in one particular way and scaled up. If you can draw the transformer block and say what each arrow does, you can read the model card of any model a thesis is likely to use. The remaining blocks are about using such models well.
+Everything before this on the map is done; this is the *last core session*, alongside the training loop and the fixes that make it work. It introduces almost nothing new: the training loop, residual connections and normalisation, the idea that an architecture is a bet about the data, and attention are bolted together in one particular way and scaled up. If you can draw the transformer block and say what each arrow does, you can read the model card of any model a thesis is likely to use. The remaining parts are about using such models well.
 :::
 
 ## Learning objectives
 
-By the end of this block you can:
+By the end of this part you can:
 
 - trace a sentence from text → token ids → vectors → contextual vectors → prediction
 - draw the transformer block and say what each of its four pieces is for
@@ -26,7 +23,7 @@ By the end of this block you can:
 [workshop]{.tier .workshop} the architecture as a mental model · [notebook]{.tier .notebook} `07_transformers.ipynb` · [depth]{.tier .depth} the full equations and counts, folded below
 
 ::: {.explanation}
-The four objectives follow the order of the block.
+The four objectives follow the order of this part.
 
 - **Tracing a sentence** means being able to say what the data looks like at each stage: a string, a list of integers, a matrix of vectors with one row per token, the same matrix after the tokens have exchanged information, and finally a prediction.
 - **Drawing the block** is the central skill. Its four pieces are attention, a per-token MLP, and the two "add & norm" steps that wrap them.
@@ -50,7 +47,7 @@ A transformer language model is four familiar things in a row:
 
 ![The four steps of a transformer language model: text is tokenised into ids, each id is embedded as one row of an $n \times d$ matrix, $N$ identical blocks refine that matrix, and a head turns it into a class or the next token. Only step 3 is new.](../../assets/figures/07-pipeline.svg){fig-alt="Left to right: the text The minister resigned; arrow 1 tokenise; a column of ids 101, 1996, 2704, 8976, 102 ([CLS] the minister resigned [SEP]); arrow 2 embed; a 5 by 8 grid labelled n by d matrix, one row per token; arrow 3 body; a stack of red boxes labelled transformer block, times N, n by d in and n by d out; arrow 4 head; a box labelled linear plus softmax, giving a class or the next token." width="88%" .nostretch}
 
-Trained end-to-end with the loop from block 03. The Machine Learning course called this *input head → body → output head*; the only new part is the body.
+Trained end-to-end with the loop from S2. The Machine Learning course called this *input head → body → output head*; the only new part is the body.
 
 ::: {.explanation}
 A language model built on transformers is a pipeline of four steps, and three of them are things you have built before.
@@ -59,14 +56,14 @@ A language model built on transformers is a pipeline of four steps, and three of
 
 - **Tokenise.** Text is cut into pieces called *tokens*, and each piece is replaced by its integer id in a fixed vocabulary of size $V$. In the figure, "The minister resigned" becomes `[CLS] the minister resigned [SEP]` and then the ids 101, 1996, 2704, 8976, 102. `[CLS]` and `[SEP]` are special tokens that BERT adds at the start and end of every input.
 - **Embed.** Each id picks one row of a learned matrix $E$ with $V$ rows and $d$ columns, so each token becomes a vector of $d$ numbers. Stacking the $n$ token vectors of a sentence gives the $n \times d$ matrix in the figure: one row per token, one column per feature. This is a lookup table, which is the same as a linear layer.
-- **Body.** $N$ copies of the *transformer block*, one after another. Each takes an $n \times d$ matrix and returns another $n \times d$ matrix in which every row has been updated using information from the other rows. Because input and output have the same shape, the blocks can be stacked as deep as you like. This is the only genuinely new part, and most of the block is about it.
+- **Body.** $N$ copies of the *transformer block*, one after another. Each takes an $n \times d$ matrix and returns another $n \times d$ matrix in which every row has been updated using information from the other rows. Because input and output have the same shape, the blocks can be stacked as deep as you like. This is the only genuinely new part, and most of this part is about it.
 - **Head.** A final linear layer, usually followed by a softmax, turns the vectors into the output you want: a class for the whole text (positive/negative, a policy area) or a probability distribution over the next token.
 
 #### Why this framing helps
 
 The whole pipeline is trained end-to-end with the same four-line training loop as any network: forward pass, cross-entropy loss, backward pass, optimiser step. The Machine Learning course used the same picture under the name *input head → body → output head*, so the only thing you need to add to what you know is what happens inside the body.
 
-When a model card or a paper feels overwhelming, sort each component it mentions into one of these four boxes. A "new tokeniser" is box 1, "rotary position embeddings" is box 2/3, "grouped-query attention" is box 3, "a classification head" is box 4. The rest of the block walks through the boxes in order, then how the model is trained, then how large it gets.
+When a model card or a paper feels overwhelming, sort each component it mentions into one of these four boxes. A "new tokeniser" is box 1, "rotary position embeddings" is box 2/3, "grouped-query attention" is box 3, "a classification head" is box 4. The rest of this part walks through the boxes in order, then how the model is trained, then how large it gets.
 :::
 
 ## Step 1 — text becomes token ids
@@ -180,10 +177,10 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 *CBOW* reverses the task: average the context vectors, $\bar{v} = \frac{1}{2m}\sum_{j \ne 0} v_{w_{t+j}}$, and predict the centre word with $\mathrm{softmax}(u^\top \bar{v})$. It trains faster and suits smaller corpora; skip-gram is better for rare words. In both, the embedding is the **input-side** matrix $W \in \mathbb{R}^{V \times N}$ (one row per word); the output matrix $W'$ is usually discarded. *GloVe* (Pennington et al. 2014) instead fits global co-occurrence counts $X_{ij}$ with a weighted least-squares loss $\sum_{ij} f(X_{ij})\,(u_j^\top v_i + b_i + c_j - \log X_{ij})^2$; centre and context vectors play symmetric roles and are summed at the end.
 
-*Static versus contextual.* word2vec and GloVe give **one** vector per word type, so "bank" has the same vector next to "river" and "loan"; the transformer's step 3 makes the vector depend on the sentence. The block notebook (§7.1) projects BERT's own embedding rows to 2-D with PCA and plots labelled words.
+*Static versus contextual.* word2vec and GloVe give **one** vector per word type, so "bank" has the same vector next to "river" and "loan"; the transformer's step 3 makes the vector depend on the sentence. The session notebook (§7.1) projects BERT's own embedding rows to 2-D with PCA and plots labelled words.
 :::
 
-## Step 3, ingredient one — self-attention, from block 06
+## Step 3, ingredient one — self-attention, from S5
 <!-- One minute; recap only. -->
 
 Every token asks "which other tokens matter to me?" and becomes a weighted blend of their values.
@@ -199,7 +196,7 @@ $$\text{SelfAttn}(X) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V,
 :::
 
 ::: {.explanation}
-This slide is a reminder of the previous block. There you met attention as a weighted average: a query is compared with every key, the similarities are turned into weights that sum to one by a softmax, and the output is the weighted average of the values. *Self*-attention is the case where queries, keys and values all come from the same sequence.
+This slide is a reminder of the previous session. There you met attention as a weighted average: a query is compared with every key, the similarities are turned into weights that sum to one by a softmax, and the output is the weighted average of the values. *Self*-attention is the case where queries, keys and values all come from the same sequence.
 
 #### Reading the formula
 
@@ -212,7 +209,7 @@ This slide is a reminder of the previous block. There you met attention as a wei
 
 The first bullet: every pair of tokens is scored at once, with no step-by-step recurrence, so a word at position 2 and a word at position 200 interact directly in one operation. That is the main advantage over an RNN, which passes information along one step at a time.
 
-The second bullet is the point this block builds on. The output has the same shape as the input, $n \times d$, so attention can be applied again to its own output, layer after layer. And each output row is now *contextual*: the vector for "bank" is a blend that depends on its neighbours, so "bank" next to "river" and "bank" next to "loan" end up with different vectors. This is exactly what word2vec's one-vector-per-word could not do, and it is why transformer representations work better on almost every downstream task.
+The second bullet is the point this session builds on. The output has the same shape as the input, $n \times d$, so attention can be applied again to its own output, layer after layer. And each output row is now *contextual*: the vector for "bank" is a blend that depends on its neighbours, so "bank" next to "river" and "bank" next to "loan" end up with different vectors. This is exactly what word2vec's one-vector-per-word could not do, and it is why transformer representations work better on almost every downstream task.
 
 The third bullet says what training adjusts. The softmax and the averaging have no parameters; only $W^Q$ and $W^K$ (which decide *what to compare*) and $W^V$ (which decides *what to pass on*) are learned.
 :::
@@ -247,7 +244,7 @@ Attention **mixes across tokens**. The MLP **transforms each token**. Residuals 
 ::::
 
 ::: {.explanation}
-This is the one diagram in the block worth being able to draw from memory. Everything else in the block either feeds it, varies it, or scales it.
+This is the one diagram in this session worth being able to draw from memory. Everything else in this session either feeds it, varies it, or scales it.
 
 #### Two sub-layers, wrapped the same way
 
@@ -276,8 +273,8 @@ Because the block maps $n \times d$ to $n \times d$, the "$\times N$" bracket in
 |---|---|---|
 | multi-head attention | tokens | context: which tokens inform which |
 | position-wise MLP | features, one token at a time | non-linearity and capacity — about ⅔ of the parameters |
-| residual $x + f(x)$ | — | a gradient highway; each layer learns a *refinement* (block 04) |
-| layer norm | features of one token | keeps activation scale stable at depth (block 04's batch norm, per token) |
+| residual $x + f(x)$ | — | a gradient highway; each layer learns a *refinement* (S3) |
+| layer norm | features of one token | keeps activation scale stable at depth (S3's batch norm, per token) |
 
 Without the MLP, a stack of attentions is a stack of weighted averages — linear in $V$. Without the residuals, 96 layers do not train.
 
@@ -567,7 +564,7 @@ hide 15% of tokens; cross-entropy on the hidden ones only; the model may look bo
 ::::
 :::::
 
-Same loop as block 03: forward, cross-entropy, backward, Adam. Only the model and the data are new.
+Same loop as S2: forward, cross-entropy, backward, Adam. Only the model and the data are new.
 
 ::: {.explanation}
 Training a model on hundreds of billions of words would be impossible if every word needed a human label. The trick is that the text supplies its own labels: hide part of it, and ask the model to predict the hidden part. This is *self-supervision*, and it is what the slide's title means: the label is the data.
@@ -624,7 +621,7 @@ This *generation-time* temperature is a sampling knob; it is not the calibration
 | decoder-only | left context only | next token | generation, instruction following, zero/few-shot anything | GPT, Llama, Mistral, Claude |
 | encoder–decoder | input both ways; output left-only | denoising / span-filling | translation, summarisation, speech → text | T5, BART, Whisper |
 
-For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.** Block 08 is about the second row.
+For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.** The second half of this session is about the second row.
 
 ::: {.explanation}
 This table turns the encoder/decoder distinction into a decision aid, and it is best read by the "Use it for" column.
@@ -762,10 +759,10 @@ A frontier model is trained once, on trillions of tokens, over weeks on thousand
 So the workflow for *every* applied project is two-stage:
 
 1. [Pretrain]{.emph} — someone else, self-supervised, on the internet → a checkpoint that already knows the language
-2. [Adapt]{.emph} — you, on your data: fine-tune, fine-tune a few parameters (LoRA), prompt, or retrieve-and-prompt (RAG) — **block 08**
+2. [Adapt]{.emph} — you, on your data: fine-tune, fine-tune a few parameters (LoRA), prompt, or retrieve-and-prompt (RAG) — **later in this session**
 
 ::: {.callout-important}
-You will not train a transformer. You will choose one and adapt it. The skill is choosing well and adapting cheaply — and that is the same transfer-learning move as block 05's pretrained ResNet.
+You will not train a transformer. You will choose one and adapt it. The skill is choosing well and adapting cheaply — and that is the same transfer-learning move as S4's pretrained ResNet.
 :::
 
 ::: {.explanation}
@@ -805,7 +802,7 @@ Transformers are unusually sensitive to the learning rate: a value that is fine 
 Cut a $224 \times 224$ image into $16 \times 16$ patches → 196 patches → flatten each → linear layer → 196 vectors of size $d$. Add a `[CLS]` token and position embeddings. **Then run the identical encoder.**
 
 - no convolution, no pooling, no locality built in — locality must be *learned*
-- tens of millions of pretraining images: beats ResNets; few images: a CNN still wins (block 05)
+- tens of millions of pretraining images: beats ResNets; few images: a CNN still wins (S4)
 - the point: **the same block works on pixels, audio, proteins, time series** — tokenise, then transform
 
 ::: {.explanation}
@@ -845,7 +842,7 @@ Open a trained BERT and look at its 144 heads (12 layers × 12):
 Attention weights look like an explanation: *the model flagged this paragraph as climate-risk disclosure because it attended to "flood".*
 
 ::: {.fragment}
-They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis (block 09 has the tools that are).
+They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis (S7 has the tools that are).
 :::
 
 ::: {.explanation}
@@ -868,7 +865,7 @@ It is tempting to read an attention map as the reason for a prediction: the clas
 - Attention weights say where information was *gathered from*, not how much it affected the output. A token can receive a large weight while its value vector contributes little.
 - Different attention patterns can produce the same prediction, and similar patterns different predictions, so the weights are not a unique account of why the model decided.
 
-So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. Block 09 covers methods that do support such claims, such as ablations, input attributions and behavioural tests.
+So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. S7 covers methods that do support such claims, such as ablations, input attributions and behavioural tests.
 :::
 
 ## Three thesis problems, mapped
@@ -887,7 +884,7 @@ Each row applies the family table to a realistic social-science thesis. Read acr
 
 - **Manifesto sentences into 7 policy areas.** There are 3,000 hand-coded sentences and a fixed set of seven categories, so this is a classification problem with labels: an encoder. Party manifestos come in many languages, so a *multilingual* BERT, with a new 7-way classification head, is fine-tuned on the coded sentences and then labels the remaining 37,000.
 - **Open-ended survey answers into themes.** There are no labels and not even a codebook yet, so there is nothing to fine-tune on: a decoder. You prompt an instruction-following LLM to propose themes and then assign answers to them, and you check a hand-coded sample, because the model's coding is a measurement whose accuracy you must establish. A few years ago this was not a cheap option.
-- **Climate-risk disclosure in annual reports.** There are 1,500 labelled paragraphs, and a domain encoder already exists for this kind of text: fine-tune ClimateBERT to label paragraphs. The last step, *aggregate per firm*, is where the social science comes in. The model produces paragraph labels, but the research question is about firms and years, so you combine the labels into a firm-level measure, and the model's errors carry through into that measure. That is where block 09's discussion of measurement error begins.
+- **Climate-risk disclosure in annual reports.** There are 1,500 labelled paragraphs, and a domain encoder already exists for this kind of text: fine-tune ClimateBERT to label paragraphs. The last step, *aggregate per firm*, is where the social science comes in. The model produces paragraph labels, but the research question is about firms and years, so you combine the labels into a firm-level measure, and the model's errors carry through into that measure. That is where S7's discussion of measurement error begins.
 
 The sentence under the table is the general lesson: all three start by downloading a pretrained checkpoint, and none involves training a transformer block from scratch. What differs is whether you have labels, and therefore whether you fine-tune an encoder or prompt a decoder.
 :::
@@ -928,7 +925,7 @@ For each thesis task, pick **encoder**, **decoder**, **encoder–decoder**, or *
 :::
 
 ::: {.fragment}
-*Answers:* 1 encoder (labels, fixed classes, fine-tune). 2 encoder–decoder or a decoder LLM (input ≠ output sequence; both work today). 3 **not a transformer problem** — tabular, $n = 900$: gradient boosting (block 09). 4 decoder (no labels; prompt, then validate a sample). 5 encoder (ClimateBERT-style fine-tune). 6 decoder (generation).
+*Answers:* 1 encoder (labels, fixed classes, fine-tune). 2 encoder–decoder or a decoder LLM (input ≠ output sequence; both work today). 3 **not a transformer problem** — tabular, $n = 900$: gradient boosting (S7). 4 decoder (no labels; prompt, then validate a sample). 5 encoder (ClimateBERT-style fine-tune). 6 decoder (generation).
 :::
 
 ::: {.explanation}
@@ -938,7 +935,7 @@ Why each answer is right:
 
 - **1. Bundestag speeches by topic.** 4,000 labels and a fixed set of topics: a classification problem with enough labels to fine-tune an encoder (a German or multilingual one).
 - **2. Summarising impact assessments.** The input is a long document and the output a new, different piece of text, the classic encoder–decoder setting. A decoder LLM, given the report in its prompt, does the job just as well today, so both answers are defensible, and the disagreement shows how decoder-only models have absorbed most tasks that once needed an encoder–decoder. Check that each report fits in the model's context length, or split it.
-- **3. Municipal overspending.** This is the trap and the most important item. The data are 900 rows of 15 numeric budget variables: a table, not text or a sequence. There are no tokens for attention to relate, and 900 examples are far too few for a large neural network. Gradient boosting, from the Machine Learning course, is the right tool; block 09 makes the case in general.
+- **3. Municipal overspending.** This is the trap and the most important item. The data are 900 rows of 15 numeric budget variables: a table, not text or a sequence. There are no tokens for attention to relate, and 900 examples are far too few for a large neural network. Gradient boosting, from the Machine Learning course, is the right tool; S7 makes the case in general.
 - **4. Open-ended responses about AI.** No labels yet and themes still to be discovered: prompt a decoder to propose and apply themes, then validate on a hand-coded sample, as in the survey-answers example earlier.
 - **5. Climate-risk paragraphs.** 1,500 labels and a fixed yes/no category, with a domain encoder available: fine-tune it, as in the climate-disclosure example earlier.
 - **6. Synthetic complaints.** The output is new text, so this is generation: a decoder.
@@ -949,16 +946,16 @@ The pattern to take away: decide from what labels you have and what kind of outp
 ## Where this sits
 <!-- Close on the map. -->
 
-- **Block 08 takes the chosen checkpoint and adapts it.** Fine-tuning, LoRA, prompting and RAG are all ways of changing — or not changing — the parameters of the block you just drew; the training loop is block 03's, with most of $\theta$ frozen.
-- **Block 09 returns to two things said here:** attention is not explanation (what is), and item 3 of the try-it (when not to use any of this).
+- **The second half of this session takes the chosen checkpoint and adapts it.** Fine-tuning, LoRA, prompting and RAG are all ways of changing — or not changing — the parameters of the block you just drew; the training loop is S2's, with most of $\theta$ frozen.
+- **S7 returns to two things said here:** attention is not explanation (what is), and item 3 of the try-it (when not to use any of this).
 
-**Go deeper** [depth]{.tier .depth}: the fold-outs in this block (BPE; what a tokeniser returns; the embedding matrix; word2vec and GloVe; the MLP, layer norm and parameter count; the multi-head equations and $\sqrt{d_k}$; sinusoidal encodings; the causal mask and cross-attention; an encoder classifier end to end; masking, perplexity and generation; the BERT family and T5; GPT-2's parameter budget; complexity and FlashAttention; the training recipe; ViT, CLIP and AlphaFold); notebook `labs/02_day-2/07_transformers.ipynb` (tokenisers; a BERT's heads; parameter counting; a from-scratch block with ablations; a small fine-tune); self-study lab `lab-series/lab-09_transformers.ipynb`; handout `extras/text-as-data/` (classical preprocessing, bag of words, tf-idf); companion notes W7 (text as data and preprocessing, word embeddings, self-attention and the transformer architecture) and W8 (multi-head attention, positional encoding, encoder and decoder variants, BERT, the vision transformer, computational considerations), plus W9 §1 on sampling temperature. Further reading: `readings/02_day-2/READINGS.md#07`.
+**Go deeper** [depth]{.tier .depth}: the fold-outs in this session (BPE; what a tokeniser returns; the embedding matrix; word2vec and GloVe; the MLP, layer norm and parameter count; the multi-head equations and $\sqrt{d_k}$; sinusoidal encodings; the causal mask and cross-attention; an encoder classifier end to end; masking, perplexity and generation; the BERT family and T5; GPT-2's parameter budget; complexity and FlashAttention; the training recipe; ViT, CLIP and AlphaFold); notebook `labs/02_day-2/07_transformers.ipynb` (tokenisers; a BERT's heads; parameter counting; a from-scratch block with ablations; a small fine-tune); self-study lab `lab-series/lab-09_transformers.ipynb`; handout `extras/text-as-data/` (classical preprocessing, bag of words, tf-idf); companion notes W7 (text as data and preprocessing, word embeddings, self-attention and the transformer architecture) and W8 (multi-head attention, positional encoding, encoder and decoder variants, BERT, the vision transformer, computational considerations), plus W9 §1 on sampling temperature. Further reading: `readings/02_day-2/READINGS.md#07`.
 
 ::: {.explanation}
-With this block the core of the workshop is complete: the training loop, the fixes that make it work, the inductive biases, and the one architecture that dominates current practice. What follows is about practice.
+With this part the core of the workshop is complete: the training loop, the fixes that make it work, the inductive biases, and the one architecture that dominates current practice. What follows is about practice.
 
-- **Block 08** starts from a checkpoint chosen with this block's family table. Fine-tuning, LoRA, prompting and RAG differ in how many of the block's parameters they change: all of them, a small added set while the rest stay *frozen* (fixed), or none at all. When parameters are trained, it is still the same training loop.
-- **Block 09** picks up two loose ends: what counts as evidence about a model's reasoning, given that attention maps do not, and when not to use Deep Learning at all (try-it item 3).
+- **The second half of this session** starts from a checkpoint chosen with this part's family table. Fine-tuning, LoRA, prompting and RAG differ in how many of the block's parameters they change: all of them, a small added set while the rest stay *frozen* (fixed), or none at all. When parameters are trained, it is still the same training loop.
+- **S7** picks up two loose ends: what counts as evidence about a model's reasoning, given that attention maps do not, and when not to use Deep Learning at all (try-it item 3).
 
 The *Go deeper* line lists the folds, notebook, self-study lab, text-as-data handout, companion-note sections and readings. If two things stick, make them the drawing of the block and the triangle of minus-infinities that separates encoders from decoders.
 :::

@@ -31,6 +31,6 @@ make open       # open _site/index.html
 make preview    # live preview while editing
 ```
 
-`_site/` then contains the landing page, both decks (`lectures/*/slides.html`, self-contained) and handouts (`lectures/*/handout.html`), every extras handout, read-only pages of every notebook, the readings and the syllabus. `make help` lists the other targets (`figures`, `check`, `test`, `test-online`, `clean`).
+`_site/` then contains the landing page, both decks (`lectures/*/slides.html`, self-contained) and handouts (`lectures/*/handout.html`), a PDF of each (`slides.pdf`, `handout.pdf`; rebuilt after every render by `tools/render_pdfs.sh`, needs Google Chrome), every extras handout, read-only pages of every notebook, the readings and the syllabus. `make help` lists the other targets (`figures`, `check`, `test`, `test-online`, `clean`).
 
 Delivery to students goes through the toolkit; pointing its publishing step at `_site/` is still to be wired (see the design brief, §5).
