@@ -6,13 +6,19 @@ Doc conventions understood:
   #  heading            section divider slide
   ## heading            slide
   ---                   slide break (an untitled slide when no heading follows)
-  <!-- click through --> everything after it, up to the next marker, appears on the next click
+  <!-- click through --> everything after it, up to the next marker, appears on the next click;
+                        between two pictures (or when it says "replace") the new picture replaces
+                        the old one; "below" keeps both
   ### Explanation       speaker notes in the deck, textbook prose in the handout (.explanation div)
   ### Go deeper: x      handout-only fold (.go-deeper callout)
   [NB box: ...], [TL;DR box: ...], [Vocab box: ...], [box: ...]   callouts (may span lines)
   [image: alt]          picture, resolved in document order through the image map
   [caption: x] / [Caption:] x    caption of the picture before it
   [embedded content: x] chart widget, resolved through WIDGETS below
+  ~~struck through~~    dropped
+An interactive "Explore" slide follows the slides named in WIDGET_SLIDES. A slide break that would
+leave a slide with nothing to show is dropped, and what is left of the doc's markup on a slide
+(stray *, picture syntax, click markers) is reported as a "lint" warning.
 Other <!-- comments --> pass through untouched (invisible). [here], [write this up] become comments.
 """
 
@@ -29,6 +35,15 @@ WIDGETS = {
     "Why the negative log": "assets/figures/d1-s3-neglog-3-zoom.png",
 }
 
+# slide title (pattern) -> interactive fragment in assets/widgets/, title of the "Explore" slide after it
+WIDGET_SLIDES = [
+    (r"Which squish\? 2 activations", "neuron.html", "one neuron"),
+    (r"Cross entropy: plotting model surprise", "cross-entropy.html", "the surprise meter"),
+    (r"A small step downhill", "gradient-descent.html", "the learning rate"),
+    (r"The output is a map of where the pattern is", "convolution.html", "a convolution"),
+]
+ROOT = Path(__file__).resolve().parents[2]
+
 BOX_TITLES = {
     "nb": ("callout-note", "NB"),
     "vocab": ("callout-note", "Vocabulary"),
@@ -38,15 +53,50 @@ BOX_TITLES = {
     "": ("callout-note", None),
 }
 
-CLICK_RE = re.compile(r"^<-*!?-*\s*cli+ck[^>]*-->\s*$", re.I)
-INLINE_CLICK_RE = re.compile(r"(\\?<-*!?-*\s*cli+ck[^>]*-->)", re.I)
+# "<!-- click ... -->"; the doc's autocorrect sometimes turns the opening "<--" into an arrow
+CLICK_RE = re.compile(r"^(?:<-*!?-*|←)\s*cli+ck[^>]*-->\s*$", re.I)
+INLINE_CLICK_RE = re.compile(r"(\\?(?:<-*!?-*|←)\s*cli+ck[^>]*-->)", re.I)
 SKIP_CLICK_RE = re.compile(r"will likely skip", re.I)
 BOX_OPEN_RE = re.compile(
-    r"^\*?\[\s*(?:\*\*)?(?P<kind>NB|Vocab|TL;DR|caveat|Go-deeper)?\s*(?:box|Box)?(?:\*\*)?\s*:(?:\*\*)?\s*(?P<empty>\])?\*?\s*(?P<rest>.*)$",
+    r"^\*{0,2}\[\s*(?:\*\*)?(?P<kind>NB|Vocab|TL;DR|caveat|Go-deeper)?\s*(?:box|Box)?(?:\*\*)?\s*:(?:\*\*)?\s*(?:(?P<empty>\])\*?)?\s*(?P<rest>.*)$",
     re.I,
 )
 IMAGE_RE = re.compile(r"\[image: (.*?)\]")
-CAPTION_RE = re.compile(r"^\*?\[[Cc]aption:\s*(.*?)[\]}]\*?\s*(.*)$")
+CAPTION_RE = re.compile(r"^(\*?)\[caption:\s*(.*)$", re.I)
+CODE_OR_MATH = r"`[^`]*`|\$[^$]+\$"
+
+
+def caption_text(m: re.Match) -> str:
+    """The caption in "[caption: x]", "[caption:] x", "[caption:} x" or one never closed: the bracket
+    that closes the marker is the one that pairs with its opening (captions hold links and maths)."""
+    rest, depth = m.group(2).strip(), 1
+    for k, c in enumerate(rest):
+        depth += (c == "[") - (c == "]")
+        if depth == 0:
+            rest = rest[:k] + " " + rest[k + 1 :]
+            break
+    else:
+        rest = rest.removeprefix("}")
+    rest = rest.strip()
+    if m.group(1) and rest.endswith("*") and not rest.endswith("**"):
+        rest = rest[:-1]
+    return merge_runs(fix_emphasis(re.sub(r"\s{2,}", " ", rest.strip())))
+
+
+def balance(text: str) -> str:
+    """Escape square brackets that do not pair up, so pandoc still reads the picture or span around them."""
+    out, opens = list(text), []
+    for k, c in enumerate(text):
+        if c == "[":
+            opens.append(k)
+        elif c == "]" and (k == 0 or text[k - 1] != "\\"):
+            if opens:
+                opens.pop()
+            else:
+                out[k] = "\\]"
+    for k in opens:
+        out[k] = "\\["
+    return "".join(out)
 
 
 def unescape(line: str) -> str:
@@ -76,15 +126,117 @@ def fix_bold(line: str) -> str:
     return "".join(out)
 
 
+EMPH_TOKEN_RE = re.compile(r"`[^`]*`|\$[^$]+\$|\\\*|\*+|[^*`$\\]+|.")
+
+
+def fix_emphasis(line: str) -> str:
+    """Repair bold/italic that markdown cannot read: markers opening or closing in the middle of a
+    word, with a space on the wrong side, or left unpaired (all common after edits in the doc).
+    A word takes the emphasis of any of its letters; an unpaired marker is dropped. Lines whose
+    markers are already clean are returned untouched; repaired ones use <strong>/<em> tags."""
+    m = re.match(r"^(\s*(?:[-*+]|\d+\.)\s+)?(.*)$", line)
+    prefix, body = m.group(1) or "", m.group(2)
+    if "*" not in body or body.startswith(("```", "$$")) or body.lstrip("*").startswith("["):
+        return line  # (a box or picture marker keeps its own wrapping: the box code strips it)
+    tokens = EMPH_TOKEN_RE.findall(body)
+    runs = [k for k, tok in enumerate(tokens) if tok.startswith("*")]
+
+    def side(k: int, step: int) -> str:
+        """The character next to token k on one side ('' at the line's edge)."""
+        j = k + step
+        return "" if not 0 <= j < len(tokens) else (tokens[j][-1] if step < 0 else tokens[j][0])
+
+    bold_toggles = [k for k in runs if (len(tokens[k]) // 2) % 2]
+    ital_toggles = [k for k in runs if len(tokens[k]) % 2]
+    messy = len(bold_toggles) % 2 or len(ital_toggles) % 2
+    bold = ital = False
+    for k in runs:
+        before, after = side(k, -1), side(k, 1)
+        was = bold or ital
+        bold ^= k in bold_toggles
+        ital ^= k in ital_toggles
+        now = bold or ital
+        if (before.isalnum() and after.isalnum()) or (now and not was and after.isspace()) or (was and not now and before.isspace()):
+            messy = True
+    if not messy:
+        return line
+
+    def drop_stray(toggles: list[int]) -> set[int]:
+        if len(toggles) % 2 == 0:
+            return set(toggles)
+        mid = [k for k in toggles if side(k, -1).isalnum() and side(k, 1).isalnum()]
+        stray = mid[0] if mid else toggles[-1]
+        return {k for k in toggles if k != stray}
+
+    bold_on, ital_on = drop_stray(bold_toggles), drop_stray(ital_toggles)
+    chars: list[tuple[str, bool, bool, bool]] = []  # text, bold, italic, atomic (code or math: never split)
+    bold = ital = False
+    for k, tok in enumerate(tokens):
+        if tok.startswith("*"):
+            bold ^= k in bold_on
+            ital ^= k in ital_on
+        elif tok[0] in "`$" and len(tok) > 1:
+            chars.append((tok, bold, ital, True))
+        else:
+            chars.extend((c, bold, ital, False) for c in tok)
+    # a word takes the emphasis of any of its letters
+    k = 0
+    while k < len(chars):
+        j = k
+        while j < len(chars) and not chars[j][3] and chars[j][0].isalnum():
+            j += 1
+        if j > k:
+            b, i = any(c[1] for c in chars[k:j]), any(c[2] for c in chars[k:j])
+            chars[k:j] = [(c[0], b, i, False) for c in chars[k:j]]
+            k = j
+        else:
+            k += 1
+    out, k = [], 0
+    while k < len(chars):
+        j = k
+        while j < len(chars) and chars[j][1:3] == chars[k][1:3]:
+            j += 1
+        text = "".join(c[0] for c in chars[k:j])
+        b, i = chars[k][1], chars[k][2]
+        core = text.strip()
+        if core and (b or i):
+            lead, trail = text[: len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+            core = f"<em>{core}</em>" if i else core
+            core = f"<strong>{core}</strong>" if b else core
+            text = lead + core + trail
+        out.append(text)
+        k = j
+    return prefix + "".join(out)
+
+
 def fix_math(line: str) -> str:
     line = re.sub(r"`([^`\n]*)``", lambda m: "`" + m.group(1), line) if "``" in line else line
     while "``" in line:
         line = line.replace("``", "")
-    line = re.sub(r"`\*?(\$[^`$]+\$)\*?`", r"\1", line)
+    # one formula the doc split over several code spans (a bold symbol or a space inside it) is one formula
+    line = re.sub(r"`(\$[^`$]*)`((?:[^`$]|`[^`$]*`)*?)`([^`$]*\$)`", lambda m: "`" + m.group(1) + re.sub(r"`|\*\*", "", m.group(2)) + m.group(3) + "`", line)
+    # `$x$` is the doc's inline maths; bold markers caught inside the backticks move back outside
+    # (so is punctuation or a space: a code span that starts with maths is maths, never code)
+    line = re.sub(r"`(\**)\s*(\$[^`$]+\$)(\**)([^`$]*)`", lambda m: (m.group(1) if len(m.group(1)) > 1 else "") + m.group(2) + (m.group(3) if len(m.group(3)) > 1 else "") + m.group(4), line)
     # math typed straight into the doc keeps markdown escapes: $w\_j$, $f(x;\\theta)$
     line = re.sub(r"(?<![\\$])\$([^$\n]+?)\$", lambda m: "$" + m.group(1).replace("\\\\", "\\").replace("\\_", "_").replace("\\*", "*") + "$", line)
     line = re.sub(r"\\\\\((.*?)\\\\\)", lambda m: "$" + m.group(1).replace("\\_", "_").replace("\\\\", "\\") + "$", line)
     return line
+
+
+def merge_runs(line: str) -> str:
+    """Bold (or italic) runs with only a space between them are one run."""
+    line = re.sub(r"(?<![*\s\\])\*\*(\s+)\*\*(?![*\s])", r"\1", line)
+    line = re.sub(r"(?<![*\s\\])\*(\s+)\*(?![*\s])", r"\1", line)
+    return re.sub(r"</em>(\s*)<em>", r"\1", re.sub(r"</strong>(\s*)<strong>", r"\1", line))
+
+
+def clean(raw: str) -> str:
+    line = fix_math(fix_bold(unescape(raw)))
+    line = re.sub(r"\[([^\]\w]{1,12})\]\(https?://emojipedia\.org[^)]*\)", r"\1", line)  # emoji exported as links
+    line = re.sub(rf"({CODE_OR_MATH})|(?<![-<])->", lambda m: m.group(1) or "→", line)
+    line = re.sub(r"^(\s*[-*+]\s+)(\([ivx]+\))", r"\1\\\2", line)  # "- (i) x" is not a nested numbered list
+    return merge_runs(fix_emphasis(line)).rstrip()
 
 
 def strip_italic_wrap(line: str) -> str:
@@ -143,7 +295,7 @@ def _rule_without_equations(eq_alt: str, static_alt: str, gif_alt: str, noeq: st
         eq, static, gif = _find(body, eq_alt), _find(body, static_alt), _find(body, gif_alt)
         if min(eq, static, gif) < 0 or not (FIGS / noeq).exists():
             return None
-        deck = [DECK, _img(FIGS / noeq), "<!-- click: replace -->", body[eq], "<!-- click -->", body[gif], ":::",
+        deck = [DECK, _img(FIGS / noeq), "<!-- click: replace -->", body[eq], "<!-- click: below -->", body[gif], ":::",
                 HANDOUT, body[eq], body[static], body[gif], ":::"]
         keep = [ln for k, ln in enumerate(body) if k not in (eq, static, gif) and "First slide:" not in ln]
         at = min(eq, static, gif) - sum(1 for k in range(min(eq, static, gif)) if "First slide:" in body[k])
@@ -179,6 +331,68 @@ def apply_rules(lines: list[str], warnings: list[str]) -> list[str]:
     return lines
 
 
+# ---- passes over the finished qmd ----------------------------------------------------------------
+
+def slides(lines: list[str]) -> list[tuple[int, int, list[int]]]:
+    """(start, end, visible) for every slide: split at headings and rules outside code; visible are its
+    lines with something to show in the deck (not blank, a comment, or in an explanation / go-deeper)."""
+    spans: list[tuple[int, int, list[int]]] = []
+    fence = hidden = False
+    for k, ln in enumerate(lines):
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+        elif not fence and re.match(r"^(#{1,2} |---$)", ln):
+            if spans:
+                spans[-1] = (spans[-1][0], k, spans[-1][2])
+            spans.append((k, len(lines), []))
+            continue
+        elif not fence and ln.startswith("::::: {"):
+            hidden = True
+        if spans and ln.strip() and not hidden and not re.fullmatch(r"\s*<!--.*-->\s*", ln):
+            spans[-1][2].append(k)
+        if ln == ":::::":
+            hidden = False
+    return spans
+
+
+def drop_blank_slides(lines: list[str]) -> list[str]:
+    """A rule that opens a slide with nothing to show is dropped (its explanation stays with the slide
+    before); so is a rule straight after a bare title (the title heads what follows)."""
+    spans = slides(lines)
+    drop = {a for a, _, visible in spans if lines[a] == "---" and not visible}
+    drop |= {b for (a, b, _), nxt in zip(spans, spans[1:]) if lines[a].startswith("## ") and lines[nxt[0]] == "---"
+             and not any(x.strip() for x in lines[a + 1 : b])}
+    return [ln for k, ln in enumerate(lines) if k not in drop]
+
+
+def lint(lines: list[str]) -> list[str]:
+    """Doc markup that reached a slide as text: stray emphasis markers, picture syntax, click markers."""
+    found = []
+    for a, _, visible in slides(lines):
+        title = lines[a][:40]
+        fence = maths = False
+        for k in visible:
+            ln = lines[k]
+            if ln.lstrip().startswith("```"):
+                fence = not fence
+            elif ln.strip() == "$$":
+                maths = not maths
+            if fence or maths or ln.lstrip().startswith(("```", "$$", ":::")):
+                continue
+            body = re.sub(rf"({CODE_OR_MATH})|<!--.*?-->|\\\*|^\s*\*\s", lambda m: "x" if m.group(1) else "", ln)
+            if re.search(r"cli+ck through", body, re.I):
+                found.append(f"lint: click marker shown as text on {title!r}: {ln.strip()[:60]!r}")
+            for _ in range(4):  # links and pictures, innermost first
+                body = re.sub(r"!?\[[^\[\]]*\](\([^()\s]*\))?(\{[^{}]*\})?", lambda m: m.group(0).split("]")[0].lstrip("![") if m.group(1) or m.group(2) else m.group(0).replace("[", "(").replace("]", ")"), body)
+            if "](" in body or "![" in body:
+                found.append(f"lint: picture or link syntax shown as text on {title!r}: {ln.strip()[:60]!r}")
+            for pat in (r"\*\*\*(?!\s)[^*]+?(?<!\s)\*\*\*", r"\*\*(?!\s)[^*]+?(?<!\s)\*\*", r"\*(?!\s)[^*]+?(?<!\s)\*") * 2:
+                body = re.sub(pat, lambda m: m.group(0).strip("*"), body)
+            if "*" in body:
+                found.append(f"lint: stray * on {title!r}: {ln.strip()[:60]!r}")
+    return found
+
+
 class Converter:
     def __init__(self, images: list[tuple[str, str]], rel: str, anchor: str | None):
         self.images = images
@@ -194,6 +408,7 @@ class Converter:
         self.warnings: list[str] = []
         self.frag_n = 0  # fragments so far on this slide (explicit indices keep replace steps in order)
         self.last_block: tuple[int, int] | None = None  # out[] span of the last picture or code block
+        self.last_is_pic = False
         self.each_mode = False  # reveal the next list one item per click
 
     # ---- output helpers
@@ -223,12 +438,12 @@ class Converter:
         if self.region in ("explanation", "deeper"):
             self.emit("", ":::::", "")
         self.region = "body"
+        self.each_mode = False
 
     def end_slide(self) -> None:
         self.close_region()
         self.frag_n = 0
         self.last_block = None
-        self.each_mode = False
 
     def open_frag(self, extra: str = "") -> None:
         self.close_frags(self.box_depth)
@@ -271,8 +486,8 @@ class Converter:
         return "MISSING.png", alt
 
     def fig_md(self, file: str, alt: str, caption: str = "") -> str:
-        alt = alt.replace('"', "'")
-        return f'![{caption}]({self.rel}{file}){{fig-alt="{alt}"}}'
+        alt = re.sub(r"\s+", " ", alt.replace('"', "'").replace("\\", ""))
+        return f'![{balance(caption)}]({self.rel}{file}){{fig-alt="{alt}"}}'
 
     def flush_fig(self, caption: str = "") -> None:
         if self.pending_fig is None:
@@ -281,7 +496,23 @@ class Converter:
         self.pending_fig = None
         start = len(self.out)
         self._emit_fig(files, caption)
-        self.last_block = (start, len(self.out) - 1)
+        self.set_picture(start)
+
+    def set_picture(self, start: int) -> None:
+        """Record out[start:] as the last picture; pictures straight after one another count as one."""
+        if self.last_block and self.last_is_pic and not any(x.strip() for x in self.out[self.last_block[1] + 1 : start]):
+            start = self.last_block[0]
+        self.last_block, self.last_is_pic = (start, len(self.out) - 1), True
+
+    def picture_swap(self, lines: list[str], i: int) -> bool:
+        """A click straight after a picture, when the step it reveals is a picture too (alone or under
+        one line of lead-in text), swaps the old picture for the new step instead of stacking them."""
+        if self.last_block is None or not self.last_is_pic or any(x.strip() for x in self.out[self.last_block[1] + 1 :]):
+            return False
+        step = [ln.strip() for ln in lines[i:] if ln.strip()][:2]
+        pic = [ln.lstrip("* ").startswith(("&#91;image:", "[image:", "&#91;embedded content:")) for ln in step]
+        lead_in = len(step) == 2 and not re.match(r"^(#{1,3} |---$|```|:::)", step[0]) and not INLINE_CLICK_RE.search(step[0])
+        return bool(pic) and (pic[0] or (lead_in and pic[1]))
 
     def _emit_fig(self, files: list[str], caption: str) -> None:
         if len(files) == 1:
@@ -294,7 +525,7 @@ class Converter:
                 self.emit(self.fig_md(f, a), "")
             self.emit(":::", "")
             if caption:
-                self.emit(f"[{caption}]{{.caption}}", "")
+                self.emit(f"[{balance(caption)}]{{.caption}}", "")
 
     # ---- main
     def convert(self, lines: list[str], drop_title: bool) -> str:
@@ -305,7 +536,10 @@ class Converter:
             if ln.lstrip().startswith("```"):
                 split.append(ln)
                 continue
-            ln = re.sub(r"~~.*?~~", "", ln)  # struck through in the doc = not wanted
+            if "~~" in ln:  # struck through in the doc = not wanted, and neither are the markers left around it
+                ln = re.sub(r"~~.*?~~", "", ln)
+                if not re.search(r"\w", ln):
+                    continue
             parts = [x for x in INLINE_CLICK_RE.split(ln) if x.strip()] or [ln]
             for part in parts:
                 # a picture after other text on the line gets a line of its own
@@ -317,7 +551,8 @@ class Converter:
         lines = split
         i = 0
         in_code = False
-        code_lang = ""
+        code_lang = code_indent = ""
+        code_start = 0
         first_h1 = True
         while i < len(lines):
             raw = lines[i]
@@ -325,10 +560,13 @@ class Converter:
             if in_code:
                 if raw.strip().startswith("```"):
                     in_code = False
-                    self.emit("$$" if code_lang == "latex" else "```")
-                    if code_lang != "latex":
+                    self.emit(code_indent + "$$" if code_lang == "latex" else raw.rstrip())
+                    if code_lang == "latex":
+                        self.emit("")
+                    else:
                         self.last_block = (code_start, len(self.out) - 1)
-                else:
+                        self.last_is_pic = False
+                elif raw.strip() or code_lang != "latex":  # a blank line would end the display maths
                     self.emit(raw)
                 continue
             if raw.strip().startswith("```"):
@@ -337,16 +575,20 @@ class Converter:
                 in_code = True
                 self.emit("")
                 code_start = len(self.out)
-                self.emit("$$" if code_lang == "latex" else raw.rstrip())
+                code_indent = raw[: len(raw) - len(raw.lstrip())]
+                self.emit(code_indent + "$$" if code_lang == "latex" else raw.rstrip())
                 continue
 
-            line = fix_math(fix_bold(unescape(raw))).rstrip()
+            line = clean(raw)
             s = line.strip()
+            if re.fullmatch(r"#{1,6}|\\", s):  # an empty heading, a lone hard break
+                continue
 
             # headings
             m = re.match(r"^(#{1,4}) (.*)$", s)
             if m:
                 level, text = len(m.group(1)), m.group(2).strip()
+                text = re.sub(r"^\*\*([^*]+)\*\*$", r"\1", text)  # a heading is bold already
                 if level == 1:
                     if drop_title and first_h1:
                         drop_title = False
@@ -374,13 +616,17 @@ class Converter:
                     self.emit("", "::::: {.explanation}", "")
                     self.region = "explanation"
                     continue
-                if level == 3 and re.match(r"^go deeper", text, re.I):
+                if level == 3 and re.match(r"^go[ -]deeper", text, re.I):
                     self.close_region()
-                    title = re.sub(r"^go deeper:?\s*", "", text, flags=re.I).strip()
+                    title = re.sub(r"^go[ -]deeper:?\s*", "", text, flags=re.I).strip("* ")
                     title = f"Go deeper: {title}" if title else "Go deeper"
                     title = title.replace('"', "'")
                     self.emit("", f'::::: {{.callout-note .go-deeper collapse="true" title="{title}"}}', "")
                     self.region = "deeper"
+                    continue
+                if self.box_depth and level >= 3:  # a heading inside a box would open a slide of its own
+                    self.flush_fig()
+                    self.emit("", f"**{text.strip('* ')}**", "")
                     continue
                 if level == 3 and self.out and self.prev_nonblank() == "---":
                     self.out.pop() if self.out[-1] == "" else None
@@ -399,7 +645,7 @@ class Converter:
                 continue
 
             # click-through marker
-            if s.startswith("<") and CLICK_RE.match(s):
+            if CLICK_RE.match(s):
                 if self.region != "body":
                     continue
                 self.flush_fig()
@@ -407,7 +653,8 @@ class Converter:
                     # "one for each of these points": the next list, one item per click
                     self.each_mode = True
                     continue
-                if re.search(r"replace", s, re.I) and self.replace_last_block():
+                swap = re.search(r"replace", s, re.I) or (not re.search(r"below", s, re.I) and self.picture_swap(lines, i))
+                if swap and self.replace_last_block():
                     self.open_frag(" .replace-in")
                 else:
                     self.open_frag()
@@ -446,12 +693,12 @@ class Converter:
 
             # captions
             cm = CAPTION_RE.match(s)
-            if cm and not s.lower().startswith("[image"):
-                cap = (cm.group(1) + " " + cm.group(2)).strip().strip("*").strip()
+            if cm:
+                cap = caption_text(cm)
                 if self.pending_fig is not None:
                     self.flush_fig(cap)
                 else:
-                    self.emit("", f"[{cap}]{{.caption}}", "")
+                    self.emit("", f"[{balance(cap)}]{{.caption}}", "")
                 continue
 
             # images (one or several on a line, maybe with an inline caption)
@@ -466,7 +713,7 @@ class Converter:
                 rest = IMAGE_RE.sub("", s).strip()
                 cm2 = CAPTION_RE.match(rest) if rest else None
                 if cm2:
-                    self.flush_fig((cm2.group(1) + " " + cm2.group(2)).strip())
+                    self.flush_fig(caption_text(cm2))
                 elif rest:
                     self.flush_fig()
                     self.emit(rest)
@@ -483,11 +730,12 @@ class Converter:
                     continue
                 indent = line[: len(line) - len(line.lstrip())]
                 self.emit(indent + self.fig_md(file, text))
+                self.set_picture(len(self.out) - 1)
                 continue
 
             # boxes
-            bm = BOX_OPEN_RE.match(s) if s.startswith(("[", "*[")) else None
-            if bm and (bm.group("kind") or re.match(r"^\*?\[\s*(?:\*\*)?(box|Box)", s)):
+            bm = BOX_OPEN_RE.match(s) if s.lstrip("*").startswith("[") else None
+            if bm and (bm.group("kind") or re.match(r"^\**\[\s*(?:\*\*)?(box|Box)", s)):
                 kind = (bm.group("kind") or "").lower()
                 cls, title = BOX_TITLES.get(kind, BOX_TITLES[""])
                 rest = (bm.group("rest") or "").strip()
@@ -498,30 +746,28 @@ class Converter:
                 self.box_depth += 1
                 if bm.group("empty"):
                     # "[Box:] text" + following list: the box holds the text and the list
-                    self.emit(strip_italic_wrap(rest))
+                    self.emit(self.box_text(rest))
                     while i < len(lines) and (not lines[i].strip() or re.match(r"^\s*([-*]|\d+\.)\s", lines[i])):
                         if not lines[i].strip() and (i + 1 >= len(lines) or not re.match(r"^\s*([-*]|\d+\.)\s", lines[i + 1])):
                             break
-                        self.emit(fix_math(fix_bold(unescape(lines[i]))).rstrip())
+                        self.emit(clean(lines[i]))
                         i += 1
                     self.close_box()
                     continue
                 if self.box_closes(rest):
-                    self.emit(strip_italic_wrap(self.strip_close(rest)))
+                    self.emit(self.box_text(self.strip_close(rest)))
                     self.close_box()
                 elif rest:
-                    self.emit(strip_italic_wrap(rest))
+                    self.emit(self.box_text(rest))
                 continue
             if self.box_depth and self.box_closes(s):
                 body = self.strip_close(line)
                 if body.strip():
-                    self.emit(strip_italic_wrap(body))
+                    self.emit(self.box_text(body))
                 self.close_box()
                 continue
             if self.box_depth:
                 line = strip_italic_wrap(line)
-                if line.strip().startswith("### "):
-                    line = "**" + line.strip()[4:].strip("* ") + "**"
             if s.startswith("<!--") and "MDS-thesis box" in s:
                 self.emit(s)
                 continue
@@ -534,7 +780,23 @@ class Converter:
         text = re.sub(r"(\n---\n)(\s*\n---\n)+", r"\1", text)
         # a rule straight before a heading is redundant
         text = re.sub(r"\n---\n\n(#{1,2} )", r"\n\1", text)
-        return text.strip() + "\n"
+        text = re.sub(r"\n::::: \{\.explanation\}\s*\n:::::\n", "\n", text)  # nothing was written under it
+        out = self.add_widget_slides(drop_blank_slides(text.split("\n")))
+        self.warnings += lint(out)
+        return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
+
+    def add_widget_slides(self, lines: list[str]) -> list[str]:
+        """An "Explore" slide after each slide named in WIDGET_SLIDES (after its explanation and folds)."""
+        for pattern, file, title in WIDGET_SLIDES:
+            span = next(((a, b) for a, b, _ in slides(lines) if lines[a].startswith("## ") and re.search(pattern, lines[a].replace("*", ""))), None)
+            if span is None:
+                continue
+            if not (ROOT / "assets" / "widgets" / file).exists():
+                self.warnings.append(f"widget slide {title!r} skipped: no assets/widgets/{file}")
+                continue
+            lines[span[1] : span[1]] = ["", f"## Explore: {title} {{.widget-slide}}", "", "```{=html}",
+                                        f"{{{{< include {self.rel}assets/widgets/{file} >}}}}", "```", ""]
+        return lines
 
     def prev_nonblank(self) -> str:
         for x in reversed(self.out):
@@ -548,6 +810,11 @@ class Converter:
                 if self.out[k].strip() == "---":
                     del self.out[k]
                 return
+
+    @staticmethod
+    def box_text(s: str) -> str:
+        """Box text once the marker around it is gone: the emphasis the marker hid can now be repaired."""
+        return merge_runs(fix_emphasis(strip_italic_wrap(s)))
 
     @staticmethod
     def box_closes(s: str) -> bool:
