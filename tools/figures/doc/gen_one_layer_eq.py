@@ -27,6 +27,8 @@ c.ax.add_patch(FancyBboxPatch((x0, y - 90), x1 - x0, 180, boxstyle="round,pad=6,
                               fc="none", ec="#c9a24f", lw=3, ls=(0, (6, 4)), zorder=0))
 c.text(x1 + 20, y - 40, r"$\mathrm{one\ layer}$", fs=24, color="#a8842f", ha="left")
 c.text(x1 + 20, y + 2, r"$H_1\ \mathrm{neurons}$", fs=22, color="#a8842f", ha="left")
+# the same picture without the equation (same canvas, so a click can swap one for the other)
+c.fig.savefig(f"{OUT}/s1-net-one-layer-noeq.png", dpi=250, facecolor="white")
 # the layer's equation with shapes underbraced
 rend = c.fig.canvas.get_renderer(); inv = c.ax.transData.inverted()
 pieces = [(r"$\mathbf{x}$", EDGE, r"1\times d"), (r"$\;\;\;\;$", EDGE, None), (r"$\mathbf{W}^{(1)}$", BLUE, r"d\times H_1"),

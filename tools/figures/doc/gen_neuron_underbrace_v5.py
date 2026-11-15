@@ -46,6 +46,8 @@ def neuron_v3():
     c.node(Hn, R, label=r"$h$", fs=40)
     c.text(140, 745, r"$\mathrm{inputs}$", fs=26, color=MUTED)
     c.text(1330, 480, r"$\mathrm{output}$", fs=26, color=MUTED)
+    # the same picture without the formula (same canvas, so a click can swap one for the other)
+    c.fig.savefig(f"{OUT}/s1-neuron-v5-noeq.png", dpi=250, facecolor="white")
     # formula with underbraces
     rend = c.fig.canvas.get_renderer(); inv = c.ax.transData.inverted()
     pieces = [(r"$\mathbf{x}$", EDGE, r"1\times d"),

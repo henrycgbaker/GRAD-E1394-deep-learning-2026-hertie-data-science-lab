@@ -81,6 +81,8 @@ def fix_math(line: str) -> str:
     while "``" in line:
         line = line.replace("``", "")
     line = re.sub(r"`\*?(\$[^`$]+\$)\*?`", r"\1", line)
+    # math typed straight into the doc keeps markdown escapes: $w\_j$, $f(x;\\theta)$
+    line = re.sub(r"(?<![\\$])\$([^$\n]+?)\$", lambda m: "$" + m.group(1).replace("\\\\", "\\").replace("\\_", "_").replace("\\*", "*") + "$", line)
     line = re.sub(r"\\\\\((.*?)\\\\\)", lambda m: "$" + m.group(1).replace("\\_", "_").replace("\\\\", "\\") + "$", line)
     return line
 
@@ -98,6 +100,85 @@ def load_images(path: Path, tab: str) -> list[tuple[str, str]]:
     return [(r["file"], r["alt"]) for r in rows]
 
 
+# ---- slide build rules -------------------------------------------------------------------------
+# Build instructions in the doc that need pictures the doc does not hold (frames, a version without
+# the equations). Each rule rewrites one slide's body (doc markdown, before conversion): the deck
+# gets the click sequence, the handout keeps the doc's own layout. A rule that cannot find its
+# pieces leaves the slide alone and warns.
+
+FIGS = Path("assets/figures/doc")
+DECK = '::: {.content-visible when-format="revealjs"}'
+HANDOUT = '::: {.content-hidden when-format="revealjs"}'
+
+
+def _find(body: list[str], needle: str) -> int:
+    return next((k for k, ln in enumerate(body) if needle in ln), -1)
+
+
+def _img(path: Path) -> str:
+    return f"&#91;image: @{path.as_posix()}\\]"
+
+
+def rule_mlp_build(body: list[str]) -> list[str] | None:
+    """MLP slide: "start with the full version -> click through each and every of the animated
+    steps -> also ends with the full version"."""
+    full = _find(body, "image: A network with d inputs, H hidden units and one output, coloured by layer (simple)")
+    gif = _find(body, "image: Building the network step by step")
+    frames = sorted((FIGS / "s1-net-build-simple-frames").glob("step-*.png"))
+    if min(full, gif) < 0 or not frames:
+        return None
+    full_alt = re.search(r"&#91;image: .*?\\\]", body[full]).group(0)
+    deck = [DECK, body[full]]
+    for f in frames:
+        deck += ["<!-- click: replace -->", _img(f)]
+    deck += ["<!-- click: replace -->", full_alt, ":::", HANDOUT, body[full], body[gif], ":::"]
+    keep = [ln for k, ln in enumerate(body) if k not in (full, gif) and "in our slides" not in ln]
+    return keep[:full] + deck + keep[full:]
+
+
+def _rule_without_equations(eq_alt: str, static_alt: str, gif_alt: str, noeq: str):
+    def rule(body: list[str]) -> list[str] | None:
+        """ "First slide: the diagram without any equations -> click through: add equations to the
+        bottom -> click through: the animation gets added below (clicking it stops it)"."""
+        eq, static, gif = _find(body, eq_alt), _find(body, static_alt), _find(body, gif_alt)
+        if min(eq, static, gif) < 0 or not (FIGS / noeq).exists():
+            return None
+        deck = [DECK, _img(FIGS / noeq), "<!-- click: replace -->", body[eq], "<!-- click -->", body[gif], ":::",
+                HANDOUT, body[eq], body[static], body[gif], ":::"]
+        keep = [ln for k, ln in enumerate(body) if k not in (eq, static, gif) and "First slide:" not in ln]
+        at = min(eq, static, gif) - sum(1 for k in range(min(eq, static, gif)) if "First slide:" in body[k])
+        return keep[:at] + deck + keep[at:]
+
+    return rule
+
+
+RULES = [
+    (r"^## DL.s humble workhorse", rule_mlp_build),
+    (r"^## One observation, one unit\s*$", _rule_without_equations(
+        "image: One artificial neuron; formula", "image: One observation, one unit (v4)",
+        "image: One observation, one unit: the dot product", "s1-neuron-v5-noeq.png")),
+    (r"^## One observation, all units in the layer", _rule_without_equations(
+        "image: One layer, H\\_1 neurons, with its equation", "image: One observation, all units (v4)",
+        "image: One observation, all units: the columns of W", "s1-net-one-layer-noeq.png")),
+]
+
+
+def apply_rules(lines: list[str], warnings: list[str]) -> list[str]:
+    for pattern, rule in RULES:
+        start = next((k for k, ln in enumerate(lines) if re.match(pattern, ln)), -1)
+        if start < 0:
+            continue
+        end = start + 1
+        while end < len(lines) and not re.match(r"^(#{1,2} |### Explanation|---\s*$)", lines[end]):
+            end += 1
+        new = rule(lines[start + 1 : end])
+        if new is None:
+            warnings.append(f"build rule for {lines[start]!r} found nothing to build")
+            continue
+        lines = lines[: start + 1] + new + lines[end:]
+    return lines
+
+
 class Converter:
     def __init__(self, images: list[tuple[str, str]], rel: str, anchor: str | None):
         self.images = images
@@ -111,6 +192,9 @@ class Converter:
         self.pending_fig: list[str] | None = None
         self.last_click_heading = False
         self.warnings: list[str] = []
+        self.frag_n = 0  # fragments so far on this slide (explicit indices keep replace steps in order)
+        self.last_block: tuple[int, int] | None = None  # out[] span of the last picture or code block
+        self.each_mode = False  # reveal the next list one item per click
 
     # ---- output helpers
     def emit(self, *lines: str) -> None:
@@ -142,6 +226,25 @@ class Converter:
 
     def end_slide(self) -> None:
         self.close_region()
+        self.frag_n = 0
+        self.last_block = None
+        self.each_mode = False
+
+    def open_frag(self, extra: str = "") -> None:
+        self.close_frags(self.box_depth)
+        self.frag_n += 1
+        self.emit("", f"::: {{.fragment{extra} fragment-index={self.frag_n}}}", "")
+        self.frag_depth.append(self.box_depth)
+
+    def replace_last_block(self) -> bool:
+        """Wrap the last picture/code block so it disappears at the next click (its replacement appears)."""
+        if self.last_block is None:
+            return False
+        a, b = self.last_block
+        self.out[b + 1 : b + 1] = ["", ":::", ""]
+        self.out[a:a] = ["", f"::: {{.fragment .fade-out .replaced fragment-index={self.frag_n + 1}}}", ""]
+        self.last_block = None
+        return True
 
     # ---- figures
     def next_image(self, alt: str) -> tuple[str, str]:
@@ -150,6 +253,8 @@ class Converter:
         def norm(s: str) -> str:
             return re.sub(r"\s+", " ", s.replace("\\", "")).strip()[:80]
 
+        if alt.startswith("@"):  # a direct file reference written by a slide build rule
+            return alt[1:], alt[1:]
         want = norm(alt)
         for k, (f, a) in enumerate(self.images):
             if k not in self.used and norm(a) == want:
@@ -158,6 +263,9 @@ class Converter:
         for k, (f, a) in enumerate(self.images):
             if k not in self.used and norm(a)[:30] == want[:30]:
                 self.used.add(k)
+                return f, alt
+        for f, a in self.images:  # the same picture placed twice (e.g. deck and handout versions)
+            if norm(a) == want:
                 return f, alt
         self.warnings.append(f"no file for image {alt[:60]!r}")
         return "MISSING.png", alt
@@ -171,6 +279,11 @@ class Converter:
             return
         files = self.pending_fig
         self.pending_fig = None
+        start = len(self.out)
+        self._emit_fig(files, caption)
+        self.last_block = (start, len(self.out) - 1)
+
+    def _emit_fig(self, files: list[str], caption: str) -> None:
         if len(files) == 1:
             f, a = files[0].split("\x00")
             self.emit("", self.fig_md(f, a, caption), "")
@@ -185,6 +298,7 @@ class Converter:
 
     # ---- main
     def convert(self, lines: list[str], drop_title: bool) -> str:
+        lines = apply_rules(lines, self.warnings)
         # a click marker sharing a line with other content gets a line of its own
         split: list[str] = []
         for ln in lines:
@@ -212,6 +326,8 @@ class Converter:
                 if raw.strip().startswith("```"):
                     in_code = False
                     self.emit("$$" if code_lang == "latex" else "```")
+                    if code_lang != "latex":
+                        self.last_block = (code_start, len(self.out) - 1)
                 else:
                     self.emit(raw)
                 continue
@@ -219,7 +335,9 @@ class Converter:
                 self.flush_fig()
                 code_lang = raw.strip()[3:].strip()
                 in_code = True
-                self.emit("", "$$" if code_lang == "latex" else raw.rstrip())
+                self.emit("")
+                code_start = len(self.out)
+                self.emit("$$" if code_lang == "latex" else raw.rstrip())
                 continue
 
             line = fix_math(fix_bold(unescape(raw))).rstrip()
@@ -285,11 +403,35 @@ class Converter:
                 if self.region != "body":
                     continue
                 self.flush_fig()
-                self.close_frags(self.box_depth)
-                self.emit("", "::: {.fragment}", "")
-                self.frag_depth.append(self.box_depth)
+                if re.search(r"\beach\b", s, re.I):
+                    # "one for each of these points": the next list, one item per click
+                    self.each_mode = True
+                    continue
+                if re.search(r"replace", s, re.I) and self.replace_last_block():
+                    self.open_frag(" .replace-in")
+                else:
+                    self.open_frag()
                 self.last_click_heading = True
                 continue
+
+            # deck-only / handout-only wrappers written by slide build rules
+            if s.startswith("::: {.content-"):
+                self.flush_fig()
+                self.emit("", s, "")
+                self.box_depth += 1
+                continue
+            if s == ":::" and self.box_depth:
+                self.flush_fig()
+                self.close_box()
+                continue
+
+            # "each" mode: every top-level list item is its own click
+            if self.each_mode and s:
+                if re.match(r"^([-*+]|\d+\.)\s", line):
+                    self.flush_fig()
+                    self.open_frag()
+                elif not line.startswith((" ", "\t")):
+                    self.each_mode = False
             if s.startswith("<!--") and SKIP_CLICK_RE.search(s):
                 self.emit(s)
                 continue
