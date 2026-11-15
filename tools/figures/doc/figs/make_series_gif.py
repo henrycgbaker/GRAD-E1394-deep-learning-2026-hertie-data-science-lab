@@ -5,7 +5,8 @@ Each frame gets a small muted label top-left so the GIF reads without its captio
 import os
 from PIL import Image, ImageDraw, ImageFont
 D = os.path.dirname(os.path.abspath(__file__)); UP = os.path.dirname(D)
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+import matplotlib
+FONT = os.path.join(matplotlib.get_data_path(), "fonts", "ttf", "DejaVuSans.ttf")  # ships with matplotlib, same on every OS
 def gif(out, items, ms=2600):
     ims = []
     for p, lab in items:                                     # crop each panel to its ink, so frames share a scale

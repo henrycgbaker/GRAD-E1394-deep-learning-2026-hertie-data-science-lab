@@ -28,7 +28,7 @@ for k, s in enumerate([r"fine\text{-}tune\,{\cdot}\,prompting", "evaluation", "u
 gbox(110, 250, 1780, 80, T(r"pretrained\ models\ on\ top\ of\ all\ of\ these"), fs=26)
 # Row 2: data types
 c.text(1000, 375, T(r"2\quad architectures\ as\ inductive\ biases,\ by\ data\ type"), fs=26, color=BLUE)
-cols = [("tabular", "MLP", None), ("spatial data \& images", r"CNN\ {\cdot}\ ViT", None),
+cols = [("tabular", "MLP", None), (r"spatial\ data\ &\ images", r"CNN\ {\cdot}\ ViT", None),
         (r"sequences\ and\ text", r"attention\ {\cdot}\ transformers", r"RNN/LSTM\ (history)")]
 for k, (head, arch, extra) in enumerate(cols):
     x, w = 110 + k * 610, 560
