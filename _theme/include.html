@@ -58,3 +58,72 @@ window.addEventListener('load', function () {
   });
 });
 </script>
+<script>
+// Wayfinding. Level-1 headings are a session opener ("S2 · ...", "06 · ...") or a section inside it ("A · ...").
+// Each divider gets a kicker saying where it sits, and every slide shows session > section and its place in
+// the section at the bottom left, so a student who looks up from their notes can tell where we are.
+window.addEventListener('load', function () {
+  if (!window.Reveal || /print-pdf/.test(location.search)) return;
+  function setup() {
+    var session = '', section = '', group = [], crumb = document.createElement('div');
+    crumb.className = 'hb-crumb';
+    document.querySelector('.reveal').appendChild(crumb);
+    function close() { group.forEach(function (s, k) { s.dataset.hbN = (k + 1) + ' / ' + group.length; }); group = []; }
+    Reveal.getSlides().forEach(function (s) {
+      var h1 = s.id === 'title-slide' ? null : s.querySelector(':scope > h1');
+      if (h1) {
+        var text = h1.textContent.replace(/\s+/g, ' ').trim();
+        close();
+        if (/^S?\d+\s*[·:.]/.test(text)) { session = text; section = ''; h1.dataset.kicker = 'Session'; s.classList.add('hb-session'); }
+        else { section = text; if (session) h1.dataset.kicker = session; }
+      }
+      s.dataset.hbSession = session; s.dataset.hbSection = section;
+      if (s.id !== 'title-slide') group.push(s);
+    });
+    close();
+    // a session opener that is only a title lists the sections of its session
+    var slides = Reveal.getSlides();
+    slides.forEach(function (s, k) {
+      if (!s.classList.contains('hb-session') || s.children.length > 1) return;
+      var ul = document.createElement('ul');
+      ul.className = 'hb-agenda';
+      for (var j = k + 1; j < slides.length && !slides[j].classList.contains('hb-session'); j++) {
+        var h = slides[j].querySelector(':scope > h1');
+        if (!h) continue;
+        var m = h.textContent.replace(/\s+/g, ' ').trim().match(/^([A-Z]+|[IVX]+)\s*[·:.]\s*(.*)$/), li = document.createElement('li'), key = document.createElement('span');
+        if (!m) continue;
+        key.className = 'k'; key.textContent = m[1];
+        if (/^[IVX]+$/.test(m[1]) && m[1] !== 'I' || (m[1] === 'I' && /^[IVX]+\s*[·:.]/.test(((slides[j + 1] || {}).dataset || {}).hbSection || ''))) li.className = 'sub';
+        li.appendChild(key); li.appendChild(document.createTextNode(m[2].replace(/:$/, '')));
+        ul.appendChild(li);
+      }
+      if (ul.children.length > 1) s.appendChild(ul);
+    });
+    function show(s) {
+      var d = s.dataset, esc = function (x) { var e = document.createElement('span'); e.textContent = x; return e.innerHTML; };
+      crumb.innerHTML = !d.hbSession && !d.hbSection ? '' :
+        (d.hbSession ? '<span class="s">' + esc(d.hbSession) + '</span>' : '') +
+        (d.hbSession && d.hbSection ? '<span class="sep">›</span>' : '') + esc(d.hbSection || '') +
+        (d.hbN ? '<span class="n">' + d.hbN + '</span>' : '');
+    }
+    show(Reveal.getCurrentSlide());
+    Reveal.on('slidechanged', function (e) { show(e.currentSlide); });
+  }
+  Reveal.isReady() ? setup() : Reveal.on('ready', setup);
+});
+</script>
+<script>
+// Emphasis: a bold run that opens its bullet or paragraph is the lead-in term (red in the theme); bold inside a
+// sentence stays dark. A key-idea box left with Quarto's default title ("Important") shows no title.
+window.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.reveal li > strong, .reveal p > strong').forEach(function (b) {
+    var before = b.previousSibling;
+    while (before && before.nodeType === 3 && !before.textContent.trim()) before = before.previousSibling;
+    if (!before) b.classList.add('lead');
+  });
+  document.querySelectorAll('.reveal .callout-important').forEach(function (c) {
+    var title = c.querySelector('.callout-title');
+    if (!title || /^important$/i.test(title.textContent.trim())) c.classList.add('no-title');
+  });
+});
+</script>
