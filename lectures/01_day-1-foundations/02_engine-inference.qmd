@@ -39,6 +39,8 @@ Day 1: S1 What is deep learning · **S2 The engine I** · S3 The engine II · S4
 - How does data move through the network?
 - How do neurons become layers become networks?
 
+::: {.content-hidden when-format="revealjs"}
+
 **Contents**
 
 1. DL's humble workhorse: the MLP
@@ -52,6 +54,8 @@ Day 1: S1 What is deep learning · **S2 The engine I** · S3 The engine II · S4
 9. The output layer
 10. The full forward pass
 11. Back to depth 🕳️.
+
+:::
 
 ## DL's humble workhorse: the Multi-Layer Perceptron (MLP)
 
@@ -323,6 +327,35 @@ $$
 
 ## Which squish? 2 activations
 
+::: {.content-visible when-format="revealjs"}
+
+:::: {.columns}
+
+::: {.column width="45%"}
+
+![](../../assets/figures/doc/s1-activation-sigmoid.png){fig-alt="Sigmoid and its derivative (max slope 0.25)"}
+
+:::
+
+::: {.column width="55%"}
+
+### Sigmoid
+
+$$
+\text{Sigmoid} \qquad g(z) = \sigma(z) = \frac{1}{1+e^{-z}}
+$$
+
+- Squashes to $(0, 1)$ (probability interpretation)
+- But: slope is at most 0.25 → saturates → vanishing gradient problem
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
 ### Sigmoid
 
 $$
@@ -334,23 +367,31 @@ $$
 - Squashes to $(0, 1)$ (probability interpretation)
 - But: slope is at most 0.25 → saturates → vanishing gradient problem
 
-::: {.fragment fragment-index=1}
+:::
 
-### ReLU
+## ReLU
+
+::: {.content-visible when-format="revealjs"}
+
+:::: {.columns}
+
+::: {.column width="45%"}
+
+![](../../assets/figures/doc/s1-activation-relu.png){fig-alt="ReLU and its derivative (0 or 1)"}
+
+:::
+
+::: {.column width="55%"}
 
 $$
 \text{ReLU} \qquad g(z) = \max(0,z)
 $$
 
-![](../../assets/figures/doc/s1-activation-relu.png){fig-alt="ReLU and its derivative (0 or 1)"}
-
 - Keeps positives, zeros negatives ("dead neuron" problem)
 - Forward: Cheap to compute (identity or 0)
 - Backward: never saturates, gradients pass through undiminished
 
-:::
-
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 **In practice:**
 
@@ -363,6 +404,42 @@ torch.sigmoid(), torch.relu()
 # layer objects
 nn.Sigmoid(), nn.ReLU()   
 ```
+
+:::
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
+$$
+\text{ReLU} \qquad g(z) = \max(0,z)
+$$
+
+![](../../assets/figures/doc/s1-activation-relu.png){fig-alt="ReLU and its derivative (0 or 1)"}
+
+- Keeps positives, zeros negatives ("dead neuron" problem)
+- Forward: Cheap to compute (identity or 0)
+- Backward: never saturates, gradients pass through undiminished
+
+::: {.fragment fragment-index=1}
+
+**In practice:**
+
+- ReLU as internal activations
+- Sigmoid or softmax only at the output
+
+```python
+# functions apply directly to tensor
+torch.sigmoid(), torch.relu() 
+# layer objects
+nn.Sigmoid(), nn.ReLU()   
+```
+
+:::
 
 :::
 
@@ -747,6 +824,39 @@ $$
 
 ## From a layer to a network
 
+::: {.content-visible when-format="revealjs"}
+
+:::: {.columns}
+
+::: {.column width="45%"}
+
+![](../../assets/figures/doc/s1-mlp-two-hidden-v2-simple.png){fig-alt="A network with two hidden layers and one identity output unit (simple, v2)"}
+
+:::
+
+::: {.column width="55%"}
+
+A layer re-describes its input. Stack layers, and each one re-describes the description before it.
+
+- Layer $\ell$ takes the previous layer's activations $\mathbf{h}^{(\ell-1)}$ as its input
+- The whole network is a composition of functions
+
+  $$
+  f(\mathbf{x}) = f_L(\dots f_2(f_1(\mathbf{x})))
+  $$
+
+- **Depth** is the # of layers; **width** is the # of neurons per layer. Both are design choices (not learned).
+  - Wider layers give more features at each step.
+  - More layers give more steps of re-description.
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
 A layer re-describes its input. Stack layers, and each one re-describes the description before it.
 
 ![](../../assets/figures/doc/s1-mlp-two-hidden-v2-simple.png){fig-alt="A network with two hidden layers and one identity output unit (simple, v2)"}
@@ -761,6 +871,8 @@ A layer re-describes its input. Stack layers, and each one re-describes the desc
 - **Depth** is the # of layers; **width** is the # of neurons per layer. Both are design choices (not learned).
   - Wider layers give more features at each step.
   - More layers give more steps of re-description.
+
+:::
 
 ::::{.callout-important title="TL;DR"}
 
@@ -895,6 +1007,39 @@ $$
 
 ## The full forward pass
 
+::: {.content-visible when-format="revealjs"}
+
+:::: {.columns}
+
+::: {.column width="45%"}
+
+![](../../assets/figures/doc/s1-mlp-two-hidden-v2-simple.png){fig-alt="A network with two hidden layers and one identity output unit (simple, v2)"}
+
+:::
+
+::: {.column width="55%"}
+
+Now we have everything!
+
+Running every layer once, in order from $\mathbf{x}$ to $\hat{y}$, is the **forward pass**.
+
+```python
+model = nn.Sequential(
+    nn.Linear(d, H1), nn.Sigmoid(),    
+    nn.Linear(H1, H2), nn.Sigmoid(),   
+    nn.Linear(H2, 1),                  
+)
+y_hat = model(x)                    
+```
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
 Now we have everything!
 
 Running every layer once, in order from $\mathbf{x}$ to $\hat{y}$, is the **forward pass**.
@@ -910,6 +1055,8 @@ model = nn.Sequential(
 y_hat = model(x)                    
 ```
 
+:::
+
 ## Back to depth 🕳️.
 
 We've seen *how* information flows through a network, but we haven't done justice to the work done by the *body* - and what depth makes possible, that a single layer cannot.
@@ -920,11 +1067,15 @@ Neurons detect, layers transform... but, detect & transform what? Learned (laten
 
 Depth gives the capacity to learn increasingly complex, hierarchical compositions of these representations, re-describing and re-describing the data until the head's decision is made easy. It's feature extraction all the way down.
 
+::: {.content-hidden when-format="revealjs"}
+
 **Contents**
 
 1. Every layer is a latent representation
 2. Stack them: a hierarchy of representations
 3. Big body, small head
+
+:::
 
 ## Every layer is a latent representation
 
@@ -956,11 +1107,19 @@ The 'black box' is a feature (pun intended), not a bug
 
 Stack layers and each re-describes the last, so features become more abstract and composed as we go deeper.
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/doc/s1-feature-hierarchy.png){fig-alt="A representation at every layer (house style)"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 ![](../../assets/figures/doc/s1-text-hierarchy.png){fig-alt="The same hierarchy for text (house style): tokens, then words, syntax, concepts and meaning, then the head and a prediction"}
 
-::: {.fragment fragment-index=1}
+:::
+
+::: {.fragment fragment-index=2}
 
 **This hierarchy of features is the whole point of depth:** the neurons are still just doing regression, just now, the features are *learned* for the task, so that each description becomes more **useful** than the last.
 
@@ -968,14 +1127,18 @@ LLMs are stacked regressions.
 
 :::
 
-::: {.fragment fragment-index=2}
-
-### Hierarchy allows for composition and re-composition → efficient reuse
+## Hierarchy allows for composition and re-composition → efficient reuse
 
 - Parts are learned once and re-used by many wholes
 - A single wide layer would have to learn every whole from scratch
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/doc/figs/s1-composition-v2.gif){fig-alt="Composition, widening with depth (4, 5, 6, 7 units): edges to shapes to parts to objects with heavy re-use; then the cat, fish, house and bus trees one by one; then forward from the horizontal edge, which ends up inside six of the seven objects"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 ![](../../assets/figures/doc/figs/s1-composition-text-v2.gif){fig-alt="Text composition, widening with depth (4, 5, 6, 7 units): tokens to phrases to concepts to meaning with heavy re-use; then the economy, sentiment, employment and banking trees; then forward from bank, which reaches six of the seven meanings"}
 
@@ -1168,11 +1331,15 @@ All of this rests on one quiet ingredient, the activations' non-linearity betwee
 
 Take the squash away and a deep network collapses into a single linear regression. Put it back and every layer can add something the layer before could not.
 
+::: {.content-hidden when-format="revealjs"}
+
 **Contents**
 
 1. Without the squash: collapse!
 2. With the squash: a new column, not a copy
 3. What the bend buys: solving XOR
+
+:::
 
 ## Without the squash: collapse!
 
@@ -1697,9 +1864,17 @@ Batches are a practical way to parallelise computation across multiple observati
 
 *The underlying mental model remains one observation passing through the network independently.*
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/doc/figs/s1-matmul-v4-3.png){fig-alt="A batch (v4): matrix X in, matrix H out, all cells filled"}
 
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
 ![](../../assets/figures/doc/figs/s1-matmul-v4-3-batch.gif){fig-alt="A batch: row i by column j, filling Z and H cell by cell, with the matching entry of b (animated, v4)"}
+
+:::
 
 ::::: {.explanation}
 
@@ -1748,9 +1923,17 @@ Batches are a practical way to parallelise computation across multiple observati
 
 **$n$ remains constant, only the dimensions change.** Observations travel through the network independently; the batch just carries them together for speed.
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/doc/figs/s1-net-8-3-5-v2.png){fig-alt="s1-net-8-3-5 v2: the 8-3-5 network bottom to top, house-style bias stubs and W/b labels, greyed next layer above h(2)"}
 
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
 ![Two layers: $n$, the number of rows, never changes between $X$ and $H^{(2)}$; only the number of columns does.](../../assets/figures/doc/figs/s1-matmul-two-layers-grey.png){fig-alt="s1-matmul-two-layers: 8 to 3 to 5, data matrices in grey (same layout as the original)"}
+
+:::
 
 ## The final picture
 

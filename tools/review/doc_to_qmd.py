@@ -16,6 +16,12 @@ Doc conventions understood:
   [caption: x] / [Caption:] x    caption of the picture before it
   [embedded content: x] chart widget, resolved through WIDGETS below
   ~~struck through~~    dropped
+Layout rules, for the deck only (the handout keeps the doc's stacked layout; thresholds under
+"layout rules" below):
+  pictures straight after one another, too tall to stack   the next replaces the last on a click
+  an h3 part-way down a slide                               starts a continuation slide
+  one picture that is not wide, plus some text              text beside the picture, in two columns
+  a numbered "Contents" list on a section opener (#)        handout only
 An interactive "Explore" slide follows the slides named in WIDGET_SLIDES. A slide break that would
 leave a slide with nothing to show is dropped, and what is left of the doc's markup on a slide
 (stray *, picture syntax, click markers) is reported as a "lint" warning.
@@ -28,6 +34,8 @@ import argparse
 import csv
 import re
 from pathlib import Path
+
+from PIL import Image
 
 WIDGETS = {
     "Step 1: the log": "assets/figures/d1-s3-neglog-1-log.png",
@@ -393,6 +401,122 @@ def lint(lines: list[str]) -> list[str]:
     return found
 
 
+# ---- layout rules (deck only; the handout keeps the doc's own stacked layout) ---------------------
+
+PIC_RE = re.compile(r"^\s*!\[.*\]\(([^()\s]+)\)\{fig-alt=")
+FRAG_RE = re.compile(r"^::: \{\.fragment fragment-index=(\d+)\}$")
+NOT_WIDE = 1.5  # a picture narrower than this (width / height) leaves room for text beside it
+COLUMN_WORDS = (12, 90)  # fewer words read better under the picture; more do not fit in a column
+COLUMN_CODE_CHARS = 44  # the longest code line a column shows without scrolling
+PICTURE_COLUMN = 45  # % of the slide's width for the picture's column
+PICTURE_MAX = (950, 460)  # px: the widest and tallest a picture is drawn on a slide (theme)
+STACK_ROOM = 400  # px of a slide's height that pictures stacked under a title and some text can share
+
+
+def picture_size(line: str) -> tuple[float, float]:
+    """(width / height, height in px when drawn alone on a slide) of the picture on a qmd line;
+    (0, 0) when the line is not a picture or its file cannot be read."""
+    m = PIC_RE.match(line)
+    try:
+        with Image.open(ROOT / m.group(1).lstrip("./")) as im:
+            ratio = im.width / im.height
+    except (AttributeError, OSError):
+        return 0.0, 0.0
+    return ratio, min(PICTURE_MAX[1], PICTURE_MAX[0] / ratio, im.height)
+
+
+def blocks(lines: list[str], a: int, b: int) -> list[tuple[int, int]]:
+    """The top-level blocks of lines[a:b] as (start, end): a whole div, a code or maths fence, or the
+    lines up to a blank one."""
+    found, depth, fence, start = [], 0, "", None
+    for k in range(a, b):
+        s = lines[k].strip()
+        if fence:
+            fence = "" if s.startswith(fence) else fence
+        elif s.startswith("```") or s == "$$":
+            fence = s[:3] if s.startswith("```") else "$$"
+        elif s.startswith(":::"):
+            depth += 1 if "{" in s else -1
+        if start is None and s:
+            start = k
+        if start is not None and not fence and depth == 0 and (k + 1 == b or not lines[k + 1].strip()):
+            found.append((start, k + 1))
+            start = None
+    return found
+
+
+def body_end(lines: list[str], a: int, b: int) -> int:
+    """Where the part of slide lines[a:b] shown in the deck ends (its explanation and folds follow)."""
+    return next((k for k in range(a + 1, b) if lines[k].startswith("::::: {")), b)
+
+
+def hide_contents(lines: list[str]) -> list[str]:
+    """A numbered "Contents" list on a section-opener slide is for the handout: the deck has the map."""
+    out = list(lines)
+    for a, b, _ in reversed(slides(lines)):
+        bl = blocks(lines, a + 1, body_end(lines, a, b)) if lines[a].startswith("# ") else []
+        for (s, e), (s2, e2) in zip(bl, bl[1:]):
+            if lines[s:e] == ["**Contents**"] and all(re.match(r"\d+\. ", ln) for ln in lines[s2:e2]):
+                out[s:e2] = [HANDOUT, "", *lines[s:e2], "", ":::"]
+    return out
+
+
+def split_at_subheadings(lines: list[str]) -> list[str]:
+    """An h3 part-way down a slide (on its own or opening a click step) starts a continuation slide
+    titled by it; the clicks after it are renumbered from 1. An h3 straight under the title stays."""
+    out = list(lines)
+    for a, b, _ in reversed(slides(lines)):
+        bl = blocks(lines, a + 1, body_end(lines, a, b))
+        for n, (s, e) in reversed(list(enumerate(bl))):
+            frag = FRAG_RE.match(lines[s])
+            head = next((k for k in range(s + bool(frag), e) if lines[k].strip()), s)
+            if n == 0 or not lines[head].startswith("### "):
+                continue
+            before = [int(x) for ln in lines[a:s] for x in re.findall(r"fragment-index=(\d+)", ln)]
+            shift = int(frag.group(1)) if frag else max(before, default=0)
+            stop = next((k for k in range(e, len(out)) if re.match(r"^(#{1,2} |---$)", out[k])), len(out))
+            out[head:stop] = [re.sub(r"fragment-index=(\d+)", lambda m: f"fragment-index={int(m.group(1)) - shift}", ln)
+                              for ln in out[head:stop]]
+            out[head] = lines[head][1:]
+            if frag:
+                del out[e - 1], out[s]
+    return out
+
+
+def picture_beside_text(lines: list[str]) -> list[str]:
+    """A slide with one picture that is not wide, and enough (but not too much) text, shows the text
+    beside the picture instead of stacked around it; boxes that end the slide stay below, full width.
+    The picture goes on the right when it comes last, else on the left."""
+    out = list(lines)
+    for a, b, _ in reversed(slides(lines)):
+        end = body_end(lines, a, b)
+        bl = blocks(lines, a + 1, end)
+        pics = [k for k in range(a + 1, end) if PIC_RE.match(lines[k])]
+        if len(pics) != 1 or (pics[0], pics[0] + 1) not in bl or not 0 < picture_size(lines[pics[0]])[0] < NOT_WIDE:
+            continue  # no picture, several, one inside a click step or a box, or a wide one
+        if any(re.match(r"\||```\{=|:::+ ?\{(\.content-|layout-|\.columns)", ln) for ln in lines[a + 1 : end]):
+            continue  # a table, an embedded widget, or a layout already
+        while lines[bl[-1][0]].startswith("::::{.callout"):
+            bl.pop()
+        last = bl[-1][1]
+        text = [k for s, e in bl if s != pics[0] for k in (*range(s, e), -1)]
+        fence, code, words = False, 0, 0
+        for ln in (lines[k] for k in text if k >= 0):
+            if ln.lstrip().startswith("```"):
+                fence = not fence
+            elif not ln.startswith(":::"):
+                words += len(ln.split())
+                code = max(code, len(ln.rstrip()) if fence else 0)
+        if not COLUMN_WORDS[0] <= words <= COLUMN_WORDS[1] or code > COLUMN_CODE_CHARS:
+            continue
+        cols = [(PICTURE_COLUMN, [lines[pics[0]]]), (100 - PICTURE_COLUMN, [lines[k] if k >= 0 else "" for k in text])]
+        deck = [x for w, col in (cols[::-1] if bl[-1][0] == pics[0] else cols)
+                for x in (f'::: {{.column width="{w}%"}}', "", *col, "", ":::", "")]
+        out[a + 1 : last] = ["", DECK, "", ":::: {.columns}", "", *deck, "::::", "", ":::", "",
+                             HANDOUT, "", *lines[a + 1 : last], "", ":::", ""]
+    return out
+
+
 class Converter:
     def __init__(self, images: list[tuple[str, str]], rel: str, anchor: str | None):
         self.images = images
@@ -494,9 +618,25 @@ class Converter:
             return
         files = self.pending_fig
         self.pending_fig = None
+        swap = len(files) == 1 and self.stack_too_tall(files[0].split("\x00")[0]) and self.replace_last_block()
+        if swap:  # as if the doc had a click marker between the two pictures
+            self.frag_n += 1
+            self.emit("", f"::: {{.fragment .replace-in fragment-index={self.frag_n}}}")
         start = len(self.out)
         self._emit_fig(files, caption)
         self.set_picture(start)
+        if swap:  # only the picture waits for the click: what follows it is on the slide from the start
+            self.emit(":::", "")
+            self.last_block = (start - 1, len(self.out) - 2)
+
+    def stack_too_tall(self, file: str) -> bool:
+        """A picture straight after another (no click marker between them), on a slide, when the
+        stack would not fit: the new picture then takes the old one's place on a click."""
+        if self.region != "body" or self.box_depth or not (self.last_block and self.last_is_pic):
+            return False
+        a, b = self.last_block
+        heights = [picture_size(ln)[1] for ln in [*self.out[a : b + 1], self.fig_md(file, "")]]
+        return not any(x.strip() for x in self.out[b + 1 :]) and sum(heights) > STACK_ROOM and heights[-1] > 0
 
     def set_picture(self, start: int) -> None:
         """Record out[start:] as the last picture; pictures straight after one another count as one."""
@@ -603,7 +743,8 @@ class Converter:
                     continue
                 if level == 2:
                     if self.last_click_heading and self.region == "body":
-                        # a heading straight after a click marker: same slide, revealed on click
+                        # a heading straight after a click marker: an h3 (split_at_subheadings then
+                        # gives it a continuation slide, which that click moves on to)
                         self.flush_fig()
                         self.emit("", f"### {text}", "")
                         self.last_click_heading = False
@@ -782,7 +923,8 @@ class Converter:
         text = re.sub(r"\n---\n\n(#{1,2} )", r"\n\1", text)
         text = re.sub(r"\n::::: \{\.explanation\}\s*\n:::::\n", "\n", text)  # nothing was written under it
         out = self.add_widget_slides(drop_blank_slides(text.split("\n")))
-        self.warnings += lint(out)
+        out = picture_beside_text(split_at_subheadings(hide_contents(out)))
+        self.warnings += dict.fromkeys(lint(out))  # (a slide in columns holds its text twice: deck, handout)
         return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
 
     def add_widget_slides(self, lines: list[str]) -> list[str]:
