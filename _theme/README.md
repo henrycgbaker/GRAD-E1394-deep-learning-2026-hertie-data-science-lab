@@ -7,7 +7,7 @@ Components the decks use:
 
 | Syntax | What |
 |---|---|
-| `::: {.callout-note .go-deeper title="Go deeper: …"}` | the formal/technical tier; handout only (dropped from the deck by explanation.lua), open in print |
+| `::: {.callout-note .go-deeper title="Go deeper: …"}` | the formal/technical tier; handout only (`explanation.lua` drops it from the deck), a collapsible box there |
 | `::: {.callout-note .skipped title="We’re skipping this: …"}` | dropped topic → points to `extras/` |
 | `::: {.callout-tip .try-it title="Try it"}` | the 10-minute active element |
 | `::: {.callout-important}` | centred "key idea" box (same as ML-26) |
