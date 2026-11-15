@@ -14,6 +14,8 @@
 #   make preview    live preview while editing (re-renders on save)
 #   make slides     render only the two decks (+ handouts)
 #   make figures    regenerate the data-plot figures
+#   make day1       Day 1 from the doc exports: changed sessions' dev decks + full deck/handout (skips what is up to date)
+#   make day1-dev   Day 1 dev decks only (one per session, seconds); make day1-serve to view them with live reload
 #   make check      overflow check of every slide block (needs playwright)
 #   make test       offline smoke test of every notebook (fake data; code paths only)
 #   make test-online   real run of every notebook, executed copies kept in _executed/
@@ -24,7 +26,7 @@ QUARTO ?= uv run quarto
 PY     ?= uv run python
 BLOCKS := 01 02 03 04 05 06 07 08 09
 
-.PHONY: all site open preview slides figures check test test-online test-resume clean help
+.PHONY: all site open preview slides figures check test test-online test-resume clean help day1 day1-dev day1-serve
 
 all: site
 
@@ -62,3 +64,12 @@ clean:
 
 help:
 	@sed -n '1,23p' Makefile
+
+day1:
+	$(PY) tools/review/day1.py sync --full
+
+day1-dev:
+	$(PY) tools/review/day1.py sync
+
+day1-serve:
+	$(PY) tools/review/day1.py serve
