@@ -6,6 +6,7 @@
     day1.py dev [s2 ..]    re-render dev decks: the named sessions, else those that changed
     day1.py full [--force] full deck + handout into _site/, skipped when nothing it uses changed
     day1.py serve          serve the dev decks with live reload on http://localhost:8766/
+    day1.py check          overflow check of the dev decks: every slide that runs past the bottom
     day1.py status         the doc revision each cached tab export was taken at
     day1.py record s2 REV FILE   store a fresh export of tab s2 (taken at doc revision REV) in the cache
 
@@ -170,6 +171,12 @@ def serve() -> None:
         print(f"  {key}: http://localhost:{PORT}/{(L / f'_dev-{key}.html').relative_to(ROOT)}")
 
 
+def check() -> None:
+    """Slides that run past the bottom of the frame (tools/review/overflow.py; needs uv and Google Chrome)."""
+    decks = [str(L / f"_dev-{key}.html") for key in SESSIONS if (L / f"_dev-{key}.html").exists()]
+    sys.exit(sh(["uv", "run", "-q", "--with", "playwright", "python", "tools/review/overflow.py", *decks]).returncode)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -181,6 +188,7 @@ def main() -> None:
     f.add_argument("--force", action="store_true")
     sub.add_parser("serve")
     sub.add_parser("status")
+    sub.add_parser("check")
     r = sub.add_parser("record")
     r.add_argument("key", choices=SESSIONS)
     r.add_argument("rev", type=int)
@@ -212,6 +220,9 @@ def main() -> None:
         full(a.force)
     elif a.cmd == "serve":
         serve()
+    elif a.cmd == "check":
+        dev(None)
+        check()
 
 
 if __name__ == "__main__":

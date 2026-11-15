@@ -88,6 +88,6 @@ Five places information can live. Each has one job; nothing essential lives in t
 
 Two renders from one source: `quarto render slides.qmd` gives the **deck** (`slides.html`: fragments play, no folds, no speaker notes) and the **handout** (`handout.html`: everything visible, each slide followed by its Explanation; the deck drops explanations via `_theme/explanation.lua`). Write for both at once.
 
-Fragment syntax: wrap each stage in `::: {.fragment}` … `:::` (block) or `[…]{.fragment}` (inline). For an equation built in stages, show the words first, then the equation as a fragment, then an annotated copy as a further fragment (or a fragment paragraph glossing each term) — prefer the gloss paragraph to re-displaying the equation. Keep the slide within the frame with every fragment shown: run `lectures/check_block.sh NN` (needs quarto + playwright; it reports slides that overflow and the fragment count).
+Fragment syntax: wrap each stage in `::: {.fragment}` … `:::` (block) or `[…]{.fragment}` (inline). For an equation built in stages, show the words first, then the equation as a fragment, then an annotated copy as a further fragment (or a fragment paragraph glossing each term) — prefer the gloss paragraph to re-displaying the equation. Keep the slide within the frame with every fragment shown: run `make check` (`tools/review/overflow.py`; it measures every slide at every click and lists those that run past the bottom).
 
 Pop-ups: none. A projector and a PDF cannot show them.
