@@ -5,6 +5,7 @@
 # (e.g. the Cowork VM). By hand: tools/render_pdfs.sh   (= every deck and handout in _site/)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[ "${RENDER_PDFS:-1}" = 0 ] && exit 0   # make preview: no PDFs on every save
 command -v uv >/dev/null || { echo "render_pdfs: no uv, skipping PDFs"; exit 0; }
 # Quarto lists this render's outputs in QUARTO_PROJECT_OUTPUT_FILES (newline-separated).
 FILES="${QUARTO_PROJECT_OUTPUT_FILES:-$(ls _site/lectures/*/slides.html _site/lectures/*/handout.html)}"

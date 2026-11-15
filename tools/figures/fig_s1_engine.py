@@ -18,7 +18,7 @@ Writes into assets/figures/:
 Plots: numpy + matplotlib, deterministic (svg.hashsalt fixed, fixed seed, text kept as text).
 Diagrams: SVG built from strings with the small helpers below, in the style of
 03-network-layers.svg (viewBox, white background, house font stack, <title> + <desc>).
-Run:  python3 tools/figures/fig_s1_engine.py
+Run:  make figures   (runs every fig_*.py, then widens the SVG font stack; needs torch + sklearn)
 """
 from html import escape
 from pathlib import Path
@@ -97,15 +97,22 @@ def circle(cx, cy, r, fill="#ffffff", stroke=G400, sw=2):
             f'stroke="{stroke}" stroke-width="{sw}"/>')
 
 
-def line(x1, y1, x2, y2, stroke=G400, sw=1.3, dash=None):
+def line(x1, y1, x2, y2, stroke=G400, sw=1.3, dash=None, marker=None):
     d = f' stroke-dasharray="{dash}"' if dash else ""
+    m = f' marker-end="{marker}"' if marker else ""
     return (f'<line x1="{_f(x1)}" y1="{_f(y1)}" x2="{_f(x2)}" y2="{_f(y2)}" '
-            f'stroke="{stroke}" stroke-width="{sw}"{d}/>')
+            f'stroke="{stroke}" stroke-width="{sw}"{d}{m}/>')
 
 
 def arrow(x1, y1, x2, y2, colour=INK_SOFT, sw=1.6):
-    return (f'<line x1="{_f(x1)}" y1="{_f(y1)}" x2="{_f(x2)}" y2="{_f(y2)}" stroke="{colour}" '
-            f'stroke-width="{sw}" marker-end="url(#ah-{colour[1:]})"/>')
+    return line(x1, y1, x2, y2, colour, sw, marker=f"url(#ah-{colour[1:]})")
+
+
+def edge(xa, ya, xb, yb, r, stroke, sw):
+    """A line between two circles of radius r, trimmed so it starts and ends on their rims."""
+    d = np.hypot(xb - xa, yb - ya)
+    ux, uy = (xb - xa) / d, (yb - ya) / d
+    return line(xa + r * ux, ya + r * uy, xb - r * ux, yb - r * uy, stroke, sw)
 
 
 def text(x, y, s, size=16, fill=INK, anchor="middle", italic=False, weight=None):
@@ -370,9 +377,7 @@ def mlp_dims():
     for a, b in zip(pos[:-1], pos[1:]):
         for (xa, ya) in a:
             for (xb, yb) in b:
-                d = np.hypot(xb - xa, yb - ya)
-                ux, uy = (xb - xa) / d, (yb - ya) / d
-                body.append(line(xa + r * ux, ya + r * uy, xb - r * ux, yb - r * uy, G400, 1.1))
+                body.append(edge(xa, ya, xb, yb, r, G400, 1.1))
     for layer, (fill, stroke) in zip(pos, ring):
         for (cx, cy) in layer:
             body.append(circle(cx, cy, r, fill, stroke, 2))
@@ -391,9 +396,11 @@ def mlp_dims():
         (cols[2] + S / 2, "W", ("W[3]", "b[3]"), "(d₂ × K)"),
         (cols[3], "y", "ŷ", "(1 × K)"),
     ]
-    half = {"W": ww / 2}
+    def half(k):
+        return ww / 2 if k == "W" else nw / 2
+
     for (xa, ka, *_), (xb, kb, *_) in zip(nodes[:-1], nodes[1:]):
-        a1, a2 = xa + half.get(ka, nw / 2) + 3, xb - half.get(kb, nw / 2) - 3
+        a1, a2 = xa + half(ka) + 3, xb - half(kb) - 3
         body.append(arrow(a1, py, a2, py, INK_SOFT, 1.6))
         if ka == "z":
             body.append(text((a1 + a2) / 2, py - 10, "g", 19, italic=True, fill=TEAL,
@@ -619,13 +626,8 @@ def output_widths():
         for a, b, colour in ((ins, hid, G200), (hid, outs, G400)):
             for (xa, ya) in a:
                 for (xb, yb) in b:
-                    d = np.hypot(xb - xa, yb - ya)
-                    ux, uy = (xb - xa) / d, (yb - ya) / d
-                    body.append(line(xa + r * ux, ya + r * uy, xb - r * ux, yb - r * uy,
-                                     colour, 1.1))
-        for (x, y) in ins:
-            body.append(circle(x, y, r, G100, G400, 1.6))
-        for (x, y) in hid:
+                    body.append(edge(xa, ya, xb, yb, r, colour, 1.1))
+        for (x, y) in ins + hid:
             body.append(circle(x, y, r, G100, G400, 1.6))
         for (x, y) in outs:
             body.append(circle(x, y, r, AMBER_T, AMBER, 2.2))

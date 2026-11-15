@@ -44,30 +44,24 @@ def flatten(text: str) -> str:
     text = re.sub(r"(?<![`$\\])\$(?!\$)((?:\\.|[^$`\n])+?)\$", lambda m: f"`${m.group(1)}$`", text)
     text = SPAN.sub(span_repl, text)
     out: list[str] = []
-    stack: list[str] = []
+    heads = {  # div class -> the heading it becomes in the doc (title attribute wins where there is one)
+        ".explanation": (None, "### Explanation"),
+        ".go-deeper": ("### {}", "### Go deeper"),
+        ".try-it": ("**{}**", "**Try it**"),
+        ".callout-important": (None, "**Remember:**"),
+        ".skipped": ("**{}**", "**Skipped**"),
+    }
     for line in text.split("\n"):
         m = DIV_OPEN.match(line)
-        if m:
+        if m:  # an opening fence becomes its heading; layout divs vanish
             attrs = m.group(1)
-            if ".explanation" in attrs:
-                stack.append("explanation"); out.append("### Explanation")
-            elif ".go-deeper" in attrs:
-                t = TITLE_ATTR.search(attrs)
-                stack.append("fold"); out.append(f"### {t.group(1) if t else 'Go deeper'}")
-            elif ".try-it" in attrs:
-                t = TITLE_ATTR.search(attrs)
-                stack.append("tryit"); out.append(f"**{t.group(1) if t else 'Try it'}**")
-            elif ".callout-important" in attrs:
-                stack.append("important"); out.append("**Remember:**")
-            elif ".skipped" in attrs:
-                t = TITLE_ATTR.search(attrs)
-                stack.append("skipped"); out.append(f"**{t.group(1) if t else 'Skipped'}**")
-            else:
-                stack.append("layout")
+            cls = next((c for c in heads if c in attrs), None)
+            if cls:
+                fmt, default = heads[cls]
+                t = TITLE_ATTR.search(attrs) if fmt else None
+                out.append(fmt.format(t.group(1)) if t else default)
             continue
         if DIV_CLOSE.match(line):
-            if stack:
-                stack.pop()
             continue
         out.append(line)
     s = "\n".join(out)

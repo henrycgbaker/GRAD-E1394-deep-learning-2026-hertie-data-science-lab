@@ -1,7 +1,8 @@
-"""Regenerate every data-plot figure in assets/figures/.
+"""Regenerate every scripted figure in assets/figures/.
 
-Hand-drawn diagrams are plain SVG files in assets/figures/ and are edited directly.
-Data plots come from the fig_*.py scripts next to this file (numpy + matplotlib, no network,
+A figure written by one of the fig_*.py scripts is regenerated here, so edit the script, not the SVG.
+The remaining diagrams are hand-drawn SVG files in assets/figures/ and are edited directly.
+Data plots and scripted diagrams come from the fig_*.py scripts next to this file (numpy + matplotlib, no network,
 deterministic). Run from the repo root:
 
     uv run python tools/figures/make_figures.py
