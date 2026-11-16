@@ -82,7 +82,7 @@ for k, (M, title, sym) in enumerate(maps):
     labels(c, mx + 2.5 * MC, my, my + 5 * MC, title, sym, r"$5 \times 5$", fs=28)
     prev_right = mx + 5 * MC
     mx = prev_right + 210
-dkey(c, prev_right - 2.5 * MC, my + 5 * MC + 175)
+pass  # dkey(c, prev_right - 2.5 * MC, my + 5 * MC + 175)
 # the S2 formulas, same colours as the neuron figure
 rend = c.fig.canvas.get_renderer()
 inv = c.ax.transData.inverted()

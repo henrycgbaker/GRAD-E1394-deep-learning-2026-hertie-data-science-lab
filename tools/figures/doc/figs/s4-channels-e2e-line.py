@@ -76,7 +76,7 @@ for k in (1, 0):
     grid(c, OX + k * off, MID - M * BC / 2 + 20 - k * off, Hs[k], BC, fcs=dcol(Hs[k], LIM), fmt=SG, fs=24,
          z=10 - 4 * k, show=(k == 0))
 under(c, OX + M * BC / 2, MID + M * BC / 2 + 20, r"$H$", rf"$2 \times {M} \times {M}$", r"$C_{\mathrm{out}} = 2$")
-dkey(c, OX + M * BC / 2, MID + M * BC / 2 + 250)
+pass  # dkey(c, OX + M * BC / 2, MID + M * BC / 2 + 250)
 c.text(LX + N * CELL / 2 + off, TYT, T("image"), fs=30)
 c.text(KX + 1.5 * KC + off, TYT, T("kernels"), fs=30)
 c.text(OX + M * BC / 2 + off / 2, TYT, T("output channels"), fs=30)

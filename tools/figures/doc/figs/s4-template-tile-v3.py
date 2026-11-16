@@ -36,5 +36,5 @@ for r, (Tm, M, name) in enumerate(((T1, M1, "kernel: line ↘"), (T2, M2, "kerne
     rect(c, mx, y, MS, MS, fc="none", lw=2.5, z=3)
     c.text(mx + MS + 30, y + MS / 2, rf"$Z_{r + 1} = X \star W_{r + 1}$", fs=28, ha="left")
 c.text(820 + n * CELL + 230 + MS / 2, 90, r"$\mathrm{pre}$-$\mathrm{activation\ map}$", fs=28)
-dkey(c, 820 + n * CELL + 230 + MS / 2, 140 + 540 + MS + 40)
+pass  # dkey(c, 820 + n * CELL + 230 + MS / 2, 140 + 540 + MS + 40)
 c.save("s4-template-tile-v3", OUT)

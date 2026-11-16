@@ -36,6 +36,6 @@ OY = MID - 2.5 * CELL
 grid(c, OX, OY, Y, CELL, fcs=dcol(Y), fmt=SG, fs=26)
 rect(c, OX, OY, CELL, CELL, fc="none", ec=OCHRE, lw=7, z=8)
 labels(c, OX + 2.5 * CELL, OY, OY + 5 * CELL, "feature map", r"$X \star W$", r"$5 \times 5$", fs=30)
-dkey(c, OX + 2.5 * CELL, OY + 5 * CELL + 190)
+pass  # dkey(c, OX + 2.5 * CELL, OY + 5 * CELL + 190)
 c.save("s4-padding-v2", OUT)
 print(Y)

@@ -14,9 +14,10 @@
 #   make preview    live preview while editing (re-renders on save)
 #   make slides     render only the two decks (+ handouts)
 #   make figures    regenerate the data-plot figures
-#   make day1       Day 1 from the doc exports: changed sessions' dev decks + full deck/handout (skips what is up to date)
-#   make day1-dev   Day 1 dev decks only (one per session, seconds); make day1-serve to view them with live reload
-#   make check      overflow check of every slide block (needs playwright)
+#   make deck       the decks from the doc exports: changed sessions' dev decks + full deck/handout (skips what is up to date)
+#   make deck-dev   dev decks only (one per session, seconds); make deck-serve to view them with live reload
+#                   all three take DAY=1 or DAY=2 to do one day only
+#   make check      overflow check: every slide of the rendered decks that runs past the bottom (needs Google Chrome)
 #   make test       offline smoke test of every notebook (fake data; code paths only)
 #   make test-online   real run of every notebook, executed copies kept in _executed/
 #   make test-resume   rerun only the notebooks that failed or didn't run last time (online)
@@ -24,9 +25,8 @@
 
 QUARTO ?= uv run quarto
 PY     ?= uv run python
-BLOCKS := 01 02 03 04 05 06 07 08 09
 
-.PHONY: all site open preview slides figures check test test-online test-resume clean help day1 day1-dev day1-serve
+.PHONY: all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
 
 all: site
 
@@ -47,7 +47,7 @@ figures:
 	$(PY) tools/figures/make_figures.py
 
 check:
-	@for n in $(BLOCKS); do echo "block $$n: $$(bash lectures/check_block.sh $$n | grep -E 'slides,|OVERFLOW' | tr '\n' ' ')"; done
+	uv run -q --with playwright python tools/review/overflow.py
 
 test:
 	$(PY) tools/nbtest/run.py --all
@@ -65,11 +65,13 @@ clean:
 help:
 	@sed -n '1,23p' Makefile
 
-day1:
-	$(PY) tools/review/day1.py sync --full
+DAYFLAG = $(if $(DAY),--day $(DAY))
 
-day1-dev:
-	$(PY) tools/review/day1.py sync
+deck:
+	$(PY) tools/review/deck.py $(DAYFLAG) sync --full
 
-day1-serve:
-	$(PY) tools/review/day1.py serve
+deck-dev:
+	$(PY) tools/review/deck.py $(DAYFLAG) sync
+
+deck-serve:
+	$(PY) tools/review/deck.py $(DAYFLAG) serve

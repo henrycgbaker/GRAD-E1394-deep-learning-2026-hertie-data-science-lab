@@ -38,7 +38,7 @@ def frame(step, fname):
     labels(c, YX + 2.5 * CELL, YY, YY + 5 * CELL, r"$\mathrm{pre}$-$\mathrm{activation\ map}$", r"$Z$", r"$5 \times 5$")
     c.text((XX + 7 * CELL + WX) / 2, WY + 1.5 * CELL, r"$\star$", fs=56)
     c.text((WX + 3 * CELL + YX) / 2, WY + 1.5 * CELL, r"$=$", fs=56)
-    dkey(c, YX + 2.5 * CELL, YY + 5 * CELL + 165)
+    pass  # dkey(c, YX + 2.5 * CELL, YY + 5 * CELL + 165)
     c.save(fname, OUT)
 
 

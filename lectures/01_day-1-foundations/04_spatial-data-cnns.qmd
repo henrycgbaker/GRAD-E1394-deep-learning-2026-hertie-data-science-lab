@@ -1,57 +1,91 @@
 # S4 · Spatial data: CNNs (CompVision) {#sec-04}
 
+## Location on the Map
+
+**Day 1:** S1 What is deep learning · S2 The engine I · S3 The engine II · **S4 Spatial data: CNNs**
+
+**Day 2:** S5 Sequences & Recurrence → S6 Attention → S8 The Transformer
+
+![](../../assets/figures/doc/figs/s4-map-spatial.png){fig-alt="Map: the 'spatial data & images' column (CNN, ViT) highlighted, the rest greyed out (v2, column renamed)"}
+
 ## Learning objectives
 
 By the end of this session you understand:
 
 - Why an MLP on raw pixels is a bad idea
-- The three assumptions a convolution builds in (and why)
-- The operations of a convolutional layer (kernel, stride, padding, channels) - the 4 args any `torch.nn.Conv2d` call takes
-- How an image observation moves through the architecture of a CNN
-- The theoretical gains made in the progression from LeNet, VGG, ResNet and ViT, and say what each added
-
-## Location on the Map
-
-Day 1: S1 What is deep learning · S2 The engine I · S3 The engine II · **S4 Spatial data: CNNs** Day 2: S5 Sequences & Recurrence → S6 Attention → S8 The Transformer
-
-![](../../assets/figures/doc/figs/s4-map-spatial.png){fig-alt="Map: the 'spatial data & images' column (CNN, ViT) highlighted, the rest greyed out (v2, column renamed)"}
+- The three assumptions a convolution builds in
+- The 4 args any `torch.nn.Conv2d` call takes: (kernel, stride, padding, channels)
+- How an image  moves through the architecture of a CNN
+- The theoretical gains made in the progression from LeNet, VGG, ResNet and ViT
 
 ## Contents
 
-<!-- TODO (doc): here -->
+1. **A · The problem: spatial data break our engine**
+   - How a computer sees an image
+   - Images as spatial data; flattening an image into one row
+   - In spatial data, arrangement matters; objects are patterns across neighbouring cells
+   - Problem #1: MLPs flatten neighbourhoods; Problem #2: one dense layer costs billions of weights
+   - The solution: think local, act globally
+2. **B · The big picture: what a CNN does**
+   - Three core ideas; what the layers learn
+   - Why this beats the MLP: 1,792 weights instead of 72 billion
+3. **C · Into the weeds: unpacking the components**
+   - I · Detection: convolutions and their kernels (windows, kernels, sliding, channels, padding, bias and activation, in code)
+   - II · Stacking: representation building (feature maps as the next layer's channels, receptive field, feature hierarchy)
+   - III · Pooling: from *where* to *whether* (max, average and global pooling; why pool)
+   - IV · The whole CNN (building blocks, principles and design checklists, a small CNN)
+4. **D · Going deeper, beyond the convolution**
+   - Why go deeper?
+   - Deeper was better, until about 20 layers: LeNet, AlexNet, VGG, ResNet, ViT
+   - So why are we learning about convolutions after all?
+
+Bonus: S4 bonus · Residual connections
 
 # A · The problem: spatial data break our engine
 
-## Overview of A
-
-**An image is spatial data; its information lies in *where* the features** **sit in relation to one** **another.**
-
-Feed an image straight into our MLP and things go wrong:
-
-1. Flattening throws away information.
-2.  Massive over-parameterisation: a single dense layer needs billions of weights.
-
-We reach for a Convolutional Neural Net (CNN) architecture.
-
-The MLP stays as the engine. In front of it, a CNN adds a body built for spatial data, which *learns* to turn raw pixels into the short feature vector the MLP expects.
+Feed an image straight into our MLP and things go  badly wrong. This is the motivation for a Convolutional Neural Net (CNN) architecture.
 
 ## How a computer sees an image
 
-![EuroSAT tile (Highway\_1, class Highway), 64 × 64 RGB](../../assets/figures/d1-s4-eurosat-tile-highway-1-diagonal-road.png){fig-alt="EuroSAT tile Highway\_1: a diagonal road through fields, 64 by 64 RGB, shown as the plain image"}
+::: {.content-visible when-format="revealjs"}
 
-***You* see a diagonal road through fields:** you have composed edges > textures > shapes > parts > objects.
+:::: {.columns}
 
-::: {.fragment fragment-index=1}
+::: {.column width="45%"}
 
-**A computer 'sees' numbers in matrices:**
-
-![Greyscale** images are 2D tensors: $(H, W)$](../../assets/figures/doc/figs/s4-image-numbers.png){fig-alt="A satellite tile, an 8 by 8 window of it zoomed in, and the same window as a grid of numbers"}
+![EuroSAT tile (Highway\_1, class Highway), 64 × 64 RGB](../../assets/figures/d1-s4-eurosat-tile-highway-1-diagonal-road.png){fig-alt="EuroSAT tile Highway_1: a diagonal road through fields, 64 by 64 RGB, shown as the plain image"}
 
 :::
 
-::: {.fragment fragment-index=2}
+::: {.column width="55%"}
 
-![Colour** images are 3D tensors:  $(C, H, W)$](../../assets/figures/doc/figs/s4-image-channels-stacked.png){fig-alt="v2, stacked: the colour tile X, then its three channels as a stack of sheets, R in front, G and B behind, each offset up and to the right so the image reads as a block. Arrows mark C = 3 along the depth, H = 64 and W = 64 along the front sheet; below, X: (C, H, W) = (3, 64, 64)"}
+***You* see a diagonal road through fields:** you have composed edges > textures > shapes > parts > objects.
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
+![EuroSAT tile (Highway\_1, class Highway), 64 × 64 RGB](../../assets/figures/d1-s4-eurosat-tile-highway-1-diagonal-road.png){fig-alt="EuroSAT tile Highway_1: a diagonal road through fields, 64 by 64 RGB, shown as the plain image"}
+
+***You* see a diagonal road through fields:** you have composed edges > textures > shapes > parts > objects.
+
+:::
+
+## How a computer sees an image
+
+### A computer 'sees' numbers in 2D grids:
+
+![Greyscale images are 2D tensors: $(H, W)$](../../assets/figures/doc/figs/s4-image-numbers.png){fig-alt="A satellite tile, an 8 by 8 window of it zoomed in, and the same window as a grid of numbers"}
+
+## How a computer sees an image
+
+### Colour adds a third axis: channels
+
+![Colour images are 3D tensors: $(C, H, W)$](../../assets/figures/doc/figs/s4-image-channels-stacked.png){fig-alt="v2, stacked: the colour tile X, then its three channels as a stack of sheets, R in front, G and B behind, each offset up and to the right so the image reads as a block. Arrows mark C = 3 along the depth, H = 64 and W = 64 along the front sheet; below, X: (C, H, W) = (3, 64, 64)"}
 
 ```
 img = torch.randn(3, 64, 64) # one colour image: (C, H, W)
@@ -61,9 +95,7 @@ img[1].shape                     # green channel
 img[2].shape                     # blue channel
 ```
 
-:::
-
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=1}
 
 Many other possible **channels**!:
 
@@ -95,9 +127,9 @@ Many other possible **channels**!:
 PyTorch's `Conv2d` expects images stacked into a batch (4D tensor).
 
 - A single image: $(C, H, W)$
-- A batch of $N$ images:  `$(`**`N`**`, C, H, W)$`
+- A batch of $N$ images:  $(N, C, H, W)$
 
-::: {.fragment fragment-index=1}
+## A note for later: in PyTorch the *batch* is an additional tensor dimension
 
 ### Try it:
 
@@ -107,19 +139,9 @@ x[0].shape                         # (3, 224, 224): one image, (C, H, W)
 x[0, 0].shape                      # (224, 224): its red channel, (H, W)
 ```
 
-1. How big is our batch?
-2. What *is* the second line? What are its dims?
-3. What *is* the third line? What are its dims?
-
-:::
-
-::: {.fragment fragment-index=2}
-
-1. How big is our batch? **→ 32**
-2. What is the second line? What are its dims? **→**  **one image, (C=3, H=224, W=225)**
-3. What is the third line? What are its dims? **→ its red channel, (H=224, W=224)**
-
-:::
+1. How big is our batch? [**→ 32**]{.fragment .try-answer fragment-index=1}
+2. What *is* the second line? What are its dims? [**→ one image, (C=3, H=224, W=225)**]{.fragment .try-answer fragment-index=1}
+3. What *is* the third line? What are its dims? [**→ its red channel, (H=224, W=224)**]{.fragment .try-answer fragment-index=1}
 
 ::::: {.explanation}
 
@@ -132,12 +154,17 @@ x[0, 0].shape                      # (224, 224): its red channel, (H, W)
 
 ## Images as spatial data
 
-- One image = one observation.
-- Every pixel-channel value = one feature.
-- High-dimensional: thousands (or millions) of features
-- Spatial structure matters: features are not independent: a pixel's meaning depends heavily on its neighbours and its position in the image.
+- **One image** = one observation.
+- **Every pixel-channel value** = one feature.
 
 ::: {.fragment fragment-index=1}
+
+- **High-dimensional**: thousands (or millions) of features
+- **Spatial structure matters:** features are not independent: a pixel's meaning depends heavily on its neighbours and its position in the image.
+
+:::
+
+::: {.fragment fragment-index=2}
 
 ::::{.callout-note appearance="simple"}
 
@@ -145,7 +172,7 @@ A $64 \times 64$ RGB image has 12,288 features (3 × 64 × 64).
 
 How many does a $224 \times 224$ image have?
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=3}
 
 150,528.
 
@@ -155,22 +182,24 @@ How many does a $224 \times 224$ image have?
 
 :::
 
-::: {.fragment fragment-index=3}
+## Flattening: an image becomes one row
 
-- **MLPs expect** **tabular data:** fully connected (dense) layers operate on vectors of features.
-- **Flatten an image** **(vectorisation)** → explicit spatial structure lost
+- **MLPs expect tabular data:** fully connected (dense) layers operate on vectors of features.
+- **Flatten an image (vectorisation)** → explicit spatial structure lost
 
 ```python
 x.flatten(1).shape
 ```
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/doc/figs/s4-tile-to-row-v4.png){fig-alt="v4: the tile X (3 x 64 x 64) flattened into one row titled 'one row: 1 x d'; each channel 4,096 intensity values; under x only d = 12,288"}
 
 :::
 
-::: {.fragment fragment-index=4}
+::: {.fragment .replace-in fragment-index=1}
 
-Vectorisation *disarranges* pixel features into column indices; this is what tabularising spatial data does.
+**Vectorisation *disarranges* pixel features** into column indices; this is what tabularising spatial data does.
 
 ![](../../assets/figures/doc/figs/s4-tiles-to-matrix-v3.png){fig-alt="v3: four EuroSAT tiles flattened into the rows of X, titled 'input matrix: N x d'; under X, after a gap, 4 x 12,288"}
 
@@ -184,7 +213,13 @@ Vectorisation *disarranges* pixel features into column indices; this is what tab
 
 * Column permutation-blind; columns/rows are *index* only
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/doc/figs/s4-tabular-only-v3.png){fig-alt="s4-tabular-only-v3: one table row, and the same row with its columns reordered: equal"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 **Spatial data:**
 
@@ -193,15 +228,15 @@ Vectorisation *disarranges* pixel features into column indices; this is what tab
 
 ![](../../assets/figures/doc/figs/s4-spatial-only-v3.png){fig-alt="s4-spatial-only-v3: a 16 by 16 image window, and the same pixels reordered: not equal"}
 
-::: {.fragment fragment-index=1}
+:::
 
-**In spatial data, *objects are patterns across neighbouring cells*,** not a property of any one number.
+## Objects are patterns across neighbouring cells
+
+<strong>In</strong> spatial data, objects are not a property of any one number.
 
 ![We see a diagonal road, but both "road" and "diagonal" are facts about how those numbers are *arranged*, not about any one of them individually.](../../assets/figures/doc/figs/s4-image-numbers.png){fig-alt="A satellite tile, an 8 by 8 window of it zoomed in, and the same window as a grid of numbers"}
 
-:::
-
----
+## Objects are patterns across neighbouring cells
 
 ::::{.callout-important title="TL;DR"}
 
@@ -228,7 +263,7 @@ Vectorisation *disarranges* pixel features into column indices; this is what tab
 
 :::::
 
-## PROBLEM #1: MLPs flatten neighbourhoods 🦖
+## Problem 1 · MLPs flatten neighbourhoods 🦖
 
 Our MLP takes a row vector of features/pixels.
 
@@ -274,7 +309,7 @@ $$
 
 :::::
 
-## PROBLEM #2: One dense layer costs *millions* of weights
+## Problem 2 · One dense layer costs <em>billions</em> of weights
 
 **Overparameterisation**: a dense layer wires *every* pixel to *every* unit
 
@@ -282,7 +317,7 @@ $$
 
 Another view of the same thing:
 
-![Vectorisation gives a row of 12,288 numbers, and every one of them becomes an input node -> ~12.3 million weights in $W^{(1) $ before the network has learned anything]](../../assets/figures/doc/figs/s4-tile-to-dense-v5.png){fig-alt="v5: as v4, but the input layer is 60 small nodes spread along the flattened row, each fed by a dashed line straight from its stretch of x and each wired by a thin blue line to every hidden unit, so the wiring forms a dense web; labelled d = 12,288 inputs (60 drawn)"}
+![Vectorisation gives a row of 12,288 numbers, and every one of them becomes an input node → ~12.3 million weights in $W^{(1)}$ before the network has learned anything](../../assets/figures/doc/figs/s4-tile-to-dense-v5.png){fig-alt="v5: as v4, but the input layer is 60 small nodes spread along the flattened row, each fed by a dashed line straight from its stretch of x and each wired by a thin blue line to every hidden unit, so the wiring forms a dense web; labelled d = 12,288 inputs (60 drawn)"}
 
 ::: {.fragment fragment-index=1}
 
@@ -301,13 +336,15 @@ sum(p.numel() for p in mlp[1].parameters())   # 12,289,000 in the first layer al
 
 ::::{.callout-note title="NB"}
 
-Parameter counting f**ormula in handout for this session and S2
+Parameter counting formula in handout for this session and S2
 
 ::::
 
 :::
 
-## Worse still, parameter count *depends on input image size*
+## Problem 2 · One dense layer costs <em>billions</em> of weights
+
+### Worse still, parameter count *depends on input image size*
 
 Our toy SAT Score example, with $H, W = 64$, gives:
 
@@ -336,7 +373,6 @@ $$
 &&= 7.2\times10^{10}
 &&= 288 \text{ GB of weights}
 \end{aligned}
-
 $$
 
 ```python
@@ -356,14 +392,15 @@ sum(p.numel() for p in dense_megapixel.parameters()) #3,000,001,000 parameters
 - Flatten a $64\times 64$ colour tile and you get a vector of $d_{\text{in}} = 64\cdot64\cdot3 = 12{,}288$.
 - For now I will assert the following:
 
-$$
+  $$
   \#\,\text{params}_{\textbf{dense}} \;=\; \underbrace{d_{\text{in}}\, d_{\text{out}}}_{\text{weights } W} \;+\; \underbrace{d_{\text{out}}}_{\text{biases } \mathbf{b}}
-$$
+  $$
+
 - Plug in our numbers. Each hidden unit alone needs 12,288 weights + 1 bias = 12,289 parameters; with a first layer of 1,000 units:
 
-$$
+  $$
   \#\,\text{params}_{\textbf{dense}} \;=\; \underbrace{12{,}288}_{d_{\text{in}}:\ \text{grows with the image}} \times \underbrace{1{,}000}_{d_{\text{out}}} \;+\; 1{,}000 \;=\; 12{,}289{,}000
-$$
+  $$
 
 * This is over 12 million parameters just to read a small
   - $d_{\text{in}} d_{\text{out}}$ is weight. connecting inputs to units/
@@ -390,8 +427,8 @@ $$
 
 **Act globally**
 
-- **A pattern means the same thing *wherever* it appears** *(translation *equivariance). An edge, texture or shape is meaningful regardless of its position in the image.
-- **The same learned template (filter) should be *re-used** *at every position (*weight sharing*).
+- <strong>A pattern means the same thing <em>wherever</em> it appears</strong> <em>(translation</em> equivariance). An edge, texture or shape is meaningful regardless of its position in the image.
+- <strong>The same learned template (filter) should be <em>re-used</em></strong> at every position (<em>weight sharing</em>).
 
 :::
 
@@ -405,7 +442,11 @@ $$
 
 :::
 
-# B: The big picture: what a CNN does
+# B · The big picture: what a CNN does
+
+**Pixels in, feature vector out***:* the MLP (fully-connected layers) stay as the engine; in front of it, a CNN adds a body built for spatial data, which *learns* to turn raw pixels into the short feature vector the engine expects.
+
+---
 
 ::::{.callout-note title="NB"}
 
@@ -417,30 +458,48 @@ If this doesn't make sense in the first pass - don't panic!
 
 ![A CNN, zoomed out (LeNet, LeCun et al., 1998)](../../assets/figures/d1-s4-lenet-architecture-from-companion-notes-28.png){fig-alt="LeNet architecture, from the companion notes: a 28 by 28 image; convolution gives 6 feature maps of 28 by 28; pooling gives 6 of 14 by 14; convolution gives 16 of 10 by 10; pooling gives 16 of 5 by 5; then three dense layers of 120, 84 and 10 units. Blue squares show one window feeding one cell of the next stage"}
 
-← click through-->
+::: {.fragment fragment-index=1}
 
-- **In our MLP the features were handed to us**: one row of numbers per example. **For an image the raw pixels are a poor description** of what is in the picture. A CNN's job is to turn the pixel grid into a short row vector of *useful* features, and to *learn* how to do that from the data.
+- **In our MLP case, the features were handed to us**: one row of numbers per example. **For an image the raw pixels are a poor description** of what is in the picture; a CNN's job is to turn the pixel grid into a short row vector of *useful* features, and to *learn* how to do that from the data.
+
+:::
+
+::: {.fragment fragment-index=2}
 
 * **A CNN is fancy machinery (body) in front of an MLP (dense/fully connected layers; the head)**. The machinery keeps the spatial axes (H, W) of its input, then collapses them to hand a feature vector to the engine.
+
+:::
+
+::: {.fragment fragment-index=3}
+
 * **A CNN slides small filters across the image** to look for small patterns everywhere in the image. Then it looks for patterns of those patterns, and so on.
-* As we get deeper: the **CNN trades knowing *where* things are, for knowing *whether* they are there**. Position is essential for *building* a feature and useless once it is built.
-* Finally, it collapses increasingly low-resolution, high-dimensionality **feature *maps* into a feature *vector** - *both are feature representations of the same input, but only a vector input can be handed over to the MLP engine for further dense transformation. This is how a CNN turns what it learned about spatial structure into a format the MLP can use.
-* The values of the vector handed from machinery to engine are learned feature intensity scores; one per channel of the last layer, from this vector the engine makes its usual classification.
 
-::::: {.explanation}
+:::
 
-:::::
+::: {.fragment fragment-index=4}
 
-## Low(er) level
+* As we get deeper: maps' resolution is decreased, dimensionality is increased. the **CNN trades knowing *where* things are, for knowing *whether* they are there**. Position-awareness is essential for *building* a feature (early layers) and useless once it is built (layer layers).
 
-![A CNN, zoomed out (LeNet, LeCun et al., 1998)](../../assets/figures/d1-s4-lenet-architecture-from-companion-notes-28.png){fig-alt="LeNet architecture, from the companion notes: a 28 by 28 image; convolution gives 6 feature maps of 28 by 28; pooling gives 6 of 14 by 14; convolution gives 16 of 10 by 10; pooling gives 16 of 5 by 5; then three dense layers of 120, 84 and 10 units. Blue squares show one window feeding one cell of the next stage"}
+:::
 
-- A CNN's pre-engine machinery consists of 2 layer types - **convolutional** & **pooling** layers.
-  - **Each convolutional layer runs its filters over all of its input channels**; each filter outputs one feature map, which becomes one output channel. Filters are feature detectors, channels and their feature maps are representations.
-    - The first detectors each ask one small question everywhere ("*is my pattern here?*") and draw the answer as an activation map (activating/firing when it detects its pattern).
-    - The next detectors read those maps, looking for higher level (composed) patterns. When it detects them it activates, and records its own activation map. And so on.
-  - **Pooling layers then make these maps smaller**, keeping "was it found *around* here?" and dropping "exactly where". By the end, each remaining number answers one question about the whole image: *is this feature present*?
-- Early, middle and late layers do different jobs:
+::: {.fragment fragment-index=5}
+
+* Finally, it collapses <strong>$H$ feature <em>maps</em> into a feature <em>vector (</em></strong><em>$**1**,  H**$)</em>   - the values of which are position-free intensity scores for the final set of learned spatial features. The MLP engine is now ready to process a vector in the normal way.
+
+This is how a CNN turns what it learned about spatial structure into a format the MLP classifier can use.
+
+:::
+
+## Further explanation
+
+A CNN's pre-engine machinery consists of 2 layer types - **convolutional** & **pooling** layers.
+
+- **Each convolutional layer runs its kernel/filters over all of its input channels**; each filter outputs one feature map, which becomes one output channel. Filters are feature detectors, feature maps (outputted into channels) are representations.
+  - The first detectors each ask one small question everywhere ("*is my pattern here?*") and draw the answer as an activation map (activating/firing when it detects its pattern).
+  - The next detectors read those maps, looking for higher level (composed) patterns. When it detects them it activates, and records its own activation map. And so on.
+- **Pooling layers then make these maps smaller**, keeping "was it found *around* here?" and dropping "exactly where". By the end, each remaining number answers one question about the whole image: *is this feature present*?
+
+* Early, middle and late layers do different jobs:
   - **Early layers** need to know *where* things are, and retain and re-describe spatial structure through convolutions on a few large maps (few channels, full resolution, no pooling here). From raw pixels, these layers compose the building block features (primitives?)  that later layers will re-compose. **High resolution (H, W), few channels (C).**
   - **Middle layers** need to compose lots of bigger patterns out of these smaller ones, and care less about exactly where they sit. Pooling and many high-stride convolutions mean the maps get smaller and more numerous. **Channels  up, resolution down**.
   - **Final layer**: needs to provide one answer per feature for the whole image: *is it there or not*? It does this through global pooling that turns each map into one number. That short vector goes to the classification head (our MLP).
@@ -448,49 +507,33 @@ If this doesn't make sense in the first pass - don't panic!
     - **Earlier layers**: fewer features, bigger maps (recording  features' locations)
     - **Deeper layers**: smaller maps (losing positional information) but with many specific features (more channels/maps), which can be afforded because their maps are smaller.
   - Eventually we are interested in "is there a cat?", not "where is the cat"?
-- How does it learn how to do this? From the data - every feature detecting filter is learned; driven based on what makes it useful for the task.
-
-::::: {.explanation}
-
-This is an intuitive overview, avoiding technical nitty gritty as much as possible - we will get into that after, but for now it should act as a roadmap.
-
-- **Why keep location early**
-  - The first layers must see pixels in their places, at full resolution to detect initial features such as edges etc. Throw position away at this stage (as an MLP's flattening does), and there is nothing left to detect.
-- **Why stack**
-  - A second layer of convolutions does not look at pixels. It looks at the first layer's maps, so its patterns are made of patterns: an edge next to an edge is a corner; corners and textures in the right arrangement are a window or a wheel.
-  - Each layer also sees a larger area of the original image than the one before. This is the hierarchy in the pictures on the next slide.
-- **Why channels go up**
-  - Each 'channel' is one detector's map.
-  - The number of distinct patterns worth detecting grows with their complexity, so the network is given more detectors as it goes deeper
-- **Why resolution goes down.**
-  - Once we know "there is a corner around here", its exact pixel no longer matters, and keeping it would cost computation and make the network sensitive to tiny shifts.
-  - Halving height and width also pays for the extra channels: a quarter of the positions, twice the detectors.
-- **Why collapse at the end.**
-  - A classifier must give a position-free answer ("there is a river") from position-aware features ("there is a river bank *here*").
-  - Global pooling makes that last step: each map becomes one number saying how strongly its feature was found anywhere.
-  - A vector of such numbers is exactly the kind of input our MLP was built for.
-
-:::::
+* How does it learn how to do this? From the data - every feature detecting filter is learned; driven based on what makes it useful for the task.
 
 ## 3 core ideas
 
 1. **Detect:** small convolutions, used everywhere: Where *is my pattern?*
-2. **Stack: **detectors on detectors. *H**ierarchical representation learning: edges → corners and textures → parts → objects*.
+2. <strong>Stack:</strong> detectors on detectors. <em>Hierarchical representation learning: edges → corners and textures → parts → objects</em>.
 3. **Pool:** maps are shrunk, throwing out positional information. **From *where* to *whether*.**
 
 ## What the layers learn
 
 Deeper layer, larger receptive field, more abstract features:
 
+::: {.fragment .fade-out .replaced fragment-index=1}
+
 ![](../../assets/figures/d1-s2-features-learned-googlenet-layer-layer-edges.jpg){fig-alt="What units in successive layers of a trained image network (GoogLeNet) respond to, from edges to textures to parts to objects (copy of the figure in part G)"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 ![What units in successive layers of a trained image network (GoogLeNet) respond to. Olah, Mordvintsev & Schubert 2017, CC-BY 4.0.](../../assets/figures/d1-s4-grid-feature-visualisations-from-early-late.png){fig-alt="A grid of feature visualisations from early to late layers: edges, textures, patterns, parts, objects (copy of the figure in part G)"}
 
-::: {.fragment fragment-index=1}
+:::
 
-The kernel's weights are *learned* by gradient descent.
+<!-- no script figure -->
 
-The training loop is unchanged. The kernel is just another weight matrix.
+::: {.fragment fragment-index=2}
 
 We're back: our good friend **representation learning**!
 
@@ -498,10 +541,33 @@ We're back: our good friend **representation learning**!
 
 ::::: {.explanation}
 
-- Before deep learning, people chose kernels by hand: one for each edge direction. That only gets you the patterns someone thought of.
-- In a CNN the kernel entries are parameters like any other. They start random, and gradient descent moves them towards whatever templates reduce the loss.
-- So the network decides for itself which patterns are worth detecting. That is representation learning, now applied to images.
 - Layer by layer, it composes simple features into increasingly abstract ones: a hierarchy of representations.
+
+![](../../assets/figures/d1-s2-features-learned-googlenet-layer-layer-edges.jpg){fig-alt="cnn-features.jpg"}
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: how these pictures are made, and what they show"}
+
+![Grad-CAM in four steps: take the last convolutional maps; weight each by how much the class score's gradient says it matters; add them up and keep the positive part; stretch the small map over the image. Schematic: the weights here are invented, and a real one needs a trained network (the notebook). Adapted from [Selvaraju et al., Grad-CAM](https://arxiv.org/abs/1610.02391)](../../assets/figures/doc/figs/s4-web-gradcam.png){fig-alt="The tile goes through a CNN to four last-layer feature maps A_k, each multiplied by a weight alpha_k, summed and ReLU'd into a coarse class map, which is stretched over the tile as a heat map lying along the road"}
+
+First-layer kernels can be plotted directly as tiny images (the demo does this). Deeper units cannot — their kernels act on feature maps, not pixels — so we visualise them by what drives them. Two techniques: (i) *dataset examples*: run many images through the network and show the patches that make a given unit or channel fire most strongly; (ii) *activation maximisation*: start from noise and run gradient **ascent on the input image**, keeping the weights fixed, to find an image $x^\star = \arg\max_x\, h_u(x) - \lambda R(x)$ that maximises unit $u$'s activation, with a regulariser $R$ (blurring, jitter, a frequency penalty) that keeps $x^\star$ looking like an image rather than adversarial noise. Applied layer by layer to GoogLeNet (Olah, Mordvintsev & Schubert, *Feature Visualization*, Distill 2017, with an appendix showing every channel), the result is the hierarchy described above: early layers respond to edges and colour contrasts, then textures, then patterns, then object parts (eyes, wheels, windows), and the last layers to whole objects. Two cautions. A unit rarely means one thing — many respond to several unrelated patterns (*polysemanticity*) — so a single visualisation is a hypothesis, not a label. And this asks *what a unit responds to*, the opposite question from saliency maps, which ask *which pixels drove one prediction*.
+
+What units respond to, from shallow to deep layers — a schematic of abstract tiles, not real visualisations (idea after Olah, Mordvintsev & Schubert 2017, who show the real optimised images for every layer of GoogLeNet): edges at a few orientations, then textures, repeated patterns, object parts such as eyes and wheels, and finally whole objects.
+
+![What "what does this unit want to see?" can mean: optimise the input to excite one neuron, a whole channel, a whole layer, or a class score.](../../assets/figures/d1-s4-optimisation-objectives-feature-visualisation-single-neuron.png){fig-alt="Optimisation objectives for feature visualisation: a single neuron, a channel, a layer, a class logit"}
+
+![Two ways to read one unit: the image that excites it most (optimised) and the real dataset patches that excite it most. They should agree.](../../assets/figures/d1-s4-units-from-successive-googlenet-layers-each.png){fig-alt="Units from successive GoogLeNet layers, each shown as an optimised image next to dataset patches that excite it most"}
+
+![From early to late layers: edges → textures → patterns → parts → objects.](../../assets/figures/d1-s4-grid-feature-visualisations-from-early-late.png){fig-alt="A grid of feature visualisations from early to late layers: edges, textures, patterns, parts, objects"}
+
+The main methods, by question asked:
+
+- *What does a unit respond to?* Activation maximisation (the pictures above): start from noise and do gradient *ascent* on the input to excite one unit, with regularisers so the result looks like an image. Check against the dataset patches that excite it most.
+- *Which pixels mattered for this prediction?* Saliency maps: the gradient of the class score with respect to the input pixels.
+- *Which regions mattered?* Grad-CAM: take the last convolutional layer's feature maps, weight each map by the average gradient of the class score with respect to it, sum, and apply ReLU. The result is a coarse heat map of where the evidence for that class is.
+
+Why it matters for your thesis: a model can be right for the wrong reason (classifying "river" from the image border, or from a watermark). Grad-CAM on a handful of test images is a cheap check that it is looking at the thing you think it is.
 
 :::::
 
@@ -511,10 +577,18 @@ Our MLP had 2 failings re: spatial data (1) it flattens neighbourhoods, (2) it r
 
 **CNNs assume!**
 
-1. Nearby pixels belong together -> filter windows & receptive fields
-2.  A pattern means the same thing wherever it sits -> weight sharing (just learn filters once)
+1. Nearby pixels belong together → filter windows & receptive fields
+2.  A pattern means the same thing wherever it sits → weight sharing (just learn filters once)
 
 These assumptions are built into CNNs' feature extraction architecture - this is an inductive *bias*.
+
+An inductive bias is an assumption about the data baked into the model. It is a *trade*: you give up flexibility (an MLP could represent any of this) and get data efficiency in return.
+
+| Assumption | Built in as | Buys |
+| --- | --- | --- |
+| **locality** - a feature depends on a small local neighbourhood (a unit's receptive field) | a $k \times k$ kernel, not a full column of $W$ | far fewer parameters (we like!) |
+| **stationarity** - the same feature can appear anywhere | **weight sharing**: one kernel, every position | one example teaches every position |
+| **translation equivariance** - shift the input, the feature map shifts with it | falls out of the two above: $T_\tau[X] \star W = T_\tau[X \star W]$ | no need to see an object at every location |
 
 |  | Dense first layer  | Conv first layer  |
 | --- | --- | --- |
@@ -536,18 +610,30 @@ These assumptions are built into CNNs' feature extraction architecture - this is
 
 - A convolutional layer with $C_{\text{out}} = 64$ kernels of size $k = 3$ over $C_{\text{in}} = 3$ colour channels needs $C_{\text{out}}(C_{\text{in}}k^2 + 1)$:
   - each kernel has $3\cdot9 = 27$ weights plus one bias = 28 parameters
-  - 64 kernels -> 1,792 params.
+  - 64 kernels → 1,792 params.
 - Parameters have to be pinned down by data, so a layer with 12 million of them needs vastly more examples than one with 1,792, or it overfits.
 - The count does not depend on the image size, because the same kernel is reused at every position.
 - **Why this is better than an MLP.**
   - Problem 1, flattening destroys neighbourhoods: convolutions read neighbours together.
   - Problem 2, millions of weights: a kernel is small and shared across all positions, so the count does not depend on the image size.
 
+#### The three rows
+
+- **Locality.** The features that matter (an edge, a corner, the outline of a roof) are determined by a small neighbourhood of pixels, not by the whole image. So each output looks only at a small $k\times k$ window (its receptive field), rather than having a full column of weights over every pixel as a dense layer does (using a sledgehammer to crack a nut). Parameter saving!
+- **Stationarity.** The same feature can appear anywhere: an edge is an edge whether it is in the top-left or the bottom-right of the photo. So one kernel is used at every position (**weight sharing**). Every training image therefore teaches the kernel at all positions at once, rather than each position learning separately.
+- **Translation equivariance.** If you shift the input, the feature map shifts by the same amount: the feature is neither lost nor changed, only moved. This is not a third design choice but a consequence of the first two. In the identity $T_\tau[X]\star W = T_\tau[X\star W]$, $T_\tau$ shifts an image by $\tau$ pixels; it says that shifting and then convolving gives the same result as convolving and then shifting. The payoff is that the network does not need training examples of an object at every location.
+
+#### Inductive bias as a trade
+
+- An **inductive bias** is an assumption about the data that is built into the model rather than learned.
+- It is a trade. An MLP could in principle represent everything a convolution does (a convolution is a special, restricted dense layer), so the convolution gives up flexibility. In return it needs far less data, but only if the assumption is true.
+- For a table of survey responses, where the order of the columns is arbitrary, "neighbouring columns belong together" means nothing and a convolution would be the wrong tool.
+
 :::::
 
-# C: Into the weeds: unpacking the components
+# C · Into the weeds: unpacking the components
 
-# I: **Detection**: Convolutions & their kernels
+# C.1 · **Detection**: Convolutions & their kernels
 
 ## The road ahead: a convolutional layer, end to end - *in PyTorch*
 
@@ -576,11 +662,11 @@ conv.bias.shape # (64,)
 
 Doesn't look *so* bad!
 
-## The road ahead: a convolutional layer, end to end - *in theory *
+## The road ahead: a convolutional layer, end to end - <em>in theory</em>
 
 A sneak preview / later reference
 
-![Convolution** (⋆) slides the **kernel tensor** W (`C_out × C_in × k × k`) over the input. Each **kernel / filter** (`C_in × k × k`) is a stack of **kernel slices** (`k × k`), one per input **channel**, and produces one output channel. The `C_out` output channels are the feature maps.](../../assets/figures/doc/figs/s4-kernel-tensor-v2.png){fig-alt="s4-kernel-tensor-v2: same figure labelled with the roadmap terms: channel, input channels, convolution at the star, kernel tensor W, kernel / filter, kernel slice, output channels = feature maps"}
+![**Convolution** (⋆) slides the **kernel tensor** W (`C_out × C_in × k × k`) over the input. Each **kernel / filter** (`C_in × k × k`) is a stack of **kernel slices** (`k × k`), one per input **channel**, and produces one output channel. The `C_out` output channels are the feature maps.](../../assets/figures/doc/figs/s4-kernel-tensor-v2.png){fig-alt="s4-kernel-tensor-v2: same figure labelled with the roadmap terms: channel, input channels, convolution at the star, kernel tensor W, kernel / filter, kernel slice, output channels = feature maps"}
 
 - **Convolution**: the *mathematical operation*. A convolutional layer applies this operation across the input, using multiple kernels/filters.
 - **Kernel/filter**: the *learnable weight tensor* used to compute one output feature map. It spans all input channels and has a small spatial footprint ($k_H \times k_W$). One kernel/filter produces one output channel.
@@ -590,7 +676,7 @@ A sneak preview / later reference
 - **Input / output channels:** a layer reads $C_{\text{in}}$ maps and writes $C_{\text{out}}$ maps, one per filter.
 - **Feature map** = one output channel: before the activation it is the pre-activation map $Z$, after it the activation map $H$.
 
-**The dimensional hierarchy is:**
+**Dimensional hierarchy:**
 
 $$
 \underbrace{(C_{\text{out}},C_{\text{in}},k_H,k_W)}_{\text{Kernel tensor}} \;\rightarrow\; \underbrace{(C_{\text{in}},k_H,k_W)}_{\text{One filter}} \;\rightarrow\; \underbrace{(k_H,k_W)}_{\text{One kernel slice}}
@@ -630,7 +716,7 @@ A convolution *is a layer* in a CNN; it applies a small kernel everywhere.
 
 ::: {.fragment fragment-index=4}
 
-- **A kernel *learns* to detect a specific *feature*** -> each filter produces a single *feature map* that layer's *learned representation* of the input.
+- **A kernel *learns* to detect a specific *feature*** → each filter produces a single *feature map* that layer's *learned representation* of the input.
 
 :::
 
@@ -642,8 +728,6 @@ A convolution *is a layer* in a CNN; it applies a small kernel everywhere.
 
 ::::: {.explanation}
 
-::: {.fragment fragment-index=6}
-
 - This slide provides an overview.
 
 <!-- TODO (doc): write this up -->
@@ -651,8 +735,6 @@ A convolution *is a layer* in a CNN; it applies a small kernel everywhere.
 $$
 N_{\text{filters}} = N_{\text{feature maps}} = C_{\text{out}}
 $$
-
-:::
 
 :::::
 
@@ -670,6 +752,12 @@ $$
 $$
 \sum_{p,q} X_{pq}\, W_{pq}
 $$
+
+```python
+W = torch.tensor([[-1., 2, -1]] * 3)    # the vertical-line kernel
+window = X[0:3, 0:3]                    # the first 3 x 3 window of X
+(window * W).sum()                      # multiply element-wise, then sum: tensor(6.)
+```
 
 :::
 
@@ -712,11 +800,19 @@ The output value is large where the window *looks like the kernel*.
 
 Every window position gets a score
 
-![](../../assets/figures/doc/figs/s4-kernel-slide-v11.gif){fig-alt="v11: the vertical-line kernel sliding over the 7 by 7 image; kernel and pre-activation map Z on one blue-white-red scale (animation)"}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-![](../../assets/figures/doc/figs/_s4_kernel_slide_v10_frames/24.png){fig-alt="v11 last frame: kernel +2 column red, -1 columns blue; pre-activation map Z: +6 column red, -3/-4 column blue, +1s pale red, 0s white; a small blue-0-red key"}
+![](../../assets/figures/doc/figs/s4-kernel-slide-v11.gif){fig-alt="v11: the vertical-line kernel sliding over the 7 by 7 image; kernel and pre-activation map Z on one blue-white-red scale (animation), no key"}
 
-::: {.fragment fragment-index=1}
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-kernel-slide-v11.png){fig-alt="v11 last frame: kernel +2 column red, -1 columns blue; pre-activation map Z: +6 column red, -3/-4 column blue, +1s pale red, 0s white; no key"}
+
+:::
+
+::: {.fragment fragment-index=2}
 
 $$
 z_{ij} = (X \star W)_{ij} = \sum_{p,q} X_{i+p,\,j+q}\; W_{p,q}
@@ -752,7 +848,9 @@ $$
 - However, for us because the kernel is learned, the distinction does not in practice matter: a network would simply learn the flipped kernel.
 - So PyTorch computes cross-correlation and still calls the layer `Conv2d`.
 
-### Go-deeper: Convolution or cross-correlation?
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: Convolution or cross-correlation?"}
 
 :::::
 
@@ -768,9 +866,10 @@ $$
 
 - A true convolution flips the kernel before sliding it. For a $r \times r$ kernel $W$ with offsets $p, q = 0, \dots, r-1$,
 
-$$
+  $$
   (X * W)_{ij} = \sum_{p=0}^{r-1}\sum_{q=0}^{r-1} X_{i+p,\,j+q}\; W_{r-1-p,\; r-1-q},
-$$
+  $$
+
 - which is cross-correlation with the flipped kernel $\tilde W_{pq} = W_{r-1-p,\,r-1-q}$ (rows and columns reversed).
 - Some texts write the index as $k_{r-p,\,r-q}$, counting kernel entries from 1.
 - **Because the kernel is *learned*, the network would simply learn the flipped version, so deep-learning libraries skip the flip and compute cross-correlation - the formula on the slide - and still call it convolution.**
@@ -850,21 +949,33 @@ This looks similar to the scene, but as we go through the network's early convol
 
 **As numerical matrix:**
 
-![this template is detecting dark into light ***horizontally***, so it outputs ***large positive numbers*** at the top edge of the light block (dark-into-light), and negative numbers at the bottom edge (light-into-dark).](../../assets/figures/doc/figs/s4-edge-kernel-v4.png){fig-alt="v4: the edge kernel and its 8 by 8 pre-activation map Z on one blue-white-red scale: +3 band red along the top edge, -3 band blue along the bottom edge, 0 white"}
+![this template is detecting dark into light ***horizontally***, so it outputs ***large positive numbers*** at the top edge of the light block (dark-into-light), and negative numbers at the bottom edge (light-into-dark).](../../assets/figures/doc/figs/s4-edge-kernel-v4.png){fig-alt="v4: the edge kernel and its 8 by 8 pre-activation map Z on one blue-white-red scale: +3 band red along the top edge, -3 band blue along the bottom edge, 0 white; no key"}
 
 :::
 
----
+## Explore: a convolution {.widget-slide}
+
+```{=html}
+{{< include ../../assets/widgets/convolution.html >}}
+```
+
+## The output is a map of *where the pattern is 🗺️*
+
+### Different templates, different maps
 
 Here the **vertical template** detects edges from dark to light:
 
-![](../../assets/figures/doc/figs/s4-window-to-map-v2.png){fig-alt="s4-window-to-map-v2: the EuroSAT tile in grey with one 3 by 3 window outlined in gold, lines to the vertical-edge kernel (-1 column blue, 0 white, +1 column red), and a line to one gold pixel on the pre-activation map Z, drawn on the blue-white-red scale with a key"}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-::: {.fragment fragment-index=1}
+![](../../assets/figures/doc/figs/s4-window-to-map-v2.png){fig-alt="s4-window-to-map-v2: the EuroSAT tile in grey with one 3 by 3 window outlined in gold, lines to the vertical-edge kernel (-1 column blue, 0 white, +1 column red), and a line to one gold pixel on the pre-activation map Z, on the blue-white-red scale; no key"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 But the **diagonal template** responds more strongly:
 
-![Each one lights up where the image looks like it: the first finds the road, the second finds almost nothing *useful*.](../../assets/figures/doc/figs/s4-template-tile-v3.png){fig-alt="v3: the tile and two 7 by 7 diagonal kernels on the blue-white-red scale; pre-activation maps Z1 = X star W1 and Z2 = X star W2, the first with a strong red stripe along the road, the second faint"}
+![Each one lights up where the image looks like it: the first finds the road, the second finds almost nothing *useful*.](../../assets/figures/doc/figs/s4-template-tile-v4.png){fig-alt="v4: the tile and two 7 by 7 diagonal kernels on the blue-white-red scale; pre-activation maps Z1 and Z2, the first with a strong red stripe along the road, the second faint; no key"}
 
 :::
 
@@ -872,9 +983,18 @@ But the **diagonal template** responds more strongly:
 
 ![](../../assets/figures/doc/figs/s4-five-kernels.png){fig-alt="Five 3x3 kernels labelled A to E (code version)"}
 
-**Guess:** what does each kernel respond to (i.e. what will it do to the image?)
+What does each kernel respond to (i.e. what will it do to the image?)
 
-::: {.fragment fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+```
+A = torch.tensor([[-1., 0, 1], [-2, 0, 2], [-1, 0, 1]])   # kernel A, typed in by hand
+Z = F.conv2d(grey, A[None, None])                          # apply it to our tile
+```
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 ![](../../assets/figures/s4-kernels-applied.png){fig-alt="Each kernel applied to a photo"}
 
@@ -898,28 +1018,89 @@ Here someone picked the numbers by hand. Later (part E) we see that the network 
 
 :::::
 
-## Channels: many kernels, stacked maps
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: kernels you can write by hand"}
 
-One grey image and one kernel was a simplification. Real images arrive with several channels, and a real layer looks for many patterns at once. So we generalise twice: first more channels in, then more channels out.
+![](../../assets/figures/doc/figs/s4-web-kernel-gallery.png){fig-alt="Five 3 by 3 kernels written out (identity, blur, sharpen, outline, emboss), each above what it does to the tile"}
 
-## More channels in: RGB+
+| Kernel | Entries | Effect |
+| --- | --- | --- |
+| identity | $3\times3$, a 1 in the centre, zeros elsewhere | output = input (with one ring of zero padding) |
+| box blur | $4\times4$, every entry $\tfrac{1}{16}$ | local average: smooths noise, blurs edges; without padding an $N\times N$ image shrinks to $(N-3)\times(N-3)$ |
+| horizontal edge | rows $(-1,-1,-1), (0,0,0), (1,1,1)$ | large where the image is brighter below than above (the learned kernel on this slide) |
+| diagonal edge | rows $(-2,-1,0), (-1,0,1), (0,1,2)$ | large where brightness rises from top-left to bottom-right, i.e. along edges running bottom-left to top-right |
+| Sobel, horizontal gradient Gx | rows [-1, 0, 1], [-2, 0, 2], [-1, 0, 1] | vertical edges, with the centre row weighted double so it is less sensitive to noise |
+| Sobel, vertical gradient Gy | Gx transposed: rows [-1, -2, -1], [0, 0, 0], [1, 2, 1] | horizontal edges; combining the two, sqrt(Gx² + Gy²), gives edge strength in any direction |
+| Laplacian | rows [0, 1, 0], [1, -4, 1], [0, 1, 0] | second derivative: responds to edges and fine detail in every direction at once; zero on flat and smoothly sloping regions |
+
+:::::
+
+## Channels
+
+Real images arrive with several channels, and a real convolutional layer looks for many patterns at once.
+
+So we will generalise our simplified model twice: first **more channels in**, then **more channels out**.
+
+## Channels
+
+### More channels in: RGB(+)
 
 ![](../../assets/figures/doc/figs/s4-image-channels-stacked.png){fig-alt="v2, stacked: the colour tile X, then its three channels as a stack of sheets, R in front, G and B behind, each offset up and to the right so the image reads as a block. Arrows mark C = 3 along the depth, H = 64 and W = 64 along the front sheet; below, X: (C, H, W) = (3, 64, 64)"}
 
-## One kernel reads every input channel at once
+```python
+X = TF.to_tensor(Image.open("Highway_1.jpg"))   
+X.shape # (3, 64, 64): channels, height, width
+X[0] # the red channel: one 64 x 64 grid
+```
 
-![](../../assets/figures/doc/figs/s4-multichannel-xcorr-rgb-v3.png){fig-alt="v3, 4 by 4 image: stacked image X (3 x 4 x 4) star kernel W (3 x 2 x 2); rows c = 1, 2, 3, each 4 by 4 input channel with its 2 by 2 kernel slice gives a 3 by 3 result (top-left 4, 3, 4), added into one 3 by 3 feature map (top-left 11)"}
+## One kernel reads *every* input channel at once
 
-- **One kernel (*filter*), all channels:** the kernel has one **slice** per input channel
-- Each slice slides over its own channel; the results are **added**
-- **One kernel: one feature map**
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-multichannel-anim-v2-5.png){fig-alt="s4-multichannel-xcorr-rgb-v4: the one-kernel figure with clearly different kernel slices (diagonal, a single 2, a row of 1s with a -1); per-channel results added into one feature map Z, top-left 10"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-multichannel-anim-v2.gif){fig-alt="s4-multichannel-anim-v2: the animation on the new, clearly different kernel slices; the output labelled Z (animation)"}
+
+:::
+
+**One kernel, all channels:**
+
+- The kernel has one *slice* per input channel, each with its own weights
+- Each slice slides over its own channel
+- The results are added into one pre-activation feature map
+
+::: {.fragment fragment-index=2}
+
+**One kernel: one feature map**
+
+$$
+\underbrace{X}_{C_{\text{in}} \times H \times W} \;\star\; \underbrace{W}_{C_{\text{in}} \times k \times k} \;=\; \underbrace{Z}_{1 \times H' \times W'}
+$$
+
+:::
+
+::: {.fragment fragment-index=3}
+
+```python
+conv = nn.Conv2d(3, 1, kernel_size=3)   # one kernel, three channels in
+conv.weight.shape # (1, 3, 3, 3): one 3 x 3 slice per input channel
+
+# adding PyTorch's batch dim:
+Z = conv(X[None]) # X[None] adds the batch axis: (3, 64, 64) -> (1, 3, 64, 64)
+Z.shape # (1, 1, 62, 62): batch 1, ONE map (still one kernel), 64 - 3 + 1 = 62
+```
+
+:::
 
 ::::: {.explanation}
 
 #### One kernel, all channels
 
 - A colour image is three grids stacked.
-- A kernel filter for it is a stack of three $k\times k$ slices, one per channel.
+- A kernel filter for it is a stack of three $k\times k$ slices, one per channel. The slices are not copies: each has its own weights, learned separately (in the figure, a diagonal, a single 2, and a row of 1s with a −1). What is shared is each slice across positions: the same slice is used at every window of its channel.
 - Each slice slides over its own channel, and at every position the three results are **added**, plus one bias.
 - So **one kernel gives one feature map**, however many channels go in.
 - Why add across channels? So that a kernel can detect patterns that combine them. A "red edge" detector, for example, has an edge pattern in its red slice and zeros in its green and blue slices.
@@ -934,15 +1115,20 @@ The same sum as before, with one more index $c$ running over the channels.
 
 :::::
 
-## Many kernels give many feature maps
+## *Many* kernels → *many* feature maps (*many* output channels)
 
-One kernel filter finds one pattern. **An NN layer** **needs many patterns**, so it has many kernels.
+One kernel filter finds one pattern; a convolutional layer detects many patterns, so it has many kernels.
 
-![Three channels in, two channels out. Each kernel filter detects a particular pattern in the image](../../assets/figures/doc/figs/s4-channels-in-out-rgb-v5.png){fig-alt="v5: three input channels, two kernels W1 and W2, two 3 by 3 feature maps z\_1 (yellow) and z\_2 (purple) with a small grey '(pre-activation)' under the title, stacked as the output channels Z (2 x 3 x 3, C\_out = 2)"}
+![Three channels in, two channels out. Each kernel filter detects a particular pattern in the image](../../assets/figures/doc/figs/s4-channels-in-out-rgb-v6.png){fig-alt="s4-channels-in-out-rgb-v6: three channels in, two kernels out, with W1's slices now clearly different; z_1 top-left 10"}
 
-- Each feature map is an activation map for that particular pattern (e.g. a vertical edge, a horizontal edge, etc)
-- Each feature maps / output channels become input channels for the next layer.
-- Deeper in the network, channels are no longer colours but features ("edge at 45°" > "corners" > "fur texture" > "eyes" > "cat").
+- Each feature map is a positional record for a particular pattern: a vertical edge, a horizontal edge, etc
+- These output channels become the next layer's input channels.
+
+```python
+conv = nn.Conv2d(3, 64, kernel_size=3)   # 3 channels in (RGB), 64 feature maps out
+Z = conv(X)   # the pre-activation map
+Z.shape  # (1, 64, 62, 62): 64 kernels -> 64 maps, stacked as 64 output channels
+```
 
 ::::: {.explanation}
 
@@ -950,8 +1136,12 @@ One kernel filter finds one pattern. **An NN layer** **needs many patterns**, so
 
 - A layer has $C_{\text{out}}$ kernels, each with its own stack of slices (so spanning all input channels), and each gives one feature map.
 - Stacked together, those maps are the layer's output, with $C_{\text{out}}$ channels.
-- The next layer treats that output exactly as the first layer treats RGB: its kernels have $C_{\text{out}}$ slices.
-- Deeper in the network, channels are no longer colours but features ("edge at 45°" > "corners" > "fur texture" > "eyes" > "cat") = hierarchical representation learning.
+
+  $$
+  Z_o = \sum_{c=1}^{C_{\text{in}}} X_c \star W_{o,c} + b_o, \qquad o = 1, \dots, C_{\text{out}}
+  \\[4pt]
+  Z = \big[\, Z_1, \dots, Z_{C_{\text{out}}} \big] \in \mathbb{R}^{C_{\text{out}} \times H' \times W'}, \qquad H = g(Z)
+  $$
 
 :::::
 
@@ -973,58 +1163,135 @@ In the figure above, the weights form a $C_{\text{out}} \times C_{\text{in}} \ti
 - In PyTorch: `conv.weight.shape` is `(C_out, C_in, k, k)` and `conv.bias.shape` is `(C_out,)`.
 - The common confusion: `Conv2d(3, 64, 3)` is 64 kernels, each $3\times3\times3$, so the weight tensor is $(64, 3, 3, 3)$. It is not $3\times64$ separate two-dimensional kernels. With one bias per kernel that is $64\times(3\cdot9+1) = 1{,}792$ parameters.
 
-:::::
+The full count, worked for `nn.Conv2d(3, 64, kernel_size=3)`:
 
-## In Code
+$$
+N_{\text{params}}
+= \underbrace{C_{\text{out}}}_{\text{kernels}} \times \big(\underbrace{C_{\text{in}} \cdot k \cdot k}_{\text{weights per kernel}} + \underbrace{1}_{\text{bias}}\big)
+= 64 \times (3 \cdot 3 \cdot 3 + 1) = 64 \times 28 = 1{,}792
+$$
+
+No `H` or `W` appears: the same kernels slide over an image of any size.
 
 ```python
-conv = nn.Conv2d(3, 64, kernel_size=3)   # 3 channels in (RGB), 64 feature maps out
-Z = conv(X)                             # weighted sums + bias: the pre-activation map
+dense = nn.Linear(64 * 64 * 3, 1000)           # one dense layer on a 64x64 colour tile
+conv  = nn.Conv2d(3, 64, kernel_size=3)      # 64 kernels of size 3x3x3
+sum(p.numel() for p in dense.parameters())   # 12,289,000
+sum(p.numel() for p in conv.parameters())    # 1,792, whatever the image size
 ```
 
-## Padding keeps the borders; stride sets the step
+$$
+\underbrace{d_{\text{in}}\, d_{\text{out}} + d_{\text{out}}}_{\substack{\textbf{dense} \\ \\ \text{dependent on image dims}}} \qquad \text{vs.} \qquad \underbrace{C_{\text{out}}\,(C_{\text{in}}\, k^2 + 1)}_{\substack{\textbf{conv} \\ \\ \text{weights per kernel, reused at every position} \\ \to\ \text{independent of image!}}}
+$$
 
-Our maps come out smaller than the image. Stack a few layers and the image disappears.
+:::::
 
-Two arguments of `Conv2d` control this.
+## Padding
 
-1. Padding
-2. Stride
+Kernels only visits positions where they fit entirely.  2 problems, 2 solutions
 
-## (Zero) padding
+**The resolution problem:**  maps come out smaller than their input.
 
-- Lets the kernel reach border pixels -> weighted in full
+![](../../assets/figures/doc/figs/s4-no-padding.png){fig-alt="s4-no-padding: the same 5 by 5 image X and vertical-line kernel as the padding figure, without padding: the 3 by 3 kernel fits in only 3 by 3 positions, so the pre-activation map Z is 3 by 3, two smaller than X; the top-left window and its map cell in gold; no key"}
+
+::: {.fragment fragment-index=1}
+
+$$
+n_{\text{out}} = n_{\text{in}} - k + 1 \qquad\Longrightarrow\qquad n_{\text{in}} - n_{\text{out}} = k - 1
+$$
+
+:::
+
+::: {.fragment fragment-index=2}
+
+Stack a few layers and the image disappears.
+
+:::
+
+::: {.fragment fragment-index=3}
+
+**The border problem:**
+
+- A $3\times3$ kernel cannot centre on a corner pixel (or any border pixel)
+-  Border pixels also fall in fewer windows than central ones, so their information is underweighted.
+
+:::
+
+::: {.fragment fragment-index=4}
+
+**Two arguments of `Conv2d` control this.**
+
+1. Padding $p$
+2. Stride $s$
+
+:::
+
+::::: {.explanation}
+
+#### The resolution problme
+
+- No padding: the map shrinks by $k-1$ per layer.
+- Over many layers this adds up. Ten $3\times3$ layers would shrink a $32\times32$ image to $12\times12$, and sixteen to nothing.
+
+**The border problem**
+
+- Border pixels count less
+
+* A $3\times3$ kernel centred on a corner pixel would need pixels that do not exist, so without padding it only visits positions where it fits entirely.
+* Border pixels also fall in fewer windows than central ones, so their information is underweighted.
+
+:::::
+
+## Padding
+
+### (Zero) padding
+
+- Lets the kernel's centre reach border pixels → weighted in full
 - "Same padding": retains input dimensions
 
-![](../../assets/figures/doc/figs/s4-padding-v2.png){fig-alt="v2: a 5 by 5 image X padded with one ring of zeros to 7 by 7, star a 3 by 3 kernel, gives a 5 by 5 feature map, the same size as X unpadded. The followed window is the far top-left one, in gold, and so is its map cell. Dimensions are written under every grid"}
+![](../../assets/figures/doc/figs/s4-padding-v3.png){fig-alt="s4-padding-v3: a 5 by 5 image X padded with one ring of zeros to 7 by 7, star a 3 by 3 kernel, gives a 5 by 5 pre-activation map Z, the same size as X unpadded; the far top-left window and its map cell in gold; no key"}
 
 ```
-nn.Conv2d(3, 64, kernel_size=3, padding=1)            # 224×224 → 224×224 ("same")
+nn.Conv2d(3, 64, kernel_size=3, padding=1) # same padding
 ```
 
 ::::: {.explanation}
 
-#### The border problem
-
-- A $3\times3$ kernel centred on a corner pixel would need pixels that do not exist, so without padding it only visits positions where it fits entirely. The output is then $k-1$ smaller than the input.
-- Over many layers this adds up. Ten $3\times3$ layers would shrink a $32\times32$ image to $12\times12$, and sixteen to nothing. Border pixels also fall in fewer windows than central ones, so their information is underweighted.
-
-**Padding**
-
-- No padding: the map shrinks by $k-1$ per layer, and border pixels count less
-- A ring of zeros around the border so the kernel can be centred on every pixel -> border pixels count in full; output size controlled.
+- A ring of zeros around the border so the kernel can be centred on every pixel → border pixels count in full; output size controlled.
 - "Same" padding: with $p = (k-1)/2$ and stride 1, the output has exactly the input's size.
 - This is also why kernel sizes are odd: they have a centre, and $(k-1)/2$ is a whole number.
 
 :::::
 
-## Stride
+## Padding
 
-![](../../assets/figures/doc/figs/s4-stride-v3.png){fig-alt="v3: as v2, with the labels s = 1, s = 2, s = 3 at the far left of each panel, on the same row as the image, kernel and feature map"}
+### Stride
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-stride-v4-s1.png){fig-alt="s4-stride-v4-s1: stride 1: the 3 by 3 kernel moves one pixel at a time over the 7 by 7 image, giving a 5 by 5 pre-activation map Z; no key"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+![](../../assets/figures/doc/figs/s4-stride-v4-s2.png){fig-alt="s4-stride-v4-s2: stride 2: the kernel jumps two pixels, giving a 3 by 3 map Z; no key"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/s4-stride-v4-s3.png){fig-alt="s4-stride-v4-s3: stride 3: the kernel jumps three pixels, giving a 2 by 2 map Z; the last row and column of the image are never reached; no key"}
 
 ```
 nn.Conv2d(3, 64, kernel_size=3, stride=2, padding=1)  # 224×224 → 112×112
 ```
+
+:::
 
 ::::: {.explanation}
 
@@ -1037,11 +1304,9 @@ nn.Conv2d(3, 64, kernel_size=3, stride=2, padding=1)  # 224×224 → 112×112
 
 :::::
 
----
-
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: The output-size formula"}
 
-**S**lide a $k$-wide window in steps of $s$ across the padded input and count the positions.
+Slide a $k$-wide window in steps of $s$ across the padded input and count the positions.
 
 $$
 n_{\text{out}} = \left\lfloor \frac{n_{\text{in}} + 2p - k}{s} \right\rfloor + 1
@@ -1057,12 +1322,12 @@ $$
 **Example**:
 
 - $n_{\text{in}} = 224$, $k = 3$, $p = 1$,
-- $s = 2$  -> $\lfloor 223/2 \rfloor + 1 = 112$
-- $s = 1$ -> $224$ ("same").
+- $s = 2$  → $\lfloor 223/2 \rfloor + 1 = 112$
+- $s = 1$ → $224$ ("same").
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: border modes***** *"}
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: border modes"}
 
 - **Zero padding** is the default, but it adds an artificial dark frame.
 - `padding_mode="**reflect**"` mirrors the pixels at the border
@@ -1071,19 +1336,53 @@ $$
 
 :::::
 
----
+## A convolution is still a layer: bias and activation
 
-###
+**Recall our workhorse's workhorse:**
 
-## Still a layer: bias and activation
+![A fully-connected unit / dense neuron](../../assets/figures/doc/s1-neuron-simple.png){fig-alt="One artificial neuron (simple, new style, coloured equations)"}
 
-From *map* to *activation*: weighted sum → bias → squash
+1. Weighted sum $xw$
+2. Add the bias $b$, one for each unit
+3. Squish $g$
 
-So far we've been computing **linear maps** $z; Z$;  this is the  step #1 of *any* layer's transformation.
+::: {.fragment fragment-index=1}
 
-Step #2 applied a **non-linear activation** function**,** to produce our activation vectors, our **representations** $h;  H $.
+In CNNs' **each window position is a hidden unit**, *wired locally.*
 
-With the bias & activation, we have the full **activation map** $H$ that we pass on to the next layer.
+::::{.callout-note title="NB"}
+
+box: The figure notation uses vectors, $z, h$; in CNNs our image resolution is 2D, so we use matrix notation $Z, H$ - but the mental model holds
+
+::::
+
+:::
+
+## A convolution is still a layer: bias and activation
+
+So far, we have only computed the *first step* of a layer's job.
+
+![](../../assets/figures/doc/s1-neuron-simple-sumfocus.png){fig-alt="s1-neuron-simple-sumfocus: only the weighted sum highlighted: inputs, blue weights, Sigma and xw; the bias, z, g, h and the rest of the formulas greyed out"}
+
+**Step #1:** the weighed sum:  $XW$
+
+## A convolution is still a layer: bias and activation
+
+![](../../assets/figures/doc/s1-neuron-simple-zfocus.png){fig-alt="s1-neuron-simple-zfocus: now with the bias: inputs, weights, + b, Sigma, z and z = xw + b highlighted; g, h and h = g(z) greyed out"}
+
+**Step #2:** Add a bias for each unit: $+b$.
+
+This gives us the linear part; the **pre-activation map** $z$.
+
+## A convolution is still a layer: bias and activation
+
+![](../../assets/figures/doc/s1-neuron-simple-hfocus.png){fig-alt="s1-neuron-simple-hfocus: the complement: inputs, weights, bias, Sigma and z = xw + b greyed out; z → g → h and h = g(z) highlighted (the non-linear step)"}
+
+**Step #3**
+
+Apply a **non-linear activation** function**,** to produce our **activation map**$h$.
+
+The activation map $h$ becomes the input for the next layer
 
 ::::: {.explanation}
 
@@ -1091,97 +1390,103 @@ With the bias & activation, we have the full **activation map** $H$ that we pass
 - The dense neuron from our MLP engine did two more things.
 - Here we will add them back, and show that a convolution is an ordinary layer with fewer wires.
 
-:::::
-
-## From *map* to *activation*: weighted sum → bias → squash
-
-Returning to our MLP workhorse, the fully-connected neuron:
-
-![our workhorse, the fully-connected unit / dense neuron](../../assets/figures/doc/s1-neuron-simple.png){fig-alt="One artificial neuron (simple, new style, coloured equations)"}
-
-1. **Weighted sum** $\sum X\,{\color{#5f86a8} W}$  - all inputs to the unit
-2. **Add bias** ${\color{#5f86a8} b}$  - one for each unit
-3. **Squash**: apply the activation ${\color{#b3302f} g}$ (ReLU)
-
----
-
-Every window is also a neuron, *wired locally*
-
-**2D**
-
-![](../../assets/figures/doc/figs/s4-dense-vs-local-v3.png){fig-alt="v3. Left, 'dense layer: one unit': every pixel wired to one unit by its own blue weight; below, 12,288 weights per unit. Right, 'convolutional layer: one unit, slid from window to window': the same unit shown at three of its 16 window positions, numbered 1 to 3; positions 1 and 2 pale and dashed, position 3 solid, with curved 'slide' arrows from one position to the next; below, 9 weights per unit, reused at every window, whatever the image size"}
-
-[caption: Here draw the convolution as units and wires. It is the same neuron, with two changes: (1) each unit listens only to its own small window, (2) every unit shares the same weights.
-
-1D
-
-**Fully connected unit:**
-
-![Every input feeds every unit; every unit-input combination has its own weight (red = +, blue = -); 4 units, 24 weights](../../assets/figures/doc/figs/s4-units-fc-v2.png){fig-alt="v2, with biases: the fully connected units figure as above, plus a blue bias stub b\_1 to b\_4 into each of the four ReLU units"}
-
-**Convolutional unit (1D/unrolled):**
-
-![Each unit sees only a window of three neighbouring inputs ($h_j$ sees $x_j, x_{j+1}, x_{j+2}$); every unit uses the same three weights; 5 units, 3 weights](../../assets/figures/doc/figs/s4-units-conv-v3.png){fig-alt="v3: the convolutional units with biases, plus a bracket over h\_1 to h\_5 reading 'one kernel at 5 positions = one feature map'"}
-
-![The same unit in 3D, on a colour input: one 3 × 3 window runs through all three channels, so the unit has 3 × 9 = 27 weights plus one bias, and gives one number h.](../../assets/figures/doc/figs/s4-conv-unit-3d.png){fig-alt="s4-conv-unit-3d: one conv unit on a colour input: a 3 by 3 window through the R, G and B channels, its 27 cells wired to one unit, plus a bias"}
-
----
-
-Every window is also a neuron, *wired locally*
-
-Because every window is a neuron, we apply the usual transformation, with a slight twist:
-
-| Step | MLP unit | Conv unit |
-| --- | --- | --- |
-| **Weighted sum** | $\sum_j x_j\, {\color{#5f86a8} w_j}$ over *all* inputs | $\sum_{p,q} X_{pq}\, {\color{#5f86a8} W_{pq}}$ over *one window*: **changed** |
-| **Add bias** | one ${\color{#5f86a8} b}$ per unit | one ${\color{#5f86a8} b}$ per kernel, the same at every position: unchanged |
-| **Squash** | ${\color{#b3302f} g}$, e.g. ReLU | the same ${\color{#b3302f} g}$: unchanged |
-
-$$
-Z = X \star {\color{#5f86a8} W} \;+\; {\color{#5f86a8} b} \qquad\qquad H = {\color{#b3302f} g}(Z)
-$$
-
-The *only* difference is the weighted sum is a **convolution** over a small window, not fully connected (denoted by the $\star$).
-
----
-
-Every window is also a neuron, *wired locally*
-
-![the two units differ only in what feeds the sum. Everything after the sum, the bias and the activation, is identical.](../../assets/figures/doc/figs/s4-fc-vs-conv-unit-braces.png){fig-alt="Combined, with underbraces: the same two rows; one brace under inputs, weights, Sigma and bias reads 'linear transformation: weighted sum + bias, gives z, the pre-activation'; a second brace under g and h reads 'non-linear activation g, gives h, the activation'"}
-
----
-
-From* linear maps* to an *activation map*
-
-**The whole picture (almost)**
-
-![](../../assets/figures/doc/figs/s4-conv-neuron-maps-v2.png){fig-alt="v2: as above, with the 3 by 3 kernel W drawn on the first step: image X star kernel W, then the weighted-sum map X star W, then + b to Z, then g to H"}
-
-1 kernel → 1 **feature map**; then ReLU activation ("pattern is here!") = a representation!
-
-$$
-Z = X \star {\color{#5f86a8} W} \;+\; {\color{#5f86a8} b}, \qquad\qquad H = {\color{#b3302f} g}(Z)
-$$
-
-::::: {.explanation}
-
-**1 kernel: 1** **neuron**
-
-- Each **convolutional unit** *is* a neuron; just not a fully-connected one.
-  - But whereas a dense unit's weights connected it to *every* input feature (pixel), the convolutional unit's weights only connect it to *one small window* at a time (usually $3 \times 3$).
-  - The kernel then slides across the full input $X$, applying the same weights at every position, so it does eventually connect to all the input features (pixels), just not simultaneously.
-- As a convolutional unit is still a neuron, the same weighted sum > add bias > squash applies at each of its steps.
-
-* Same two-step:
-  - a linear step -> is the pre-activation map $Z$
-  - activation function$g$ : the activation map. $H$
-* **Only the linear step (#1) has changed; step #2 is the same!**
-
 **From linear map to activations**
 
 - In our convolution: we have so far done only the weighted sum (a local dot product). Step #1. This has given us a **linear pre-activation map** $Z$.
 - Next, we need to add a bias for each unit, then apply the activation function. This will give us a **non-linear activation map** $H$.
 - As in the MLP, the shape of the activation map = the shape of the pre-activation map.
+
+:::::
+
+## Each window position is a neuron, *wired locally*
+
+![Same neuron model, with two changes: (1) each unit listens only to its own small window, (2) every unit shares the same weights.](../../assets/figures/doc/figs/s4-dense-vs-local-v3.png){fig-alt="v3. Left, 'dense layer: one unit': every pixel wired to one unit by its own blue weight; below, 12,288 weights per unit. Right, 'convolutional layer: one unit, slid from window to window': the same unit shown at three of its 16 window positions, numbered 1 to 3; positions 1 and 2 pale and dashed, position 3 solid, with curved 'slide' arrows from one position to the next; below, 9 weights per unit, reused at every window, whatever the image size"}
+
+## Each window position is a neuron, *wired locally*
+
+### The same idea, unrolled in 1D
+
+**Fully connected unit:**
+
+![Every input feeds every unit; every unit-input combination has its own weight: 4 units, 28 weights](../../assets/figures/doc/figs/s4-units-fc-v5.png){fig-alt="s4-units-fc-v5: fully connected layer, 7 inputs to 4 ReLU units: 28 blue edges, thickness = strength, solid = positive, dashed = negative, all different; biases b_1 to b_4; a small key"}
+
+**Convolutional unit:**
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-units-conv-v8.png){fig-alt="s4-units-conv-v8: convolutional layer, 6 inputs to 4 units (matching the FC figure's 4 units) with the kernel (-1, +2, +0.5): each unit's three edges differ (medium dashed, thick solid, thin solid) and the same pattern repeats at every position; the same b into every unit; bracket: one kernel at 4 positions = one feature map; a small key"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![Each unit sees only a window of three neighbouring inputs ($h_j$ sees $x_j, x_{j+1}, x_{j+2}$); every unit uses the same three weights; 4 units, 3 weights](../../assets/figures/doc/figs/s4-units-conv-v8-anim.gif){fig-alt="s4-units-conv-v8-anim: click-through, one position at a time (h1 to h4) with the other units, inputs and edges greyed out and the active edges labelled w1, w2, w3; ends on all four positions together"}
+
+:::
+
+<!-- i want the slide to hold the animation, if you click it it pauses -->
+
+::::: {.explanation}
+
+**1 kernel: 1 neuron**
+
+- Each **convolution** *is* a neuron; just not a fully-connected one.
+  - But whereas a dense unit's weights connected it to *every* input feature (pixel), the convolutional unit's weights only connect it to *one small window* at a time (usually $3 \times 3$).
+  - The kernel then slides across the full input $X$, applying the same weights at every position, so it does eventually connect to all the input features (pixels), just not simultaneously.
+- As each convolution over a window position is still a neuron, the same weighted sum > add bias > squash applies at each of its steps.
+
+:::::
+
+## Viewed as a neuron: one window across all input channels
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-conv-unit-3d.png){fig-alt="s4-conv-unit-3d: one conv unit on a colour input: a 3 by 3 window through the R, G and B channels, its 27 cells wired to one unit, plus a bias"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![The same unit in 3D, one 3 × 3 window runs through all three channels, so the unit has 3 × 9 = 27 weights plus one bias, and gives one number h.](../../assets/figures/doc/figs/s4-conv-unit-3d-slide.gif){fig-alt="s4-conv-unit-3d-slide: the 3D conv unit animated: the gold 3 by 3 window, through all three channels R, G, B, slides over all 16 positions of the 6 by 6 input, wired to the one unit by the same 27 weights each time; an arrow from the unit fills a 4 by 4 feature map one cell per position, current cell in gold (animation)"}
+
+:::
+
+## From *pre-activation* to *activation*
+
+Because every window is a neuron, we apply the usual transformation, to turn *scores* into *features*.
+
+| Step | MLP unit | Conv unit |
+| --- | --- | --- |
+| **Weighted sum**\
+*[changes]* | over *all* inputs\
+$\sum_j x_j\, {\color{#5f86a8} w_j}$ | over *one window*: $\sum_{p,q} X_{pq}\, {\color{#5f86a8} W_{pq}}$ |
+| **Add bias**\
+*[same]* | one per unit | one per unit/kernel \
+(same bias is applied at every position) |
+| **Squash** *[same]* | ${\color{#b3302f} g}$, e.g. ReLU | ${\color{#b3302f} g}$, e.g. ReLU |
+
+::: {.fragment fragment-index=1}
+
+$$
+Z = X \star {\color{#5f86a8} W} \;+\; {\color{#5f86a8} b} \qquad\qquad H = {\color{#b3302f} g}(Z)
+$$
+
+The *only* difference is the weighted sum is a convolution over a small window, not fully connected (denoted by the $\star$).]
+
+:::
+
+## From *pre-activation* to *activation*
+
+Every window is also a neuron, *wired locally*
+
+![the two units differ only in what feeds the sum. Everything after the sum, the bias and the activation, is identical.](../../assets/figures/doc/figs/s4-fc-vs-conv-unit-braces.png){fig-alt="Combined, with underbraces: the same two rows; one brace under inputs, weights, Sigma and bias reads 'linear transformation: weighted sum + bias, gives z, the pre-activation'; a second brace under g and h reads 'non-linear activation g, gives h, the activation'"}
+
+::::: {.explanation}
+
+- Same two-step:
+  - a linear step → is the pre-activation map $Z$
+  - activation function$g$ : the activation map. $H$
+- **Only the linear step (#1) has changed; step #2 is the same!**
 
 **Operation (same as in *any* layer)**
 
@@ -1193,6 +1498,40 @@ $$
     - Here, with $b = -1$ a window has to match by more than 1 before the unit responds, so the half-matches at the end of the horizontal line (+1) drop to 0.
 - Squash through a **ReLU:**
   - Keeps the positive responses ("the pattern is here"), sets the rest to zero ("pattern not here")
+
+:::::
+
+## The whole picture (almost)
+
+**One kernel** → one pre-activation map → one activation map:
+
+<em>"This feature is here!"</em>
+
+![](../../assets/figures/doc/figs/s4-conv-neuron-maps-v4.png){fig-alt="s4-conv-neuron-maps-v4: a 5 by 5 black-and-white image X with one vertical line in the middle column, star the 3 by 3 kernel W (-1, +2, -1 in every row); weighted sums -3, +6, -3; + b (b = -1) gives Z (-4, +5, -4); g = ReLU gives H (0, +5, 0); all maps 3 by 3; 'feature map' brace over Z and H; top-left window and its cells in gold; no key"}
+
+$$
+Z = X \star {\color{#5f86a8} W} \;+\; {\color{#5f86a8} b}, \qquad\qquad H = {\color{#b3302f} g}(Z)
+$$
+
+::: {.fragment fragment-index=1}
+
+[!! box: one activation map  = one channel of $H$ = *part of the* representation for the next layer...]
+
+:::
+
+::::: {.explanation}
+
+**1 kernel filter → 1 activation map**
+
+- With a colour image the weighted sum simply has more terms: one per channel. The bias and the activation do not change.
+- Each channel $X_c$ meets its own kernel slice $W_c$; the $C$ results are added into one map of weighted sums.
+- One bias $b$ for the whole kernel is added at every position, giving the pre-activation map $Z$.
+- The activation $g$ (ReLU) is applied to every entry, giving the activation map $H$, the same shape as $Z$.
+- However many channels go in, one kernel gives one map.
+
+$$
+Z = \sum_{c=1}^{C} X_c \star {\color{#5f86a8} W_c} \;+\; {\color{#5f86a8} b} \qquad\qquad H = {\color{#b3302f} g}(Z)
+$$
 
 :::::
 
@@ -1210,43 +1549,15 @@ $$
 
 :::::
 
----
+## The whole picture (actual): *many* kernels → *many* activation maps
 
-From* linear maps* to an *activation map*
+*"This feature is here, that feature is there!"*
 
-**The whole picture (actual)**
-
-**1 kernel filter -> 1 activation map**
-
-*"T**his feature is* *here!"*
-
-![](../../assets/figures/doc/figs/s4-multichannel-e2e-v2.png){fig-alt="v2, end to end in the channels figure's look: stacked image X star stacked kernel W; rows c = 1, 2, 3, each input channel with its kernel slice, per-channel results added into the weighted sum X star W (119, 149, 209, 239); then + b with b = -150 gives the pre-activation Z (-31, -1, 59, 89); then g = ReLU gives the activation map H (0, 0, 59, 89)"}
-
-![](../../assets/figures/doc/figs/s4-one-kernel-e2e-line-v2.png){fig-alt="v4, as v3 with the followed window in gold: the top-left 3 by 3 window on the image stack and on each input channel, its cell in each per-channel result (-3), in the weighted sum (-9), in Z (-12) and in H (0)"}
-
-**Multiple kernel filters -> multiple activation maps**
-
-*"These features* *are here, that feature is there!"*
-
-![](../../assets/figures/doc/figs/s4-channels-in-out-e2e.png){fig-alt="Two kernels, end to end: the three-in, two-out figure with two more steps per kernel. X star W\_1 (11, 9, 6 / 8, 4, 6 / 8, 7, 7) plus b\_1 = -7 gives z\_1, ReLU gives h\_1; X star W\_2 (8, 9, 3 / 8, 8, 4 / 8, 5, 3) plus b\_2 = -5 gives z\_2, ReLU gives h\_2; h\_1 and h\_2 stacked form the output H with C\_out = 2"}
-
-![The whole layer with two kernels. Each kernel's weighted sums get that kernel's own bias ($b_1$, $b_2$), giving $z_1$, $z_2$; the ReLU gives $h_1$, $h_2$; stacked, they are the layer's output $H$, which the next layer reads as its input channels.](../../assets/figures/doc/figs/s4-channels-e2e-line-v3.png){fig-alt="v4, as v3 with the followed window in gold: the top-left 3 by 3 window on the image stack, and its cell in the weighted sums, z and h of both kernels (-9, -12, 0 and 0, -1, 0) and in the output H"}
+![](../../assets/figures/doc/figs/s4-channels-e2e-line-v4.png){fig-alt="s4-channels-e2e-line-v4: as v3 with one more stage per kernel: after X star W_o, a stack of the 3 per-channel maps X_c star W_{o,c} (outlined in the R, G, B channel colours; -3, +6, -3 for kernel 1, all 0 for kernel 2), then an arrow Sigma_c into the weighted sums X star W_o (-9, +18, -9), then + b_o, g, and the output stack H; followed window in gold"}
 
 ::::: {.explanation}
 
-**1 kernel filter -> 1 activation map**
-
-- With a colour image the weighted sum simply has more terms: one per channel. The bias and the activation do not change.
-- Each channel $X_c$ meets its own kernel slice $W_c$; the $C$ results are added into one map of weighted sums.
-- One bias $b$ for the whole kernel is added at every position, giving the pre-activation map $Z$.
-- The activation $g$ (ReLU) is applied to every entry, giving the activation map $H$, the same shape as $Z$.
-- However many channels go in, one kernel gives one map.
-
-$$
-Z = \sum_{c=1}^{C} X_c \star {\color{#5f86a8} W_c} \;+\; {\color{#5f86a8} b} \qquad\qquad H = {\color{#b3302f} g}(Z)
-$$
-
-**Multiple kernel filters -> multiple activation maps**
+**Multiple kernel filters → multiple activation maps**
 
 - now there's more biases & activations - which are now indexed by the output channel o = 1, …, C\_out
 - Kernel $o$ has its own slices $W_{o,c}$ and its own bias $b_o$, and produces its own maps $Z_o$ and $H_o$.
@@ -1259,49 +1570,73 @@ $$
 
 :::::
 
+## The post-convolution representation
+
+The post-convolution representation for the next layer is the full set of $H$ 2D feature maps in as many output channels:
+
+![An MLP layer hands on one number per unit, a vector $\mathbf{h}$. A conv layer hands on one whole map per kernel; stacked, they are $H$, with $C_{\text{out}}$ channels.](../../assets/figures/doc/figs/s4-repr-vector-vs-maps-v3.png){fig-alt="s4-repr-vector-vs-maps-v3: as v2, but the stack is spread sideways to span exactly the width of the vector h: sheet H_k sits under h_k, joined by a straight dashed line; ten numbers and ten sheets take the same space; no key"}
+
 ## In code: 3 lines
 
 All this:
 
-![](../../assets/figures/doc/figs/s4-channels-e2e-line-v3.png){fig-alt="v4, as v3 with the followed window in gold: the top-left 3 by 3 window on the image stack, and its cell in the weighted sums, z and h of both kernels (-9, -12, 0 and 0, -1, 0) and in the output H"}
+![](../../assets/figures/doc/figs/s4-channels-e2e-line-v4.png){fig-alt="s4-channels-e2e-line-v4: as v3 with one more stage per kernel: after X star W_o, a stack of the 3 per-channel maps X_c star W_{o,c} (outlined in the R, G, B channel colours; -3, +6, -3 for kernel 1, all 0 for kernel 2), then an arrow Sigma_c into the weighted sums X star W_o (-9, +18, -9), then + b_o, g, and the output stack H; followed window in gold"}
 
 $$
 Z_o = \sum_{c=1}^{C_{\text{in}}} X_c \star {\color{#5f86a8} W_{o,c}} \;+\; {\color{#5f86a8} b_o} \qquad\qquad H_o = {\color{#b3302f} g}(Z_o) \qquad\qquad o = 1, \dots, C_{\text{out}}
 $$
 
-Becomes
+::: {.fragment fragment-index=1}
+
+Becomes this:
 
 ```python
-conv = nn.Conv2d(3, 64, kernel_size=3, stride=2, padding=1)   # 64 kernels, each 3x3 across the RGB channels; padding keeps the border, stride 2 halves H and W
-Z = conv(X)                             # weighted sums + bias: the pre-activation map
-H = torch.relu(Z)                       # squash: the activation map
+conv = nn.Conv2d(3, 64, kernel_size=3, stride=2, padding=1)  
+Z = conv(X)                             
+H = torch.relu(Z)                       
 ```
 
-## Who picks the numbers, and what did we gain?
+:::
 
----
+## Who picks the numbers?
+
+The kernel's weights are *learned* by gradient descent.
+
+- The training loop is unchanged.
+- The kernel is just another weight matrix.
+
+::: {.fragment fragment-index=1}
+
+The network learns whichever latent patterns help the task:
+
+- **We** fix the *shape* (small windows, shared weights).
+- **The data** picks the *numbers*.
+
+:::
+
+::: {.fragment fragment-index=2}
+
+::::{.callout-note title="NB"}
+
+The handout has some Go-deeper content on backprop through a convolution and through pooling
+
+::::
+
+:::
+
+::::: {.explanation}
+
+- Before deep learning, people chose kernels by hand: one for each edge direction. That only gets you the patterns someone thought of.
+- In a CNN the kernel entries are parameters like any other. They start random, and gradient descent moves them towards whatever templates reduce the loss.
+- So the network decides for itself which patterns are worth detecting. That is representation learning, now applied to images.
+
+:::::
+
+## Who picks the numbers?
 
 $$
 W \leftarrow W - \eta\, \frac{\partial \mathcal{L}}{\partial W}
 $$
-
----
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: kernels you can write by hand"}
-
-![](../../assets/figures/doc/figs/s4-web-kernel-gallery.png){fig-alt="Five 3 by 3 kernels written out (identity, blur, sharpen, outline, emboss), each above what it does to the tile"}
-
-| Kernel | Entries | Effect |
-| --- | --- | --- |
-| identity | $3\times3$, a 1 in the centre, zeros elsewhere | output = input (with one ring of zero padding) |
-| box blur | $4\times4$, every entry $\tfrac{1}{16}$ | local average: smooths noise, blurs edges; without padding an $N\times N$ image shrinks to $(N-3)\times(N-3)$ |
-| horizontal edge | rows $(-1,-1,-1), (0,0,0), (1,1,1)$ | large where the image is brighter below than above (the learned kernel on this slide) |
-| diagonal edge | rows $(-2,-1,0), (-1,0,1), (0,1,2)$ | large where brightness rises from top-left to bottom-right, i.e. along edges running bottom-left to top-right |
-| Sobel, horizontal gradient Gx | rows [-1, 0, 1], [-2, 0, 2], [-1, 0, 1] | vertical edges, with the centre row weighted double so it is less sensitive to noise |
-| Sobel, vertical gradient Gy | Gx transposed: rows [-1, -2, -1], [0, 0, 0], [1, 2, 1] | horizontal edges; combining the two, sqrt(Gx² + Gy²), gives edge strength in any direction |
-| Laplacian | rows [0, 1, 0], [1, -4, 1], [0, 1, 0] | second derivative: responds to edges and fine detail in every direction at once; zero on flat and smoothly sloping regions |
-
-:::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: backprop through a convolution and through pooling"}
 
@@ -1325,28 +1660,60 @@ Through pooling. Pooling has no weights, so only the input gradient is needed. M
 
 :::::
 
----
+## Recap: one layer, end to end
+
+- Each kernel slides over every input channel and scores how well each window matches its pattern.
+- One kernel gives one output channel; `C_out`
+- Padding and stride set the output's height and width.
+- Bias and ReLU turn the scores `Z` into "pattern here / not here": the activation maps `H`.
+- The kernels are learned, like any other weights.
+
+# C.2 · **Stacking**: Representation building
+
+## From one layer to many
+
+Part I ends with `H`: a stack of `C_out` maps, shaped like an image
+
+$$
+\underbrace{C}_{\text{channels}} \times \underbrace{H}_{\text{height}} \times \underbrace{W}_{\text{width}}
+$$
+
+::: {.fragment fragment-index=1}
+
+So a second layer can read `H` exactly as the first layer read RGB
 
 ```python
-dense = nn.Linear(64 * 64 * 3, 1000)           # one dense layer on a 64x64 colour tile
-conv  = nn.Conv2d(3, 64, kernel_size=3)      # 64 kernels of size 3x3x3
-sum(p.numel() for p in dense.parameters())   # 12,289,000
-sum(p.numel() for p in conv.parameters())    # 1,792, whatever the image size
+X = TF.to_tensor(Image.open("Highway_1.jpg"))[None] # (1, 3, 64, 64)
+
+layer1 = nn.Sequential(nn.Conv2d(3, 32, kernel_size=3, padding=1), nn.ReLU())  
+layer2 = nn.Sequential(nn.Conv2d(32, 64, kernel_size=3, padding=1), nn.ReLU()) 
+
+H1 = layer1(X) # (1, 32, 64, 64): 32 activation maps
+H2 = layer2(H1) # (1, 64, 64, 64): reads H1's 32 maps as its input channels
+layer2[0].weight.shape      # (64, 32, 3, 3): one slice per channel of H1
 ```
 
-$$
-\underbrace{d_{\text{in}}\, d_{\text{out}} + d_{\text{out}}}_{\substack{\textbf{dense} \\ \\ \text{dependent on image dims}}} \qquad \text{vs.} \qquad \underbrace{C_{\text{out}}\,(C_{\text{in}}\, k^2 + 1)}_{\substack{\textbf{conv} \\ \\ \text{weights per kernel, reused at every position} \\ \to\ \text{independent of image!}}}
-$$
+:::
 
-####
+## Three things change as we stack
 
-# II: **Stacking**: Representation building
+- <em>What a channel means</em>: colours, then features
+- <em>Receptive field:</em> how much of the image one unit <em>sees</em>: 3 × 3, then 5 × 5
+- <em>What gets detected:</em> edges, then textures, parts, objects
 
 ## Each feature map becomes the next layer's input channels
 
-![Three channels in, two channels out. Each kernel filter detects a particular pattern in the image](../../assets/figures/doc/figs/s4-channels-in-out-rgb-v5.png){fig-alt="v5: three input channels, two kernels W1 and W2, two 3 by 3 feature maps z\_1 (yellow) and z\_2 (purple) with a small grey '(pre-activation)' under the title, stacked as the output channels Z (2 x 3 x 3, C\_out = 2)"}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-![The next layer reads those two maps as its input channels. Its kernel filter are therefore two slices deep, one slice per input channel. With 5 kernel filters each reading both input channels, we get 5 feature maps as output channels](../../assets/figures/doc/figs/s4-channels-second-layer-v4.png){fig-alt="v4: the next layer: input stack H(1) (grey note: activation, H(1) = g(Z(1))), five 2-slice kernels, five 2 by 2 feature maps z(2)\_1 to z(2)\_5 (grey note: pre-activation), stacked as the output channels Z(2) (5 x 2 x 2, C\_out = 5)"}
+![](../../assets/figures/doc/figs/s4-channels-in-out-rgb-v6.png){fig-alt="s4-channels-in-out-rgb-v6: three channels in, two kernels out, with W1's slices now clearly different; z_1 top-left 10"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/s4-channels-second-layer-v5.png){fig-alt="s4-channels-second-layer-v5: the next layer on the new numbers: input H(1) from the updated first layer, five 2-slice kernels, five 2 by 2 feature maps, output Z(2)"}
+
+:::
 
 ::::{.callout-note appearance="simple"}
 
@@ -1357,52 +1724,144 @@ The rule at every layer:
 
 ::::
 
-<!-- WEB IDEA 9: Distill 'Computing Receptive Fields' nested-window drawing (CC BY). See the table at the top. -->
+::::: {.explanation}
 
-![Follow one top unit down. Each 3-wide kernel adds a little to what it can see: with stride 1 the field grows by 2 per layer (3, 5, 7); with stride 2 each later step reaches twice as far, so it roughly doubles (3, 7, 15). This is how small kernels end up seeing whole objects. Adapted from [Distill, Computing Receptive Fields of CNNs](https://distill.pub/2019/computing-receptive-fields/) (CC BY)](../../assets/figures/doc/figs/s4-web-receptive-field.png){fig-alt="Two panels of four stacked rows (input, layers 1 to 3). One unit at the top is followed down: with stride 1 it sees 3, 5, then 7 inputs; with stride 2 it sees 3, 7, then 15"}
+- The next layer treats that output exactly as the first layer treats RGB: its kernels have $C_{\text{out}}$ slices.
+- What it reads is the activation map $H$, not $Z$: the bias and ReLU from Part I come first.
+- Deeper in the network, channels are no longer colours but features ("edge at 45°" > "corners" > "fur texture" > "eyes" > "cat") = hierarchical representation learning.
 
-# III: **Pooling**: From *where* to *whether*:
+:::::
 
-A feature map says *where* a pattern is. To classify, we mostly need to know *whether* it is there.
+## Receptive field: each layer sees more of the image
 
-Pooling the maps between convolutional layers drops positional information.* *This is what we ultimately care about in classification.
+::: {.content-visible when-format="revealjs"}
 
-Our MLP needs to know "*are there* *cat ears? -> cat"*, not "*where are the cat* *ears?*"
+:::: {.columns}
 
-## Pooling: from *where* to *whether*
+::: {.column width="45%"}
 
-**Why pool?**
+![Each $3 \times 3$ kernel adds a little to what a unit can see. With stride 1 the field grows by 2 in each direction per layer ($3 \times 3$, $5 \times 5$, $7 \times 7$); with stride 2 each later step reaches twice as far, so it roughly doubles ($3 \times 3$, $7 \times 7$, $15 \times 15$). This is how small kernels end up seeing whole objects.](../../assets/figures/doc/figs/s4-receptive-field-3d.png){fig-alt="s4-receptive-field-3d: the receptive field in 2D, as four stacked sheets in perspective (stride 1, 3 by 3 kernels): input 9 by 9, layer 1 7 by 7, layer 2 5 by 5, layer 3 3 by 3. One top unit in gold; on each sheet below, the region it depends on is filled gold (3 by 3 on layer 2, 5 by 5 on layer 1, 7 by 7 on the input), with dashed gold lines joining the corners into a pyramid that widens downwards. Right: one unit sees 3 x 3, 5 x 5, 7 x 7 inputs"}
 
-1. ***L**ocal invariance*** (robustness to spatial shifts) -> is the feature *somewhere*?
-2. **Maps get smaller** -> cheaper/more abstracted representations for later layers
+:::
 
-**Operation**
+::: {.column width="55%"}
 
-- Slides a window, but with a fixed rule instead of learned weights,
+- **Receptive field**: the window of the input image that one unit depends on.
+- It grows with every layer, and faster with stride (and with pooling, next).
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
+![Each $3 \times 3$ kernel adds a little to what a unit can see. With stride 1 the field grows by 2 in each direction per layer ($3 \times 3$, $5 \times 5$, $7 \times 7$); with stride 2 each later step reaches twice as far, so it roughly doubles ($3 \times 3$, $7 \times 7$, $15 \times 15$). This is how small kernels end up seeing whole objects.](../../assets/figures/doc/figs/s4-receptive-field-3d.png){fig-alt="s4-receptive-field-3d: the receptive field in 2D, as four stacked sheets in perspective (stride 1, 3 by 3 kernels): input 9 by 9, layer 1 7 by 7, layer 2 5 by 5, layer 3 3 by 3. One top unit in gold; on each sheet below, the region it depends on is filled gold (3 by 3 on layer 2, 5 by 5 on layer 1, 7 by 7 on the input), with dashed gold lines joining the corners into a pyramid that widens downwards. Right: one unit sees 3 x 3, 5 x 5, 7 x 7 inputs"}
+
+- **Receptive field**: the window of the input image that one unit depends on.
+- It grows with every layer, and faster with stride (and with pooling, next).
+
+:::
+
+::::: {.explanation}
+
+#### Receptive field and the feature hierarchy
+
+- As layers stack, each unit also *sees more*: the **receptive field** of a unit is the window of the input image it depends on.
+- A unit in the first layer sees $3\times3$ pixels.
+- A unit in the second layer sees a $3\times3$ window of first-layer units, which together cover $5\times5$ pixels.
+- Every downsampling step makes the growth faster.
+- That is how a network built entirely from $3\times3$ windows ends up responding to whole objects. It is also why the familiar hierarchy appears: early layers respond to edges and colour contrasts, then textures, then parts such as eyes or wheels, then whole objects.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: receptive field in formulas"}
+
+The receptive field (RF) of a unit is the window of the input image that can affect it. Stack $L$ convolutions with kernel size $k$ and stride 1:
+
+$$
+\mathrm{RF} = L(k-1) + 1
+$$
+
+so three 3×3 layers see 7×7, the same as one 7×7 layer, with fewer weights (3 · 9 = 27 against 49 per channel pair) and two more nonlinearities. With strides and pooling the RF grows faster; layer by layer,
+
+$$
+r_\ell = r_{\ell-1} + (k_\ell - 1)\prod_{i<\ell} s_i, \qquad r_0 = 1
+$$
+
+where $s_i$ is the stride of layer $i$: every stride multiplies how far each later kernel step reaches in the original image.
+
+Effective receptive field. Not all of the RF counts equally: pixels near its centre feed many more paths through the network than pixels at its edge, so the influence falls off roughly like a Gaussian and the *effective* RF is much smaller than the theoretical one.
+
+Design rules of thumb. Make the final RF at least as large as the objects you need to recognise; grow it with depth, strides and pooling rather than big kernels; prefer stacks of small kernels to one large one.
+
+:::::
+
+## Feature hierarchy: patterns of patterns
+
+![](../../assets/figures/d1-s4-grid-feature-visualisations-from-early-late.png){fig-alt="A grid of feature visualisations from early to late layers: edges, textures, patterns, parts, objects"}
+
+::::: {.explanation}
+
+- **Why stack**
+  - A second layer of convolutions does not look at pixels. It looks at the first layer's maps, so its patterns are made of patterns: an edge next to an edge is a corner; corners and textures in the right arrangement are a window or a wheel.
+  - Each layer also sees a larger area of the original image than the one before. This is the hierarchy in the pictures in Part B ("What the layers learn").
+
+:::::
+
+# C.3 · **Pooling**: From *where* to *whether*
+
+CNN's have two types of layers: **convolutional** layers & **pooling** layers.
+
+![A CNN, zoomed out (LeNet, LeCun et al., 1998)](../../assets/figures/d1-s4-lenet-architecture-from-companion-notes-28.png){fig-alt="LeNet architecture, from the companion notes: a 28 by 28 image; convolution gives 6 feature maps of 28 by 28; pooling gives 6 of 14 by 14; convolution gives 16 of 10 by 10; pooling gives 16 of 5 by 5; then three dense layers of 120, 84 and 10 units. Blue squares show one window feeding one cell of the next stage"}
+
+## Pooling's operations & types
+
+- Slides a window with a *fixed rule* (instead of learned weights).
 - Acts on each channel separately, so the channel count never changes.
 
----
+**Max pooling** `MaxPool2d`: keeps the strongest response in each window (default)
 
-**Max pooling:**
+"<em>Is the feature present here?</em>".
 
-![](../../assets/figures/doc/figs/s4-max-pool.png){fig-alt="2x2 max pooling with stride 2 (code version)"}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-![Local invariance. H′ is the same shape as H, moved one pixel right and one pixel down. Follow the window: the white cell has moved inside it, and the pooled cell is white either way. The two pooled maps are identical, and the shape survives at half the size.](../../assets/figures/doc/figs/s4-pool-invariance-v4.png){fig-alt="v4, as v3 with the shift made obvious: in H-prime the old position of the shape is a blue ghost, the new position is white, and short arrows run from the ghost to the new position, one pixel right and one pixel down"}
+![](../../assets/figures/doc/figs/s4-pool-max.png){fig-alt="s4-pool-max: 2 by 2 max pooling with stride 2: a 4 by 4 map in four coloured windows becomes a 2 by 2 map, each cell the largest value of its window (0.19, 0.19, 0.75, 0.02); arrow labelled max and MaxPool2d(2)"}
 
----
+:::
 
-**Max pooling** (standard) keeps the strongest response i
+::: {.fragment .replace-in fragment-index=1}
 
-- Records "*is the feature present here?*".
+**Average pooling** `AvgPool2d`**:** takes the mean
 
-**Average pooling** takes the mean
+*"How much of the feature is there here"*
 
-- Records* "how much of the feature is there here"*
+::: {.fragment .fade-out .replaced fragment-index=2}
 
-**Global average pooling** uses one window the size of the whole map
+![](../../assets/figures/doc/figs/s4-pool-avg.png){fig-alt="s4-pool-avg: 2 by 2 average pooling with stride 2 on the same 4 by 4 map: each output cell is the mean of its window (0.10, 0.10, 0.39, 0.02); arrow labelled mean and AvgPool2d(2)"}
 
-- Records *"how much of this feature is there anywhere in the image?"*
-- A $C$-channel block becomes a vector of $C$ numbers -> last pooling to deliver final representation vector.
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+**Global average pooling** `AdaptiveAvgPool2d(1)`: takes the mean of the whole map
+
+- *"how much of this feature is there anywhere in the image?"*
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+![](../../assets/figures/doc/figs/s4-pool-global.png){fig-alt="s4-pool-global: global average pooling on the same 4 by 4 map: the whole map in one gold window becomes one number, its mean (0.15), a 1 by 1 output; arrow labelled mean of all and AdaptiveAvgPool2d(1)"}
+
+:::
+
+A $C$-channel block becomes a vector of $C$ numbers (*sneak peak, this creates the final representation what our MLP expects*)
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
 
 ```python
 # for a 64×32×32 input 
@@ -1411,37 +1870,22 @@ nn.AvgPool2d(kernel_size=3)  # → 64×10×10
 nn.AdaptiveAvgPool2d(1)      # → 64×1×1 (global average pooling)
 ```
 
+:::
+
 ::::: {.explanation}
 
 $$
 \mathrm{maxpool}(Z)_{c,i,j} = \max_{0 \le p,\,q < k} Z_{c,\; s i + p,\; s j + q}
 $$
 
-#### Why pool
-
-- After convolutions, a feature map says *where* each pattern was found. For classification we mostly need *whether* it was found:
-  - "is there an eye in this region?"
-  - not "is there an eye at pixel (42, 73)?"
-- Pooling summarises each small window with one number.
-- Like a convolution it slides a window, but with a fixed rule instead of learned weights, and it acts on each channel separately, so the channel count never changes.
-- Three things follow:
-  - Maps get smaller ($2\times2$ pooling with stride 2 keeps a quarter of the values)
-  - Later layers get cheaper
-  - Small shifts in the input stop mattering.
-
 #### Max or average
 
 - **Max pooling** keeps the strongest response in each window, so it answers "is the feature present here?". It is the usual choice between conv layers. In backprop only the winning value receives a gradient.
 - **Average pooling** keeps the mean, so it records how much of the feature there is, and every value receives some gradient.
 
-#### Local invariance
-
-- The invariance is *local*: a shift smaller than the pooling stride usually vanishes, a larger one does not. Stacking conv and pooling layers makes the network tolerant of larger and larger shifts.
-- The price is spatial detail. That is fine for classification, but a problem when the task needs precise locations (segmentation, detection), which is why those models keep skip connections to earlier, sharper maps (not covered in this workshop).
-
 #### Global average pooling
 
-- Taken to its limit, the window is the whole map: each channel is averaged to a single number. A $C$-channel block becomes a vector of $C$ numbers
+- Taken to its limit, the window is the whole map: each channel is averaged to a single number. A $C$-channel block becomes a vector of $C$ numbers.
 - "How much of this feature is there anywhere in the image?"
 - What the linear decision head uses.
 
@@ -1465,86 +1909,96 @@ Over an $m \times m$ window, max pooling is $h_{jk} = \max_{0 \le p,q < m} x_{j 
 
 :::::
 
+## In code:
+
+```python
+H2 = layer2(layer1(X)) # (1, 64, 64, 64), 64 feature maps
+
+pool = nn.MaxPool2d(kernel_size=2) # keep largest value in each 2 x 2 window
+gap  = nn.AdaptiveAvgPool2d(1) # global average pooling: one number per map
+
+P = pool(H2)  # (1, 64, 32, 32): coarser maps, small shifts vanish
+v = gap(P).flatten(1)  # (1, 64): how much of each feature, anywhere
+```
+
 ## Try it: what shape comes out?
 
 A $3\times32\times32$ image goes through:
 
 ```python
-nn.Conv2d(3, 32, kernel_size=3, padding=1)   # then ReLU
+nn.Conv2d(3, 32, kernel_size=3, padding=1)   
 nn.MaxPool2d(2)
 ```
 
-**Work out:** the shape after the convolution, and the shape after the pool.
+**Work out:**
+
+1. The shape after the convolution.
+2. The shape after the pool.
+
+## Try it: what shape comes out?
 
 ### Answers
 
-- After the convolution: $32\times32\times32$. 32 kernels give 32 channels; $k=3$, $p=1$, $s=1$ gives $\lfloor (32 + 2 - 3)/1 \rfloor + 1 = 32$, so height and width are unchanged.
-- After the pool: $32\times16\times16$. Pooling halves height and width and leaves the channels alone.
+- **After the convolution: $32\times32\times32$.**
+  - 32 kernels give 32 channels; $k=3$, $p=1$, $s=1$ gives $\lfloor (32 + 2 - 3)/1 \rfloor + 1 = 32$, so height and width are unchanged.
+- **After the pool: $32\times16\times16$**.
+  - Pooling halves height and width and leaves the channels alone.
 
-# IV: The whole CNN
+## Why pool?
 
-## A CNN: channels go up, resolution goes down
+1. ***Local invariance*** (robustness to spatial shifts) → is the feature *somewhere*?
+2. **Maps get smaller** → cheaper/more abstracted representations for later layers
 
-We have every piece: convolution, activation, pooling, and the dense layer from our MLP. Now stack them.
+<!--when click through the following, replace each section with the sections below-->
 
-**SmallCNN:**
+::: {.fragment fragment-index=1}
 
-![Each stack is a set of feature maps: the number of sheets grows with the channels (3, 32, 64) while each sheet shrinks (32, 16, 8).Global average pooling turns each of the 64 maps into one number; the linear layer turns those 64 numbers into class scores.](../../assets/figures/doc/figs/s4-smallcnn-arch3d.png){fig-alt="v2, SmallCNN in the same style as the LeNet figure: stacks of feature maps with one gold window traced from stage to stage. Input 3 by 32 by 32; conv 3 by 3 plus ReLU gives 32 by 32 by 32; max pool gives 32 by 16 by 16; conv 3 by 3 plus ReLU gives 64 by 16 by 16; max pool gives 64 by 8 by 8; global average pool gives a vector of 64; linear gives one score per class"}
+::: {.fragment .fade-out .replaced fragment-index=3}
 
-```python
-# nn.Conv2d(in_channels, out_channels, kernel_size, padding)
+![The two pooled maps are identical (despite different positions), and the shape survives at half the size.](../../assets/figures/doc/figs/s4-pool-invariance-v4.png){fig-alt="v4, as v3 with the shift made obvious: in H-prime the old position of the shape is a blue ghost, the new position is white, and short arrows run from the ghost to the new position, one pixel right and one pixel down"}
 
-class SmallCNN(nn.Sequential):
-    def __init__(self, n_classes):
-        super().__init__(
-            nn.Conv2d(3, 32, 3, padding=1), nn.ReLU(),   # 3×32×32  → 32×32×32   (same padding)
-            nn.MaxPool2d(2),                             #          → 32×16×16   (local invariance)
-            nn.Conv2d(32, 64, 3, padding=1), nn.ReLU(),  #          → 64×16×16   (more channels, deeper RF)
-            nn.MaxPool2d(2),                             #          → 64×8×8
-            nn.AdaptiveAvgPool2d(1), nn.Flatten(),       #          → 64         (global average pool: position gone)
-            nn.Linear(64, n_classes),                    #          → n_classes  (the head)
-        )
-```
+:::
 
-```python
-model = SmallCNN(n_classes=10)
-sum(p.numel() for p in model.parameters())   # 896 + 18,496 + 650 = 20,042: two convs and a head
-```
+:::
 
-What is this ultimately doing? Channels go up, spatial dimensions go down.
+::: {.fragment fragment-index=2}
+
+These two properties are vital to the latter layers of a CNN.
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+### Features move with the object; the answer does not
+
+What does that stack do with *position*?
+
+![the feature map moves with it, and keep positional information (*equivariant*); the pooled value does not change and discards positional information (*invariant*).](../../assets/figures/doc/figs/s4-shift-demo.png){fig-alt="The same object in two positions: the feature map moves with it, the global max stays 3"}
+
+:::
 
 ::::: {.explanation}
 
-- Starting from a $3\times32\times32$ colour image
-- `nn.Conv2d(3, 32, 3, padding=1)` uses 32 kernels of size $3\times3$. With $k=3$ and $p=1$ the size stays at $32\times32$, while the channels go from 3 to 32.
-- `nn.MaxPool2d(2)` halves height and width to $16\times16$ and adds local invariance
-- The second convolution goes to 64 channels at $16\times16$. Its units see a larger window of the original image than the first layer's (larger receptive field).
-- The second pool halves the map again, to $64\times8\times8$.
-- `nn.AdaptiveAvgPool2d(1)` is global average pooling: it averages each $8\times8$ map to one number, whatever the input size, and `nn.Flatten()` turns the result into a vector of 64.
-- `nn.Linear(64, n_classes)` is the head. It outputs one score (logit) per class; the softmax is applied inside `nn.CrossEntropyLoss`.
+#### Why pool
 
-Pattern of almost every CNN: channels go up while height and width go down; network trades spatial detail for a richer description of what is there.
+- After convolutions, a feature map says *where* each pattern was found. For classification we mostly need *whether* it was found:
+  - "is there an eye in this region?"
+  - not "is there an eye at pixel (42, 73)?"
+- Pooling summarises each small window with one number.
+- Like a convolution it slides a window, but with a fixed rule instead of learned weights, and it acts on each channel separately, so the channel count never changes.
+- Three things follow:
+  - Maps get smaller ($2\times2$ pooling with stride 2 keeps a quarter of the values)
+  - Later layers get cheaper
+  - Small shifts in the input stop mattering.
+
+#### Local invariance
+
+- The invariance is *local*: a shift smaller than the pooling stride usually vanishes, a larger one does not. Stacking conv and pooling layers makes the network tolerant of larger and larger shifts.
+- The price is spatial detail. That is fine for classification, but a problem when the task needs precise locations (segmentation, detection), which is why those models keep skip connections to earlier, sharper maps (not covered in this workshop).
 
 :::::
 
-## Features move with the object; the answer does not
-
-**Signpost.** What does that stack do with *position*? Move the object in the image and watch each stage.
-
-<!-- FIGURE: shift-the-input demo. The same small object in two positions; the feature maps shift with it; the pooled vector and the label stay the same. -->
-
-![](../../assets/figures/doc/figs/s4-shift-demo.png){fig-alt="The same object in two positions: the feature map moves with it, the global max stays 3"}
-
-Move the object: the feature map moves with it (equivariant); the pooled value does not change (invariant).
-
-Ultimately, a classifier wants a *position-free* answer ("there is a solar panel") from *position-aware* features ("there is a panel edge at (41, 17)"). The CNN gets there in stages:
-
-| Stage | Position | Operation |
-| --- | --- | --- |
-| feature maps | **equivariant** - shifts with the input | convolution + ReLU |
-| coarser maps | **locally invariant** - small shifts vanish | max pooling, or stride 2 |
-| one vector per channel | **invariant** - position gone | global average pooling |
-| label | — | linear head + softmax |
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: check it in code"}
 
 $$
 T_\tau[X] \star W \;=\; T_\tau[X \star W]
@@ -1560,84 +2014,6 @@ torch.allclose(torch.roll(conv(x), (5, 5), (2, 3)), conv(x_moved))   # True: the
 torch.allclose(pool(conv(x)), pool(conv(x_moved)))                  # True: the global max does not care where (invariant)
 ```
 
-::::: {.explanation}
-
-- **Feature maps (convolution + ReLU).** Equivariant: shift the image and the maps shift with it by the same amount, because the same kernel is applied at every position.
-- **Coarser maps (max pooling, or stride 2).** Locally invariant: a shift of a pixel or so usually leaves each window's maximum where it was, so small shifts disappear.
-- **One vector per channel (global average pooling).** Each channel's whole map is averaged to a single number, which now means "how much of this feature is there anywhere in the image". Position is gone entirely.
-- **Label (linear head + softmax).** A linear layer turns those numbers into one score per class, and softmax turns the scores into probabilities.
-
-A common confusion is between *equivariance* vs **invariance**.
-
-- Equivariant means the output moves with the input.
-- Invariant means the output does not change at all.
-
-A classifier needs invariance ("there is a cat", wherever it is); the stages above show how a CNN converts one into the other.
-
-#### Receptive field and the feature hierarchy
-
-- As the data passes down these stages, each unit also *sees more*: the **receptive field** of a unit is the window of the input image it depends on.
-- A unit in the first layer sees $3\times3$ pixels.
-- A unit in the second layer sees a $3\times3$ window of first-layer units, which together cover $5\times5$ pixels.
-- Every downsampling step makes the growth faster.
-- That is how a network built entirely from $3\times3$ windows ends up responding to whole objects. It is also why the familiar hierarchy appears: early layers respond to edges and colour contrasts, then textures, then parts such as eyes or wheels, then whole objects.
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: receptive field in formulas"}
-
-<!-- Added from companion notes ch. 4 (receptive field). -->
-
-The receptive field (RF) of a unit is the window of the input image that can affect it. Stack $L$ convolutions with kernel size $k$ and stride 1:
-
-$$
-\mathrm{RF} = L(k-1) + 1
-$$
-
-so three 3×3 layers see 7×7, the same as one 7×7 layer, with fewer weights (3 · 9 = 27 against 49 per channel pair) and two more nonlinearities. With strides and pooling the RF grows faster; layer by layer,
-
-$$
-r_\ell = r_{\ell-1} + (k_\ell - 1)\prod_{i<\ell} s_i, \qquad r_0 = 1
-$$
-
-where $s_i$ is the stride of layer $i$: every stride multiplies how far each later kernel step reaches in the original image.
-
-Effective receptive field. Not all of the RF counts equally: pixels near its centre feed many more paths through the network than pixels at its edge, so the influence falls off roughly like a Gaussian and the *effective* RF is much smaller than the theoretical one.
-
-Design rules of thumb. Make the final RF at least as large as the objects you need to recognise; grow it with depth, strides and pooling rather than big kernels; prefer stacks of small kernels to one large one.
-
-:::::
-
-## What we assumed, and what it bought
-
-**Signpost.** We built all of this from two wishes: look locally, reuse everywhere. Time to give those assumptions their names, and ask what they cost.
-
-An inductive bias is an assumption about the data baked into the model. It is a *trade*: you give up flexibility (an MLP could represent any of this) and get data efficiency in return.
-
-| Assumption | Built in as | Buys |
-| --- | --- | --- |
-| **locality** - a feature depends on a small local neighbourhood (a unit's receptive field) | a $k \times k$ kernel, not a full column of $W$ | far fewer parameters (we like!) |
-| **stationarity** - the same feature can appear anywhere | **weight sharing**: one kernel, every position | one example teaches every position |
-| **translation equivariance** - shift the input, the feature map shifts with it | falls out of the two above: $T_\tau[X] \star W = T_\tau[X \star W]$ | no need to see an object at every location |
-
-<!-- WEB IDEA 8: Olah 'Conv Nets: A Modular Perspective', the same neuron A copied along the input. See the table at the top. -->
-
-![A convolution is one small unit copied everywhere. Every copy of A looks at three neighbours with the same three weights (same shades, same order); B does the same on the A's. Think local: each unit sees a few neighbours. Act global: the same unit is used at every position. Stacking them, each B ends up seeing five inputs (gold). Adapted from [Olah, Conv Nets: A Modular Perspective](https://colah.github.io/posts/2014-07-Conv-Nets-Modular/)](../../assets/figures/doc/figs/s4-web-neuron-copies.png){fig-alt="Nine input nodes in a row; above them seven copies of a unit A, each wired to three neighbouring inputs with the same three blue weights; above those five copies of B, each wired to three neighbouring A's with the same three teal weights; one B and the five inputs it sees outlined in gold"}
-
-::::: {.explanation}
-
-#### The three rows
-
-- **Locality.** The features that matter (an edge, a corner, the outline of a roof) are determined by a small neighbourhood of pixels, not by the whole image. So each output looks only at a small $k\times k$ window, rather than having a full column of weights over every pixel as a dense layer does (using a sledgehammer to crack a nut). Parameter saving!
-- **Stationarity.** The same feature can appear anywhere: an edge is an edge whether it is in the top-left or the bottom-right of the photo. So one kernel is used at every position (**weight sharing**). Every training image therefore teaches the kernel at all positions at once, rather than each position learning separately.
-- **Translation equivariance.** If you shift the input, the feature map shifts by the same amount: the feature is neither lost nor changed, only moved. This is not a third design choice but a consequence of the first two. In the identity $T_\tau[X]\star W = T_\tau[X\star W]$, $T_\tau$ shifts an image by $\tau$ pixels; it says that shifting and then convolving gives the same result as convolving and then shifting. The payoff is that the network does not need training examples of an object at every location.
-
-#### Inductive bias as a trade
-
-- An **inductive bias** is an assumption about the data that is built into the model rather than learned.
-- It is a trade. An MLP could in principle represent everything a convolution does (a convolution is a special, restricted dense layer), so the convolution gives up flexibility. In return it needs far less data, but only if the assumption is true.
-- For a table of survey responses, where the order of the columns is arbitrary, "neighbouring columns belong together" means nothing and a convolution would be the wrong tool.
-
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: equivariance, stated and proved"}
@@ -1652,8 +2028,6 @@ so cross-correlation commutes with translation (up to the border). Note what it 
 
 *Beyond images.* The same three assumptions hold for any signal laid out on a grid, so the convolution transfers unchanged to one dimension: a kernel of width $k$ slides along a time series, an audio waveform or a sequence of word vectors, $h_j = \sum_{p} x_{j+p}\, w_p$, and the feature it detects (a spike, a seasonal shape, a three-word phrase) is recognised wherever it occurs in time. Sequence models add this "convolution over time" row to the inductive-bias table. *Illumination* is a different matter: a convolution is not invariant to brightness or contrast changes - it is sometimes listed as a CNN property, but in practice it comes from input normalisation, colour augmentation and batch norm, not from the convolution itself.
 
-<!-- Added from companion notes ch. 4 (equivariance/invariance summary). -->
-
 Which layer does what to a shift of the input:
 
 | Layer | Under a shift of the input | Why |
@@ -1665,267 +2039,46 @@ Which layer does what to a shift of the input:
 
 A CNN classifier is a stack of equivariant layers, made locally invariant by pooling and globally invariant by the final global pooling.
 
-:::::
+### From position-aware features to a position-free answer
 
----
+Positional is essential for *building* a feature (early layers) and useless once it is built (late layers).
 
-![](../../assets/figures/d1-s2-features-learned-googlenet-layer-layer-edges.jpg){fig-alt="cnn-features.jpg"}
+Ultimately, a classifier wants a *position-free* answer ("there is a cat") from *position-aware* features ("there is a cat edge at (41, 17)").
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: how these pictures are made, and what they show"}
+ The CNN gets there in stages:
 
-![Grad-CAM in four steps: take the last convolutional maps; weight each by how much the class score's gradient says it matters; add them up and keep the positive part; stretch the small map over the image. Schematic: the weights here are invented, and a real one needs a trained network (the notebook). Adapted from [Selvaraju et al., Grad-CAM](https://arxiv.org/abs/1610.02391)](../../assets/figures/doc/figs/s4-web-gradcam.png){fig-alt="The tile goes through a CNN to four last-layer feature maps A\_k, each multiplied by a weight alpha\_k, summed and ReLU'd into a coarse class map, which is stretched over the tile as a heat map lying along the road"}
+![](../../assets/figures/d1-s4-lenet-architecture-from-companion-notes-28.png){fig-alt="LeNet architecture, from the companion notes: a 28 by 28 image; convolution gives 6 feature maps of 28 by 28; pooling gives 6 of 14 by 14; convolution gives 16 of 10 by 10; pooling gives 16 of 5 by 5; then three dense layers of 120, 84 and 10 units. Blue squares show one window feeding one cell of the next stage"}
 
-First-layer kernels can be plotted directly as tiny images (the demo does this). Deeper units cannot — their kernels act on feature maps, not pixels — so we visualise them by what drives them. Two techniques: (i) *dataset examples*: run many images through the network and show the patches that make a given unit or channel fire most strongly; (ii) *activation maximisation*: start from noise and run gradient **ascent on the input image**, keeping the weights fixed, to find an image $x^\star = \arg\max_x\, h_u(x) - \lambda R(x)$ that maximises unit $u$'s activation, with a regulariser $R$ (blurring, jitter, a frequency penalty) that keeps $x^\star$ looking like an image rather than adversarial noise. Applied layer by layer to GoogLeNet (Olah, Mordvintsev & Schubert, *Feature Visualization*, Distill 2017, with an appendix showing every channel), the result is the hierarchy described above: early layers respond to edges and colour contrasts, then textures, then patterns, then object parts (eyes, wheels, windows), and the last layers to whole objects. Two cautions. A unit rarely means one thing — many respond to several unrelated patterns (*polysemanticity*) — so a single visualisation is a hypothesis, not a label. And this asks *what a unit responds to*, the opposite question from saliency maps, which ask *which pixels drove one prediction*.
-
-What units respond to, from shallow to deep layers — a schematic of abstract tiles, not real visualisations (idea after Olah, Mordvintsev & Schubert 2017, who show the real optimised images for every layer of GoogLeNet): edges at a few orientations, then textures, repeated patterns, object parts such as eyes and wheels, and finally whole objects.
-
-![What "what does this unit want to see?" can mean: optimise the input to excite one neuron, a whole channel, a whole layer, or a class score.](../../assets/figures/d1-s4-optimisation-objectives-feature-visualisation-single-neuron.png){fig-alt="Optimisation objectives for feature visualisation: a single neuron, a channel, a layer, a class logit"}
-
-![Two ways to read one unit: the image that excites it most (optimised) and the real dataset patches that excite it most. They should agree.](../../assets/figures/d1-s4-units-from-successive-googlenet-layers-each.png){fig-alt="Units from successive GoogLeNet layers, each shown as an optimised image next to dataset patches that excite it most"}
-
-![From early to late layers: edges → textures → patterns → parts → objects.](../../assets/figures/d1-s4-grid-feature-visualisations-from-early-late.png){fig-alt="A grid of feature visualisations from early to late layers: edges, textures, patterns, parts, objects"}
-
-<!-- Added from companion notes ch. 4 (visualisation methods). -->
-
-The main methods, by question asked:
-
-- *What does a unit respond to?* Activation maximisation (the pictures above): start from noise and do gradient *ascent* on the input to excite one unit, with regularisers so the result looks like an image. Check against the dataset patches that excite it most.
-- *Which pixels mattered for this prediction?* Saliency maps: the gradient of the class score with respect to the input pixels.
-- *Which regions mattered?* Grad-CAM: take the last convolutional layer's feature maps, weight each map by the average gradient of the class score with respect to it, sum, and apply ReLU. The result is a coarse heat map of where the evidence for that class is.
-
-Why it matters for your thesis: a model can be right for the wrong reason (classifying "river" from the image border, or from a watermark). Grad-CAM on a handful of test images is a cheap check that it is looking at the thing you think it is.
-
-:::::
-
-# H · Going deeper, and beyond the convolution
-
-<!-- Arc: why depth helps, the history of how depth was added, the wall, the fix (ResNet), then a signpost to Day 2 (ViT) and why the convolution still matters. Old section title: 'Deep CNN architectures, a (massively simplified) history'. -->
-
-## Why go deeper?
-
-- **Hierarchical abstraction**: each layer re-describes the one before (edges → textures → parts → objects)
-- **Receptive field grows** with depth: each layer sees more
-- **Composition is parameter efficient**:
-- **Empirically**: the deeper network won, year after year
-
-![](../../assets/figures/doc/figs/s4-imagenet-error.png){fig-alt="ImageNet top-5 error by year and depth, 2011 to 2015 (code version)"}
-
-::::: {.explanation}
-
-- **A hierarchy needs steps.**
-  - Each stage is built from the one before, so a network needs several layers to get from pixels to a decision.
-  - With too few, it must jump straight from edges to objects.
-  - More layers: more intermediary feature maps - which might be useful
-- **Each layer sees more of the image.**
-  - A $3\times3$ unit sees 9 pixels,
-  - Stack two and a unit sees $5\times5$,
-  - Add pooling and the view widens faster.
-  - Recognising a whole object needs units whose receptive field covers the object, which takes depth.
-- **Depth is cheaper than width.**
-  - A single hidden layer can in principle approximate any function , but for some functions only with exponentially many units (see Universal Approximation Theorem).
-  - Composing simple steps reaches the same function with far fewer: basic intuition is that deep networks reuse what earlier layers computed.
-- **The evidence.**
-  - From 2012 to 2015 the best ImageNet entries went from 8 layers to 152, and the error fell from 15% to under 4%, below the roughly 5% of a human annotator.
-
-:::::
-
-## The view from (recent) history: deeper was better, until about 20 layers
-
-![](../../assets/figures/doc/figs/s4-history.gif){fig-alt="LeNet, AlexNet, VGG, ResNet and ViT in turn"}
-
-The five architectures in one animation (handout view): LeNet 1989, AlexNet 2012, VGG 2014, ResNet 2015, ViT 2020.
-
-### Lenet (22?
-
-![](../../assets/figures/d1-s4-lenet-28-28-digit-convolution-six.png){fig-alt="LeNet: a 28 by 28 digit, a convolution to six 28 by 28 feature maps, pooling to 14 by 14, a convolution to sixteen 10 by 10 maps, pooling to 5 by 5, then three dense layers of 120, 84 and 10 units"}
-
-<
-
-![](../../assets/figures/d1-s4-lenet-drawn-stacks-feature-maps-1.png){fig-alt="LeNet drawn as stacks of feature maps: a 1 by 28 by 28 input, conv 5 by 5 to 6 by 28 by 28, pool to 6 by 14 by 14, conv 5 by 5 to 16 by 10 by 10, pool to 16 by 5 by 5, then dense layers of 120, 84 and 10; one gold window traced from each layer to a unit in the next"}
-
-*Can a network learn its own features from pixels?* The first CNN trained by backprop: conv → pool, twice, then a dense head.
-
-![](../../assets/figures/s4-arch-alexnet.png){fig-alt="AlexNet, 2012, 8 layers"}
-
-![](../../assets/figures/doc/figs/s4-arch-alexnet.png){fig-alt="AlexNet schematic (code version)"}
-
-![Inside AlexNet: the LeNet recipe, much bigger. The first convolution uses large 11 × 11 kernels with stride 4, so the maps shrink fast; most of the 60 M parameters sit in the two 4,096-unit dense layers.](../../assets/figures/d1-s4-alexnet-drawn-stacks-feature-maps-3.png){fig-alt="AlexNet drawn as stacks of feature maps: 3 by 224 by 224 input, conv 11 by 11 stride 4 to 96 by 55 by 55, pool, conv 5 by 5 to 256 by 27 by 27, pool, three conv 3 by 3 layers at 13 by 13, pool to 256 by 6 by 6, then dense layers of 4096, 4096 and 1000"}
-
-*Does it work on real photos, at scale?* The same recipe, much bigger: GPUs, ReLU, dropout, ImageNet.
-
-![](../../assets/figures/s4-arch-vgg.png){fig-alt="VGG, 2014, 16–19 layers"}
-
-![](../../assets/figures/doc/figs/s4-arch-vgg.png){fig-alt="VGG-16 schematic (code version)"}
-
-<!-- FROM COMPANION NOTES Fig 5.13 (p.262), next to the existing VGG figures for comparison. Original source not recorded (looks like d2l.ai: confirm). -->
-
-![](../../assets/figures/d1-s4-vgg-repeated-blocks-3-3-convolutions.png){fig-alt="VGG: repeated blocks of 3 by 3 convolutions, then three dense layers of 4096, 4096 and 1000 units"}
-
-![Inside VGG-16: only $3\times3$ convolutions, grouped in blocks. Each block keeps the map size and ends in one pool that halves it, while the channels double, so the stacks get smaller but deeper.](../../assets/figures/d1-s4-vgg-16-drawn-stacks-feature-maps.png){fig-alt="VGG-16 drawn as stacks of feature maps: five blocks of two or three 3 by 3 convolutions, each followed by a pool, channels 64, 128, 256, 512, 512 as the maps shrink from 224 to 7, then dense layers of 4096, 4096 and 1000"}
-
-*Does depth help?* Yes: stack small $3\times3$ convs in blocks. But past about 20 layers, plain stacks get worse.
-
-![](../../assets/figures/s4-arch-resnet.png){fig-alt="ResNet, 2015, 18–152 layers"}
-
-![](../../assets/figures/doc/figs/s4-arch-resnet.png){fig-alt="ResNet block schematic, x + F(x) (code version)"}
-
-![Inside ResNet-18: a VGG-like stack of stages, but every pair of convolutions is a residual block whose input skips round it (arrows). At the end, global average pooling turns each of the 512 maps into one number, so there is only one small dense layer.](../../assets/figures/d1-s4-resnet-18-drawn-stacks-feature-maps.png){fig-alt="ResNet-18 drawn as stacks of feature maps: input, conv 7 by 7 to 64 by 112 by 112, pool to 56, four stages of two residual blocks at 64, 128, 256 and 512 channels, each with a skip arrow over it, then average pooling to 512 and a dense layer of 1000"}
-
-*How do we go deeper than about 20 layers?* Skip connections: each block learns a correction.
-
-![](../../assets/figures/s4-arch-vit.png){fig-alt="ViT, 2020"}
-
-![](../../assets/figures/doc/figs/s4-arch-vit.png){fig-alt="ViT schematic (code version)"}
-
-![Inside a ViT: no feature-map stacks at all. The image is cut into 196 patches of 16 × 16, each becomes a token (a vector of 768 numbers), and a class token (gold) is added. Twelve transformer blocks let every token look at every other; the class token's final vector goes to the dense head. (Day 2 explains the transformer block.)](../../assets/figures/d1-s4-vit-tile-cut-into-patches-each.png){fig-alt="ViT: the tile cut into patches, each patch embedded as a token vector, plus a class token, passed through 12 transformer blocks; the class token goes to a dense layer of 1000"}
-
-*Do we need the convolution at all?* Patches as tokens, then attention; it needs far more data.
-
-|  | Year | Depth |
+| Stage | Position | Operation |
 | --- | --- | --- |
-| **LeNet** | 1989–98 | 5 |
-| **AlexNet** | 2012 | 8 |
-| **VGG** | 2014 | 16–19 |
-| **ResNet** | 2015 | 18–152 |
-| **ViT** | 2020 | — |
+| feature maps | **equivariant** - shifts with the input | convolution + ReLU |
+| coarser maps | **locally invariant** - small shifts vanish | max pooling, or stride 2 |
+| one vector per channel | **invariant** - position gone | global average pooling |
+| label | — | linear head + softmax |
+
+**Deeper in the network CNN trades knowing *where* things are, for knowing *whether* they are there**.
+
+:::::
 
 ::::: {.explanation}
 
-- **LeNet (1998) = first CNN (PoC)**
-  - First CNN to be trained by backprop, showed that features *can* be learned.
-- **AlexNet (2012) = demonstrated scaling.**
-  - same idea, a thousand times more parameters (60 M)
-  - Trained on GPUs on ImageNet's 1.2 million photos.
-  - Implemented ReLU (for gradients that do not saturate) and dropout (less overfitting) = made that size trainable.
-  - It cut the ImageNet top-5 error from 26% (the best hand-designed system) to 15% and started the deep-learning era.
-- **VGG (2014) = demonstrated that depth helps, and how to add it (stacking blocks).**
-  - Rather than tune each layer, stack identical blocks of small $3\times3$ convolutions: two of them see as much as one $5\times5$ with fewer weights and an extra ReLU.
-  - *Why identical blocks?* Before VGG, every layer was its own design decision: AlexNet's first layer is $11\times11$ with stride 4, then $5\times5$, then $3\times3$, each with a hand-picked channel count. Going deeper meant more choices to tune and no rule for making them. A repeated block turns depth into one dial: design the block once, then choose how many to stack (VGG-11, -13, -16 and -19 differ only in that count). That made depth easy to scale and compare, and every later family copies it (ResNet's stages, transformer layers).
-  - *Why $3\times3$ as the unit?* It is the smallest kernel with a centre. Stacking widens the view (two see $5\times5$, three see $7\times7$) at lower cost ($27C^2$ weights for three layers against $49C^2$ for one $7\times7$), and each layer adds a ReLU, so more nonlinearity per parameter.
-    - Why 'smallest kernel with a centre': *smallest* -> efficient depth; 'with a centre' -> sees *a pixel together with all its neighbours* (NB: a 1×1 sees no neighbours, so it cannot detect an edge, and an even size such as 2×2 has no centre pixel, so the output sits half a pixel off and the padding cannot be symmetric)
-  - *Empirically*: going from 11 to 19 layers kept improving accuracy, but past about 20 layers plain stacks got worse (the wall below).
-- **ResNet (2015) = broke the depth wall (residual skip connections).**
-  - Skip connections let each block learn a correction to its input, so extra depth can no longer hurt.
-- **ViT (2020) = from convolution to attention.**
-  - With enough data, a transformer on image patches matches or beats CNNs.
-  - But with less data, the convolution's built-in assumptions still win.
+- **Feature maps (convolution + ReLU).** Equivariant: shift the image and the maps shift with it by the same amount, because the same kernel is applied at every position.
+- **Coarser maps (max pooling, or stride 2).** Locally invariant: a shift of a pixel or so usually leaves each window's maximum where it was, so small shifts disappear.
+- **One vector per channel (global average pooling).** Each channel's whole map is averaged to a single number, which now means "how much of this feature is there anywhere in the image". Position is gone entirely.
+- **Label (linear head + softmax).** A linear layer turns those numbers into one score per class, and softmax turns the scores into probabilities.
 
-#### The wall
+A common confusion is between *equivariance* vs **invariance**.
 
-- VGG: hit a wall. Simply stacking more layers -> worse!
-- networks deeper than about 20 layers got worse, and worse **on the training set** (not overfitting: an overfitting model does well on training data).
-- A deeper network can in principle represent everything a shallower one can (extra layers could just pass their input through), so the problem is that the optimiser cannot find good weights.
-- With batch norm the gradients are not vanishing -> the plain stack is just hard to optimise - even learning the identity is difficult.
-- Solution: the ResNet
+- Equivariant means the output moves with the input.
+- Invariant means the output does not change at all.
+
+A classifier needs invariance ("there is a cat", wherever it is); the stages above show how a CNN converts one into the other.
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the wall in pictures, LeNet in shapes, the VGG block, and the architectures not on the slide"}
+# C.4 · The whole CNN
 
-- The 34-layer networks He et al. (2016) compared are far deeper than VGG-19 yet cheaper to run (about 3.6 vs 19.6 billion multiply-adds per image: ResNet shrinks the image early, with a stride-2 first layer and pooling, and replaces VGG's huge fully connected layers with a single average pool); the plain one trained worse than its 18-layer version, the residual one better - the only difference is the shortcuts.
-
-![](../../assets/figures/d1-s4-vgg-19-plain-34-layer-network.png){fig-alt="VGG-19, a plain 34-layer network and its residual twin"}
-
-*LeNet-5, layer by layer* (the d2l version, $1\times28\times28$ digits): conv $5\times5$, 6 kernels, pad 2 → $6\times28\times28$; $2\times2$ pool → $6\times14\times14$; conv $5\times5$, 16 kernels → $16\times10\times10$; pool → $16\times5\times5$; **flatten** to a 400-vector; dense 120 → 84 → 10. The flatten step is where the spatial layout is thrown away and the dense block takes over — the pattern AlexNet repeats at scale.
-
-*Why blocks, not layers.* The basic unit conv (with padding) → ReLU → pool halves the resolution every time, so a stack of them reaches $1\times1$ after a handful of layers ($224 \to 7$ in five halvings): depth was limited by how fast the image shrank. VGG's answer was to put several convolutions *between* pools.
-
-*VGG block:* $n$ × [conv $3\times3$, padding 1, ReLU] then max-pool $2\times2$ stride 2 - spatial size halves, channels double, block after block ($224 \to 112 \to 56 \to 28 \to 14 \to 7$, channels $64 \to 512$). Its 138 M parameters are 102 M in the first dense layer alone, which is why later networks replaced the dense stack with global average pooling: average each final feature map to one number, so $C$ maps give a $C$-vector with no parameters at all. Taken to its limit (Network-in-Network, 2013), the last conv layer has $K$ maps for $K$ classes and their averages go straight into the softmax - a head with nothing to overfit, and the ancestor of class-activation maps.
-
-<!-- FROM COMPANION NOTES Fig 5.12 (p.260). Original source not recorded (looks like d2l.ai: confirm). -->
-
-![A VGG block: several $3\times3$ convolutions, and only one pooling at the end of the block, not one after every convolution.](../../assets/figures/d1-s4-vgg-block-several-3-3-convolutions.png){fig-alt="A VGG block: several 3 by 3 convolutions with padding 1, then one 2 by 2 max-pool with stride 2"}
-
-*GoogLeNet / Inception (2014):* run $1\times1$, $3\times3$, $5\times5$ convolutions and a $3\times3$ max-pool *in parallel* and concatenate along the channel axis — several receptive fields per layer. Each branch is padded so all four outputs keep the same height and width (otherwise they could not be stacked); how many output channels each branch gets is a design hyperparameter; and $1\times1$ convolutions in front of the expensive $3\times3$ and $5\times5$ branches cut their input channels, which made GoogLeNet far cheaper than VGG at similar accuracy.
-
-![](../../assets/figures/d1-s4-inception-block.png){fig-alt="An Inception block"}
-
-![](../../assets/figures/doc/figs/s4-inception.png){fig-alt="An Inception block (code version)"}
-
-<!-- FROM COMPANION NOTES Fig 5.14 (p.263), next to the existing Inception figures for comparison. A stray 'Hertie School' watermark was removed from the crop. Original source not recorded (looks like d2l.ai: confirm). -->
-
-![](../../assets/figures/d1-s4-inception-block-four-parallel-branches-from.png){fig-alt="An Inception block: four parallel branches from the input (a 1 by 1 conv; 1 by 1 then 3 by 3; 1 by 1 then 5 by 5; 3 by 3 max-pool then 1 by 1), concatenated"}
-
-*An Inception block (GoogLeNet, 2014): four parallel branches - $1\times1$; $1\times1 \to 3\times3$; $1\times1 \to 5\times5$; $3\times3$ max-pool $\to 1\times1$ — each padded to the same height and width, then concatenated along the channel axis.*
-
-:::::
-
-## ResNet: learn the change, not the whole map
-
-Plain stacks hit a wall at about 20 layers.  Residual skip connections removes that empirical wall.
-
-A residual block learns the *change*, not the whole map: copy the input, add a correction $F$.
-
-![](../../assets/figures/d1-s4-residual-block.png){fig-alt="A residual block"}
-
-![](../../assets/figures/doc/figs/s3-residual-block.png){fig-alt="A residual block: h = g(x + F(x)) (code version)"}
-
-Here the input is written $x$, and the correction is $F(x)$.
-
-$$
-H^{(\ell+1)} = H^{(\ell)} + F\!\left(H^{(\ell)}\right)
-$$
-
-$$
-\frac{\partial H^{(\ell+1)}}{\partial H^{(\ell)}} = I + \frac{\partial F}{\partial H^{(\ell)}}
-$$
-
-The $I$ is a gradient highway: even when $\partial F / \partial H$ is tiny, the gradient reaches earlier layers unshrunk (the vanishing-gradient fix from S3).
-
-```python
-class ResidualBlock(nn.Module):
-    def __init__(self, c):
-        super().__init__()
-        self.F = nn.Sequential(nn.Conv2d(c, c, 3, padding=1), nn.ReLU(),
-                               nn.Conv2d(c, c, 3, padding=1))
-    def forward(self, x):
-        return torch.relu(x + self.F(x))    # the input, plus a learned correction
-```
-
-The same trick is in every **transformer block** and in the **LSTM's** cell state.
-
-::::: {.explanation}
-
-#### The idea
-
-- In an ordinary network each block computes a completely new representation of its input. A residual block instead computes a *correction*: it copies its input forward unchanged and adds something to it.
-- The output is still a new representation; it is just *parameterised* as the old one plus a learned change.
-- $F$ is the learned part.
-  - Here it is two convolutional layers with a ReLU between them.
-  - The block's output $H^{(\ell+1)}$ is the input plus $F$'s correction. The first term is the **skip**: a free copy of the input that costs no parameters.
-- **Why at least two layers.**
-  - With a single layer, the block would be $H + HW = H(I + W)$: just another linear map, so the skip would add nothing new.
-  - Two layers with a ReLU between them make $F$ nonlinear, the minimum for the branch to learn something the skip cannot.
-  - Deeper networks often use a *bottleneck* of three, $1\times1 \to 3\times3 \to 1\times1$, where the $1\times1$s shrink and restore the channels to save compute.
-- **Why a correction, not a new representation?**
-  - Optimisation: learning a small change from "do nothing" is easier than rebuilding the whole representation in every layer -> this trains better.
-  - **Forward: doing nothing is easy.** The network is *identity by default*.
-    - In a plain stack, a layer that should not change anything has to learn the identity map exactly, which turns out to be surprisingly hard with convolutions and ReLUs.
-    - In a residual block it only has to set $F\approx0$, which small weights near zero already do.
-    - So adding blocks can no longer make the network worse than a shallower one: extra blocks start out close to "pass the input through" and only add refinements where they help.
-  - **Backward: the gradient survives.**
-    - By the chain rule, the gradient passes back through each block's local Jacobian, the matrix of how the block's output changes with its input.
-    - For a residual block that Jacobian is $I + \partial F/\partial H^{(\ell)}$, where $I$ is the identity matrix contributed by the skip.
-    - In a plain stack the gradient must pass through every layer's Jacobian in turn, and the product is hard to keep well conditioned over many layers.
-    - Here, even if $\partial F/\partial H^{(\ell)}$ is small, the $I$ passes the gradient through unchanged (important for deep networks).
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the gradient highway, projection shortcuts, and ResNet-18"}
-
-*Gradient flow:* for a chain of $L$ residual blocks, $\partial \mathcal{L}/\partial H^{(\ell)} = \partial \mathcal{L}/\partial H^{(L)} \cdot \prod_{m=\ell}^{L-1}\left(I + \partial F_m/\partial H^{(m)}\right)$. Expand the product: one term is the bare identity, so the upstream gradient reaches layer $\ell$ *undiminished* along the skip path whatever the $F_m$ do — contrast the plain stack's $\prod_m \partial H^{(m+1)}/\partial H^{(m)}$, a product that is hard to keep well conditioned over many layers. *Projection shortcut:* when $F$ changes the number of channels or the spatial size (stride 2), the skip cannot be a bare copy; use $H^{(\ell+1)} = H^{(\ell)} W_s + F(H^{(\ell)})$ with a $1\times1$ convolution $W_s$ (and stride 2). *Bottleneck block* (ResNet-50+): $1\times1$ down to $C/4$ channels, $3\times3$, $1\times1$ back up — the expensive $3\times3$ runs on a quarter of the channels. *ResNet-18:* $7\times7$ stem conv → max-pool → four stages of two basic blocks (64, 128, 256, 512 channels; stride 2 at each stage boundary) → global average pool → linear; $2\cdot 8 + 1 + 1 = 18$ weight layers (convolutions and the linear head — not "18 hidden layers"), 11.7 M parameters, and `torchvision.models.resnet18`. *Why the stem looks like that:* the $7\times7$ stride-2 convolution followed by a stride-2 max-pool shrinks a $224\times224$ input to $56\times56$ before any residual block runs, so the expensive stages work on $1/16$ of the pixels; the large first kernel gives each unit a wide view immediately, and the stem widens 3 channels to 64. Inside each basic block the order is conv–BN–ReLU–conv–BN, add the skip, then ReLU. *A residual block is a two-branch Inception block:* the Inception module runs several branches in parallel and merges them; a residual block is the special case with exactly two branches — one is the identity (or the $1\times1$ projection), the other is $F$ — merged by *addition* instead of channel concatenation, which is why both branches must produce the same shape. ResNeXt (2017) closes the circle by making $F$ itself many parallel, identical branches.
-
-<!-- FIGURES from companion notes Figs 5.17 and 5.18; original sources not recorded, check licence before publishing. -->
-
-![The standard residual block (left) and the version with a $1\times1$ projection shortcut (right), used when the block changes the number of channels or the size of the map.](../../assets/figures/d1-s4-two-residual-blocks-identity-shortcut-1.png){fig-alt="Two residual blocks: one with an identity shortcut, one with a 1 by 1 convolution on the shortcut"}
-
-![ResNet-18: a stem, four stages of residual blocks (channels doubling, maps halving), global average pooling, one dense layer.](../../assets/figures/d1-s4-resnet-18-drawn-stacked-stages-residual.png){fig-alt="ResNet-18 drawn as stacked stages of residual blocks, ending in global average pooling and one dense layer"}
-
-:::::
-
-## CNN building blocks on one slide
-
-<!-- Recap slide, added from companion notes ch. 4 summary. -->
+## Reference · CNN building blocks
 
 | Block | Does | Parameters | Shape (C × H × W) |
 | --- | --- | --- | --- |
@@ -1957,26 +2110,261 @@ sum(p.numel() for p in model.parameters())     # e.g. torchvision.models.resnet1
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: a design checklist"}
+## Reference · CNN principles checklist
 
-- Input: channels first, (N, C, H, W); normalise each channel.
-- Kernels: 3×3, padding 1, so convolutions keep the size and pooling or stride 2 does the shrinking.
-- Channels: double them each time the map halves, so the work per layer stays roughly constant.
-- Depth: enough that the final receptive field covers the objects you care about; add residual connections beyond a dozen or so layers.
-- Head: global average pooling then one dense layer, rather than flattening (far fewer weights, and any input size works).
-- Data you have little of: start from a pretrained network and fine-tune (the notebook).
+- **Why keep location early**
+  - The first layers must see pixels in their places, at full resolution to detect initial features such as edges etc. Throw position away at this stage (as an MLP's flattening does), and there is nothing left to detect.
+- **Why channels go up**
+  - Each 'channel' is one detector's map.
+  - The number of distinct patterns worth detecting grows with their complexity, so the network is given more detectors as it goes deeper
+- **Why resolution goes down.**
+  - Once we know "there is a corner around here", its exact pixel no longer matters, and keeping it would cost computation and make the network sensitive to tiny shifts.
+  - Halving height and width also pays for the extra channels: a quarter of the positions, twice the detectors.
+- **Why collapse at the end.**
+  - A classifier must give a position-free answer ("there is a river") from position-aware features ("there is a river bank *here*").
+  - Global pooling makes that last step: each map becomes one number saying how strongly its feature was found anywhere.
+  - A vector of such numbers is exactly the kind of input our MLP was built for.
+
+## Reference · CNN design checklist
+
+- **Input**: channels first, (N, C, H, W); normalise each channel.
+- **Kernels**: default of 3×3, padding 1, so convolutions keep the size and pooling or stride 2 does the shrinking.
+- **Channels**: double them each time the map halves, so the work per layer stays roughly constant.
+- **Depth**: enough that the final receptive field covers the objects you care about; add residual connections beyond a dozen or so layers.
+- **Head**: global average pooling then one dense layer, rather than flattening (far fewer weights, and any input size works).
+- **Data you have little of**: start from a pretrained network and fine-tune .
+
+## SmallCNN (a toy example)
+
+Our toy, `SmallCNN`:
+
+![](../../assets/figures/doc/figs/s4-smallcnn-arch3d.png){fig-alt="v2, SmallCNN in the same style as the LeNet figure: stacks of feature maps with one gold window traced from stage to stage. Input 3 by 32 by 32; conv 3 by 3 plus ReLU gives 32 by 32 by 32; max pool gives 32 by 16 by 16; conv 3 by 3 plus ReLU gives 64 by 16 by 16; max pool gives 64 by 8 by 8; global average pool gives a vector of 64; linear gives one score per class"}
+
+```python
+# nn.Conv2d(in_channels, out_channels, kernel_size, padding)
+class SmallCNN(nn.Sequential):
+    def __init__(self, n_classes):
+        super().__init__(
+            nn.Conv2d(3, 32, 3, padding=1), nn.ReLU(),   # 3×32×32  → 32×32×32   (same padding)
+            nn.MaxPool2d(2),                             #          → 32×16×16   (local invariance)
+            nn.Conv2d(32, 64, 3, padding=1), nn.ReLU(),  #          → 64×16×16   (more channels, deeper RF)
+            nn.MaxPool2d(2),                             #          → 64×8×8
+            nn.AdaptiveAvgPool2d(1), nn.Flatten(),       #          → 64         (global average pool: position gone)
+            nn.Linear(64, n_classes),                    #          → n_classes  (the head)
+        )
+```
+
+```python
+model = SmallCNN(n_classes=10)
+sum(p.numel() for p in model.parameters())   # 896 + 18,496 + 650 = 20,042: two convs and a head
+```
+
+::::: {.explanation}
+
+- Starting from a $3\times32\times32$ colour image
+- `nn.Conv2d(3, 32, 3, padding=1)` uses 32 kernels of size $3\times3$. With $k=3$ and $p=1$ the size stays at $32\times32$, while the channels go from 3 to 32.
+- `nn.MaxPool2d(2)` halves height and width to $16\times16$ and adds local invariance.
+- The second convolution goes to 64 channels at $16\times16$. Its units see a larger window of the original image than the first layer's (larger receptive field).
+- The second pool halves the map again, to $64\times8\times8$.
+- `nn.AdaptiveAvgPool2d(1)` is global average pooling: it averages each $8\times8$ map to one number, whatever the input size, and `nn.Flatten()` turns the result into a vector of 64.
+- `nn.Linear(64, n_classes)` is the head. It outputs one score (logit) per class; the softmax is applied inside `nn.CrossEntropyLoss`.
+
+Pattern of almost every CNN: channels go up while height and width go down; network trades spatial detail for a richer description of what is there.
 
 :::::
 
-## /ViT: drop the convolution, keep the patches
+# D · Going deeper, beyond the convolution
 
-![](../../assets/figures/doc/figs/s4-vit.png){fig-alt="Vision Transformer: patches, shared linear map W, tokens with positions and CLS, encoder, MLP head (code version)"}
+## Why go deeper?
+
+- **Hierarchy and a growing receptive field:** both need layers
+- **Composition *is* parameter efficient**: see S2
+- **Empirically**: the deeper network won, year after year
+
+![](../../assets/figures/doc/figs/s4-imagenet-error.png){fig-alt="ImageNet top-5 error by year and depth, 2011 to 2015 (code version)"}
+
+::::: {.explanation}
+
+- **Hierarchy and receptive field (Part II) both need depth.**
+  - Each stage is built from the one before, so a network needs several layers to get from pixels to a decision. With too few, it must jump straight from edges to objects.
+  - More layers: more intermediary feature maps - which might be useful
+  - Recognising a whole object needs units whose receptive field covers the object, which takes depth.
+- **Depth is cheaper than width.**
+  - A single hidden layer can in principle approximate any function, but for some functions only with exponentially many units (see Universal Approximation Theorem).
+  - Composing simple steps reaches the same function with far fewer: basic intuition is that deep networks reuse what earlier layers computed.
+- **The evidence.**
+  - From 2012 to 2015 the best ImageNet entries went from 8 layers to 152, and the error fell from 15% to under 4%, below the roughly 5% of a human annotator.
+
+:::::
+
+## The view from (recent) history: deeper was better, until about 20 layers
+
+### LeNet: *Can a network learn its own features from pixels?*
+
+*1989–98 · 5 layers · ~60 K parameters (LeNet-5)*
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/d1-s4-lenet-28-28-digit-convolution-six.png){fig-alt="LeNet: a 28 by 28 digit, a convolution to six 28 by 28 feature maps, pooling to 14 by 14, a convolution to sixteen 10 by 10 maps, pooling to 5 by 5, then three dense layers of 120, 84 and 10 units"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+The first CNN trained by backprop: conv → pool, twice, then a dense head.
+
+:::
+
+::::: {.explanation}
+
+- **LeNet (1998) = first CNN (PoC)**
+  - First CNN to be trained by backprop, showed that features *can* be learned.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: LeNet in shapes"}
+
+*LeNet-5, layer by layer* (the d2l version, $1\times28\times28$ digits): conv $5\times5$, 6 kernels, pad 2 → $6\times28\times28$; $2\times2$ pool → $6\times14\times14$; conv $5\times5$, 16 kernels → $16\times10\times10$; pool → $16\times5\times5$; **flatten** to a 400-vector; dense 120 → 84 → 10. The flatten step is where the spatial layout is thrown away and the dense block takes over - the pattern AlexNet repeats at scale.
+
+:::::
+
+## AlexNet: *does it work on real photos, at scale?*
+
+*2012 · 8 layers · ~60 M parameters*
+
+![Inside AlexNet: the LeNet recipe, much bigger. The first convolution uses large 11 × 11 kernels with stride 4, so the maps shrink fast; most of the 60 M parameters sit in the two 4,096-unit dense layers.](../../assets/figures/doc/figs/s4-arch3d-alexnet.png){fig-alt="AlexNet drawn as stacks of feature maps: 3 by 224 by 224 input, conv 11 by 11 stride 4 to 96 by 55 by 55, pool, conv 5 by 5 to 256 by 27 by 27, pool, three conv 3 by 3 layers at 13 by 13, pool to 256 by 6 by 6, then dense layers of 4096, 4096 and 1000"}
+
+The same recipe, much bigger: GPUs, ReLU, dropout, ImageNet.
+
+::::: {.explanation}
+
+- **AlexNet (2012) = demonstrated scaling.**
+  - same idea, a thousand times more parameters (60 M)
+  - Trained on GPUs on ImageNet's 1.2 million photos.
+  - Implemented ReLU (for gradients that do not saturate) and dropout (less overfitting) = made that size trainable.
+  - It cut the ImageNet top-5 error from 26% (the best hand-designed system) to 15% and started the deep-learning era.
+
+:::::
+
+## VGG: *does depth help*?
+
+*2014 · 16–19 layers · ~138 M parameters (VGG-16)*
+
+![Inside VGG-16: only $3\times3$ convolutions, grouped in blocks. Each block keeps the map size and ends in one pool that halves it, while the channels double, so the stacks get smaller but deeper.](../../assets/figures/doc/figs/s4-arch3d-vgg.png){fig-alt="VGG-16 drawn as stacks of feature maps: five blocks of two or three 3 by 3 convolutions, each followed by a pool, channels 64, 128, 256, 512, 512 as the maps shrink from 224 to 7, then dense layers of 4096, 4096 and 1000"}
+
+<em>Stack</em> small $3\times3$ convs in blocks. But past about 20 layers, plain stacks get worse.
+
+::::: {.explanation}
+
+- **VGG (2014) = demonstrated that depth helps, and how to add it (stacking blocks).**
+  - Rather than tune each layer, stack identical blocks of small $3\times3$ convolutions: two of them see as much as one $5\times5$ with fewer weights and an extra ReLU.
+  - *Why identical blocks?* Before VGG, every layer was its own design decision: AlexNet's first layer is $11\times11$ with stride 4, then $5\times5$, then $3\times3$, each with a hand-picked channel count. Going deeper meant more choices to tune and no rule for making them. A repeated block turns depth into one dial: design the block once, then choose how many to stack (VGG-11, -13, -16 and -19 differ only in that count). That made depth easy to scale and compare, and every later family copies it (ResNet's stages, transformer layers).
+  - *Why $3\times3$ as the unit?* It is the smallest kernel with a centre. Stacking widens the view (two see $5\times5$, three see $7\times7$) at lower cost ($27C^2$ weights for three layers against $49C^2$ for one $7\times7$), and each layer adds a ReLU, so more nonlinearity per parameter.
+    - Why 'smallest kernel with a centre': *smallest* → efficient depth; 'with a centre' → sees *a pixel together with all its neighbours* (NB: a 1×1 sees no neighbours, so it cannot detect an edge, and an even size such as 2×2 has no centre pixel, so the output sits half a pixel off and the padding cannot be symmetric)
+  - *Empirically*: going from 11 to 19 layers kept improving accuracy, but past about 20 layers plain stacks got worse (the wall below).
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the VGG block, and Inception"}
+
+**Why blocks, not layers.** The basic unit conv (with padding) → ReLU → pool halves the resolution every time, so a stack of them reaches $1\times1$ after a handful of layers ($224 \to 7$ in five halvings): depth was limited by how fast the image shrank. VGG's answer was to put several convolutions *between* pools.
+
+**VGG block:** $n$ × [conv $3\times3$, padding 1, ReLU] then max-pool $2\times2$ stride 2 - spatial size halves, channels double, block after block ($224 \to 112 \to 56 \to 28 \to 14 \to 7$, channels $64 \to 512$). Its 138 M parameters are 102 M in the first dense layer alone, which is why later networks replaced the dense stack with global average pooling: average each final feature map to one number, so $C$ maps give a $C$-vector with no parameters at all. Taken to its limit (Network-in-Network, 2013), the last conv layer has $K$ maps for $K$ classes and their averages go straight into the softmax - a head with nothing to overfit, and the ancestor of class-activation maps.
+
+![A VGG block: several $3\times3$ convolutions, and only one pooling at the end of the block, not one after every convolution.](../../assets/figures/d1-s4-vgg-block-several-3-3-convolutions.png){fig-alt="A VGG block: several 3 by 3 convolutions with padding 1, then one 2 by 2 max-pool with stride 2"}
+
+**GoogLeNet / Inception (2014):** run $1\times1$, $3\times3$, $5\times5$ convolutions and a $3\times3$ max-pool *in parallel* and concatenate along the channel axis - several receptive fields per layer. Each branch is padded so all four outputs keep the same height and width (otherwise they could not be stacked); how many output channels each branch gets is a design hyperparameter; and $1\times1$ convolutions in front of the expensive $3\times3$ and $5\times5$ branches cut their input channels, which made GoogLeNet far cheaper than VGG at similar accuracy.
+
+![](../../assets/figures/d1-s4-inception-block.png){fig-alt="An Inception block"}
+
+**An Inception block (GoogLeNet, 2014):*** four parallel branches - $1\times1$; $1\times1 \to 3\times3$; $1\times1 \to 5\times5$; $3\times3$ max-pool $\to 1\times1$ - each padded to the same height and width, then concatenated along the channel axis.*
+
+:::::
+
+## ResNet: *how do we go deeper than 20 layers?*
+
+*2015 · 18–152 layers · ~11.7 M (ResNet-18) to ~60 M (ResNet-152) parameters*
+
+![Inside ResNet-18: a VGG-like stack of stages, but every pair of convolutions is a residual block whose input skips round it (arrows). At the end, global average pooling turns each of the 512 maps into one number, so there is only one small dense layer.](../../assets/figures/doc/figs/s4-arch3d-resnet.png){fig-alt="ResNet-18 drawn as stacks of feature maps: input, conv 7 by 7 to 64 by 112 by 112, pool to 56, four stages of two residual blocks at 64, 128, 256 and 512 channels, each with a skip arrow over it, then average pooling to 512 and a dense layer of 1000"}
+
+Skip connections: each block learns a correction.
+
+![](../../assets/figures/doc/figs/s4-arch-resnet.png){fig-alt="ResNet block schematic, x + F(x) (code version)"}
+
+Residual connections aren't CNN-specific (every transformer block uses them), but they were first used in ResNet, which is itself a CNN: the full concpet is in S4 bonus · Residual connections.
+
+::::: {.explanation}
+
+- **ResNet (2015) = broke the depth wall (residual skip connections).**
+  - Skip connections let each block learn a correction to its input, so extra depth can no longer hurt.
+
+#### The wall
+
+- VGG: hit a wall. Simply stacking more layers → worse!
+- networks deeper than about 20 layers got worse, and worse **on the training set** (not overfitting: an overfitting model does well on training data).
+- A deeper network can in principle represent everything a shallower one can (extra layers could just pass their input through), so the problem is that the optimiser cannot find good weights.
+- With batch norm the gradients are not vanishing → the plain stack is just hard to optimise - even learning the identity is difficult.
+- Solution: the ResNet
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the wall in pictures"}
+
+The 34-layer networks He et al. (2016) compared are far deeper than VGG-19 yet cheaper to run (about 3.6 vs 19.6 billion multiply-adds per image: ResNet shrinks the image early, with a stride-2 first layer and pooling, and replaces VGG's huge fully connected layers with a single average pool); the plain one trained worse than its 18-layer version, the residual one better - the only difference is the shortcuts.
+
+![](../../assets/figures/d1-s4-vgg-19-plain-34-layer-network.png){fig-alt="VGG-19, a plain 34-layer network and its residual twin"}
+
+:::::
+
+## The Vision Transformer (ViT): *do we need the convolution at all?*
+
+::: {.content-visible when-format="revealjs"}
+
+:::: {.columns}
+
+::: {.column width="45%"}
+
+![Inside a ViT: no feature-map stacks at all. The image is cut into 196 patches of 16 × 16, each becomes a token (a vector of 768 numbers), and a class token is added. Twelve transformer blocks let every token look at every other; the class token's final vector goes to the dense head. (Day 2 explains the transformer block.)](../../assets/figures/doc/figs/s4-vit-v2.png){fig-alt="ViT on the satellite tile: the tile cut into 9 patches, each mapped by a shared W to a token with a position embedding, a [CLS] token added, a transformer encoder, the [CLS] output to an MLP head giving y-hat"}
+
+:::
+
+::: {.column width="55%"}
+
+*2020 · 12 transformer blocks (ViT-B) · ~86 M parameters (ViT-B/16)*
+
+Patches as tokens, then attention; it needs far more data.
+
+:::
+
+::::
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
+*2020 · 12 transformer blocks (ViT-B) · ~86 M parameters (ViT-B/16)*
+
+![Inside a ViT: no feature-map stacks at all. The image is cut into 196 patches of 16 × 16, each becomes a token (a vector of 768 numbers), and a class token is added. Twelve transformer blocks let every token look at every other; the class token's final vector goes to the dense head. (Day 2 explains the transformer block.)](../../assets/figures/doc/figs/s4-vit-v2.png){fig-alt="ViT on the satellite tile: the tile cut into 9 patches, each mapped by a shared W to a token with a position embedding, a [CLS] token added, a transformer encoder, the [CLS] output to an MLP head giving y-hat"}
+
+Patches as tokens, then attention; it needs far more data.
+
+:::
+
+::::: {.explanation}
+
+- **ViT (2020) = from convolution to attention.**
+  - With enough data, a transformer on image patches matches or beats CNNs.
+  - But with less data, the convolution's built-in assumptions still win.
+
+:::::
+
+## ViT in a bit more detail
 
 Patches → tokens → transformer → class
 
 - **Process**: cut the image into $P\times P$ patches, flatten each to a vector, and treat them as a sequence of tokens - then run a transformer on them
 - *No* locality or weight-sharing bias - attention lets every patch look at every other from layer 1
-- So, it needs the (previously-induced) bias **bought back with data**
+- So, it needs the (previously-induced) bias **bought back with data.**
 
 ::::: {.explanation}
 
@@ -1999,68 +2387,26 @@ Patches → tokens → transformer → class
 
 ## So why are we learning about convolutions after all?
 
-- **still the default at thesis scale**: on small or medium data, a pretrained ResNet, EfficientNet or ConvNeXt is often the strongest and cheapest choice
-- most **segmentation** (U-Net) and many detectors (the YOLO family) are convolutional
-- ViT's first step *is still* a convolution:
-
-```python
-nn.Conv2d(3, 768, kernel_size=16, stride=16)   # 3×224×224 → 768×14×14: 196 patch tokens
-```
-
-- the ideas come back in modern **transformer** architectures (even for text): 1D convolutions over sequences, and the same weights at every position in a transformer
+- **Still the default at thesis scale**: on small or medium data, a pretrained ResNet, EfficientNet or ConvNeXt is often the strongest and cheapest choice.
+- **The transformer block** keeps weight sharing: its MLP applies the same weights to every token, which is a 1D convolution with kernel size 1. Only *locality* is dropped (attention looks everywhere).
+- **Short 1D convolutions are back** in many sequence models, e.g. Conformer (speech) and Mamba (text).
+- **ViT's** first step *is still* a convolution.
+- Most **segmentation models** (U-Net) and many **detectors** (the YOLO family) are convolutional.
 
 ::::: {.explanation}
 
 - **Which wins depends on data.** A pretrained CNN fine-tuned on your data is often the strongest baseline, and always the cheapest one to run.
-- **Much of applied vision (segmentation, detection) is still convolutional.** ConvNeXt (2022) showed that a modernised CNN can match ViTs on ImageNet.
+- **Transformer blocks** have a convoltuion inside...
 - **ViT has a convolution inside.** Cutting the image into $P\times P$ patches and turning each into a vector is, in code, a single convolution with kernel size $P$ and stride $P$ (i.e. one window per patch, no overlap).
-- **The ideas travel.** Sliding the same small set of weights along a signal is how a 1D convolution reads a time series or a sentence. Applying the same weights at every position is also what a transformer does to each token. What ViT dropped is the *locality* of the convolution, not weight sharing.
+- **Much of applied vision (segmentation, detection) is still convolutional.** ConvNeXt (2022) showed that a modernised CNN can match ViTs on ImageNet.
+- **The ideas travel.** A convolution bundles two assumptions: *weight sharing* (the same weights at every position) and *locality* (each output sees only a small neighbourhood).
+  - **1D convolutions** slide a small kernel along a sequence instead of across an image: over time steps in a time series or audio, or over neighbouring words in a sentence. Before transformers they were a standard text model (e.g. one convolution layer over word embeddings, then max-pool over time, for sentence classification).
+  - **The transformer block keeps weight sharing.** Its MLP (the "feed-forward" layer) applies the same weights to every token independently. That is exactly a 1D convolution with kernel size 1: no mixing between positions, the same map everywhere. ViT's patch embedding is likewise a convolution (kernel = stride = patch size).
+  - **It drops locality.** Mixing between positions is done by attention instead, where every token can look at every other one, with weights that depend on the input rather than being fixed. So what ViT gave up is the convolution's locality, not its weight sharing.
+  - **Locality is often added back.** Many recent sequence models put a short 1D convolution next to attention or in place of it: Conformer (speech recognition) adds a convolution module to each block, and Mamba-style models start each block with a short causal convolution. For images, ConvNeXt and hybrid CNN-transformer models do the same in 2D.
 
 :::::
 
-## Where next: transfer learning, in its own notebook
-
-<!-- Old slide title: 'The second half: transfer learning, end to end (notebook)'. Per Henry's comment this is no longer the second half of the session but a separate notebook. The text below is carried over unchanged, including the timing line, for Henry to trim. -->
-
-Open `labs/01_day-1/day-1-transfer-learning.ipynb`: 90 minutes, in pairs, on your laptop; Henry runs the GPU version. No slides, no handout: the notebook is the text.
-
-1. **Land use from Sentinel-2 tiles** (EuroSAT): count the classes, hold out, look at what the labels mean
-2. **Augmentation**: only the transforms your labels survive
-3. **A small CNN from scratch, then a pretrained ResNet-18 with a new head**: the gap is the lesson
-4. **Freeze what?** The learning curve: the less data you have, the more you freeze
-5. **A long-tailed training set**: per-class, micro vs macro, weighted loss, resampling, the threshold
-6. **The same model, the other way round**: a confounder the training loop cannot see
-
-<!-- FIGURE from companion notes Fig 5.19; original source not recorded, check licence before publishing. -->
-
-![Transfer learning: keep the pretrained layers (the features), replace the last layer with a new head for your classes, and train.](../../assets/figures/d1-s4-fine-tuning-network-pretrained-large-dataset.png){fig-alt="Fine-tuning: a network pretrained on a large dataset, its last layer replaced by a new head for the new task"}
-
-**We're skipping this: object detection and segmentation.** *Skipped:* object detection (boxes; the R-CNN family, YOLO) and semantic / instance segmentation (pixel masks; U-Net). *Why:* almost every 2026 thesis question is "which class" or "how much", which a classifier on a pretrained backbone answers. *When you would need them:* when the quantity of interest is a **count** of things or an **area** rather than a label per image; even then, start from a pretrained detector or segmenter and fine-tune: the same workflow with a different head. Full handout: `extras/detection-segmentation/index.html`.
-
-::::: {.explanation}
-
-The slides stop here. The pretrained-model workflow, which is what a thesis actually uses from this session, is in the in-class notebook, where you run it rather than read about it. The six items are its sections, each with a prediction to write down before running and an exercise with a hidden solution; it ends with the thesis designs and a cautionary tale. The notebook is self-contained and runs again at home with `QUICK = True`.
-
-The box names two families of vision tasks this workshop leaves out. You should be able to recognise them when you meet them in a paper.
-
-**Object detection** finds every object in an image and returns a box and a label for each, so it can count things. The terms in the box are its machinery: *anchor boxes* are preset box shapes the model adjusts to fit each object; *IoU* (intersection over union) measures how well two boxes overlap; *non-maximum suppression* removes duplicate boxes around the same object; and R-CNN, SSD and YOLO are the main families of detector.
-
-<!-- FIGURE from companion notes Fig 4.1; original source not recorded, check licence before publishing. -->
-
-![Three vision tasks, from coarse to fine: classification (one label per image), detection (a box and label per object), segmentation (a label per pixel).](../../assets/figures/d1-s4-same-image-under-three-tasks-classification.png){fig-alt="The same image under three tasks: classification gives one label, detection gives boxes and labels, segmentation gives a label for every pixel"}
-
-The task hierarchy. The tasks nest by how much the output says about *where*: classification answers *what is in the image*; localisation adds *one box*; detection *a box per object*; semantic segmentation *a class per pixel*; instance segmentation *a class and an object id per pixel*. This session's model does the first; the others reuse the same convolutional backbone with a different head.
-
-**Segmentation** assigns a class to every pixel, so it can measure areas. *Semantic* segmentation labels each pixel with a class; *instance* segmentation also says which object each pixel belongs to, so two touching panel arrays stay separate. Fully convolutional networks and U-Net are the standard architectures; *transposed convolutions* are learned upsampling layers that bring coarse feature maps back to full resolution; *Dice loss* is an overlap-based loss suited to masks where the object covers only a small part of the image.
-
-**Why we skip them.** Most thesis questions ask "which class" or "how much", and a classifier on a pretrained backbone answers those. Detection and segmentation add a localisation head, a much more expensive labelling job (drawing boxes or pixel masks rather than assigning one label per image) and their own evaluation metrics.
-
-**When you would need them.** The test is simple: is the quantity you care about a **count** of things (trucks, dwellings, PV installations) or an **area** (hectares cleared, flood extent), rather than a label per image? If so, start from a pretrained detector or segmenter and fine-tune it. The workflow is the one in this session with a different head. The full material, in full depth, is in `extras/detection-segmentation/`.
-
-*Moved out of this tab on 1 November 2026: Transfer learning is the default workflow · Freeze what? · In code · Your data: augmentation and imbalance · Labels are the science · What a vision thesis could look like · The same model, the other way round · Live demo · Try it · Where this sits. They are now the in-class notebook **labs/01\_day-1/day-1-transfer-learning.ipynb**, which is their source of truth; edit the notebook, not this tab.*
-
-:::::
-
----
+## So why are we learning about convolutions after all?
 
 <!-- Authoring conventions used in this tab. (1) Text inside comment marks like these is an authoring note: it appears in neither slides nor handout. (2) 'FIGURE:' inside a comment marks a figure still to be drawn; the slide must stand without it. (3) A line starting 'Signpost.' is on the slide: it says where we are and why this step comes next. (4) Each slide runs intuition and motivation first, then the equation, then the code. -->

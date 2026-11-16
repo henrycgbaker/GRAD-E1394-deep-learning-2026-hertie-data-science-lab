@@ -43,5 +43,5 @@ for r, s in enumerate((1, 2, 3)):
     labels(c, mx + M * MC / 2, my - M * MC / 2, my + M * MC / 2, "feature map", r"$X \star W$", rf"${M} \times {M}$",
            fs=30)
     if r == 0:
-        dkey(c, 2020, y0 + 30)
+        pass  # dkey(c, 2020, y0 + 30)
 c.save("s4-stride-v3", OUT)

@@ -1,0 +1,174 @@
+## Learning objectives
+
+By the end of this session you can:
+
+- explain how a vision transformer turns an image into a sequence of patch tokens, and why the encoder after that is the same one used for text;
+- compare the inductive biases of ViTs and CNNs (locality learned versus built in) and say when each one wins;
+- fine-tune a pretrained ViT in PyTorch and choose a backbone for an image-based thesis.
+
+## Location on the map
+
+![The ViT takes the 'sequences & text' architecture across to the 'spatial data & images' column: an image becomes a sequence of patches.](../../assets/figures/d2-s5-workshop-map-the-training-loop-row.png){fig-alt="Workshop map with the 'sequences & text' column highlighted"}
+
+## Contents
+
+1. Images are sequences too! The vision transformer
+2. Using a pretrained ViT
+
+# Images are sequences too! The vision transformer {#sec-08a}
+
+Cut a $224 \times 224$ image into $16 \times 16$ patches → 196 patches → flatten each → linear layer → 196 vectors of size $d$. Add a `[CLS]` token and position embeddings. **Then run the identical encoder.**
+
+- no convolution, no pooling, no locality built in - locality must be *learned*
+- tens of millions of pretraining images: beats ResNets; few images: a CNN still wins (S4)
+- the point: **the same block works on pixels, audio, proteins, time series** — tokenise, then transform
+
+![A vision transformer reads an image as 196 patch tokens: 224/16 = 14 patches a side, each flattened (one patch highlighted) and sent through one linear layer, plus a [CLS] token and position embeddings. From there it is the identical encoder used for text. No convolution, no pooling: locality has to be learned from data.](../../assets/figures/d2-s6c-a-224-224-image-cut-into.png){fig-alt="A 224 × 224 image cut into a 14 × 14 grid of patches; one 16 × 16 × 3 patch is flattened into a row of the 196 × 768 patch matrix, a linear layer E turns it into a token, a [CLS] row and positions are added (197 × d), and the same transformer encoder as for text (× N) outputs ŷ from [CLS]"}
+
+::::: {.explanation}
+
+The reason this slide is here is its last bullet: the transformer is not a language model as such, but a general block for processing a set of vectors. Turn your data into a sequence of tokens, and the rest is unchanged.
+
+#### Turning an image into tokens
+
+A $224 \times 224$ image is cut into a grid of non-overlapping $16 \times 16$ patches: $224/16 = 14$ along each side, so $14 \times 14 = 196$ patches. Each patch is flattened into one long vector of its pixel values and passed through a linear layer, giving 196 vectors of width $d$. These play the role of token embeddings. As in BERT, an extra learned `[CLS]` vector is added whose final state is used for classification, and position embeddings are added so that the model knows where each patch came from (attention alone would see the image as an unordered bag of patches). From there the model is **the identical encoder** used for text.
+
+The whole pipeline in PyTorch, for one image (ViT-B/16 sizes):
+
+```python
+import torch
+import torch.nn as nn
+
+P, d = 16, 768
+img = torch.randn(1, 3, 224, 224)               # b × C × H × W
+
+# 1. cut into 16 × 16 patches and flatten each one
+patches = img.unfold(2, P, P).unfold(3, P, P)   # 1 × 3 × 14 × 14 × 16 × 16
+patches = patches.permute(0, 2, 3, 1, 4, 5).reshape(1, 196, 3 * P * P)
+print(patches.shape)                            # torch.Size([1, 196, 768])
+
+# 2. linear layer: one token per patch
+E = nn.Linear(3 * P * P, d)
+X = E(patches)                                  # 1 × 196 × d
+
+# 3. prepend [CLS], add learned position embeddings
+cls = nn.Parameter(torch.zeros(1, 1, d))
+pos = nn.Parameter(torch.zeros(1, 197, d))
+X = torch.cat([cls, X], dim=1) + pos            # 1 × 197 × d
+
+# 4. the same encoder as for text (ViT-B: 12 blocks, 12 heads)
+block = nn.TransformerEncoderLayer(d, nhead=12, dim_feedforward=4 * d,
+                                   activation="gelu", batch_first=True,
+                                   norm_first=True)
+encoder = nn.TransformerEncoder(block, num_layers=12, enable_nested_tensor=False)
+H = encoder(X)                                  # 1 × 197 × d
+y_hat = nn.Linear(d, 1000)(H[:, 0])             # classify from the [CLS] state
+print(y_hat.shape)                              # torch.Size([1, 1000])
+```
+
+**Try it:** ViT-B/16 is often fine-tuned at $384 \times 384$ instead of $224 \times 224$. How many tokens does the encoder now see, and roughly how much more does attention cost per block?
+
+*Answer:* $384/16 = 24$ patches a side, so $24^2 = 576$ patches plus `[CLS]` = 577 tokens (against 197). Attention grows with $n^2$, so about $(577/197)^2 \approx 8.6$ times the attention cost. Only the position embeddings need adapting (they are interpolated to the larger grid); every other weight is reused.
+
+**Try it:** How many parameters does the patch-embedding layer $\mathbf{E}$ have in ViT-B/16 ($P = 16$, $C = 3$, $d = 768$)?
+
+*Answer:* $P^2 C \times d + d = 768 \times 768 + 768 = 590{,}592$, under 1% of ViT-B's 86M. Almost all the parameters sit in the encoder.
+
+**Try it:** Leave out the position embeddings and shuffle the 196 patches. What happens to the `[CLS]` output?
+
+*Answer:* Nothing: it is identical. Attention treats its inputs as a set, so without positions a scrambled image and the original look the same to the model. Check it with the code above:
+
+```python
+encoder.eval()                                  # switch off dropout
+X0 = E(patches)
+perm = torch.randperm(196)
+a = encoder(torch.cat([cls, X0], dim=1))[:, 0]
+b = encoder(torch.cat([cls, X0[:, perm]], dim=1))[:, 0]
+print(torch.allclose(a, b, atol=1e-5))          # True
+```
+
+#### Inductive bias, again
+
+The first two bullets replay the inductive-bias argument from CNNs. A CNN builds in the assumption that nearby pixels matter together (locality) and that a pattern means the same thing anywhere in the image; that assumption is what makes CNNs efficient with data. A ViT builds in neither: every patch can attend to every other patch from the first layer, so it has to *learn* locality from examples. Learning it costs data. With tens of millions of pretraining images a ViT matches or beats the best CNNs and keeps improving with scale; with only a few thousand images, the CNN's built-in assumption still wins.
+
+![What one position can see. A CNN's view grows a step per layer: a 3 × 3 window in layer 1, a 7 × 7 region after three stacked 3 × 3 layers. A ViT patch attends to every patch from layer 1 (teal; an illustrative pattern, strongest on similar-looking patches anywhere on the hillside). Nothing in the ViT says nearby patches matter more: it has to learn that.](../../assets/figures/d2-s6c-three-copies-of-the-same-image.png){fig-alt="Three copies of the same image on a 14 × 14 grid with one position outlined: a CNN's first layer sees a 3 × 3 window around it, a CNN's third layer a 7 × 7 region, and a ViT's first layer attends to all 14 × 14 patches, with teal shading for the attention weights"}
+
+**Try it:** In a CNN of stacked $3 \times 3$ convolutions (stride 1, no pooling), the region one position sees after $L$ layers is $(2L+1) \times (2L+1)$. How many layers until a corner position sees the whole $14 \times 14$ grid? And in a ViT?
+
+*Answer:* From a corner the far edge is 13 cells away, so $L = 13$ layers ($2 \cdot 13 + 1 = 27 \ge 14$ in every direction). Real CNNs get there faster with pooling and strides, but still only in the later layers. A ViT needs one layer.
+
+#### Beyond images
+
+The same recipe has been applied to audio (cut into short frames), protein sequences (amino acids as tokens), time series and more. The *Go deeper* box gives the ViT-versus-CNN numbers and describes CLIP, which trains an image encoder and a text encoder together so that matching images and captions get similar vectors, multimodal LLMs that feed image patches into a decoder as if they were words, and AlphaFold 2, which predicts protein structure using attention.
+
+For a remote-sensing or image-based thesis the practical advice is unchanged from CNNs: start from a pretrained backbone and fine-tune it. The only difference is that the backbone may now be a CNN or a ViT.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: ViT numbers, data hunger, and the hybrids"}
+
+Patch extraction: $N = HW/P^2$ patches, each flattened to $P^2 C$ numbers and projected by $E \in \mathbb{R}^{P^2 C \times d}$ — a strided $P \times P$ convolution, the one convolution the model keeps. ViT-B/16 is BERT-base's shape (12 blocks, $d = 768$, 86M parameters). Pretrained on ImageNet-1k (1.3M images) ViT-L/16 trails ResNet-152 (77.9% vs 79.6% top-1); on JFT-300M it leads (87.8% vs 86.4%). DeiT closes the gap with heavy augmentation and distillation from a CNN; Swin brings locality back with windowed attention; DINO and MAE pretrain ViTs self-supervised (MAE masks 75% of patches and reconstructs them — BERT for pixels). For a satellite-imagery thesis the practical advice has not changed: start from a pretrained backbone, CNN or ViT, and fine-tune.
+
+![The patch embedding is a convolution with stride equal to its kernel size. Each window is exactly one patch, so the windows never overlap and each produces one cell of a 14 × 14 feature map. With d kernels there are d maps; read out position by position they are the 196 × d patch tokens, and kernel j is column j of E reshaped to P × P × C. (One channel shown; this kernel responds to a horizontal edge.)](../../assets/figures/d2-s6c-the-image-with-one-patch-outlined.png){fig-alt="The image with one patch outlined in gold as the kernel's window, star, a 16 × 16 kernel on the blue-white-red scale (the j-th of d, stride 16), equals a 14 × 14 feature map (pre-activation) with the matching cell outlined; all d maps flattened give the n × d patch tokens, column j coming from kernel j"}
+
+The two are the same computation. Given the `E` and `patches` from the code above:
+
+```python
+conv = nn.Conv2d(3, d, kernel_size=P, stride=P)   # d kernels, each C × P × P
+with torch.no_grad():                             # give the kernels E's weights
+    conv.weight.copy_(E.weight.view(d, 3, P, P))
+    conv.bias.copy_(E.bias)
+maps = conv(img)                                  # 1 × d × 14 × 14 feature maps
+X_conv = maps.flatten(2).transpose(1, 2)          # 1 × 196 × d
+print(torch.allclose(X_conv, E(patches), atol=1e-5))   # True
+```
+
+This is how real implementations (torchvision, timm) write the patch embedding.
+
+The same block reaches beyond single modalities. **CLIP** (2021) trains a ViT image encoder and a text encoder together on 400 million image–caption pairs, pulling matching pairs together and pushing mismatched ones apart (a *contrastive* loss); the shared space gives zero-shot image classification, image search by text, and the text side of text-to-image models (DALL·E and successors). Multimodal LLMs (GPT-4V, Gemini, LLaVA) feed ViT patch embeddings into a decoder as if they were tokens. **AlphaFold 2** (2021) applies attention over amino-acid sequences and residue pairs to predict pairwise distances and angles, and from them a protein's 3-D structure — the result that made "tokenise, then transform" a scientific method, with drug and rare-disease research as the motivating use.
+
+:::::
+
+# B · Using a pretrained ViT
+
+## Fine-tune, don't train from scratch
+
+- start from a pretrained backbone: CNN or ViT
+- new head for your classes; freeze first, unfreeze later
+- tokens $n = HW/P^2$: resolution and patch size set the cost
+
+```python
+import torch.nn as nn
+from torchvision.models import vit_b_16, ViT_B_16_Weights
+
+weights = ViT_B_16_Weights.IMAGENET1K_V1
+model = vit_b_16(weights=weights)              # ViT-B/16, pretrained on ImageNet
+for p in model.parameters():                   # freeze the backbone ...
+    p.requires_grad = False
+model.heads.head = nn.Linear(768, 10)          # ... and train a new head (10 classes)
+preprocess = weights.transforms()              # resize, crop to 224 × 224, normalise
+```
+
+::::: {.explanation}
+
+A ViT trained from scratch needs tens of millions of images, which no thesis has. What a thesis can do is borrow a backbone that someone else pretrained and adapt it. The code loads ViT-B/16 with ImageNet weights, freezes all 86M parameters and replaces the final linear layer with a new one for your classes, so only 7,690 parameters are trained. This works with a few hundred labelled images per class. With more data, unfreeze the whole model and keep training with a learning rate well below the one used for the head, so that the pretrained features are adjusted rather than overwritten.
+
+Two practical details matter. First, feed images exactly as the backbone saw them in pretraining: `weights.transforms()` does the resizing and normalisation. Second, the token count sets the cost: at $n = HW/P^2$ tokens and attention growing with $n^2$, doubling the resolution multiplies the attention cost by about 16. For large satellite scenes, cut the scene into tiles of the size the model expects rather than feeding it whole.
+
+The patch embedding $\mathbf{E}$ is the only layer that depends on the number of input channels $C$. Multispectral imagery (Sentinel-2 has 13 bands) therefore needs a new or adapted patch embedding, or a backbone pretrained on multispectral data; everything after the tokens is unchanged.
+
+**Try it:** You freeze the backbone and add a 10-class head, as in the code. How many parameters does the optimiser update?
+
+*Answer:* $768 \times 10 + 10 = 7{,}690$: the weights and biases of the new head, against about 86M in the frozen backbone.
+
+**Try it:** Your tiles have 13 Sentinel-2 bands. Which layer of ViT-B/16 cannot take them as they are, and how many parameters does a replacement need?
+
+*Answer:* Only the patch embedding, which expects $P^2 C = 16^2 \times 3 = 768$ numbers per patch. With 13 bands it needs $16^2 \times 13 \times 768 + 768 = 2{,}556{,}672$ parameters. The tokens it produces are still $d = 768$ wide, so every later layer works as before.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: ViT backbones in 2026"}
+
+Most backbones people start from today are ViTs pretrained without labels or on image–text pairs. **DINOv2** (2023) and **DINOv3** (2025, Meta) are self-supervised ViTs whose features work well even frozen; DINOv3 was trained on about 1.7 billion images and also comes in versions pretrained on 493 million satellite images. **SigLIP 2** (2025, Google) is a CLIP-style image–text encoder and serves as the vision encoder of many open multimodal LLMs. For Earth observation, geospatial foundation models such as **Prithvi** (NASA and IBM) are ViTs pretrained on satellite data with masked-patch reconstruction (MAE). Most are available through the Hugging Face `transformers` and `timm` libraries.
+
+:::::
