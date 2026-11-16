@@ -178,16 +178,30 @@ def full(force: bool = False) -> None:
     print(f"full deck + handout rendered in {time.time() - t0:.0f} s: {out.relative_to(ROOT)}/slides.html, handout.html")
 
 
-def serve() -> None:
-    import socket
+def serving_dir() -> Path | None:
+    """The folder the process listening on PORT runs from (None when nothing listens)."""
+    pid = sh(["lsof", "-ti", f"tcp:{PORT}", "-sTCP:LISTEN"], capture_output=True, text=True).stdout.split()
+    if not pid:
+        return None
+    cwd = sh(["lsof", "-a", "-p", pid[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout.splitlines()
+    return Path(cwd[-1][1:]) if cwd and cwd[-1].startswith("n") else Path("?")
 
-    with socket.socket() as s:
-        if s.connect_ex(("localhost", PORT)) == 0:
-            print(f"already serving on http://localhost:{PORT}/")
-        else:
-            subprocess.Popen([PY, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=ROOT,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-            print(f"serving on http://localhost:{PORT}/ (stop: pkill -f 'http.server {PORT}')")
+
+def serve() -> None:
+    """Serve this checkout on PORT. A server left running from another checkout (the main one, or another
+    worktree) would show that checkout's decks, so it is stopped and replaced."""
+    here = serving_dir()
+    if here is not None and here.resolve() != ROOT.resolve():
+        sh(["pkill", "-f", f"http.server {PORT}"])
+        time.sleep(0.5)
+        print(f"stopped the server on :{PORT}, which was serving {here}")
+        here = None
+    if here is None:
+        subprocess.Popen([PY, "-m", "http.server", str(PORT), "--bind", "127.0.0.1"], cwd=ROOT,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        print(f"serving {ROOT} on http://localhost:{PORT}/ (stop: pkill -f 'http.server {PORT}')")
+    else:
+        print(f"already serving {ROOT} on http://localhost:{PORT}/")
     for key in SESSIONS:
         print(f"  {key}: http://localhost:{PORT}/{(L / f'_dev-{key}.html').relative_to(ROOT)}")
 
