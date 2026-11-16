@@ -26,6 +26,6 @@ MC = 72
 MY = Y0 + 5 * CELL - 4 * MC
 grid(c, MX, MY, M, MC, fcs=dcol(M, 3), fmt=lambda v: f"${int(v):+d}$" if v else "$0$", fs=20)
 labels(c, MX + 4 * MC, MY, MY + 8 * MC, r"$\mathrm{pre}$-$\mathrm{activation\ map}$", r"$Z$", r"$8 \times 8$")
-dkey(c, MX + 4 * MC, MY + 8 * MC + 150)
+pass  # dkey(c, MX + 4 * MC, MY + 8 * MC + 150)
 c.save("s4-edge-kernel-v4", OUT)
 print(M)

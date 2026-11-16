@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 DEST = HERE.parents[2] / "assets" / "figures" / "doc"
 CACHE = DEST / ".build-cache.json"
 HELPERS = {"nn_style.py", "plot_style.py", "s1_common.py", "s34_common.py", "s4_web_common.py", "d2_common.py",
-           "s4_arch3d.py", "s4_arch_minis.py", "make_combo.py", "make_series_gif.py", "build.py"}
+           "s4_arch_minis.py", "make_combo.py", "make_series_gif.py", "build.py"}
 
 
 def local_imports(path: Path, seen: set[Path]) -> set[Path]:
