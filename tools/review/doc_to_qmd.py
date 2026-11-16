@@ -347,6 +347,35 @@ RULES = [
 ]
 
 
+PROPOSALS = ROOT / "tools" / "review" / "proposed-hierarchy.tsv"
+
+
+def apply_proposals(lines: list[str], tab: str, warnings: list[str]) -> list[str]:
+    """Titles and labels proposed for the doc but not written into it yet (proposed-hierarchy.tsv), so they can
+    be judged on the slides. A row is dropped from the file once the doc carries the change or it is rejected.
+      retitle  the part of a line that matches is replaced
+      title    a slide heading is put before the line that matches (an untitled slide gets a title)
+      cycle    as title, and the slide breaks up to the line matching `until` become click-through replacements
+    """
+    if not PROPOSALS.exists():
+        return lines
+    for row in csv.DictReader(PROPOSALS.open(), delimiter="\t"):
+        if row["tab"] != tab:
+            continue
+        pat = re.compile(row["match"])
+        at = next((k for k, ln in enumerate(lines) if pat.search(ln)), -1)
+        if at < 0:
+            warnings.append(f"proposal matches nothing: {row['match']!r}")
+        elif row["kind"] == "retitle":
+            lines = [pat.sub(row["new"], ln, count=1) for ln in lines]
+        else:
+            if row["kind"] == "cycle":
+                end = next((k for k in range(at, len(lines)) if re.search(row["until"], lines[k])), at)
+                lines[at:end] = ["<!-- click through: replace -->" if ln.strip() == "---" else ln for ln in lines[at:end]]
+            lines[at:at] = [f"## {row['new']}", ""]
+    return lines
+
+
 def apply_rules(lines: list[str], warnings: list[str]) -> list[str]:
     for pattern, rule in RULES:
         start = next((k for k, ln in enumerate(lines) if re.match(pattern, ln)), -1)
@@ -542,7 +571,8 @@ def picture_beside_text(lines: list[str]) -> list[str]:
 
 
 class Converter:
-    def __init__(self, images: list[tuple[str, str]], rel: str, anchor: str | None):
+    def __init__(self, images: list[tuple[str, str]], rel: str, anchor: str | None, tab: str = ""):
+        self.tab = tab
         self.images = images
         self.used: set[int] = set()
         self.rel = rel
@@ -693,7 +723,7 @@ class Converter:
 
     # ---- main
     def convert(self, lines: list[str], drop_title: bool) -> str:
-        lines = apply_rules(lines, self.warnings)
+        lines = apply_rules(apply_proposals(lines, self.tab, self.warnings), self.warnings)
         # a list item that is only a code block: the fence continues the item above instead of opening its own
         lines = [re.sub(r"^(\s*)[-*] (```\w*\s*)$", r"\1  \2", ln) for ln in lines]
         # a click marker sharing a line with other content gets a line of its own
@@ -1006,7 +1036,7 @@ def main() -> None:
     ap.add_argument("--drop-title", action="store_true")
     ap.add_argument("--rel", default="../../")
     a = ap.parse_args()
-    conv = Converter(load_images(a.image_map, a.tab), a.rel, a.anchor)
+    conv = Converter(load_images(a.image_map, a.tab), a.rel, a.anchor, a.tab)
     text = conv.convert(a.export.read_text().splitlines(), a.drop_title)
     changed = not a.out.exists() or a.out.read_text() != text
     if changed:  # leave an unchanged file alone, so its timestamp and the render caches stay valid
