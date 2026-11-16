@@ -69,7 +69,7 @@ BOX_OPEN_RE = re.compile(
     r"^\*{0,2}\[\s*(?:\*\*)?(?P<kind>NB|Vocab|TL;DR|caveat|Go-deeper)?\s*(?:box|Box)?(?:\*\*)?\s*:(?:\*\*)?\s*(?:(?P<empty>\])\*?)?\s*(?P<rest>.*)$",
     re.I,
 )
-IMAGE_RE = re.compile(r"\[image: (.*?)\]")
+IMAGE_RE = re.compile(r"\[image: ((?:[^\[\]]|\[[^\[\]]*\])*)\]")  # the alt text may hold [bracketed] words
 CAPTION_RE = re.compile(r"^(\*?)\[caption:\s*(.*)$", re.I)
 CODE_OR_MATH = r"`[^`]*`|\$[^$]+\$"
 
@@ -236,6 +236,29 @@ def merge_runs(line: str) -> str:
     """Bold (or italic) runs with only a space between them are one run."""
     line = re.sub(r"(?<![*\s\\])\*\*(\s+)\*\*(?![*\s])", r"\1", line)
     line = re.sub(r"(?<![*\s\\])\*(\s+)\*(?![*\s])", r"\1", line)
+    # an italic run the export closed and reopened before a space ("*a** b*"): that "**" is not bold
+    bold = italic = False
+    out, k = [], len(line) - len(line.lstrip())
+    out.append(line[:k])
+    if line[k : k + 2] == "* ":  # a list bullet
+        out.append("* ")
+        k += 2
+    pos = k
+    for m in re.finditer(r"(?<!\\)\*+", line):
+        if m.start() < k:
+            continue
+        out.append(line[pos : m.start()])
+        pos, run = m.end(), m.group()
+        rejoin = (run == "**" and italic and not bold and m.start() > 0 and not line[m.start() - 1].isspace()
+                  and line[m.end() : m.end() + 1].isspace() and line[m.end() :].strip()[:1] not in ("", "*"))
+        if rejoin:
+            continue
+        if len(run) in (1, 3):
+            italic = not italic
+        if len(run) in (2, 3):
+            bold = not bold
+        out.append(run)
+    line = "".join(out) + line[pos:]
     return re.sub(r"</em>(\s*)<em>", r"\1", re.sub(r"</strong>(\s*)<strong>", r"\1", line))
 
 
@@ -299,11 +322,12 @@ def rule_mlp_build(body: list[str]) -> list[str] | None:
 def _rule_without_equations(eq_alt: str, static_alt: str, gif_alt: str, noeq: str):
     def rule(body: list[str]) -> list[str] | None:
         """ "First slide: the diagram without any equations -> click through: add equations to the
-        bottom -> click through: the animation gets added below (clicking it stops it)"."""
+        bottom -> click through: the animation gets added below (clicking it stops it)". In the deck the
+        animation replaces the diagram instead: the two stacked do not fit on one slide."""
         eq, static, gif = _find(body, eq_alt), _find(body, static_alt), _find(body, gif_alt)
         if min(eq, static, gif) < 0 or not (FIGS / noeq).exists():
             return None
-        deck = [DECK, _img(FIGS / noeq), "<!-- click: replace -->", body[eq], "<!-- click: below -->", body[gif], ":::",
+        deck = [DECK, _img(FIGS / noeq), "<!-- click: replace -->", body[eq], "<!-- click: replace -->", body[gif], ":::",
                 HANDOUT, body[eq], body[static], body[gif], ":::"]
         keep = [ln for k, ln in enumerate(body) if k not in (eq, static, gif) and "First slide:" not in ln]
         at = min(eq, static, gif) - sum(1 for k in range(min(eq, static, gif)) if "First slide:" in body[k])
@@ -670,6 +694,8 @@ class Converter:
     # ---- main
     def convert(self, lines: list[str], drop_title: bool) -> str:
         lines = apply_rules(lines, self.warnings)
+        # a list item that is only a code block: the fence continues the item above instead of opening its own
+        lines = [re.sub(r"^(\s*)[-*] (```\w*\s*)$", r"\1  \2", ln) for ln in lines]
         # a click marker sharing a line with other content gets a line of its own
         split: list[str] = []
         for ln in lines:
