@@ -20,6 +20,7 @@ By the end of this session you can:
 - Layer $\ell$: pre-activation $\mathbf{z}^{(\ell)} = \mathbf{h}^{(\ell-1)}\mathbf{W}^{(\ell)} + \mathbf{b}^{(\ell)}$, activation $\mathbf{h}^{(\ell)} = g(\mathbf{z}^{(\ell)})$, with $\mathbf{h}^{(0)} = \mathbf{x}$.
 - $g$ is the activation function (σ when it is the sigmoid).
 - Output $\hat{\mathbf{y}} = f(\mathbf{x})$: $f$ is the whole network.
+- Sizes: $n$ observations (rows), $d$ input features, $H_\ell$ units in layer $\ell$ (its width), $L$ layers, $K$ classes. In part D, $H^{(\ell)}$ with a superscript is the batch's matrix of activations, not a width.
 - Other sources differ:
   - Goodfellow et al. and Bishop write $a$ for the pre-activation (our $z$)
   - Ng and Nielsen write $a$ for the activation (our $h$)
@@ -31,6 +32,29 @@ By the end of this session you can:
 Day 1: S1 What is deep learning · **S2 The engine I** · S3 The engine II · S4 Spatial data: CNNs · Day 2: Sequences & recurrence → Attention → The transformer
 
 ![](../../assets/figures/doc/figs/s1-map-mlp.png){fig-alt="Map with the MLP column in colour (middle column renamed 'spatial data & images')"}
+
+## Contents
+
+1. **A · The forward pass**
+   - The Multi-Layer Perceptron and its workhorse, the neuron
+   - Which squish? Sigmoid and ReLU
+   - A neuron is a regression, a linear classifier, and a new feature
+   - From neurons to a layer, from a layer to a network; the output layer
+   - The full forward pass; back to depth
+2. **B · What depth builds: complexity of learned representations**
+   - Every layer is a latent representation
+   - Stack them: a hierarchy of representations (features of features)
+   - Big body, small head
+3. **C · Non-linearity: why the stack doesn't collapse**
+   - Without the squash: collapse
+   - With the squash: a new column, not a copy
+   - What the bend buys: solving XOR
+4. **D · Neural nets as matrix multiplication**
+   - Networks and their shapes
+   - One observation, one unit; one observation, all units; a batch, all units
+   - A batch moving through the network; the final picture
+   - Counting parameters
+   - Recap
 
 # A · The forward pass
 
@@ -241,11 +265,11 @@ The smallest part of a NN: one **hidden unit**
 
 ![](../../assets/figures/doc/s1-neuron-simple-v2.png){fig-alt="One artificial neuron (simple), with z labelled pre-activation and h labelled activation (v2)"}
 
-**A linear classifier:** receives $d+1$ numbers → combines them → outputs one number
+**A neuron as linear classifier:** receives $d+1$ numbers → combines them → outputs one number
 
 ::: {.fragment fragment-index=1}
 
-As an algorithm:
+**As an algorithm:**
 
 1. Weighted sum
 2. Bias
@@ -327,6 +351,10 @@ $$
 
 ## Which squish? 2 activations
 
+Why squash at all is part C. First, which one?
+
+## Sigmoid
+
 ::: {.content-visible when-format="revealjs"}
 
 :::: {.columns}
@@ -338,8 +366,6 @@ $$
 :::
 
 ::: {.column width="55%"}
-
-### Sigmoid
 
 $$
 \text{Sigmoid} \qquad g(z) = \sigma(z) = \frac{1}{1+e^{-z}}
@@ -355,8 +381,6 @@ $$
 :::
 
 ::: {.content-hidden when-format="revealjs"}
-
-### Sigmoid
 
 $$
 \text{Sigmoid} \qquad g(z) = \sigma(z) = \frac{1}{1+e^{-z}}
@@ -910,7 +934,7 @@ Both are task-dependent.
 **The hidden layers do not know the task, only the head does**:
 
 - Hidden layers: build a good description of the input, then hand it over.
-- Output layer: reads the *final representation* → turns it into *logits* → outputs a *prediction*.
+- Output layer: reads the *final representation* → turns it into *logits (raw scores)* → outputs a *prediction*.
 
 **Head vs Body**
 
@@ -1025,8 +1049,8 @@ Running every layer once, in order from $\mathbf{x}$ to $\hat{y}$, is the **forw
 
 ```python
 model = nn.Sequential(
-    nn.Linear(d, H1), nn.Sigmoid(),    
-    nn.Linear(H1, H2), nn.Sigmoid(),   
+    nn.Linear(d, H1), nn.ReLU(),    
+    nn.Linear(H1, H2), nn.ReLU(),   
     nn.Linear(H2, 1),                  
 )
 y_hat = model(x)                    
@@ -1048,8 +1072,8 @@ Running every layer once, in order from $\mathbf{x}$ to $\hat{y}$, is the **forw
 
 ```python
 model = nn.Sequential(
-    nn.Linear(d, H1), nn.Sigmoid(),    
-    nn.Linear(H1, H2), nn.Sigmoid(),   
+    nn.Linear(d, H1), nn.ReLU(),    
+    nn.Linear(H1, H2), nn.ReLU(),   
     nn.Linear(H2, 1),                  
 )
 y_hat = model(x)                    
@@ -1281,7 +1305,7 @@ y_hat = head(body(x))                                    # (n, 4)
 
 ---
 
-The body is the same in all three: the network's body has learned the representation; on top of it, its head is a simple linear model.
+One body, many heads: the body has learned the representation; on top of it, each head is a simple linear model.
 
 |  | **Body** | **Head** |
 | --- | --- | --- |
@@ -1290,8 +1314,7 @@ The body is the same in all three: the network's body has learned the representa
 
 Implications:
 
-- This separation is the basis for transfer learning, fine tuning, embeddings, pre-training etc  → Thesis relevant
-- **Transfer**: reusable middles: keep the body, swap the head (pretraining, fine-tuning, embeddings, transfer learning)
+- This separation is the basis for transfer learning, fine tuning, embeddings, pre-training etc: *keep the body, swap the head*  <!--add badge here--> *[Thesis relevant]*
 
 ```python
 # 1. freeze already-trained body  
@@ -1400,7 +1423,7 @@ torch.allclose(two(x), x @ W + b)                       # True: it was one linea
 
 Non-linearity is the license to stack layers.
 
-Non-linearity stacks simple regressions into deep networks, all the way to LLMs.
+<em>LLMs are stacked regressions, with a squash in between.]</em>
 
 ::::
 
@@ -1432,7 +1455,7 @@ The smallest test: **XOR** ($y = 1$ when exactly one of $x_1, x_2$ is on). A pur
 
 ![$h_1 = \mathrm{ReLU}(x_1 + x_2)$ counts how many inputs are on; $h_2 = \mathrm{ReLU}(x_1 + x_2 - 1)$ is positive only when both are on. For 0/1 inputs, $h_2 = x_1 x_2$ exactly. Left: no single line separates the classes (it takes two). Right: in $(h_1, h_2)$ one line does; the two class-1 points land on the same spot (×2).](../../assets/figures/doc/s1-xor.png){fig-alt="s1-xor: XOR in input space and in hidden space"}
 
-**Takeaway:** the hidden layer warps the input space until the output's job is easy, one straight cut.
+**Takeaway:** the hidden layer bends the input space until the output's job is easy, one straight cut.
 
 **Intuition:** like a fold in a sheet of paper. After it, the next layer works on a folded space, and enough folds can bring points together that were far apart.
 
@@ -1706,7 +1729,7 @@ These are all equivalent:
 
 ::::{.callout-note title="NB"}
 
-we use notation row-wise observations ($x**W$): to match how data is stored: numpy arrays, PyTorch tensors.
+we write observations as rows ($x**W$), to match how data is stored: numpy arrays, PyTorch tensors.
 
 ::::
 
@@ -1756,13 +1779,17 @@ For example `nn.Linear(64, 32).weight.shape` is `(32, 64)`. The layer behaves ex
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![](../../assets/figures/doc/s1-neuron-v5.png){fig-alt="One artificial neuron; formula as x w + b = z, g(z) = h with underbraced shapes (v5)"}
+::: {.fragment .fade-out .replaced fragment-index=2}
 
-Column vector of weights $w_j$ *squashes* feature row vector $x_i$ → single scalar pre-activation $z_{ij}$ → final output is activation scalar $h_{ij}$.
+![](../../assets/figures/doc/s1-neuron-v5.png){fig-alt="One artificial neuron; formula as x w + b = z, g(z) = h with underbraced shapes (v5)"}
 
 :::
 
-::: {.fragment fragment-index=2}
+Column vector of weights $w_j$ *collapses* feature row vector $x_i$ → single scalar pre-activation $z_{ij}$ → final output is activation scalar $h_{ij}$.
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
 
 ![](../../assets/figures/doc/figs/s1-matmul-v4-1-dot.gif){fig-alt="One observation, one unit: the dot product, element by element (animated, v4)"}
 
@@ -1774,7 +1801,7 @@ Column vector of weights $w_j$ *squashes* feature row vector $x_i$ → single sc
 
 ![](../../assets/figures/doc/s1-neuron-v5.png){fig-alt="One artificial neuron; formula as x w + b = z, g(z) = h with underbraced shapes (v5)"}
 
-Column vector of weights $w_j$ *squashes* feature row vector $x_i$ → single scalar pre-activation $z_{ij}$ → final output is activation scalar $h_{ij}$.
+Column vector of weights $w_j$ *collapses* feature row vector $x_i$ → single scalar pre-activation $z_{ij}$ → final output is activation scalar $h_{ij}$.
 
 ![](../../assets/figures/doc/figs/s1-matmul-v4-1.png){fig-alt="One observation, one unit (v4): row x_i in, element h_ij out"}
 
@@ -1813,11 +1840,15 @@ The rule that makes a matrix product conformable
 
 ::: {.fragment .replace-in fragment-index=1}
 
+::: {.fragment .fade-out .replaced fragment-index=2}
+
 ![](../../assets/figures/doc/s1-net-one-layer-eq.png){fig-alt="One layer, H_1 neurons, with its equation: x W(1) + b(1) = z(1), g(z(1)) = h(1), shapes underbraced"}
 
 :::
 
-::: {.fragment fragment-index=2}
+:::
+
+::: {.fragment .replace-in fragment-index=2}
 
 ![](../../assets/figures/doc/figs/s1-matmul-v4-2-scan.gif){fig-alt="One observation, all units: the columns of W in turn, with the matching entry of b; z and h fill together (animated, v4)"}
 
