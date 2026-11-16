@@ -103,7 +103,7 @@ def one_kernel():
     xs, _ = steps(c, OX, yb, S, b, BC, GAP, LIM, (r"$X \star W$", r"$Z$", r"$H = g(Z)$"), "b")
     for xx, t in zip(xs, ("weighted sum", r"$\mathrm{pre}$-$\mathrm{activation}$", "activation map")):
         c.text(xx + M * BC / 2, TYT, t if t.startswith("$") else T(t), fs=30)
-    dkey(c, xs[-1] + M * BC / 2, yb + M * BC / 2 + 190)
+    pass  # dkey(c, xs[-1] + M * BC / 2, yb + M * BC / 2 + 190)
     c.text(LX + N * CELL / 2 + off, TYT, T("image"), fs=30)
     c.text(WX + 1.5 * CELL + off, TYT, T("kernel"), fs=30)
     c.text(RX + N * PC / 2, TYT, T("input"), fs=30)
@@ -146,7 +146,7 @@ def two_kernels():
         grid(c, OX + k * off, MID - M * BC / 2 + 20 - k * off, Hs[k], BC, fcs=dcol(Hs[k], LIM), fmt=SG, fs=24,
              z=10 - 4 * k, show=(k == 0))
     under(c, OX + M * BC / 2, MID + M * BC / 2 + 20, r"$H$", rf"$2 \times {M} \times {M}$", r"$C_{\mathrm{out}} = 2$")
-    dkey(c, OX + M * BC / 2, MID + M * BC / 2 + 250)
+    pass  # dkey(c, OX + M * BC / 2, MID + M * BC / 2 + 250)
     c.text(LX + N * CELL / 2 + off, TYT, T("image"), fs=30)
     c.text(KX + 1.5 * KC + off, TYT, T("kernels"), fs=30)
     c.text(OX + M * BC / 2 + off / 2, TYT, T("output channels"), fs=30)
