@@ -187,7 +187,7 @@ def serving_dir() -> Path | None:
     return Path(cwd[-1][1:]) if cwd and cwd[-1].startswith("n") else Path("?")
 
 
-def serve() -> None:
+def serve(days: list[int]) -> None:
     """Serve this checkout on PORT. A server left running from another checkout (the main one, or another
     worktree) would show that checkout's decks, so it is stopped and replaced."""
     here = serving_dir()
@@ -202,8 +202,10 @@ def serve() -> None:
         print(f"serving {ROOT} on http://localhost:{PORT}/ (stop: pkill -f 'http.server {PORT}')")
     else:
         print(f"already serving {ROOT} on http://localhost:{PORT}/")
-    for key in SESSIONS:
-        print(f"  {key}: http://localhost:{PORT}/{(L / f'_dev-{key}.html').relative_to(ROOT)}")
+    for day in days:
+        use_day(day)
+        for key in SESSIONS:
+            print(f"  {key}: http://localhost:{PORT}/{(L / f'_dev-{key}.html').relative_to(ROOT)}")
 
 
 def check(days: list[int]) -> None:
@@ -247,9 +249,10 @@ def main() -> None:
         print(f"[{a.key}] cached at doc revision {a.rev}")
     elif a.cmd == "check":
         check(days)
+    elif a.cmd == "serve":
+        serve(days)
     else:
-        if a.cmd != "serve":
-            figures()
+        figures()
         if a.cmd == "dev" and a.keys:
             days = sorted({TABS[k] for k in a.keys})
         for day in days:
@@ -265,8 +268,6 @@ def main() -> None:
                 dev(a.keys or None)
             elif a.cmd == "full":
                 full(a.force)
-            elif a.cmd == "serve":
-                serve()
 
 
 if __name__ == "__main__":

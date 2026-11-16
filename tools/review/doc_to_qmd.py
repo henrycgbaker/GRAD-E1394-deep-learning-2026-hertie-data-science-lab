@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import re
 from pathlib import Path
 
@@ -469,16 +470,22 @@ PICTURE_MAX = (950, 460)  # px: the widest and tallest a picture is drawn on a s
 STACK_ROOM = 400  # px of a slide's height that pictures stacked under a title and some text can share
 
 
-def picture_size(line: str) -> tuple[float, float]:
-    """(width / height, height in px when drawn alone on a slide) of the picture on a qmd line;
-    (0, 0) when the line is not a picture or its file cannot be read."""
-    m = PIC_RE.match(line)
+@functools.cache
+def size_of(file: str) -> tuple[float, float]:
+    """(width / height, height in px when drawn alone on a slide) of a picture file under the repo;
+    (0, 0) when it cannot be read."""
     try:
-        with Image.open(ROOT / m.group(1).lstrip("./")) as im:
+        with Image.open(ROOT / file.lstrip("./")) as im:
             ratio = im.width / im.height
-    except (AttributeError, OSError):
+    except OSError:
         return 0.0, 0.0
     return ratio, min(PICTURE_MAX[1], PICTURE_MAX[0] / ratio, im.height)
+
+
+def picture_size(line: str) -> tuple[float, float]:
+    """size_of the picture on a qmd line; (0, 0) when the line is not a picture."""
+    m = PIC_RE.match(line)
+    return size_of(m.group(1)) if m else (0.0, 0.0)
 
 
 def blocks(lines: list[str], a: int, b: int) -> list[tuple[int, int]]:
@@ -558,7 +565,7 @@ def inline_answers(lines: list[str]) -> list[str]:
     out = list(lines)
     k = 0
     while k < len(out):
-        m = re.match(r"^::: \{\.fragment fragment-index=(\d+)\}$", out[k])
+        m = FRAG_RE.match(out[k])
         if not m:
             k += 1
             continue
@@ -749,7 +756,7 @@ class Converter:
         if self.region != "body" or self.box_depth or not (self.last_block and self.last_is_pic):
             return False
         a, b = self.last_block
-        heights = [picture_size(ln)[1] for ln in [*self.out[a : b + 1], self.fig_md(file, "")]]
+        heights = [*(picture_size(ln)[1] for ln in self.out[a : b + 1]), size_of(file)[1]]
         return not any(x.strip() for x in self.out[b + 1 :]) and sum(heights) > STACK_ROOM and heights[-1] > 0
 
     def set_picture(self, start: int) -> None:

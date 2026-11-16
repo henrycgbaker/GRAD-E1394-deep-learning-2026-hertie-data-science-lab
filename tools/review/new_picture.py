@@ -10,6 +10,7 @@ makes it) and the map points there. Prints which of the two happened.
 from __future__ import annotations
 
 import csv
+import math
 import re
 import shutil
 import sys
@@ -49,7 +50,10 @@ def main() -> None:
     src = Path(file)
     sig = frames(src)
     gif = src.suffix.lower() == ".gif"
-    cands = [p for p in BUILT.rglob("*") if p.suffix.lower() == (".gif" if gif else ".png")]
+    def same_shape(p: Path) -> bool:  # an aspect-ratio gap alone would exceed MATCH: no need to decode it
+        with Image.open(p) as im:
+            return abs(math.log(im.width / im.height / sig[1])) < MATCH
+    cands = [p for p in BUILT.rglob("*") if p.suffix.lower() == (".gif" if gif else ".png") and same_shape(p)]
     best = min(((distance(sig, frames(p)), p) for p in cands), default=(9.0, None), key=lambda x: x[0])
     if best[1] is not None and best[0] < MATCH:
         target = best[1].relative_to(ROOT)

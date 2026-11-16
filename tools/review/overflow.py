@@ -23,10 +23,10 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 TOLERANCE = 1.02  # a slide may run 2% over before it counts
 DENSE_WORDS = 110  # more words than this on one slide is a wall of text
+SHRUNK = 0.8  # scale-to-fit (_theme/include.html) drew the slide smaller than this: a candidate to split
 
 MEASURE = """(i) => {
   const s = Reveal.getSlides()[i];
-  if (!s) return null;
   const ix = Reveal.getIndices(s), H = Reveal.getConfig().height;
   const steps = Math.max(0, ...[...s.querySelectorAll('.fragment')].map(f => +f.dataset.fragmentIndex || 0)) +
                 (s.querySelector('.fragment') ? 1 : 0);
@@ -43,7 +43,8 @@ MEASURE = """(i) => {
   }
   const title = (s.querySelector('h1, h2') || {}).innerText || '';
   return {i, title: title.replace(/\\s+/g, ' ').trim(), height: Math.round(h), limit: H, clicks: steps, tallest_at_click: at,
-          pictures: s.querySelectorAll('img, video').length, words: s.innerText.trim().split(/\\s+/).length};
+          pictures: s.querySelectorAll('img, video').length, words: s.innerText.trim().split(/\\s+/).length,
+          fit: +(s.dataset.hbFit || 1)};
 }"""
 
 
@@ -79,10 +80,7 @@ def main() -> None:
             page.wait_for_timeout(500)
             slides = []
             for i in range(page.evaluate("Reveal.getSlides().length")):
-                m = page.evaluate(MEASURE, i)
-                if m is None:
-                    continue
-                slides.append(m)
+                slides.append(page.evaluate(MEASURE, i))
                 if a.shots:
                     out = a.shots / name.replace("/", "-")
                     out.mkdir(parents=True, exist_ok=True)
@@ -99,8 +97,10 @@ def main() -> None:
         for s in over:
             print(f"  slide {s['i'] + 1:>3}  {s['height'] / s['limit']:.1f}x  ({s['height']} px, {s['pictures']} pictures, "
                   f"{s['clicks']} clicks)  {s['title'][:70] or '(untitled)'}")
-        for s in slides:  # not failures, but worth a look: a wall of text, or a slide with nothing on it
-            if s["height"] <= s["limit"] * TOLERANCE and s["words"] > DENSE_WORDS:
+        for s in slides:  # not failures, but worth a look: shrunk to fit, a wall of text, or nothing on it
+            if s.get("fit", 1) < SHRUNK:
+                print(f"  slide {s['i'] + 1:>3}  shrunk to {s['fit']:.0%}  {s['title'][:70] or '(untitled)'}")
+            elif s["height"] <= s["limit"] * TOLERANCE and s["words"] > DENSE_WORDS:
                 print(f"  slide {s['i'] + 1:>3}  dense ({s['words']} words)  {s['title'][:70] or '(untitled)'}")
             elif s["words"] <= 1 and not s["pictures"]:
                 print(f"  slide {s['i'] + 1:>3}  empty")

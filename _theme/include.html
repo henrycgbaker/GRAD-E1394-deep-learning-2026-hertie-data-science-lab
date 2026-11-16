@@ -130,7 +130,8 @@ window.addEventListener('DOMContentLoaded', function () {
 <script>
 // Scale to fit: no slide scrolls. A slide whose content, with every click shown, is taller than the slide gets
 // its body (everything under the title) zoomed down as one block, so the title keeps its size and nothing
-// moves between clicks. The zoomed block is widened by the same factor, so lines wrap as they would unscaled.
+// moves between clicks. The block keeps the slide's width (a percentage width is not zoomed), so the
+// scaled text simply gets more room per line.
 window.addEventListener('load', function () {
   if (!window.Reveal) return;
   var PAD = 34;  // room kept free at the bottom for the footer and the breadcrumb
@@ -143,7 +144,14 @@ window.addEventListener('load', function () {
     var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
     var scale = Reveal.getScale() || 1;
     function bottom() { return (box.getBoundingClientRect().bottom - s.getBoundingClientRect().top) / scale; }
-    var h = bottom();
+    if (!s.querySelector('.fragment.replace-in, .fragment.replaced')) {
+      // ordinary clicks only fade content in: it takes its room from the start, so one measurement does
+      frs.forEach(function (f) { f.classList.add('visible'); });
+      var all = bottom();
+      frs.forEach(function (f, k) { f.className = keep[k]; });
+      return all;
+    }
+    var h = bottom();  // before the first click: what a later click replaces is still showing
     steps(s).forEach(function (i) {
       frs.forEach(function (f) { f.classList.toggle('visible', +(f.dataset.fragmentIndex || 0) <= i); });
       h = Math.max(h, bottom());
@@ -166,16 +174,16 @@ window.addEventListener('load', function () {
       });
       s.appendChild(box);
     }
-    box.style.zoom = ''; box.style.width = '';
+    box.style.zoom = '';
     // a slide in a vertical stack hides with its stack: show both while measuring
     var chain = [s, s.parentNode].filter(function (n) { return n && n.tagName === 'SECTION'; });
     var shown = chain.map(function (n) { var d = n.style.display; n.style.display = 'block'; return d; });
-    delete s.dataset.hbFit;
+    delete s.dataset.hbFit;  // read by tools/review/overflow.py: how far the slide was shrunk
     var need = tallest(s, box), top = box.offsetTop;
     var f = 1;
-    for (var round = 0; round < 5 && need > H - PAD && f > 0.3; round++) {  // widening can grow pictures: re-measure
+    for (var round = 0; round < 5 && need > H - PAD && f > 0.3; round++) {  // reflowed text can change height: re-measure
       f = Math.max(0.3, f * (H - PAD - top) / (need - top));
-      box.style.zoom = f; box.style.width = (100 / f) + '%';
+      box.style.zoom = f;
       need = tallest(s, box);
     }
     if (f < 1) s.dataset.hbFit = f.toFixed(2);
@@ -194,7 +202,6 @@ window.addEventListener('load', function () {
     if (window.MathJax && MathJax.startup && MathJax.startup.promise) waits.push(MathJax.startup.promise);
     if (document.fonts) waits.push(document.fonts.ready);
     Promise.all(waits).then(function () { setTimeout(fitAll, 50); });
-    Reveal.on('slidechanged', function (e) { fit(e.currentSlide, Reveal.getConfig().height); });
   }
   Reveal.isReady() ? ready() : Reveal.on('ready', ready);
 });
