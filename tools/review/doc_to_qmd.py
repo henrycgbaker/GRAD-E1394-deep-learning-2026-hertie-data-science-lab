@@ -4,8 +4,9 @@ Usage: doc_to_qmd.py EXPORT.md OUT.qmd --tab s2 --image-map image-map.tsv [--anc
 
 Doc conventions understood:
   #  heading            section divider slide
-  ## heading            slide
-  ---                   slide break (an untitled slide when no heading follows)
+  ## heading            a sequence of slides: its title stays at the top of every slide in it
+  ### heading           (part-way down) the next slide of the sequence, with this as its sub-title
+  ---                   slide break; inside a ## sequence the next slide repeats the sequence title
   <!-- click through --> everything after it, up to the next marker, appears on the next click;
                         between two pictures (or when it says "replace") the new picture replaces
                         the old one; "below" keeps both
@@ -19,7 +20,7 @@ Doc conventions understood:
 Layout rules, for the deck only (the handout keeps the doc's stacked layout; thresholds under
 "layout rules" below):
   pictures straight after one another, too tall to stack   the next replaces the last on a click
-  an h3 part-way down a slide                               starts a continuation slide
+  an h3 part-way down a slide                               starts a continuation slide (same title, h3 beneath)
   one picture that is not wide, plus some text              text beside the picture, in two columns
   a numbered "Contents" list on a section opener (#)        handout only
 An interactive "Explore" slide follows the slides named in WIDGET_SLIDES. A slide break that would
@@ -72,6 +73,7 @@ BOX_OPEN_RE = re.compile(
 IMAGE_RE = re.compile(r"\[image: ((?:[^\[\]]|\[[^\[\]]*\])*)\]")  # the alt text may hold [bracketed] words
 CAPTION_RE = re.compile(r"^(\*?)\[caption:\s*(.*)$", re.I)
 CODE_OR_MATH = r"`[^`]*`|\$[^$]+\$"
+OWN_TITLE = "\x01"  # marks an h3 that stands for a doc slide title (split_at_subheadings makes it the title)
 
 
 def caption_text(m: re.Match) -> str:
@@ -354,7 +356,7 @@ def apply_proposals(lines: list[str], tab: str, warnings: list[str]) -> list[str
     """Titles and labels proposed for the doc but not written into it yet (proposed-hierarchy.tsv), so they can
     be judged on the slides. A row is dropped from the file once the doc carries the change or it is rejected.
       retitle  the part of a line that matches is replaced
-      title    a slide heading is put before the line that matches (an untitled slide gets a title)
+      title    a sub-title (h3) is put before the line that matches (an untitled slide in a sequence gets one)
       cycle    as title, and the slide breaks up to the line matching `until` become click-through replacements
     """
     if not PROPOSALS.exists():
@@ -372,7 +374,8 @@ def apply_proposals(lines: list[str], tab: str, warnings: list[str]) -> list[str
             if row["kind"] == "cycle":
                 end = next((k for k in range(at, len(lines)) if re.search(row["until"], lines[k])), at)
                 lines[at:end] = ["<!-- click through: replace -->" if ln.strip() == "---" else ln for ln in lines[at:end]]
-            lines[at:at] = [f"## {row['new']}", ""]
+            # a title for an untitled slide is its sub-title (the sequence title stays on top); a cycle opens a sequence
+            lines[at:at] = [f"{'##' if row['kind'] == 'cycle' else '###'} {row['new']}", ""]
     return lines
 
 
@@ -515,8 +518,9 @@ def hide_contents(lines: list[str]) -> list[str]:
 
 
 def split_at_subheadings(lines: list[str]) -> list[str]:
-    """An h3 part-way down a slide (on its own or opening a click step) starts a continuation slide
-    titled by it; the clicks after it are renumbered from 1. An h3 straight under the title stays."""
+    """An h3 part-way down a slide (on its own or opening a click step) starts a continuation slide that
+    keeps the slide's title, with the h3 as its sub-title; the clicks after it are renumbered from 1.
+    An h3 straight under the title stays."""
     out = list(lines)
     for a, b, _ in reversed(slides(lines)):
         bl = blocks(lines, a + 1, body_end(lines, a, b))
@@ -530,9 +534,59 @@ def split_at_subheadings(lines: list[str]) -> list[str]:
             stop = next((k for k in range(e, len(out)) if re.match(r"^(#{1,2} |---$)", out[k])), len(out))
             out[head:stop] = [re.sub(r"fragment-index=(\d+)", lambda m: f"fragment-index={int(m.group(1)) - shift}", ln)
                               for ln in out[head:stop]]
-            out[head] = lines[head][1:]
             if frag:
                 del out[e - 1], out[s]
+                head -= 1
+            # the sequence keeps its title at the top; the h3 stays as the sub-title of the continuation
+            if lines[a].startswith("## ") and OWN_TITLE not in out[head]:
+                out[head:head] = [re.sub(r"\s*\{[^}]*\}\s*$", "", lines[a]).rstrip(), ""]
+            else:  # an untitled slide, or a doc "##" reached by a click: the heading is the title
+                out[head] = out[head][1:].replace(OWN_TITLE, "")
+    return out
+
+
+LIST_ITEM_RE = re.compile(r"^(\d+\.|[-*]) (.*)$")
+
+
+def _plain(s: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[*_`]", "", s)).strip().rstrip("?:. ").lower()
+
+
+def inline_answers(lines: list[str]) -> list[str]:
+    """Try-it answers: a list of questions, then a click, then the same list with "→ answer" after each
+    item. On the slide the questions stay put and each answer appears beside its question on that click."""
+    out = list(lines)
+    k = 0
+    while k < len(out):
+        m = re.match(r"^::: \{\.fragment fragment-index=(\d+)\}$", out[k])
+        if not m:
+            k += 1
+            continue
+        end = next((j for j in range(k + 1, len(out)) if out[j] == ":::"), None)
+        body = [ln for ln in out[k + 1 : end or k] if ln.strip()]
+        qs_end = k - 1
+        while qs_end >= 0 and not out[qs_end].strip():
+            qs_end -= 1
+        qs_start = qs_end
+        while qs_start - 1 >= 0 and LIST_ITEM_RE.match(out[qs_start - 1]):
+            qs_start -= 1
+        qs = out[qs_start : qs_end + 1]
+        ok = end and body and len(body) == len(qs) and all(LIST_ITEM_RE.match(q) for q in qs)
+        pairs = []
+        for q, a in zip(qs, body) if ok else []:
+            qm, am = LIST_ITEM_RE.match(q), LIST_ITEM_RE.match(a)
+            if not am or "→" not in am.group(2):
+                break
+            ask, ans = am.group(2).split("→", 1)
+            if _plain(ask) != _plain(qm.group(2)):
+                break
+            ans = re.sub(r"\*+", "", ans).strip()
+            pairs.append(f"{q.rstrip()} [**→ {ans}**]{{.fragment .try-answer fragment-index={m.group(1)}}}")
+        if ok and len(pairs) == len(qs):
+            out[qs_start : end + 1] = pairs
+            k = qs_start + len(pairs)
+        else:
+            k += 1
     return out
 
 
@@ -551,6 +605,11 @@ def picture_beside_text(lines: list[str]) -> list[str]:
             continue  # a table, an embedded widget, or a layout already
         while lines[bl[-1][0]].startswith("::::{.callout"):
             bl.pop()
+        top = a + 1
+        if lines[bl[0][0]].startswith("### ") and bl[0][0] != pics[0]:  # a sub-title stays above the columns
+            top = bl.pop(0)[1]
+        if not bl or pics[0] not in [s for s, _ in bl]:
+            continue
         last = bl[-1][1]
         text = [k for s, e in bl if s != pics[0] for k in (*range(s, e), -1)]
         fence, code, words = False, 0, 0
@@ -565,14 +624,15 @@ def picture_beside_text(lines: list[str]) -> list[str]:
         cols = [(PICTURE_COLUMN, [lines[pics[0]]]), (100 - PICTURE_COLUMN, [lines[k] if k >= 0 else "" for k in text])]
         deck = [x for w, col in (cols[::-1] if bl[-1][0] == pics[0] else cols)
                 for x in (f'::: {{.column width="{w}%"}}', "", *col, "", ":::", "")]
-        out[a + 1 : last] = ["", DECK, "", ":::: {.columns}", "", *deck, "::::", "", ":::", "",
-                             HANDOUT, "", *lines[a + 1 : last], "", ":::", ""]
+        out[top:last] = ["", DECK, "", ":::: {.columns}", "", *deck, "::::", "", ":::", "",
+                         HANDOUT, "", *lines[top:last], "", ":::", ""]
     return out
 
 
 class Converter:
     def __init__(self, images: list[tuple[str, str]], rel: str, anchor: str | None, tab: str = ""):
         self.tab = tab
+        self.title = ""  # the title of the slide sequence we are in (continuation slides repeat it)
         self.images = images
         self.used: set[int] = set()
         self.rel = rel
@@ -795,6 +855,7 @@ class Converter:
                     self.end_slide()
                     anchor = f" {{#{self.anchor}}}" if first_h1 and self.anchor else ""
                     first_h1 = False
+                    self.title = ""
                     self.emit("", f"# {text}{anchor}", "")
                     continue
                 if level == 2:
@@ -802,11 +863,13 @@ class Converter:
                         # a heading straight after a click marker: an h3 (split_at_subheadings then
                         # gives it a continuation slide, which that click moves on to)
                         self.flush_fig()
-                        self.emit("", f"### {text}", "")
+                        self.emit("", f"### {OWN_TITLE}{text}", "")  # a slide title of its own, not a sub-title
+                        self.title = text
                         self.last_click_heading = False
                         continue
                     self.end_slide()
                     self.emit("", f"## {text}", "")
+                    self.title = text
                     continue
                 if level == 3 and re.match(r"^explanation\s*$", text, re.I):
                     self.close_region()
@@ -829,7 +892,11 @@ class Converter:
                     self.out.pop() if self.out[-1] == "" else None
                     self.drop_last_rule()
                     self.end_slide()
-                    self.emit("", f"## {text}", "")
+                    if self.title:  # a sequence keeps its title at the top; the h3 is the sub-title
+                        self.emit("", f"## {self.title}", "", f"### {text}", "")
+                    else:
+                        self.emit("", f"## {text}", "")
+                        self.title = text
                     continue
                 self.flush_fig()
                 self.emit("", "#" * level + " " + text, "")
@@ -838,7 +905,11 @@ class Converter:
 
             if s == "---":
                 self.end_slide()
-                self.emit("", "---", "")
+                nxt = next((ln.strip() for ln in lines[i:] if ln.strip()), "")
+                if self.title and self.region == "body" and not nxt.startswith("#") and nxt != "---":
+                    self.emit("", f"## {self.title}", "")  # a break inside a sequence: same title, next slide
+                else:
+                    self.emit("", "---", "")
                 continue
 
             # click-through marker
@@ -915,6 +986,8 @@ class Converter:
                     self.flush_fig()
                     self.emit(rest)
                 continue
+            if self.pending_fig is not None and re.fullmatch(r"\\?<!--(?!.*cli+ck).*-->", s):
+                continue  # an authoring note between a picture and its caption (invisible) does not end the picture
             if self.pending_fig is not None and s:
                 self.flush_fig()
 
@@ -979,7 +1052,8 @@ class Converter:
         text = re.sub(r"\n---\n\n(#{1,2} )", r"\n\1", text)
         text = re.sub(r"\n::::: \{\.explanation\}\s*\n:::::\n", "\n", text)  # nothing was written under it
         out = self.add_widget_slides(drop_blank_slides(text.split("\n")))
-        out = picture_beside_text(split_at_subheadings(hide_contents(out)))
+        out = picture_beside_text(inline_answers(split_at_subheadings(hide_contents(out))))
+        out = [ln.replace(OWN_TITLE, "") for ln in out]
         self.warnings += dict.fromkeys(lint(out))  # (a slide in columns holds its text twice: deck, handout)
         return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
 

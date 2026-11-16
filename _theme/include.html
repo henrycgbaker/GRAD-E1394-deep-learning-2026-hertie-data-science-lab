@@ -127,3 +127,72 @@ window.addEventListener('DOMContentLoaded', function () {
   });
 });
 </script>
+<script>
+// Scale to fit: no slide scrolls. A slide whose content, with every click shown, is taller than the slide gets
+// its body (everything under the title) zoomed down as one block, so the title keeps its size and nothing
+// moves between clicks. The zoomed block is widened by the same factor, so lines wrap as they would unscaled.
+window.addEventListener('load', function () {
+  if (!window.Reveal) return;
+  var PAD = 34;  // room kept free at the bottom for the footer and the breadcrumb
+  function steps(s) {
+    var idx = {};
+    s.querySelectorAll('.fragment').forEach(function (f) { idx[f.dataset.fragmentIndex || 0] = 1; });
+    return Object.keys(idx).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function tallest(s, box) {  // the bottom of the content, unscaled, over every click step
+    var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
+    var scale = Reveal.getScale() || 1;
+    function bottom() { return (box.getBoundingClientRect().bottom - s.getBoundingClientRect().top) / scale; }
+    var h = bottom();
+    steps(s).forEach(function (i) {
+      frs.forEach(function (f) { f.classList.toggle('visible', +(f.dataset.fragmentIndex || 0) <= i); });
+      h = Math.max(h, bottom());
+    });
+    frs.forEach(function (f, k) { f.className = keep[k]; });
+    return h;
+  }
+  function fit(s, H) {
+    if (s.classList.contains('stack') || s.id === 'title-slide') return;
+    var box = s.querySelector(':scope > .hb-fit');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'hb-fit';
+      Array.prototype.slice.call(s.childNodes).forEach(function (n) {
+        if (n.nodeType === 1 && (/^H[12]$/.test(n.tagName) || n.matches('aside.notes, .hb-agenda'))) return;
+        box.appendChild(n);
+      });
+      s.appendChild(box);
+    }
+    box.style.zoom = ''; box.style.width = '';
+    // a slide in a vertical stack hides with its stack: show both while measuring
+    var chain = [s, s.parentNode].filter(function (n) { return n && n.tagName === 'SECTION'; });
+    var shown = chain.map(function (n) { var d = n.style.display; n.style.display = 'block'; return d; });
+    delete s.dataset.hbFit;
+    var need = tallest(s, box), top = box.offsetTop;
+    var f = 1;
+    for (var round = 0; round < 5 && need > H - PAD && f > 0.3; round++) {  // widening can grow pictures: re-measure
+      f = Math.max(0.3, f * (H - PAD - top) / (need - top));
+      box.style.zoom = f; box.style.width = (100 / f) + '%';
+      need = tallest(s, box);
+    }
+    if (f < 1) s.dataset.hbFit = f.toFixed(2);
+    chain.forEach(function (n, k) { n.style.display = shown[k]; });
+  }
+  function fitAll() {
+    var H = Reveal.getConfig().height;
+    Reveal.getSlides().forEach(function (s) { fit(s, H); });
+    Reveal.layout();
+  }
+  function ready() {
+    // load every picture first: their heights decide the fit
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('.reveal .slides img[data-src]'));
+    imgs.forEach(function (i) { i.src = i.getAttribute('data-src'); i.removeAttribute('data-src'); });
+    var waits = imgs.map(function (i) { return i.complete ? 0 : new Promise(function (r) { i.onload = i.onerror = r; }); });
+    if (window.MathJax && MathJax.startup && MathJax.startup.promise) waits.push(MathJax.startup.promise);
+    if (document.fonts) waits.push(document.fonts.ready);
+    Promise.all(waits).then(function () { setTimeout(fitAll, 50); });
+    Reveal.on('slidechanged', function (e) { fit(e.currentSlide, Reveal.getConfig().height); });
+  }
+  Reveal.isReady() ? ready() : Reveal.on('ready', ready);
+});
+</script>
