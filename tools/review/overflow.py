@@ -2,7 +2,7 @@
 
     uv run --with playwright python tools/review/overflow.py [DECK.html ...] [--shots DIR] [--json FILE]
 
-Without decks: the Day 1 dev decks (lectures/01_day-1-foundations/_dev-s*.html) and every
+Without decks: the dev decks (lectures/*/_dev-s*.html) and every
 _site/lectures/*/slides.html that exists. Drives the installed Google Chrome (as tools/render_pdfs.sh
 does). Each slide is measured at every click step (so each stage of a build counts) and its tallest
 state is compared with the slide height. Slides that fit but carry a wall of text, and empty slides,
@@ -48,7 +48,7 @@ MEASURE = """(i) => {
 
 
 def default_decks() -> list[Path]:
-    return [*sorted((ROOT / "lectures" / "01_day-1-foundations").glob("_dev-s*.html")),
+    return [*sorted((ROOT / "lectures").glob("*/_dev-s*.html")),
             *sorted((ROOT / "_site" / "lectures").glob("*/slides.html"))]
 
 
@@ -60,7 +60,7 @@ def main() -> None:
     a = ap.parse_args()
     decks = a.decks or default_decks()
     if not decks:
-        sys.exit("no rendered deck found: run `tools/review/day1.py dev` first")
+        sys.exit("no rendered deck found: run `tools/review/deck.py dev` first")
 
     report: dict[str, list[dict]] = {}
     with sync_playwright() as p:

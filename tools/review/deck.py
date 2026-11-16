@@ -1,22 +1,25 @@
-"""Day 1 deck from the SSOT doc: convert, build figures, render. Every step skips what is up to date.
+"""The decks from the SSOT docs: convert, build figures, render. Every step skips what is up to date.
 
-    day1.py sync           convert the cached tab exports, build changed figures, re-render the dev
+    deck.py sync           convert the cached tab exports, build changed figures, re-render the dev
                            deck of every session that changed (seconds; the browser reloads itself)
-    day1.py sync --full    the same, then the full self-contained deck + handout (skipped if unchanged)
-    day1.py dev [s2 ..]    re-render dev decks: the named sessions, else those that changed
-    day1.py full [--force] full deck + handout into _site/, skipped when nothing it uses changed
-    day1.py serve          serve the dev decks with live reload on http://localhost:8766/
-    day1.py check          overflow check of the dev decks: every slide that runs past the bottom
-    day1.py status         the doc revision each cached tab export was taken at
-    day1.py record s2 REV FILE   store a fresh export of tab s2 (taken at doc revision REV) in the cache
+    deck.py sync --full    the same, then the full self-contained deck + handout (skipped if unchanged)
+    deck.py dev [s2 ..]    re-render dev decks: the named sessions, else those that changed
+    deck.py full [--force] full deck + handout into _site/, skipped when nothing it uses changed
+    deck.py serve          serve the dev decks with live reload on http://localhost:8766/
+    deck.py check          overflow check of the dev decks: every slide that runs past the bottom
+    deck.py status         the doc revision each cached tab export was taken at
+    deck.py record s2 REV FILE   store a fresh export of tab s2 (taken at doc revision REV) in the cache
 
-The doc itself is only reachable through Claude's docs tools, so fetching changed tabs is Claude's
-part (the sync-day1 skill): it compares each tab's current revision with `status`, exports only the
+Every command covers all days; `--day N` before the command limits it to one (deck.py --day 2 sync).
+The days, their doc tabs and the .qmd each tab becomes are listed in DAYS below.
+
+The docs are only reachable through Claude's docs tools, so fetching changed tabs is Claude's part
+(the sync-deck skill): it compares each tab's current revision with `status`, exports only the
 tabs that moved, `record`s them, then runs `sync`.
 
-Dev decks (lectures/01_day-1-foundations/_dev-sN.html, git-ignored) are one session each, link their
-pictures instead of embedding them and skip Jupyter (no slide executes code): about 9 s per session
-against about 65 s for the full deck and handout.
+Dev decks (lectures/<day>/_dev-<tab>.html, git-ignored) are one session each, link their pictures
+instead of embedding them and skip Jupyter (no slide executes code): about 9 s per session against
+about 65 s for a full deck and handout.
 """
 from __future__ import annotations
 
@@ -34,20 +37,38 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-L = ROOT / "lectures" / "01_day-1-foundations"
 CACHE = ROOT / "tools" / "review" / ".doc-cache"
 STATE = CACHE / "state.json"
-STAMPS = L / ".dev-stamps.json"
-RELOAD = L / "_dev-reload.json"
 PORT = 8766
 PY = sys.executable
-SESSIONS = {  # tab key: (qmd file, anchor, convert flags)
-    "s0": ("00_intro-and-outline.qmd", "sec-00", ["--drop-title"]),
-    "s1": ("01_what-is-deep-learning.qmd", "sec-01", []),
-    "s2": ("02_engine-inference.qmd", "sec-02", []),
-    "s3": ("03_engine-training.qmd", "sec-03", []),
-    "s4": ("04_spatial-data-cnns.qmd", "sec-04", []),
+DAYS = {  # day: (lecture folder, {tab key: (qmd file, anchor, convert flags)})
+    1: ("01_day-1-foundations", {
+        "s0": ("00_intro-and-outline.qmd", "sec-00", ["--drop-title"]),
+        "s1": ("01_what-is-deep-learning.qmd", "sec-01", []),
+        "s2": ("02_engine-inference.qmd", "sec-02", []),
+        "s3": ("03_engine-training.qmd", "sec-03", []),
+        "s4": ("04_spatial-data-cnns.qmd", "sec-04", []),
+    }),
+    2: ("02_day-2-sequences-to-practice", {  # the Day 2 doc's tabs, in tab order
+        "s5": ("06_sequences-to-attention.qmd", "sec-06", []),
+        "s6": ("07_transformers.qmd", "sec-07", []),
+        "s6a": ("07a_transformers-practically.qmd", "sec-07a", []),
+        "s6b": ("08_llms-in-practice.qmd", "sec-08", []),
+        "s6c": ("08a_vision-transformers.qmd", "sec-08a", []),
+        "s7": ("09_dl-for-your-thesis.qmd", "sec-09", []),
+    }),
 }
+
+
+TABS = {key: day for day, (_, sessions) in DAYS.items() for key in sessions}
+
+
+def use_day(day: int) -> None:
+    global L, SESSIONS, STAMPS, RELOAD
+    L, SESSIONS = ROOT / "lectures" / DAYS[day][0], DAYS[day][1]
+    STAMPS, RELOAD = L / ".dev-stamps.json", L / "_dev-reload.json"
+
+
 THEME = sorted((ROOT / "_theme").glob("*"))
 
 
@@ -171,29 +192,35 @@ def serve() -> None:
         print(f"  {key}: http://localhost:{PORT}/{(L / f'_dev-{key}.html').relative_to(ROOT)}")
 
 
-def check() -> None:
+def check(days: list[int]) -> None:
     """Slides that run past the bottom of the frame (tools/review/overflow.py; needs uv and Google Chrome)."""
-    decks = [str(L / f"_dev-{key}.html") for key in SESSIONS if (L / f"_dev-{key}.html").exists()]
+    decks = []
+    for day in days:
+        use_day(day)
+        dev(None)
+        decks += [str(L / f"_dev-{key}.html") for key in SESSIONS if (L / f"_dev-{key}.html").exists()]
     sys.exit(sh(["uv", "run", "-q", "--with", "playwright", "python", "tools/review/overflow.py", *decks]).returncode)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--day", type=int, choices=DAYS, help="one day only (default: every day)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sync")
     s.add_argument("--full", action="store_true")
     d = sub.add_parser("dev")
-    d.add_argument("keys", nargs="*")
+    d.add_argument("keys", nargs="*", choices=[*TABS, []])
     f = sub.add_parser("full")
     f.add_argument("--force", action="store_true")
     sub.add_parser("serve")
     sub.add_parser("status")
     sub.add_parser("check")
     r = sub.add_parser("record")
-    r.add_argument("key", choices=SESSIONS)
+    r.add_argument("key", choices=TABS)
     r.add_argument("rev", type=int)
     r.add_argument("file", type=Path)
     a = ap.parse_args()
+    days = [a.day] if a.day else list(DAYS)
 
     if a.cmd == "status":
         print(json.dumps(load(STATE), indent=1))
@@ -204,25 +231,28 @@ def main() -> None:
         state[a.key] = a.rev
         STATE.write_text(json.dumps(state, indent=1))
         print(f"[{a.key}] cached at doc revision {a.rev}")
-    elif a.cmd == "sync":
-        changed = convert()
-        figures()
-        dev(None)
-        if a.full:
-            full()
-        elif not changed:
-            print("no session changed")
-    elif a.cmd == "dev":
-        figures()
-        dev(a.keys or None)
-    elif a.cmd == "full":
-        figures()
-        full(a.force)
-    elif a.cmd == "serve":
-        serve()
     elif a.cmd == "check":
-        dev(None)
-        check()
+        check(days)
+    else:
+        if a.cmd != "serve":
+            figures()
+        if a.cmd == "dev" and a.keys:
+            days = sorted({TABS[k] for k in a.keys})
+        for day in days:
+            use_day(day)
+            if a.cmd == "sync":
+                changed = convert()
+                dev(None)
+                if a.full:
+                    full()
+                elif not changed:
+                    print(f"day {day}: no session changed")
+            elif a.cmd == "dev":
+                dev(a.keys or None)
+            elif a.cmd == "full":
+                full(a.force)
+            elif a.cmd == "serve":
+                serve()
 
 
 if __name__ == "__main__":

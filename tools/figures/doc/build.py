@@ -1,4 +1,4 @@
-"""Build every figure the Day 1 deck takes from the SSOT doc's figure scripts.
+"""Build every figure the decks take from the SSOT doc's figure scripts.
 
 Runs each script in this folder (top level first, then figs/, then the series GIFs), then copies
 every PNG/GIF they wrote into assets/figures/doc/ under the same relative path. Both the script

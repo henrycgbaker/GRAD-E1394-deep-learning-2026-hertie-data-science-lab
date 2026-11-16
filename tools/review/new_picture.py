@@ -3,8 +3,8 @@
     new_picture.py TAB BLOB ASSET FILE "ALT TEXT"
 
 FILE is the picture as downloaded from the doc. If it matches a figure the scripts build (same look
-at thumbnail size, frame by frame for GIFs), the map points at that build output and nothing is
-committed. Otherwise FILE is copied to assets/figures/d1-<tab>-<slug>.<ext> (committed: no script
+at 256 x 256, frame by frame for GIFs), the map points at that build output and nothing is
+committed. Otherwise FILE is copied to assets/figures/d<day>-<tab>-<slug>.<ext> (committed: no script
 makes it) and the map points there. Prints which of the two happened.
 """
 from __future__ import annotations
@@ -18,10 +18,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from deck import TABS
+
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "tools" / "review" / "doc-image-map.tsv"
 BUILT = ROOT / "assets" / "figures" / "doc"
-MATCH = 0.05  # mean absolute grey-level difference at 64 x 64, plus an aspect-ratio penalty
+MATCH = 0.003  # mean absolute grey-level difference at 256 x 256, plus an aspect-ratio penalty: a new
+               # version of a figure (changed numbers, a moved label) must not pass for the old one
 
 
 def frames(p: Path, k: int = 6) -> tuple[int, float, list[np.ndarray]]:
@@ -30,7 +33,7 @@ def frames(p: Path, k: int = 6) -> tuple[int, float, list[np.ndarray]]:
     out = []
     for i in sorted(set(np.linspace(0, n - 1, min(k, n)).astype(int))):
         im.seek(i)
-        out.append(np.asarray(im.convert("L").resize((64, 64)), dtype=float) / 255)
+        out.append(np.asarray(im.convert("L").resize((256, 256)), dtype=float) / 255)
     return n, im.size[0] / im.size[1], out
 
 
@@ -53,10 +56,11 @@ def main() -> None:
         how = f"matches build output {target} (distance {best[0]:.3f}): nothing to commit"
     else:
         slug = "-".join(re.findall(r"[a-z0-9]+", alt.lower())[:6]) or "picture"
-        target = Path("assets/figures") / f"d1-{tab}-{slug}{src.suffix.lower()}"
+        stem = f"d{TABS[tab]}-{tab}-{slug}"
+        target = Path("assets/figures") / f"{stem}{src.suffix.lower()}"
         k = 2
         while (ROOT / target).exists():
-            target = target.with_name(f"d1-{tab}-{slug}-{k}{src.suffix.lower()}")
+            target = target.with_name(f"{stem}-{k}{src.suffix.lower()}")
             k += 1
         shutil.copyfile(src, ROOT / target)
         how = f"no script makes it: copied to {target} (commit it)"
