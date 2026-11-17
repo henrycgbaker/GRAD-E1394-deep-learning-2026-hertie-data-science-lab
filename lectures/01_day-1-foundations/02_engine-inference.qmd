@@ -1,8 +1,12 @@
-# S2 · The engine I: inference {#sec-02}
+# S2 · The Engine I: Inference {#sec-02}
 
 ## Location on the map
 
-Day 1: S1 What is deep learning · **S2 The engine I** · S3 The engine II · S4 Spatial data: CNNs · Day 2: Sequences & recurrence → Attention → The transformer
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is deep learning]{.hb-badge} [S2 The engine I]{.hb-badge .hb-here} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+
+[Day 2]{.hb-day} [S5 Sequences & recurrence]{.hb-badge} → [S6 Attention]{.hb-badge} → [Transformer blocks]{.hb-badge} → [S7 LLMs]{.hb-badge}
+:::
 
 ![](../../assets/figures/doc/figs/s1-map-mlp.png){fig-alt="Map with the MLP column in colour (middle column renamed 'spatial data & images')"}
 
@@ -10,15 +14,13 @@ Day 1: S1 What is deep learning · **S2 The engine I** · S3 The engine II · S4
 
 By the end of this session you can:
 
-- Explain what one neuron computes (weighted sum, bias, activation), and read it as a linear classifier or as logistic regression
-- Explain why networks need non-linear activations; choose the output layer for the task
-- Read each layer as a new representation of the input, and tell the body (feature extractor) from the head (predictor)
-- Trace a forward pass through an MLP: as a network diagram; as equations; as matrix algebra; in code.
-- Build an MLP using PyTorch's `nn.Sequential`
+- **Explain what one neuron computes** (weighted sum, bias, activation), and read it as a linear classifier or as logistic regression
+- **Choose the output layer for the task**, and explain why networks need non-linear activations
+- **Tell the body (feature extractor) from the head (predictor)**, and read each layer as a new representation of the input
+- **Trace a forward pass through an MLP**: as a network diagram; as equations; as matrix algebra; in code.
+- **Build an MLP in PyTorch:** using `nn.Sequential`
 
 ## Learning objectives
-
-### Notation
 
 ::::{.callout-note title="NB"}
 
@@ -37,33 +39,42 @@ By the end of this session you can:
 
 ## Contents
 
-1. **A · The forward pass**
-   - The Multi-Layer Perceptron and its workhorse, the neuron
-   - Which squish? Sigmoid and ReLU
-   - A neuron is a regression, a linear classifier, and a new feature
-   - From neurons to a layer, from a layer to a network; the output layer
-   - The full forward pass; back to depth
-2. **B · What depth builds: complexity of learned representations**
-   - Every layer is a latent representation
-   - Stack them: a hierarchy of representations (features of features)
-   - Big body, small head
-3. **C · Non-linearity: why the stack doesn't collapse**
-   - Without the squash: collapse
-   - With the squash: a new column, not a copy
-   - What the bend buys: solving XOR
-4. **D · Neural nets as matrix multiplication**
-   - Networks and their shapes
-   - One observation, one unit; one observation, all units; a batch, all units
-   - A batch moving through the network; the final picture
-   - Counting parameters
-   - Recap
+- **A · The forward pass**
+  - The Multi-Layer Perceptron and its workhorse, the neuron
+  - Which squish? Sigmoid and ReLU
+  - A neuron is a regression, a linear classifier, and a new feature
+  - From neurons to a layer, from a layer to a network; the output layer
+  - The full forward pass; back to depth
+- **B · What depth builds: complexity of learned representations**
+  - Every layer is a latent representation
+  - Stack them: a hierarchy of representations (features of features)
+  - Big body, small head
+- **C · Non-linearity: why the stack doesn't collapse**
+  - Without the squash: collapse
+  - With the squash: a new column, not a copy
+  - What the bend buys: solving XOR
+- **D · Neural nets as matrix multiplication**
+  - Networks and their shapes
+  - One observation, one unit; one observation, all units; a batch, all units
+  - A batch moving through the network; the final picture
+  - Counting parameters
+  - Recap
 
-# A · The forward pass
+# A · The Forward Pass
 
 ***What does a network compute when it turns an input into a prediction?***
 
+::: {.fragment .hb-li fragment-index=1}
+
 - How does data move through the network?
-- How do neurons become layers become networks?
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- How do neurons become layers, layers become networks?
+
+:::
 
 ::: {.content-hidden when-format="revealjs"}
 
@@ -85,133 +96,16 @@ By the end of this session you can:
 
 ## DL's humble workhorse: the Multi-Layer Perceptron (MLP)
 
-::: {.content-visible when-format="revealjs"}
-
-::: {.fragment .fade-out .replaced fragment-index=1}
-
-![A Fully Connected Neural Net; worth understanding properly, you will find it inside *every* fancier architecture.](../../assets/figures/doc/s1-net-single-hidden-simple.png){fig-alt="A network with d inputs, H hidden units and one output, coloured by layer (simple)"}
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced fragment-index=2}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-01.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-01.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced fragment-index=3}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-02.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-02.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced fragment-index=4}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-03.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-03.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-::: {.fragment .fade-out .replaced fragment-index=5}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-04.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-04.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=5}
-
-::: {.fragment .fade-out .replaced fragment-index=6}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-05.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-05.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=6}
-
-::: {.fragment .fade-out .replaced fragment-index=7}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-06.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-06.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=7}
-
-::: {.fragment .fade-out .replaced fragment-index=8}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-07.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-07.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=8}
-
-::: {.fragment .fade-out .replaced fragment-index=9}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-08.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-08.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=9}
-
-::: {.fragment .fade-out .replaced fragment-index=10}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-09.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-09.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=10}
-
-::: {.fragment .fade-out .replaced fragment-index=11}
-
-![](../../assets/figures/doc/s1-net-build-simple-frames/step-10.png){fig-alt="assets/figures/doc/s1-net-build-simple-frames/step-10.png"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=11}
-
-![](../../assets/figures/doc/s1-net-single-hidden.png){fig-alt="A network with d inputs, H hidden units and one output, coloured by layer (simple)"}
-
-:::
-
-::::
-
-::: {.content-hidden when-format="revealjs"}
-
-![A Fully Connected Neural Net; worth understanding properly, you will find it inside *every* fancier architecture.](../../assets/figures/doc/s1-net-single-hidden-simple.png){fig-alt="A network with d inputs, H hidden units and one output, coloured by layer (simple)"}
-
+::: {.hb-gifpause}
 ![](../../assets/figures/doc/s1-net-build-simple.gif){fig-alt="Building the network step by step (simple)"}
+![](../../assets/figures/doc/s1-net-build-simple-frames/step-10.png){.hb-still .hb-nofit fig-alt="The finished network: d inputs, H hidden units and one output"}
+:::
 
-::::
+[A Fully Connected Neural Net; worth understanding properly, you will find it inside *every* fancier architecture.]{.hb-caption}
 
-::::{.callout-note title="Vocabulary"}
+::::{.callout-note title="Vocab"}
 
-All the same thing: MLP; Feed Forward Neural Net (FFNN);  a stack of fully connected layers, dense or linear layers (PyTorch nn.Linear); you may also see `fc` as just a common variable name; inside a transformer the same thing is the feed-forward block (FFN)
+These are all the same thing: **MLP**; **FFNN** (Feed Forward Neural Net); a stack of **fully connected** layers, **dense** or **linear** layers (PyTorch `nn.Linear`); you may also see `fc` as just a common variable name; inside a transformer the same thing is the **feed-forward block (FFN)**
 
 ::::
 
@@ -261,15 +155,19 @@ The figure is the smallest network that has everything: an input layer, one hidd
 
 :::::
 
-## The workhorse's workhorse: a neuron
+## The workhorse's workhorse: a neuron/hidden unit
 
 The smallest part of a NN: one **hidden unit**
 
 ![](../../assets/figures/doc/s1-neuron-simple-v2.png){fig-alt="One artificial neuron (simple), with z labelled pre-activation and h labelled activation (v2)"}
 
+::: {.fragment fragment-index=1}
+
 **A neuron as linear classifier:** receives $d+1$ numbers → combines them → outputs one number
 
-::: {.fragment fragment-index=1}
+:::
+
+::: {.fragment fragment-index=2}
 
 **As an algorithm:**
 
@@ -279,7 +177,7 @@ The smallest part of a NN: one **hidden unit**
 
 :::
 
-::: {.fragment fragment-index=2}
+## The workhorse's workhorse: a neuron/hidden unit
 
 ```python
 z = x @ w + b            # weighted sum
@@ -306,7 +204,6 @@ h = torch.sigmoid(z)
 neuron = nn.Sequential(nn.Linear(d, 1), nn.Sigmoid())
 ```
 
-:::
 
 ::::: {.explanation}
 
@@ -703,7 +600,7 @@ $d = 3$ inputs → a plane
 
 **Intuition:**
 
-- Each hidden unit asks the input: <em>which side of my boundary are you on, and how strongly?</em> Its activation is the answer. The exact interpretation of the activation depends on the selected function for $g$ (see later slides).
+- Each hidden unit asks the input: *which side of my boundary are you on, and how strongly?* Its activation is the answer. The exact interpretation of the activation depends on the selected function for $g$ (see later slides).
   - <strong>For a sigmoid:</strong> a <em>degree of membership</em> or <em>confidence-like score - i.e.</em> how strongly the input matches the neuron's learned feature (a score between 0 and 1).
   - **For a ReLU:** *whether the neuron activates* (0 = off; positive = on, with magnitude indicating strength).
 - Re: voter data example: this is an idealised example. Nobody engineers a unit for which question to ask: training picks each boundary, and real units rarely match one nameable concept. First-layer units draw their boundaries in input space (the raw features); deeper units draw them in latent space, the representation built by the layer before.
@@ -1091,7 +988,7 @@ y_hat = model(x)
 
 We've seen *how* information flows through a network, but we haven't done justice to the work done by the *body* - and what depth makes possible, that a single layer cannot.
 
-# B · What depth builds: complexity of learned representations
+# B · What Depth Builds: Complexity of Learned Representations
 
 Neurons detect, layers transform... but, detect & transform what? Learned (latent) representations.
 
@@ -1319,8 +1216,6 @@ y_hat = head(body(x))                                    # (n, 4)
 
 One body, many heads: the body has learned the representation; on top of it, each head is a simple linear model.
 
-<!-- no script figure -->
-
 |  | **Body** | **Head** |
 | --- | --- | --- |
 | **Produces** | a representation | a decision |
@@ -1364,7 +1259,7 @@ Transfer learning, fine-tuning, embeddings and pre-training all repurpose a body
 
 All of this rests on one quiet ingredient, the activations' non-linearity between layers.
 
-# C · Non-linearity: why the stack doesn't collapse
+# C · Non-Linearity: Why the Stack Doesn't Collapse
 
 Take the squash away and a deep network collapses into a single linear regression. Put it back and every layer can add something the layer before could not.
 
@@ -1437,7 +1332,7 @@ torch.allclose(two(x), x @ W + b)                       # True: it was one linea
 
 Non-linearity is the license to stack layers.
 
-<em>LLMs are stacked regressions, with a squash in between.]</em>
+LLMs are stacked regressions, with a squash in between.
 
 ::::
 
@@ -1583,7 +1478,7 @@ One hidden layer (with a non-linear activation), made wide enough, can approxima
 
 <em>But that says nothing about</em>
 
-1. <em>Learning that function</em>
+1. Learning that function
 2. How many units it takes
 3. How generalisable that model would be.
 
@@ -1714,7 +1609,7 @@ Go deeper 4 made the efficiency argument with the tent function. These results m
 
 :::::
 
-# D · Neural nets as matrix multiplication
+# D · Neural Nets as Matrix Multiplication
 
 Nothing new. Everything so far, rewritten as matrix products.
 

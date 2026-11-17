@@ -174,19 +174,49 @@ window.addEventListener('load', function () {
       });
       s.appendChild(box);
     }
-    box.style.zoom = '';
+    box.style.minHeight = ''; box.style.paddingTop = ''; box.classList.remove('hb-spread');
     // a slide in a vertical stack hides with its stack: show both while measuring
     var chain = [s, s.parentNode].filter(function (n) { return n && n.tagName === 'SECTION'; });
     var shown = chain.map(function (n) { var d = n.style.display; n.style.display = 'block'; return d; });
     delete s.dataset.hbFit;  // read by tools/review/overflow.py: how far the slide was shrunk
     var need = tallest(s, box), top = box.offsetTop;
-    var f = 1;
-    for (var round = 0; round < 5 && need > H - PAD && f > 0.3; round++) {  // reflowed text can change height: re-measure
-      f = Math.max(0.3, f * (H - PAD - top) / (need - top));
-      box.style.zoom = f;
-      need = tallest(s, box);
+    // text never scales; pictures grow into spare room, or shrink so the slide fits (up to their column's width)
+    var imgs = Array.prototype.slice.call(box.querySelectorAll('img:not(.hb-nofit)'));
+    if (imgs.length && Math.abs(need - (H - PAD)) > 20) {  // pictures (never text) grow into spare room or shrink to make it fit
+      // each picture's width as shown, measured with every click step on and off (a replaced picture hides)
+      var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
+      var w0 = imgs.map(function () { return 0; }), sc = Reveal.getScale() || 1;
+      var states = [function () { return true; }, function () { return false; }].concat(steps(s).map(function (n) {
+        return function (f) { return +(f.dataset.fragmentIndex || 0) <= n; };  // each click step: replaced pictures show at theirs
+      }));
+      states.forEach(function (on) {
+        frs.forEach(function (f) { f.classList.toggle('visible', on(f)); });
+        imgs.forEach(function (i, k) { w0[k] = Math.max(w0[k], i.getBoundingClientRect().width / sc); });
+      });
+      frs.forEach(function (f, k) { f.className = keep[k]; });
+      imgs = imgs.filter(function (i, k) { return w0[k] > 0; }); w0 = w0.filter(function (w) { return w > 0; });
+      var set = function (g) { imgs.forEach(function (i, k) { i.style.width = (w0[k] * g) + 'px'; i.style.maxWidth = '100%'; i.style.height = 'auto'; }); };
+      var lo = need > H - PAD ? 0.3 : 1, hi = need > H - PAD ? 1 : 3;
+      if (need > H - PAD) {  // overflowing: if shrinking the pictures barely helps, the text is the problem, so leave them
+        set(0.3); var t03 = tallest(s, box);
+        if (t03 > H - PAD) { if (need - t03 < 40) lo = hi = 1; else hi = lo; }
+      }
+      for (var k = 0; k < 8 && lo < hi; k++) {
+        var g = (lo + hi) / 2;
+        set(g);
+        if (tallest(s, box) <= H - PAD) lo = g; else hi = g;
+      }
+      set(lo);
     }
-    if (f < 1) s.dataset.hbFit = f.toFixed(2);
+    // a slide with gaps ("line break - evenly space" in the doc) spreads its blocks over the whole height
+    var gaps = box.querySelectorAll('.hb-gap');
+    if (gaps.length) {
+      box.classList.add('hb-spread');
+      box.style.minHeight = (H - PAD - box.offsetTop) + 'px';
+      gaps.forEach(function (g) {  // a gap inside a click step: the step stretches too, so its gap can
+        for (var n = g.parentNode; n && n !== box; n = n.parentNode) n.classList.add('hb-spread-inner');
+      });
+    }
     chain.forEach(function (n, k) { n.style.display = shown[k]; });
   }
   function fitAll() {
@@ -204,5 +234,19 @@ window.addEventListener('load', function () {
     Promise.all(waits).then(function () { setTimeout(fitAll, 50); });
   }
   Reveal.isReady() ? ready() : Reveal.on('ready', ready);
+  // .hb-gifpause: the animation plays when its slide opens; a click shows the finished frame, another restarts it
+  function restart(box) {
+    var g = box.querySelector('img:not(.hb-still)'), s = g.getAttribute('src');
+    box.classList.remove('hb-paused'); g.setAttribute('src', ''); g.setAttribute('src', s);
+  }
+  document.addEventListener('click', function (e) {
+    var box = e.target.closest && e.target.closest('.hb-gifpause');
+    if (!box) return;
+    e.stopPropagation();
+    if (box.classList.contains('hb-paused')) restart(box); else box.classList.add('hb-paused');
+  }, true);
+  Reveal.on('slidechanged', function (ev) {
+    ev.currentSlide.querySelectorAll('.hb-gifpause').forEach(restart);
+  });
 });
 </script>
