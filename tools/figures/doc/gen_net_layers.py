@@ -308,7 +308,7 @@ def build(full=True):
         paths.append(f"{fdir}/{stem}.png")
     frames = [Image.open(p).convert("RGB") for p in paths]
     pal = [f.convert("P", palette=Image.ADAPTIVE, colors=96) for f in frames]
-    dur = [1400] * (len(pal) - 1) + [3000]
+    dur = [500] + [1400] * (len(pal) - 2) + [3000]  # the opening frame (inputs only) is short
     pal[0].save(f"{OUT}/s1-net-build{SUF[full]}.gif", save_all=True, append_images=pal[1:], duration=dur, loop=0)
 
 

@@ -1,25 +1,27 @@
-"""The decks from the SSOT docs: convert, build figures, render. Every step skips what is up to date.
+"""The decks: the .qmd files are the baseline and own the slides; the SSOT docs own the words.
 
-    deck.py sync           convert the cached tab exports, build changed figures, re-render the dev
-                           deck of every session that changed (seconds; the browser reloads itself)
-    deck.py sync --full    the same, then the full self-contained deck + handout (skipped if unchanged)
+Claude carries each doc change into the .qmd by hand, slide by slide (the sync-deck skill): the
+cached export of a tab is the version last carried over, so the diff against a fresh export is
+exactly what the author changed. Nothing here rewrites a .qmd.
+
+    deck.py diff s1 NEW.md    what changed in tab s1 since the last sync, slide by slide
+    deck.py record s1 REV NEW.md   after carrying it over: NEW.md becomes the tab's synced version
+    deck.py draft s1 [NEW.md] the converter's draft .qmd of a tab (cache/<tab>.draft.qmd): a starting
+                              point for new slides (pictures resolved, maths fixed), never copied whole
+    deck.py sync           build changed figures, re-render the dev deck of every session whose .qmd
+                           changed (seconds; the browser reloads itself); --full adds deck + handout
     deck.py dev [s2 ..]    re-render dev decks: the named sessions, else those that changed
     deck.py full [--force] full deck + handout into _site/, skipped when nothing it uses changed
     deck.py serve          serve the dev decks with live reload on http://localhost:8766/
     deck.py check          overflow check of the dev decks: every slide that runs past the bottom
-    deck.py status         the doc revision each cached tab export was taken at
-    deck.py record s2 REV FILE   store a fresh export of tab s2 (taken at doc revision REV) in the cache
+    deck.py status         the doc revision each tab was last synced at
 
 Every command covers all days; `--day N` before the command limits it to one (deck.py --day 2 sync).
-The days, their doc tabs and the .qmd each tab becomes are listed in DAYS below.
-
-The docs are only reachable through Claude's docs tools, so fetching changed tabs is Claude's part
-(the sync-deck skill): it compares each tab's current revision with `status`, exports only the
-tabs that moved, `record`s them, then runs `sync`.
+The days, their doc tabs and the .qmd each tab is carried into are listed in DAYS below.
 
 Dev decks (lectures/<day>/_dev-<tab>.html, git-ignored) are one session each, link their pictures
-instead of embedding them and skip Jupyter (no slide executes code): about 9 s per session against
-about 65 s for a full deck and handout.
+instead of embedding them and skip Jupyter (no slide executes code): a few seconds per session
+against about 65 s for a full deck and handout.
 """
 from __future__ import annotations
 
@@ -218,6 +220,60 @@ def check(days: list[int]) -> None:
     sys.exit(sh(["uv", "run", "-q", "--with", "playwright", "python", "tools/review/overflow.py", *decks]).returncode)
 
 
+def split_slides(text: str) -> list[tuple[str, list[str]]]:
+    """A tab export cut into slides: (heading, lines), a new slide at every # or ## heading and ---."""
+    out, base, title, cur, fence, k = [], "(top)", "(top)", [], False, 0
+    for ln in text.splitlines():
+        if re.match(r"^\s*(?:[-*]\s+)?```", ln):
+            fence = not fence
+        if not fence and (re.match(r"^#{1,2} ", ln) or ln.strip() == "---"):
+            if cur and any(x.strip() for x in cur):
+                out.append((title, cur))
+            if ln.startswith("#"):
+                base, title, cur, k = ln.strip(), ln.strip(), [ln], 0
+            else:
+                k += 1
+                title, cur = f"{base} (part {k + 1})", []
+            continue
+        cur.append(ln)
+    if cur and any(x.strip() for x in cur):
+        out.append((title, cur))
+    return out
+
+
+def diff(key: str, new: Path) -> None:
+    """Print, slide by slide, what changed between the synced export of `key` and `new`."""
+    import difflib
+    old = split_slides((CACHE / f"{key}.md").read_text()) if (CACHE / f"{key}.md").exists() else []
+    cur = split_slides(new.read_text())
+    sm = difflib.SequenceMatcher(a=[t for t, _ in old], b=[t for t, _ in cur], autojunk=False)
+    n = 0
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            for (t, a), (_, b) in zip(old[i1:i2], cur[j1:j2]):
+                if a != b:
+                    n += 1
+                    print(f"\n=== changed: {t}")
+                    print("\n".join(list(difflib.unified_diff(a, b, lineterm="", n=1))[2:]))
+        else:
+            for t, a in old[i1:i2]:
+                n += 1
+                print(f"\n=== removed: {t}\n" + "\n".join("- " + x for x in a if x.strip()))
+            for t, b in cur[j1:j2]:
+                n += 1
+                print(f"\n=== added: {t}\n" + "\n".join("+ " + x for x in b if x.strip()))
+    print(f"\n[{key}] {n} slide(s) changed since revision {load(STATE).get(key, '?')}")
+
+
+def draft(key: str, src: Path | None) -> None:
+    use_day(TABS[key])
+    qmd, anchor, flags = SESSIONS[key]
+    out = CACHE / f"{key}.draft.qmd"
+    r = sh([PY, "tools/review/doc_to_qmd.py", str(src or CACHE / f"{key}.md"), str(out), "--tab", key,
+            "--anchor", anchor, "--image-map", "tools/review/doc-image-map.tsv", *flags], capture_output=True, text=True)
+    print(r.stdout.strip(), r.stderr.strip(), sep="\n")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--day", type=int, choices=DAYS, help="one day only (default: every day)")
@@ -231,6 +287,12 @@ def main() -> None:
     sub.add_parser("serve")
     sub.add_parser("status")
     sub.add_parser("check")
+    df = sub.add_parser("diff")
+    df.add_argument("key", choices=TABS)
+    df.add_argument("file", type=Path)
+    dr = sub.add_parser("draft")
+    dr.add_argument("key", choices=TABS)
+    dr.add_argument("file", type=Path, nargs="?")
     r = sub.add_parser("record")
     r.add_argument("key", choices=TABS)
     r.add_argument("rev", type=int)
@@ -247,6 +309,10 @@ def main() -> None:
         state[a.key] = a.rev
         STATE.write_text(json.dumps(state, indent=1))
         print(f"[{a.key}] cached at doc revision {a.rev}")
+    elif a.cmd == "diff":
+        diff(a.key, a.file)
+    elif a.cmd == "draft":
+        draft(a.key, a.file)
     elif a.cmd == "check":
         check(days)
     elif a.cmd == "serve":
@@ -257,13 +323,11 @@ def main() -> None:
             days = sorted({TABS[k] for k in a.keys})
         for day in days:
             use_day(day)
-            if a.cmd == "sync":
-                changed = convert()
-                dev(None)
+            if a.cmd == "sync":  # the .qmd are edited by hand: render what changed, convert nothing
+                if not dev(None) and not a.full:
+                    print(f"day {day}: no session changed")
                 if a.full:
                     full()
-                elif not changed:
-                    print(f"day {day}: no session changed")
             elif a.cmd == "dev":
                 dev(a.keys or None)
             elif a.cmd == "full":
