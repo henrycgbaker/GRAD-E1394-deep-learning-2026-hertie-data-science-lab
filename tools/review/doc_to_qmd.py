@@ -10,8 +10,8 @@ Doc conventions understood:
   <!-- click through --> everything after it, up to the next marker, appears on the next click;
                         between two pictures (or when it says "replace") the new picture replaces
                         the old one; "below" keeps both
-  ### Explanation       speaker notes in the deck, textbook prose in the handout (.explanation div)
-  ### Go deeper: x      handout-only fold (.go-deeper callout)
+  ### / #### Explanation   speaker notes in the deck, textbook prose in the handout (.explanation div)
+  ### / #### Go deeper: x  handout-only fold (.go-deeper callout)
   [NB box: ...], [TL;DR box: ...], [Vocab box: ...], [box: ...]   callouts (may span lines)
   [image: alt]          picture, resolved in document order through the image map
   [caption: x] / [Caption:] x    caption of the picture before it
@@ -26,7 +26,9 @@ Layout rules, for the deck only (the handout keeps the doc's stacked layout; thr
 An interactive "Explore" slide follows the slides named in WIDGET_SLIDES. A slide break that would
 leave a slide with nothing to show is dropped, and what is left of the doc's markup on a slide
 (stray *, picture syntax, click markers) is reported as a "lint" warning.
-Other <!-- comments --> pass through untouched (invisible). [here], [write this up] become comments.
+Any other <!-- note --> (or a misspelt <-- note -->, <!- note ->) is a build instruction for the
+slides, never passed through: those in NOTES below are carried out, the rest are dropped with a
+"build note not implemented" warning so they can be added to NOTES. [here], [write this up] become comments.
 """
 
 from __future__ import annotations
@@ -71,6 +73,13 @@ BOX_OPEN_RE = re.compile(
     r"^\*{0,2}\[\s*(?:\*\*)?(?P<kind>NB|Vocab|TL;DR|caveat|Go-deeper)?\s*(?:box|Box)?(?:\*\*)?\s*:(?:\*\*)?\s*(?:(?P<empty>\])\*?)?\s*(?P<rest>.*)$",
     re.I,
 )
+# a build note: any HTML-ish comment except a click marker (those are handled before this)
+NOTE_RE = re.compile(r"\\?(?:<!?-+!?|<!|←)\s*(?P<note>.*?)\s*(?:-+|—)>", re.S)
+# "make this ^^ bold & black": style the block just above; each word -> a class in the theme
+STYLE_WORDS = {"bold": "hb-bold", "black": "hb-black"}
+SPLIT_MARK = "<!-- hb:split -->"        # "above goes LHS, below goes RHS": the slide in two columns
+CONTENTS_MARK = "<!-- hb:contents -->"  # "update this based on the doc": the list built from the tab's headings
+GAP = '<div class="hb-gap"></div>'      # "line break - evenly space": a stretchable gap (theme spreads the slide)
 IMAGE_RE = re.compile(r"\[image: ((?:[^\[\]]|\[[^\[\]]*\])*)\]")  # the alt text may hold [bracketed] words
 CAPTION_RE = re.compile(r"^(\*?)\[caption:\s*(.*)$", re.I)
 CODE_OR_MATH = r"`[^`]*`|\$[^$]+\$"
@@ -265,8 +274,45 @@ def merge_runs(line: str) -> str:
     return re.sub(r"</em>(\s*)<em>", r"\1", re.sub(r"</strong>(\s*)<strong>", r"\1", line))
 
 
+def join_italic_runs(line: str) -> str:
+    """The export writes neighbouring italic runs as "*N**eural nets, plus **our*" (closed and at once
+    reopened). Inside one italic run, a "**" in the middle of a word is such a seam, and so is any "**"
+    left without a partner once the seams are gone; a "**" pair around words ("*because **it** was*") stays bold."""
+    if "**" not in line or line.lstrip().startswith(("```", "$$")) or re.search(r"\*{3}|\[\s*\**\s*\w*\s*box", line, re.I):
+        return line  # tangled markers ("***", "******") and box markers are left to fix_emphasis
+    k = len(line) - len(line.lstrip())
+    k += 2 if line[k : k + 2] == "* " else 0  # a list bullet
+    runs = [m for m in re.finditer(r"(?<!\\)\*+", line) if m.start() >= k]
+    drop: set[int] = set()
+    italic = bold = False
+    span: list[int] = []  # the "**" runs met inside the open italic run
+
+    def settle() -> None:
+        seams = {j for j in span if line[runs[j].start() - 1 : runs[j].start()].isalnum()
+                 and line[runs[j].end() : runs[j].end() + 1].isalnum()}
+        rest = [j for j in span if j not in seams]
+        drop.update(seams | (set(rest) if len(rest) % 2 else set()))
+
+    for j, m in enumerate(runs):
+        n = len(m.group())
+        if n == 2 and italic and not bold:
+            span.append(j)
+            continue
+        if n in (1, 3) and italic and not bold:
+            settle()
+            span = []
+        italic ^= n in (1, 3)
+        bold ^= n in (2, 3)
+    out, pos = [], 0
+    for j, m in enumerate(runs):
+        if j in drop:
+            out.append(line[pos : m.start()])
+            pos = m.end()
+    return "".join(out) + line[pos:]
+
+
 def clean(raw: str) -> str:
-    line = fix_math(fix_bold(unescape(raw)))
+    line = fix_math(fix_bold(join_italic_runs(unescape(raw))))
     line = re.sub(r"\[([^\]\w]{1,12})\]\(https?://emojipedia\.org[^)]*\)", r"\1", line)  # emoji exported as links
     line = re.sub(rf"({CODE_OR_MATH})|(?<![-<])->", lambda m: m.group(1) or "→", line)
     line = re.sub(r"^(\s*[-*+]\s+)(\([ivx]+\))", r"\1\\\2", line)  # "- (i) x" is not a nested numbered list
@@ -386,7 +432,7 @@ def apply_rules(lines: list[str], warnings: list[str]) -> list[str]:
         if start < 0:
             continue
         end = start + 1
-        while end < len(lines) and not re.match(r"^(#{1,2} |### Explanation|---\s*$)", lines[end]):
+        while end < len(lines) and not re.match(r"^(#{1,2} |#{3,4} Explanation|---\s*$)", lines[end]):
             end += 1
         new = rule(lines[start + 1 : end])
         if new is None:
@@ -524,6 +570,63 @@ def hide_contents(lines: list[str]) -> list[str]:
     return out
 
 
+def fill_contents(lines: list[str]) -> list[str]:
+    """The Contents marker becomes a numbered list of the tab's parts (# A · ...) with each part's slide
+    titles (##) under it, so the list always matches the slides."""
+    if CONTENTS_MARK not in lines:
+        return lines
+    items, fence = [], False
+    for ln in lines:
+        if ln.lstrip().startswith("```") or ln.strip() == "$$":
+            fence = not fence
+        if fence:
+            continue
+        m = re.match(r"^# ([A-Z](?:\.\d+)? · .*?)\s*(\{#.*\})?$", ln)
+        if m:
+            items.append((m.group(1), []))
+        elif items and ln.startswith(("## ", "### ")):
+            title = re.sub(r"\s*\{#.*\}$", "", ln.split(" ", 1)[1]).replace(OWN_TITLE, "").strip().rstrip(":")
+            if title.lower() != "contents" and not title.lower().startswith("answers") and title not in items[-1][1]:
+                items[-1][1].append(title)
+    out = []
+    for k, (part, subs) in enumerate(items, 1):
+        out += [f"{k}. **{part}**", *(f"    - {s}" for s in subs)]
+    at = lines.index(CONTENTS_MARK)
+    return lines[:at] + out + lines[at + 1 :]
+
+
+def split_columns(lines: list[str]) -> list[str]:
+    """A slide with the split marker shows what is above it in a left column and what is below it in a
+    right one (the handout keeps them stacked)."""
+    out = list(lines)
+    for a, b, _ in reversed(slides(lines)):
+        end = body_end(lines, a, b)
+        mark = next((k for k in range(a + 1, end) if lines[k] == SPLIT_MARK), None)
+        if mark is None:
+            continue
+        top = a + 1
+        while top < mark and (not lines[top].strip() or lines[top].startswith("### ")):
+            top += 1
+        cols = [lines[top:mark], lines[mark + 1 : end]]
+        deck = [x for col in cols for x in ('::: {.column width="50%"}', "", *col, "", ":::", "")]
+        out[top:end] = ["", DECK, "", ":::: {.columns}", "", *deck, "::::", "", ":::", "",
+                        HANDOUT, "", *lines[top:mark], *lines[mark + 1 : end], "", ":::", ""]
+    return [ln for ln in out if ln != SPLIT_MARK]
+
+
+def lift_gaps(lines: list[str]) -> list[str]:
+    """A gap that opens a click step moves in front of it, so it spreads the slide's top-level blocks."""
+    out = list(lines)
+    for k in range(len(out)):
+        if out[k] == GAP:
+            j = k - 1
+            while j >= 0 and not out[j].strip():
+                j -= 1
+            if j >= 0 and out[j].startswith("::: {.fragment"):
+                out[j], out[k] = GAP, out[j]
+    return out
+
+
 def split_at_subheadings(lines: list[str]) -> list[str]:
     """An h3 part-way down a slide (on its own or opening a click step) starts a continuation slide that
     keeps the slide's title, with the h3 as its sub-title; the clicks after it are renumbered from 1.
@@ -606,6 +709,8 @@ def picture_beside_text(lines: list[str]) -> list[str]:
         end = body_end(lines, a, b)
         bl = blocks(lines, a + 1, end)
         pics = [k for k in range(a + 1, end) if PIC_RE.match(lines[k])]
+        if SPLIT_MARK in lines[a + 1 : end]:
+            continue  # the author placed the columns
         if len(pics) != 1 or (pics[0], pics[0] + 1) not in bl or not 0 < picture_size(lines[pics[0]])[0] < NOT_WIDE:
             continue  # no picture, several, one inside a click step or a box, or a wide one
         if any(re.match(r"\||```\{=|:::+ ?\{(\.content-|layout-|\.columns)", ln) for ln in lines[a + 1 : end]):
@@ -878,12 +983,12 @@ class Converter:
                     self.emit("", f"## {text}", "")
                     self.title = text
                     continue
-                if level == 3 and re.match(r"^explanation\s*$", text, re.I):
+                if level in (3, 4) and re.match(r"^explanation\s*$", text, re.I):
                     self.close_region()
                     self.emit("", "::::: {.explanation}", "")
                     self.region = "explanation"
                     continue
-                if level == 3 and re.match(r"^go[ -]deeper", text, re.I):
+                if level in (3, 4) and re.match(r"^go[ -]deeper", text, re.I):
                     self.close_region()
                     title = re.sub(r"^go[ -]deeper:?\s*", "", text, flags=re.I).strip("* ")
                     title = f"Go deeper: {title}" if title else "Go deeper"
@@ -1048,6 +1153,10 @@ class Converter:
             if s.startswith("<!--") and "MDS-thesis box" in s:
                 self.emit(s)
                 continue
+            nm = NOTE_RE.fullmatch(s)
+            if nm and not CLICK_RE.match(s):
+                self.build_note(nm.group("note"))
+                continue
 
             self.emit(line)
 
@@ -1058,8 +1167,9 @@ class Converter:
         # a rule straight before a heading is redundant
         text = re.sub(r"\n---\n\n(#{1,2} )", r"\n\1", text)
         text = re.sub(r"\n::::: \{\.explanation\}\s*\n:::::\n", "\n", text)  # nothing was written under it
-        out = self.add_widget_slides(drop_blank_slides(text.split("\n")))
+        out = self.add_widget_slides(drop_blank_slides(fill_contents(text.split("\n"))))
         out = picture_beside_text(inline_answers(split_at_subheadings(hide_contents(out))))
+        out = lift_gaps(split_columns(out))
         out = [ln.replace(OWN_TITLE, "") for ln in out]
         self.warnings += dict.fromkeys(lint(out))  # (a slide in columns holds its text twice: deck, handout)
         return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
@@ -1076,6 +1186,38 @@ class Converter:
             lines[span[1] : span[1]] = ["", f"## Explore: {title} {{.widget-slide}}", "", "```{=html}",
                                         f"{{{{< include {self.rel}assets/widgets/{file} >}}}}", "```", ""]
         return lines
+
+    def build_note(self, note: str) -> None:
+        """Carry out a <!-- note --> from the doc, or drop it with a warning (it is never passed through)."""
+        classes = [c for w, c in STYLE_WORDS.items() if re.search(rf"\b{w}\b", note, re.I)]
+        if "^^" in note and classes and self.style_previous(classes):
+            return
+        if re.search(r"\b(LHS|left)\b", note, re.I) and re.search(r"\b(RHS|right)\b", note, re.I):
+            self.flush_fig()
+            self.emit("", SPLIT_MARK, "")
+            return
+        if self.title.strip().lower() == "contents" and re.search(r"\bupdate\b|\blatest\b|contents", note, re.I):
+            self.emit("", CONTENTS_MARK, "")
+            return
+        if re.search(r"line break|even(ly)? spac|spread", note, re.I):
+            self.flush_fig()
+            self.emit("", GAP, "")
+            return
+        self.warnings.append(f'build note not implemented (dropped) on "{self.title}": <!-- {note} -->')
+
+    def style_previous(self, classes: list[str]) -> bool:
+        """Wrap the paragraph just above in a div with these classes."""
+        end = len(self.out)
+        while end and not self.out[end - 1].strip():
+            end -= 1
+        start = end
+        while start and self.out[start - 1].strip():
+            start -= 1
+        if start == end or self.out[end - 1].lstrip().startswith((":::", "#", "```")):
+            return False
+        cls = " ".join(f".{c}" for c in classes)
+        self.out[start:end] = [f"::: {{{cls}}}", *self.out[start:end], ":::"]
+        return True
 
     def prev_nonblank(self) -> str:
         for x in reversed(self.out):
