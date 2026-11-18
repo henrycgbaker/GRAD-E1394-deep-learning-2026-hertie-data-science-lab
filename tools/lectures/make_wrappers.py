@@ -1,0 +1,74 @@
+"""Write one wrapper deck per lecture (slides + handout) from the day decks' block files.
+
+Each lecture is what the course site schedules as one row; a wrapper sits at
+lectures/<folder>/slides.qmd, the same depth as the day folders, so every relative path in
+the included blocks still resolves. Edit LECTURES and re-run; `make lectures` renders them.
+"""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+LECTURES = {
+    "L01_intro-what-is-dl": ("Lecture 1 · Intro and what is deep learning?", 1, ["00_intro-and-outline", "01_what-is-deep-learning"]),
+    "L02_engine-inference": ("Lecture 2 · The engine I: inference", 1, ["02_engine-inference"]),
+    "L03_engine-training": ("Lecture 3 · The engine II: training", 1, ["03_engine-training"]),
+    "L04_spatial-data-cnns": ("Lecture 4 · Spatial data and CNNs", 1, ["04_spatial-data-cnns"]),
+}
+DAYS = {1: ("01_day-1-foundations", "21 November 2026", "2026-11-21")}
+
+FRONT = '''---
+title: "{title}"
+subtitle: "Deep Learning Workshop 2026 · Day {day} · {day_long}"
+author: "Henry Baker · Hertie School Data Science Lab"
+date: {day_iso}
+date-format: "D MMMM YYYY"
+engine: markdown
+filters:
+  - at: pre-ast
+    path: ../../_theme/explanation.lua
+format:
+  revealjs:
+    theme: ../../_theme/henry_baker.scss
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+    include-in-header: ../../_theme/include.html
+    transition: none
+    background-transition: none
+    self-contained: true
+    slide-number: c/t
+    auto-stretch: false   # as the day decks: a lone picture keeps its size
+    progress: true
+    footer: "Deep Learning Workshop 2026 · Day {day}"
+    toc: false
+    code-line-numbers: false
+    highlight-style: ../../_theme/vscode-light.theme
+    fig-dpi: 200
+  html:
+    output-file: handout.html
+    self-contained: true
+    theme: [cosmo, ../../_theme/handout.scss]
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    number-sections: false
+    fig-dpi: 200
+    include-in-header: ../../_theme/include.html
+---
+
+::: {{.content-visible when-format="html" unless-format="revealjs"}}
+::: {{.callout-note title="How to read this page"}}
+This is the **handout** for these slides: a self-contained text you can read on its own. Each slide appears in turn, followed by a full explanation of what it shows and why, with every "Go deeper" box open for the formal detail. Read it before the session, after it, or instead of it.
+:::
+:::
+
+'''
+
+for folder, (title, day, blocks) in LECTURES.items():
+    day_dir, day_long, day_iso = DAYS[day]
+    out = ROOT / "lectures" / folder / "slides.qmd"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    body = "\n".join(f"{{{{< include ../{day_dir}/{b}.qmd >}}}}\n" for b in blocks)
+    out.write_text(FRONT.format(title=title, day=day, day_long=day_long, day_iso=day_iso) + body)
+    print(out.relative_to(ROOT))

@@ -13,6 +13,7 @@
 #   make open       open the rendered site in the browser
 #   make preview    live preview while editing (re-renders on save)
 #   make slides     render only the two decks (+ handouts)
+#   make lectures   per-lecture wrapper decks (tools/lectures/make_wrappers.py) -> _site/lectures/L*/slides.html, handout.html
 #   make figures    regenerate the data-plot figures
 #   make deck       the decks from the doc exports: changed sessions' dev decks + full deck/handout (skips what is up to date)
 #   make deck-dev   dev decks only (one per session, seconds); make deck-serve to view them with live reload
@@ -26,7 +27,7 @@
 QUARTO ?= uv run quarto
 PY     ?= uv run python
 
-.PHONY: all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
+.PHONY: lectures all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
 
 all: site
 
@@ -42,6 +43,10 @@ preview:
 slides:
 	$(QUARTO) render lectures/01_day-1-foundations/slides.qmd
 	$(QUARTO) render lectures/02_day-2-sequences-to-practice/slides.qmd
+
+lectures:
+	$(PY) tools/lectures/make_wrappers.py
+	for f in lectures/L*/slides.qmd; do RENDER_PDFS=0 $(QUARTO) render $$f || exit 1; done
 
 figures:
 	$(PY) tools/figures/make_figures.py
