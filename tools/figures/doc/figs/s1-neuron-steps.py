@@ -1,4 +1,4 @@
-"""s1-neuron-step2/3/4: click-through frames for the one-unit slide (after s1-neuron-simple).
+"""s1-neuron-step1/2/3/4 (step1: plain equation, no underbraces): click-through frames for the one-unit slide (after s1-neuron-simple).
 Equation written in the diagram's order:  x w + b = z,   g(z) = h
   step2: underbraces with words (vector / vector / scalar / scalar / scalar)
   step3: underbraces with shapes (1 x d, d x 1, 1 x 1, ...)
@@ -73,6 +73,9 @@ def frame(step):
     for t in ts:
         px, py = t.get_position()
         t.set_position((px + shift, py))
+    if step == 1:
+        c.save("s1-neuron-step1", OUT)
+        return
     words = {"x": "vector", "w": "vector", "b": "scalar", "z": "scalar", "z2": "scalar", "h": "scalar"}
     dims = {"x": r"1\times d", "w": r"d\times 1", "b": r"1\times 1", "z": r"1\times 1", "z2": r"1\times 1",
             "h": r"1\times 1"}
@@ -87,6 +90,6 @@ def frame(step):
     c.save(f"s1-neuron-step{step}", OUT)
 
 
-for s in (2, 3, 4):
+for s in (1, 2, 3, 4):
     frame(s)
 print("wrote", OUT)

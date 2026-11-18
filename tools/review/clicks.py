@@ -1,10 +1,12 @@
 """Look at a rendered deck click by click, and make two checks the overflow tool does not.
 
-    uv run --with playwright --with pillow python tools/review/clicks.py DECK.html [N ...] [--out DIR]
+    uv run --with playwright --with pillow python tools/review/clicks.py DECK.html [N ...] [--out DIR] [--overview]
 
 N = slide numbers as printed on the slides (1-based). For each one:
   DIR/clicks-NNN.jpg  every click state of the slide side by side (state 0 = as the slide opens)
   the size of each picture in the final state, in slide px: a picture the fit has squeezed shows up here
+--overview also writes DIR/overview-NN.jpg: every slide of the deck in its final state, 16 to a sheet, numbered.
+Use it to scan a whole session, then ask for the click sheets of the slides that need a closer look.
 Always, for the whole deck: the code blocks whose text runs past the right edge of its box (the overflow
 check only looks at height, so a clipped code line passes it).
 Drives the installed Google Chrome, like overflow.py.
@@ -39,6 +41,7 @@ def main() -> None:
     ap.add_argument("deck", type=Path)
     ap.add_argument("slides", type=int, nargs="*")
     ap.add_argument("--out", type=Path, default=Path("clicks"))
+    ap.add_argument("--overview", action="store_true")
     a = ap.parse_args()
 
     with sync_playwright() as p:
@@ -52,8 +55,23 @@ def main() -> None:
             return img.complete ? true : new Promise(done => { img.onload = img.onerror = done; }); }))""")
         page.wait_for_timeout(1500)  # the fit script settles
 
-        if a.slides:
+        if a.slides or a.overview:
             a.out.mkdir(parents=True, exist_ok=True)
+        if a.overview:
+            total, per, w, h = page.evaluate("Reveal.getSlides().length"), 16, 520, 347
+            for start in range(0, total, per):
+                sheet = Image.new("RGB", (4 * w, 4 * h), "white")
+                for k, i in enumerate(range(start, min(start + per, total))):
+                    page.evaluate(GOTO, [i, 99])
+                    page.wait_for_timeout(200)
+                    im = Image.open(io.BytesIO(page.screenshot())).convert("RGB").resize((w, h))
+                    d = ImageDraw.Draw(im)
+                    d.rectangle([0, 0, w - 1, h - 1], outline="#888")
+                    d.rectangle([0, 0, 34, 16], fill="black")
+                    d.text((4, 3), str(i + 1), fill="yellow")
+                    sheet.paste(im, ((k % 4) * w, (k // 4) * h))
+                sheet.save(a.out / f"overview-{start // per:02d}.jpg", quality=78)
+            print(f"overview: {total} slides -> {a.out}/overview-NN.jpg")
         for n in a.slides:
             i = n - 1
             shots = []
