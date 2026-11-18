@@ -248,7 +248,7 @@ def img_draw(active, stem):
 frames = [img.all(), img.back("cat"), img.back("fish"), img.back("house"), img.back("bus"), img.forward("h")]
 for i, act in enumerate(frames, 1):
     img_draw(act, f"s1-composition-v2-{i}")
-gif("s1-composition-v2", 6, [2400, 2600, 2600, 2600, 2600, 3200])
+gif("s1-composition-v2", 6, [1400, 2600, 2600, 2600, 2600, 3200])
 
 # ------------------------------------------------------------------ text
 PH = 60
@@ -292,5 +292,5 @@ tframes = [txt.all(), txt.back("economy"), txt.back("sentiment"), txt.back("empl
 for i, act in enumerate(tframes, 1):
     draw_graph(txt, act, f"s1-composition-text-v2-{i}", XT, 640, 112, ["input", "layer 1", "layer 2", "layer 3"],
                ["tokens", "phrases", "concepts", "meaning"], TCOL, 1720, 1140, txt_node, txt_anchor)
-gif("s1-composition-text-v2", 6, [2400, 2600, 2600, 2600, 2600, 3200])
+gif("s1-composition-text-v2", 6, [1400, 2600, 2600, 2600, 2600, 3200])
 print("wrote", OUT)

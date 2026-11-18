@@ -2,13 +2,14 @@
 The figure never moves; each frame greys out everything except the part the slide's list is talking about:
   0  everything (= s1-three-heads)
   1  Hidden layers: build a useful description (inputs, layer-1 weights, hidden units)
-  2  Output layer i)  reads the final representation (the last hidden layer)
+  2  Output layer i)  reads the final representation (the last hidden layer, in the ochre 'one layer' box)
   3  Output layer ii) turns it into logits (head weights into the output units = the raw scores)
   4  Output layer iii) outputs a prediction (the squash in each output unit + what it outputs)
 Also writes s2-three-heads-steps.gif (doc).  Run: python s2-three-heads-steps.py [outdir]"""
 import os, sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 from PIL import Image
+from matplotlib.patches import FancyBboxPatch
 from nn_style import Canvas, EDGE, BLUE, TEAL
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
 LAYER = [BLUE, TEAL]
@@ -23,7 +24,14 @@ FRAMES = [ALL,
           {"outrim", "outicon", "squash", "outtext"}]
 
 
-def heads(on, stem):
+def layer_box(c, x0, x1, y):
+    """the ochre 'one layer' box (as in gen_one_layer.py / s1-net-one-layer)"""
+    for fc, ec, al, lw, ls in (("#c9a24f", "#c9a24f", 0.16, 0, "-"), ("none", "#c9a24f", 1, 3, (0, (6, 4)))):
+        c.ax.add_patch(FancyBboxPatch((x0, y - 70), x1 - x0, 140, boxstyle="round,pad=6,rounding_size=30",
+                                      fc=fc, ec=ec, alpha=al, lw=lw, ls=ls, zorder=0))
+
+
+def heads(on, stem, box=False):
     col = lambda part, c_: c_ if part in on else GH
     c = Canvas(2100, 1000)
     R = 34
@@ -35,6 +43,8 @@ def heads(on, stem):
         xh = [cx - 195, cx - 65, cx + 65, cx + 195]
         xo = [cx] if k == 1 else [cx - 130, cx, cx + 130]
         Yi, Yh, Yo = 860, 600, 330
+        if box:
+            layer_box(c, xh[0] - 60, xh[-1] + 60, Yh)
         for a in xin:
             for b in xh:
                 c.arrow((a, Yi), (b, Yh), R, R, color=col("W1", LAYER[0]), lw=2.2, head=16)
@@ -59,7 +69,7 @@ def heads(on, stem):
     return os.path.join(OUT, stem + ".png")
 
 
-paths = [heads(on, f"s2-three-heads-steps-{i}") for i, on in enumerate(FRAMES)]
+paths = [heads(on, f"s2-three-heads-steps-{i}", box=(i == 2)) for i, on in enumerate(FRAMES)]   # frame 2: layer box
 ims = [Image.open(p).convert("RGB") for p in paths]
 ims[0].save(os.path.join(OUT, "s2-three-heads-steps.gif"), save_all=True, append_images=ims[1:],
             duration=[2500, 2000, 2000, 2000, 2500], loop=0)
