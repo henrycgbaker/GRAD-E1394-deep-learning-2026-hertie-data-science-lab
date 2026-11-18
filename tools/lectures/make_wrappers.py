@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 LECTURES = {
     "L01_intro-what-is-dl": ("Lecture 1 · Intro and what is deep learning?", 1, ["00_intro-and-outline", "01_what-is-deep-learning"]),
+    "L02_engine-inference": ("Lecture 2 · The engine I: inference", 1, ["02_engine-inference"]),
     "L03_engine-training": ("Lecture 3 · The engine II: training", 1, ["03_engine-training"]),
+    "L04_spatial-data-cnns": ("Lecture 4 · Spatial data and CNNs", 1, ["04_spatial-data-cnns"]),
 }
 DAYS = {1: ("01_day-1-foundations", "21 November 2026", "2026-11-21")}
 
@@ -20,6 +22,7 @@ title: "{title}"
 subtitle: "Deep Learning Workshop 2026 · Day {day} · {day_long}"
 author: "Henry Baker · Hertie School Data Science Lab"
 date: {day_iso}
+date-format: "D MMMM YYYY"
 engine: markdown
 filters:
   - at: pre-ast
@@ -35,11 +38,12 @@ format:
     background-transition: none
     self-contained: true
     slide-number: c/t
-    scrollable: true
+    auto-stretch: false   # as the day decks: a lone picture keeps its size
     progress: true
     footer: "Deep Learning Workshop 2026 · Day {day}"
     toc: false
     code-line-numbers: false
+    highlight-style: ../../_theme/vscode-light.theme
     fig-dpi: 200
   html:
     output-file: handout.html
