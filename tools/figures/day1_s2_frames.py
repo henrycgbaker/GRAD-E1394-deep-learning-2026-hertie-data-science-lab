@@ -59,6 +59,30 @@ def main() -> None:
     y = gap_centre(im, 0.90, axis=1)  # between the axis labels and the legend
     mask(im, (x, 0, w, y)).save(OUT / "d1-s2-xor-1of2.png")
 
+    # D: each layer picture opens without its shapes and gains them on the click; the opening frame is the
+    # finished picture with the shape rows painted white, so the diagram does not move or rescale
+    im = Image.open(DOC / "s1-neuron-v5.png")
+    w, h = im.size
+    mask(im, (0, gap_centre(im, 0.85, axis=1), w, h)).save(OUT / "d1-s2-neuron-v5-noshapes.png")  # keep x w + b = z
+    for src, name in [(DOC / "s1-net-one-layer-eq.png", "d1-s2-net-one-layer-noeq.png"),
+                      (OUT / "d1-s2-the-usual-one-layer-network-fed-2.png", "d1-s2-the-usual-one-layer-network-fed-noeq.png")]:
+        im = Image.open(src)
+        w, h = im.size
+        mask(im, (0, gap_centre(im, 0.79, axis=1), w, h)).save(OUT / name)  # the gap between network and equation
+
+    # networks & their shapes: trimmed to its ink (plus a small border) so it can fill the slide's width
+    im = Image.open(OUT / "d1-s2-network-per-layer-matrices-side-side.png").convert("RGB")
+    ys, xs = np.nonzero(np.asarray(im.convert("L")) < 245)
+    pad = 20
+    im.crop((xs.min() - pad, ys.min() - pad, xs.max() + pad, ys.max() + pad)).save(
+        OUT / "d1-s2-network-per-layer-matrices-side-side-trim.png")
+
+    # the MLP builds click by click (the author paces it): every frame of the animation but the last
+    g = Image.open(OUT / "d1-s2-building-the-network-step-by-step.gif")
+    for k in range(g.n_frames - 1):
+        g.seek(k)
+        g.convert("RGB").save(OUT / f"d1-s2-building-the-network-step-{k}.png")
+
     # the finished frame of each animation
     for gif in ["figs/s1-composition-v2.gif", "figs/s1-composition-text-v2.gif", "figs/s2-collapse-matrix.gif",
                 "figs/s1-matmul-v4-1-dot.gif", "figs/s1-matmul-v4-2-scan.gif", "figs/s1-matmul-v4-3-batch.gif"]:

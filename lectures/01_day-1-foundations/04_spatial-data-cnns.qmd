@@ -69,17 +69,21 @@ Bonus: S4 bonus · Residual connections
 
 # A · The Problem: Spatial Data Break Our Engine
 
-Feed an image straight into our MLP and things go badly wrong. This is the motivation for a Convolutional Neural Net (CNN) architecture.
+Feed an image straight into our MLP and things go wrong; enter the CNN.
 
 ## How a computer sees an image
 
+::: {.fragment fragment-index=1}
+
 ### *You* see a diagonal road through fields
+
+:::
 
 :::: {.columns}
 
 ::: {.column width="40%"}
 
-::: {.fragment fragment-index=1}
+::: {.fragment fragment-index=1 style="text-align:center"}
 
 You have composed
 
@@ -248,12 +252,16 @@ img[2].shape                     # blue channel
 
 ## In PyTorch, *batch* is an additional tensor dimension
 
-### PyTorch's `Conv2d` expects images stacked into a batch (4D tensor).
+::: {.fragment fragment-index=1}
+
+### `Conv2d` expects images stacked into a 4D tensor.
 
 - A single image: $(C, H, W)$
 - A batch of $N$ images:  $(\boldsymbol{N}, C, H, W)$
 
-::: {.fragment fragment-index=1}
+:::
+
+::: {.fragment fragment-index=2}
 
 ```python
 img = torch.rand(3, 64, 64)  # one image: (C, H, W)
@@ -265,11 +273,11 @@ batch = torch.stack([img1, img2, img3]) # (3, 3, 64, 64): N tiles stacked
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=3}
 
 **Try it:**
 
-::: {.fragment .fade-out .replaced fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=4}
 
 ```python
 x = torch.randn(32, 3, 224, 224)
@@ -279,19 +287,19 @@ x[0, 0].shape
 
 :::
 
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .replace-in fragment-index=4}
 
 ```python
-x = torch.randn(32, 3, 224, 224)   # a batch of 32 colour images: (N, C, H, W)
+x = torch.randn(32, 3, 224, 224)   # batch of 32 colour images: (N, C, H, W)
 x[0].shape                         # (3, 224, 224): one image, (C, H, W)
 x[0, 0].shape                      # (224, 224): its red channel, (H, W)
 ```
 
 :::
 
-1. How big is our batch? [**→ 32**]{.fragment .try-answer fragment-index=3}
-2. What *is* the second line? What are its dims? [**→ one image (C=3, H=224, W=224)**]{.fragment .try-answer fragment-index=3}
-3. What *is* the third line? What are its dims? [**→ its red channel (H=224, W=224)**]{.fragment .try-answer fragment-index=3}
+1. How big is our batch? [**→ 32**]{.fragment .try-answer fragment-index=4}
+2. What *is* the second line? What are its dims? [**→ one image (C=3, H=224, W=224)**]{.fragment .try-answer fragment-index=4}
+3. What *is* the third line? What are its dims? [**→ its red channel (H=224, W=224)**]{.fragment .try-answer fragment-index=4}
 
 :::
 
@@ -314,11 +322,18 @@ x[0, 0].shape                      # (224, 224): its red channel, (H, W)
 
 - **One image** = one observation.
 - **Every pixel-channel value** = one feature.
+- **Stored as stacked grids, not a vector**: $(H \times W \times C)$
+
+<div class="hb-space"></div>
 
 ::: {.fragment fragment-index=1}
 
-- **High-dimensional**: thousands (or millions) of features
-- **Spatial structure matters:** features are not independent: a pixel's meaning depends heavily on its neighbours and its position in the image.
+- **High-dimensional**:
+  - Thousands (or millions) of features
+  - Our toy road picture: 12,288 values (64 × 64 × 3)
+- **Spatial structure matters:**
+  - Features are not independent
+  - A pixel's meaning depends heavily on its neighbours and its position in the image.
 
 :::
 
@@ -342,9 +357,7 @@ x[0, 0].shape                      # (224, 224): its red channel, (H, W)
 
 ::::{.callout-note appearance="simple"}
 
-A $64 \times 64$ RGB image has 12,288 features (3 × 64 × 64).
-
-How many does a $224 \times 224$ image have?
+How many features does a $224 \times 224$ RGB image have?
 
 ::: {.fragment fragment-index=3}
 
@@ -356,7 +369,7 @@ How many does a $224 \times 224$ image have?
 
 :::
 
-## Flattening: an image becomes one row
+## Vectorisation: an image becomes a row
 
 ::: {.hb-li}
 
@@ -370,17 +383,18 @@ How many does a $224 \times 224$ image have?
 
 :::
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 ```python
-x.flatten(1).shape
+x = x.flatten(1)  # keep dim 0 (batch)
+x.shape           # torch.Size([32, 12288]): one row per image
 ```
 
 :::
 
 ::: {.fragment fragment-index=1}
 
-::: {.fragment .fade-out .replaced fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=2}
 
 ![](../../assets/figures/doc/figs/s4-tile-to-row-v4.png){fig-alt="v4: the tile X (3 x 64 x 64) flattened into one row titled 'one row: 1 x d'; each channel 4,096 intensity values; under x only d = 12,288"}
 
@@ -388,7 +402,7 @@ x.flatten(1).shape
 
 :::
 
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .replace-in fragment-index=2}
 
 **Vectorisation *disarranges* pixel features** into column indices; this is what tabularising spatial data does.
 
@@ -406,7 +420,7 @@ x.flatten(1).shape
 
 ::: {.hb-li}
 
-- Each feature means something on its own (permutable)
+- Each feature means something on its own (*permutable*)
 
 :::
 
