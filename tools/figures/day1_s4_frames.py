@@ -9,7 +9,7 @@ Boxes are fractions of the picture (x0, y0, x1, y1), read off the figure. Output
 """
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FIGS = ROOT / "assets" / "figures" / "doc" / "figs"
@@ -40,6 +40,111 @@ def focus(src: Path, name: str, *keep: Box, strength: float = 0.78) -> None:
     faded.save(OUT / f"d1-s4-{name}.png", optimize=True)
 
 
+# ---- LeNet highlights for part B: every frame on one canvas (the figure plus a strip below for the body/head bracket),
+# so the picture never moves between clicks. Shapes are polygons in the source figure's pixels (2387 x 607).
+RED, BLUE, ORANGE = (168, 0, 28), (43, 108, 176), (221, 107, 32)
+PAD = 78
+L_INPUT = [(25, 120), (400, 120), (400, 550), (25, 550)]
+L_C1 = [(455, 35), (870, 35), (870, 590), (455, 590)]
+L_S2 = [(975, 100), (1250, 100), (1250, 400), (1280, 400), (1280, 495), (975, 495)]
+L_C3 = [(1225, 10), (1425, 10), (1800, 420), (1800, 590), (1500, 590), (1500, 520), (1225, 200)]
+L_S4 = [(1560, 10), (2000, 10), (2000, 62), (2030, 62), (2030, 470), (2060, 470), (2060, 565), (1810, 565), (1810, 425), (1575, 140)]
+L_F5 = [(2005, 10), (2110, 10), (2110, 60), (2090, 60), (2090, 462), (2032, 462), (2032, 60), (2005, 60)]
+L_DENSE = [(2005, 10), (2387, 10), (2387, 480), (2032, 480), (2032, 60), (2005, 60)]
+L_OUT = [(2225, 135), (2345, 135), (2345, 340), (2225, 340)]
+L_W1 = [(200, 254), (672, 235), (723, 235), (723, 291), (302, 356), (200, 356)]   # input window -> C1 cell
+L_W3 = [(1171, 319), (1227, 319), (1669, 404), (1669, 437), (1635, 437), (1171, 375)]  # S2 window -> C3 cell
+L_C1_FRONT = (567, 198, 864, 495)
+L_C3_FRONT = (1576, 387, 1684, 496)
+L_IN_WIN = (208, 260, 298, 348)
+L_S2_WIN = (1176, 324, 1222, 370)
+
+
+def _font(size: int) -> ImageFont.FreeTypeFont:
+    for f in ("/System/Library/Fonts/Helvetica.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+        if Path(f).exists():
+            return ImageFont.truetype(f, size)
+    return ImageFont.load_default(size)
+
+
+def lenet(name: str, keep: list | None = None, rings: tuple = (), tints: tuple = (), brackets: tuple = (),
+          strength: float = 0.74) -> None:
+    """One LeNet frame: fade everything outside `keep`, tint polygons, ring boxes in red, bracket spans below."""
+    src = Image.open(OUT / "d1-s4-lenet-architecture-from-companion-notes-28.png").convert("RGB")
+    bg = src.getpixel((2, 2))
+    im = src
+    if keep is not None:
+        m = Image.new("L", src.size, 0)
+        for poly in keep:
+            ImageDraw.Draw(m).polygon(poly, fill=255)
+        im = Image.composite(src, Image.blend(src, Image.new("RGB", src.size, bg), strength), m)
+    for poly, colour in tints:
+        m = Image.new("L", src.size, 0)
+        ImageDraw.Draw(m).polygon(poly, fill=70)
+        im = Image.composite(Image.new("RGB", src.size, colour), im, m)
+    d = ImageDraw.Draw(im)
+    for box in rings:
+        d.rectangle(box, outline=RED, width=7)
+    canvas = Image.new("RGB", (src.width, src.height + PAD), bg)
+    canvas.paste(im, (0, 0))
+    d = ImageDraw.Draw(canvas)
+    font = _font(40)
+    for x0, x1, label, colour in brackets:
+        y = src.height + 2
+        d.line([(x0, y - 14), (x0, y), (x1, y), (x1, y - 14)], fill=colour, width=5)
+        d.text(((x0 + x1) / 2, y + 12), label, fill=colour, font=font, anchor="ma")
+    canvas.save(OUT / f"d1-s4-lenet-hl-{name}.png", optimize=True)
+
+
+def lenet_frames() -> None:
+    body = [L_INPUT, L_C1, L_S2, L_C3, L_S4]
+    lenet("plain")
+    lenet("dense", [L_DENSE])
+    lenet("input", [L_INPUT])
+    lenet("body", body)
+    lenet("body-head", brackets=((30, 2022, "body: feature extractor", BLUE), (2040, 2310, "head: MLP", RED)))
+    lenet("windows", [L_W1, L_W3], rings=(L_IN_WIN, L_S2_WIN), strength=0.6)
+    lenet("onemap", [L_C1], rings=(L_C1_FRONT,))
+    lenet("pool", [L_S2, L_S4])
+    lenet("sizes", [L_C1, L_S2, L_C3, L_S4])
+    lenet("flatten", [L_S4, L_F5])
+    lenet("types", tints=((L_C1, BLUE), (L_C3, BLUE), (L_S2, ORANGE), (L_S4, ORANGE)))
+    lenet("conv", [L_INPUT, L_C1, L_S2, L_C3], rings=(L_C1_FRONT, L_C3_FRONT))
+    lenet("layer1", [L_INPUT, L_C1], rings=(L_IN_WIN,))
+    lenet("layer2", [L_S2, L_C3], rings=(L_S2_WIN,))
+    lenet("early", [L_INPUT, L_C1])
+    lenet("middle", [L_S2, L_C3, L_S4])
+    lenet("channels", [L_C1, L_S4])
+    lenet("out", [L_OUT])
+
+
+# ---- The kernel-tensor roadmap figure, one part in colour at a time (the terms are read off it one by one).
+KT = {
+    "conv": [(0.165, 0.10, 0.265, 0.16), (0.205, 0.16, 0.265, 0.58)],
+    "filter": [(0.41, 0.12, 0.69, 0.22), (0.29, 0.185, 0.41, 0.31)],
+    "tensor": [(0.265, 0.05, 0.435, 0.885)],
+    "slice": [(0.44, 0.80, 0.66, 0.90), (0.328, 0.765, 0.376, 0.856), (0.37, 0.845, 0.445, 0.885)],
+    "channel": [(0.10, 0.19, 0.195, 0.37), (0.045, 0.36, 0.22, 0.66)],
+    "inout": [(0.03, 0.36, 0.22, 0.92), (0.68, 0.33, 0.91, 0.95)],
+    "maps": [(0.68, 0.33, 0.91, 0.95)],
+    "input": [(0.03, 0.19, 0.22, 0.92), (0.165, 0.10, 0.265, 0.16), (0.205, 0.16, 0.265, 0.58)],
+}
+KT["hierarchy"] = KT["tensor"] + KT["filter"] + KT["slice"]
+KT["learn"] = KT["filter"] + KT["maps"] + [(0.40, 0.24, 0.70, 0.83)]
+
+
+def kernel_tensor_frames() -> None:
+    src = Image.open(FIGS / "s4-kernel-tensor-v5.png").convert("RGB")
+    src = src.resize((2600, round(2600 * src.height / src.width)), Image.LANCZOS)
+    faded = Image.blend(src, Image.new("RGB", src.size, src.getpixel((2, 2))), 0.8)
+    src.save(OUT / "d1-s4-ktensor-full.png", optimize=True)
+    for name, boxes in KT.items():
+        im = faded.copy()
+        for box in boxes:
+            im.paste(src.crop(px(src, box)), px(src, box)[:2])
+        im.save(OUT / f"d1-s4-ktensor-{name}.png", optimize=True)
+
+
 def main() -> None:
     # tile | zoom | numbers: one panel per click
     src = FIGS / "s4-image-numbers.png"
@@ -50,9 +155,9 @@ def main() -> None:
     mask(FIGS / "s4-image-channels-stacked.png", "image-channels-stacked-1of2", (0.28, 0, 1, 1))
 
     # window and kernel | 1. multiply | 2. sum
-    src = FIGS / "s4-multiply-sum-v2.png"
+    src = FIGS / "s4-multiply-sum-v3.png"
     mask(src, "multiply-sum-1of3", (0.365, 0, 1, 1), (0, 0.80, 1, 1))
-    mask(src, "multiply-sum-2of3", (0.556, 0, 1, 0.675), (0, 0.80, 1, 1))
+    mask(src, "multiply-sum-2of3", (0.556, 0, 1, 0.675), (0.59, 0.675, 1, 0.80), (0, 0.80, 1, 1))
 
     # the kernel against one window, then two, then three (the heading line stays)
     src = FIGS / "s4-template-score-v5.png"
@@ -75,8 +180,8 @@ def main() -> None:
     mask(src, "fc-vs-conv-unit-1of3", (0, 0.44, 1, 1))
     mask(src, "fc-vs-conv-unit-2of3", (0, 0.843, 1, 1))
 
-    # weighted sums | + b gives Z | g gives H (the 'feature map' brace arrives with H)
-    src = FIGS / "s4-conv-neuron-maps-v4.png"
+    # weighted sums | + b gives Z | g gives H
+    src = FIGS / "s4-conv-neuron-maps-v5.png"
     mask(src, "conv-neuron-maps-1of3", (0.480, 0.345, 1, 1), (0.52, 0, 1, 0.345))
     mask(src, "conv-neuron-maps-2of3", (0.679, 0.345, 1, 0.638), (0.74, 0.255, 1, 1), (0.52, 0, 1, 0.255))
 
@@ -88,11 +193,13 @@ def main() -> None:
     # the MLP's vector first, the stack of maps under it on the click
     mask(FIGS / "s4-repr-vector-vs-maps-v3.png", "repr-vector-vs-maps-1of2", (0, 0.248, 1, 1))
 
-    # the object in one place, then moved: the map moves, the pooled value stays
-    mask(FIGS / "s4-shift-demo.png", "shift-demo-1of2", (0, 0.50, 1, 1), (0.848, 0.11, 1, 1))
+    # both inputs | their feature maps | the pooled values and 'same'
+    mask(FIGS / "s4-shift-demo.png", "shift-demo-1of3", (0.26, 0, 1, 1))
+    mask(FIGS / "s4-shift-demo.png", "shift-demo-2of3", (0.628, 0, 1, 1))
 
-    # one map pooled, then the shifted map pooling to the same thing
-    mask(FIGS / "s4-pool-invariance-v4.png", "pool-invariance-1of2", (0.605, 0, 1, 1), (0.36, 0.72, 1, 1))
+    # the map | the shifted map | the pooled map both give
+    mask(FIGS / "s4-pool-invariance-v4.png", "pool-invariance-1of3", (0.295, 0, 1, 1))
+    mask(FIGS / "s4-pool-invariance-v4.png", "pool-invariance-2of3", (0.295, 0, 0.70, 1))
 
     # edges | textures | patterns | parts | objects
     src = OUT / "d1-s2-features-learned-googlenet-layer-layer-edges.jpg"
@@ -104,11 +211,12 @@ def main() -> None:
     for k, (x0, x1) in enumerate([(0, 0.49), (0.49, 0.797), (0.797, 0.925), (0.925, 1)], start=1):
         focus(src, f"smallcnn-focus-{k}", (x0, 0, x1, 1))
 
-    # LeNet, zoomed out: early | middle | final layers
-    src = OUT / "d1-s4-lenet-architecture-from-companion-notes-28.png"
-    focus(src, "lenet-focus-early", (0, 0, 0.385, 1))
-    focus(src, "lenet-focus-middle", (0.385, 0, 0.825, 0.14), (0.385, 0.14, 0.845, 0.84), (0.385, 0.84, 0.875, 1))
-    focus(src, "lenet-focus-final", (0.825, 0, 1, 0.14), (0.845, 0.14, 1, 0.84))  # the labels at the cut go with their own stage
+    # the one-kernel figure with only the kernel and its feature map in colour (what the slide's bullets are about)
+    focus(FIGS / "s4-multichannel-anim-v2-5.png", "multichannel-focus-kernel-map",
+          (0.19, 0.0, 0.29, 0.09), (0.19, 0.40, 0.29, 0.76), (0.68, 0.0, 0.81, 0.70))
+
+    lenet_frames()
+    kernel_tensor_frames()
 
     # the ImageNet error chart again on a network's own slide: its bar in colour (the axis stays)
     src = FIGS / "s4-imagenet-error.png"

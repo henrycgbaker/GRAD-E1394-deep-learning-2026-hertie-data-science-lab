@@ -20,7 +20,7 @@ DAYS = {1: ("01_day-1-foundations", "21 November 2026", "2026-11-21")}
 
 FRONT = '''---
 title: "{title}"
-subtitle: "Deep Learning Workshop 2026 · Day {day} · {day_long}"
+subtitle: "Deep Learning Workshop 2026 · Day {day}"
 author: "Henry Baker · Hertie School Data Science Lab"
 date: {day_iso}
 date-format: "D MMMM YYYY"
