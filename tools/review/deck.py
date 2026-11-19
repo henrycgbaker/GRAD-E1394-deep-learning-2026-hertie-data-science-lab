@@ -50,6 +50,7 @@ DAYS = {  # day: (lecture folder, {tab key: (qmd file, anchor, convert flags)})
         "s2": ("02_engine-inference.qmd", "sec-02", []),
         "s3": ("03_engine-training.qmd", "sec-03", []),
         "s4": ("04_spatial-data-cnns.qmd", "sec-04", []),
+        "s4b": ("04b_residual-connections.qmd", "sec-04b", []),
     }),
     2: ("02_day-2-sequences-to-practice", {  # the Day 2 doc's tabs, in tab order
         "s5": ("06_sequences-to-attention.qmd", "sec-06", []),
