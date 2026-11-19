@@ -16,31 +16,37 @@ By the end of this session you understand:
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- Why an MLP on raw pixels is a bad idea
+- **What makes data spatial:** $H, W$ grids, local feature dependency, position
 
 :::
 
 ::: {.fragment .hb-li fragment-index=2}
 
-- The three assumptions a convolution builds in
+- **Limits of our raw engine:** why an MLP on raw pixels is a bad idea; why inductive bias
 
 :::
 
 ::: {.fragment .hb-li fragment-index=3}
 
-- The 4 args any `torch.nn.Conv2d` call takes: (kernel, stride, padding, channels)
+- **The three assumptions** a convolution builds in
 
 :::
 
 ::: {.fragment .hb-li fragment-index=4}
 
-- How an image moves through the architecture of a CNN
+- **The four args any `torch.nn.Conv2d` call takes:** kernel, stride, padding, channels
 
 :::
 
 ::: {.fragment .hb-li fragment-index=5}
 
-- The theoretical gains made in the progression from LeNet, VGG, ResNet and ViT
+- **How image data moves** through a CNN's forward pass
+
+:::
+
+::: {.fragment .hb-li fragment-index=6}
+
+- **The theoretical gains** made in the progression from LeNet, VGG, ResNet and ViT
 
 :::
 
@@ -64,8 +70,6 @@ By the end of this session you understand:
   - Why go deeper?
   - Deeper was better, until about 20 layers: LeNet, AlexNet, VGG, ResNet, ViT
   - So why are we learning about convolutions after all?
-
-Bonus: S4 bonus · Residual connections
 
 # A · The Problem: Spatial Data Break Our Engine
 
@@ -1502,6 +1506,11 @@ The output value is large where the window *looks like the kernel*.
 
 <div class="hb-gap"></div>
 
+```python
+for window in (vertical, flat, horizontal): 
+    print((window * W).sum()) # 6, 0, 0: large only where window looks like W
+```
+
 <div class="hb-gap"></div>
 
 ::::: {.explanation}
@@ -1534,7 +1543,10 @@ $$
 ::: {.fragment fragment-index=2}
 
 ```python
-conv = nn.Conv2d(1, 1, kernel_size=3)   #
+conv = nn.Conv2d(1, 1, kernel_size=3, bias=False)   # one kernel: 1 channel in, 1 map out
+conv.weight.data = W[None, None]                     # use our vertical-line kernel: (1, 1, 3, 3)
+Z = conv(X[None, None])                              # slides W over all 25 windows of the 7 x 7 image
+Z.shape                                              # (1, 1, 5, 5)
 ```
 
 :::
@@ -1727,6 +1739,12 @@ But the **diagonal template** responds more strongly:
 ::: {.fragment fragment-index=2}
 
 [Each one lights up where the image looks like it: the first finds the road, the second finds almost nothing *useful*.]{.hb-caption}
+
+```python
+import torch.nn.functional as F
+grey = TF.to_tensor(Image.open("Highway_1.jpg").convert("L"))[None]   # our tile in grey: (1, 1, 64, 64)
+Z = F.conv2d(grey, W_diag[None, None])     # the 7 x 7 diagonal kernel: a (1, 1, 58, 58) map of where the road is
+```
 
 :::
 
