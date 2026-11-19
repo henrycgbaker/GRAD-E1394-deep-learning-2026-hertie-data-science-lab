@@ -1,12 +1,8 @@
 # S3 · The Engine II: Training {#sec-03}
 
-::: {.fragment fragment-index=1}
-
 *This session is a quick run through the training loop in its platonic form - we will get hands on with common pitfalls and diagnostics in the accompanying notebook.*
 
-:::
-
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 - **A ·** Why training is now the hard part
 - **B ·** The loss
@@ -30,27 +26,27 @@
 
 By the end of this session you understand:
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.hb-li}
 
 - **Why a network needs its own training loop** rather than a closed-form `.fit()`
 
 :::
-::: {.fragment .hb-li fragment-index=2}
+::: {.hb-li}
 
 - **The choice of loss** for a task (MSE, binary or multi-class cross-entropy) - or lack thereof!
 
 :::
-::: {.fragment .hb-li fragment-index=3}
+::: {.hb-li}
 
 - **How backprop assigns blame** to weights, and is implemented by autograd
 
 :::
-::: {.fragment .hb-li fragment-index=4}
+::: {.hb-li}
 
 - **The update as a small step** against the gradient, sized by the learning rate
 
 :::
-::: {.fragment .hb-li fragment-index=5}
+::: {.hb-li}
 
 - **A generic four-line PyTorch loop** as our training engine
 
@@ -84,10 +80,6 @@ By the end of this session you understand:
 
 ::: {.content-visible when-format="revealjs"}
 
-:::: {.columns}
-
-::: {.column width="58%"}
-
 In most ML libraries we called `.fit()` and got a model back.
 
 ::: {.fragment fragment-index=1}
@@ -96,7 +88,9 @@ In most ML libraries we called `.fit()` and got a model back.
 
 :::
 
-::: {.fragment fragment-index=2}
+<div class="hb-space" style="height:.6em"></div>
+
+::: {.fragment .hb-list-row fragment-index=2}
 
 **Same principles:**
 
@@ -105,6 +99,12 @@ In most ML libraries we called `.fit()` and got a model back.
 - Iterative steps
 
 :::
+
+<div class="hb-space" style="height:.6em"></div>
+
+:::: {.columns}
+
+::: {.column width="46%"}
 
 ::: {.fragment fragment-index=3}
 
@@ -136,6 +136,20 @@ In most ML libraries we called `.fit()` and got a model back.
 
 :::
 
+:::
+
+::: {.column width="54%"}
+
+::: {.fragment fragment-index=3}
+
+![Convex vs non-convex loss. Real network landscapes: [Li et al. 2018](https://arxiv.org/abs/1712.09913) · [interactive explainer](https://jtuckerk.github.io/loss_landscape.html)](../../assets/figures/d1-s3-loss-landscapes-crop.png){fig-alt="s2-loss-landscapes.png"}
+
+:::
+
+:::
+
+::::
+
 ::: {.fragment fragment-index=7}
 
 **As a result:** no more this:
@@ -145,20 +159,6 @@ model = LogisticRegression().fit(X, y)
 ```
 
 :::
-
-:::
-
-::: {.column width="42%"}
-
-::: {.fragment fragment-index=3}
-
-![Convex vs non-convex loss. Real network landscapes: [Li et al. 2018](https://arxiv.org/abs/1712.09913) · [interactive explainer](https://jtuckerk.github.io/loss_landscape.html)](../../assets/figures/s2-loss-landscapes.png){fig-alt="s2-loss-landscapes.png"}
-
-:::
-
-:::
-
-::::
 
 :::
 
@@ -263,15 +263,17 @@ optimizer.step()              # 4. update
 
 ## One number that says *how wrong we are*
 
-::: {.fragment fragment-index=1}
+::: {.hb-open}
 
-### **Compare each prediction with its target**[; average *over the batch*.]{.fragment fragment-index=2}
+<div></div>
+
+### **Compare each prediction with its target**[; average *over the batch*.]{.fragment fragment-index=1}
 
 :::
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 **Choice of loss is not a free choice:** choosing the loss means choosing a noise model for $y$.
 
@@ -292,7 +294,7 @@ This is good news for us, just follow the table:
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=3}
 
 **Intuition**:
 
@@ -402,13 +404,7 @@ $$
 
 ### Loss in PyTorch
 
-::: {.fragment fragment-index=1}
-
 *(see notebook 1.5 for full runnable version)*
-
-:::
-
-::: {.fragment fragment-index=3}
 
 **Regression**:
 
@@ -419,9 +415,7 @@ mse = nn.MSELoss()
 mse(torch.tensor(y_hat), torch.tensor(y)) # squares then avgs for us
 ```
 
-:::
-
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=1}
 
 **Binary classification**:
 
@@ -435,7 +429,7 @@ bce(torch.tensor(logits), torch.tensor(y).float())
 
 :::
 
-::: {.fragment fragment-index=5}
+::: {.fragment fragment-index=2}
 
 **Multi-class classification**:
 
@@ -450,12 +444,12 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 :::
 
-::: {.fragment fragment-index=6}
+::: {.fragment fragment-index=3}
 
 ::::{.callout-note title="NB"}
 
 - All take `torch.tensor` objects as inputs.
-- Predictions often come directly from the model; targets are typically indexed from the dataset: `model(X[:5]), y[:5])`
+- Predictions often come directly from the model; targets are typically indexed from the dataset: `loss_fn(model(X[:5]), y[:5])`
 
 ::::
 
@@ -634,21 +628,23 @@ So the gradient remains large when the model is confidently wrong.
 
 ### The chain for $\dfrac{\partial\mathcal{L}}{\partial w_1}$
 
-::: {.fragment fragment-index=1}
+<div class="hb-gap"></div>
 
 **The loss is one number** at the far end of the network.
 
 - We want to know *which weights caused it, and by how much?*
 
-:::
-
 <div class="hb-space"></div>
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 **Formally**, we want to know: $\boldsymbol{\dfrac{\partial\mathcal{L}}{\partial w}}$
 
 :::
+
+<div class="hb-gap"></div>
+
+<div class="hb-gap"></div>
 
 ## The chain rule: assigning blame, *one path at a time*
 
@@ -688,7 +684,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-![](../../assets/figures/d1-s3-chain-1-forward-padded.png){fig-alt="The path flattened: x to y-hat"}
+![](../../assets/figures/d1-s3-chain-1-forward-crop.png){fig-alt="The path flattened: x to y-hat"}
 
 :::
 
@@ -698,7 +694,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .fade-out .replaced fragment-index=4}
 
-![](../../assets/figures/d1-s3-chain-2-loss-padded.png){fig-alt="The forward pass to the loss"}
+![](../../assets/figures/d1-s3-chain-2-loss-crop.png){fig-alt="The forward pass to the loss"}
 
 :::
 
@@ -708,7 +704,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .fade-out .replaced fragment-index=5}
 
-![](../../assets/figures/d1-s3-chain-backward-1of4.png){fig-alt="With the backward pass: first factor dL/dy-hat"}
+![](../../assets/figures/d1-s3-chain-backward-1of4-crop.png){fig-alt="With the backward pass: first factor dL/dy-hat"}
 
 :::
 
@@ -718,7 +714,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .fade-out .replaced fragment-index=6}
 
-![](../../assets/figures/d1-s3-chain-backward-2of4.png){fig-alt="With the backward pass: two factors"}
+![](../../assets/figures/d1-s3-chain-backward-2of4-crop.png){fig-alt="With the backward pass: two factors"}
 
 :::
 
@@ -728,7 +724,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .fade-out .replaced fragment-index=7}
 
-![](../../assets/figures/d1-s3-chain-backward-3of4.png){fig-alt="With the backward pass: three factors"}
+![](../../assets/figures/d1-s3-chain-backward-3of4-crop.png){fig-alt="With the backward pass: three factors"}
 
 :::
 
@@ -738,7 +734,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .fade-out .replaced fragment-index=8}
 
-![](../../assets/figures/doc/figs/s2-chain-3-backward.png){fig-alt="With the backward pass"}
+![](../../assets/figures/d1-s3-chain-backward-4of4-crop.png){fig-alt="With the backward pass"}
 
 :::
 
@@ -746,7 +742,7 @@ So the gradient remains large when the model is confidently wrong.
 
 ::: {.fragment .replace-in fragment-index=8}
 
-![](../../assets/figures/d1-s3-chain-backward-times.png){fig-alt="The backward pass with a times sign between neighbouring factors: the chain rule as one product along the path"}
+![](../../assets/figures/d1-s3-chain-backward-times-crop.png){fig-alt="The backward pass with a times sign between neighbouring factors: the chain rule as one product along the path"}
 
 :::
 
@@ -773,11 +769,19 @@ So the gradient remains large when the model is confidently wrong.
 
 ### The chain for $\dfrac{\partial\mathcal{L}}{\partial w_1}$
 
-![](../../assets/figures/d1-s3-chain-backward-times.png){fig-alt="The backward pass with a times sign between neighbouring factors: the chain rule as one product along the path"}
+![](../../assets/figures/d1-s3-chain-backward-times-crop.png){fig-alt="The backward pass with a times sign between neighbouring factors: the chain rule as one product along the path"}
 
 ::: {.fragment fragment-index=1}
 
 The loss $\mathcal{L}$ reaches $w_1$ through $\hat{y}$, $h$ and $z$:
+
+:::
+
+:::: {.columns .hb-slide-cols style="align-items:flex-end"}
+
+::: {.column width="67%"}
+
+::: {.fragment fragment-index=1}
 
 $$
 \begin{array}{r c c c c c c c}
@@ -804,6 +808,10 @@ $$
 
 :::
 
+:::
+
+::: {.column width="33%"}
+
 ::: {.fragment fragment-index=2}
 
 ::::{.callout-note title="Go deeper"}
@@ -813,6 +821,10 @@ See Go-deeper in the handout for by-hand calculation of the chain; also an examp
 ::::
 
 :::
+
+:::
+
+::::
 
 ::::: {.explanation}
 
@@ -888,13 +900,9 @@ Only the output and the loss change. In both cases the last two factors multiply
 
 ::: {.column width="48%"}
 
-::: {.fragment fragment-index=1}
-
 We did the chain rule for one weight on our path, $w_1$.
 
-:::
-
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 **Let's do it for a second weight, $w_2$.**
 
@@ -902,7 +910,7 @@ We did the chain rule for one weight on our path, $w_1$.
 
 <div class="hb-space"></div>
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 A pattern appears:
 
@@ -923,7 +931,7 @@ What do they have in common?
 
 :::
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=3}
 
 A shared **first factor**.
 
@@ -933,17 +941,13 @@ A shared **first factor**.
 
 ::: {.column width="52%"}
 
-::: {.fragment fragment-index=1}
-
-::: {.fragment .fade-out .replaced fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
 ![](../../assets/figures/d1-s3-one-path-through-the-network-with.png){fig-alt="One path through the network, with the loss L floating above y-hat (dashed ochre step) and a dotted link from L down to w1, labelled dL/dw1 ? (v2)"}
 
 :::
 
-:::
-
-::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .replace-in fragment-index=1}
 
 ![](../../assets/figures/d1-s3-one-path-through-the-network-with-2.png){fig-alt="One path through the network with the loss L above y-hat, and dotted links from L to both w1 and w2, labelled dL/dw1 ? and dL/dw2 ? (v3)"}
 
@@ -1023,7 +1027,7 @@ a.grad                    # tensor(36.): the two routes added, 3a^2 + 6a^2 = 9a^
 
 ::: {.fragment .fade-out .replaced fragment-index=1}
 
-Add a layer, and the routes start to multiple.
+Add a layer, and the routes start to multiply.
 
 ![](../../assets/figures/d1-s3-s2-paths-seq-2-aligned-click.png){fig-alt="s2-paths-seq-2 (aligned click-through 2/3): one more layer on the left, w reaches f along four routes"}
 
@@ -1039,15 +1043,11 @@ Add another layer, and the routes balloon ($H^L$).
 
 ## Backpropagation: the chain as an algorithm, *multiple paths at a time*
 
-::: {.fragment fragment-index=1}
-
 The possible paths through our NN:
 
 ![](../../assets/figures/d1-s3-w-reaches-the-loss-along-four.png){fig-alt="w reaches the loss along four routes; each product starts with dL/dy-hat"}
 
-:::
-
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 As the number of computational paths balloons, backpropagation is the efficient bookkeeping that avoids tracing each path separately by efficiently reusing intermediate gradients.
 
@@ -1055,7 +1055,7 @@ As the number of computational paths balloons, backpropagation is the efficient 
 
 <div class="hb-space"></div>
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 We want $\partial \mathcal{L}/\partial w$
 
@@ -1091,6 +1091,16 @@ $$
 
 :::
 
+::: {.content-visible when-format="revealjs"}
+
+::: {.fragment .hb-float-note fragment-index=4 style="width:43%; margin-top:1.9em"}
+
+**Backpropagation efficiently factorises gradients along computational paths.** We never expand the products, but reuse $\partial \mathcal{L}/\partial h_1^{(1)}$ and $\partial \mathcal{L}/\partial h_2^{(1)}$
+
+:::
+
+:::
+
 ::: {.fragment fragment-index=2}
 
 We want
@@ -1116,12 +1126,6 @@ $$
 
 :::
 
-::: {.fragment .hb-float-note fragment-index=4}
-
-**Backpropagation efficiently factorises gradients along computational paths.** We never expand the products, but reuse $\partial \mathcal{L}/\partial h_1^{(1)}$ and $\partial \mathcal{L}/\partial h_2^{(1)}$
-
-:::
-
 ::: {.fragment fragment-index=3}
 
 $$
@@ -1135,6 +1139,12 @@ $$
 \frac{\partial h_2^{(1)}}{\partial w}
 \end{aligned}
 $$
+
+:::
+
+::: {.content-hidden when-format="revealjs"}
+
+**Backpropagation efficiently factorises gradients along computational paths.** We never expand the products, but reuse $\partial \mathcal{L}/\partial h_1^{(1)}$ and $\partial \mathcal{L}/\partial h_2^{(1)}$
 
 :::
 
@@ -1208,13 +1218,9 @@ which backprop evaluates as $\frac{\partial f}{\partial a}\frac{\partial a}{\par
 
 ## **The gradient**: a parameter-shaped vector (!?)
 
-::: {.fragment fragment-index=1}
-
 What comes out of the backward pass?
 
 **The gradient vector $\nabla_\theta\mathcal{L}$**: one number per parameter.
-
-:::
 
 <div class="hb-space"></div>
 
@@ -1222,7 +1228,7 @@ What comes out of the backward pass?
 
 ::: {.column width="38%"}
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 $$
 \nabla_\theta \mathcal{L}
@@ -1258,7 +1264,7 @@ $$
 
 ::: {.column width="62%"}
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 **Substantive interpretation**
 
@@ -1358,25 +1364,25 @@ for name, p in model.named_parameters():
 
 ## **Autograd**: you write forward, framework writes backward
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.hb-li}
 
 - PyTorch knows the local derivative of every primitive operation (`+`, `*`, `matmul`, `exp`, `relu`, …)
 
 :::
 
-::: {.fragment .hb-li fragment-index=2}
+::: {.fragment .hb-li fragment-index=1}
 
 - Forward pass records every operation into a *computation graph*
 
 :::
 
-::: {.fragment .hb-li fragment-index=3}
+::: {.fragment .hb-li fragment-index=2}
 
 - `loss.backward()` walks that graph in reverse → writes $\partial\mathcal{L}/\partial\theta$ in each parameter's `.grad`
 
 :::
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=3}
 
 **Result: exact gradients, at $\approx$ cost of one forward pass**
 
@@ -1393,7 +1399,7 @@ for p in model.parameters():  # every parameter now holds its gradient dL/dp
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=5}
+::: {.fragment fragment-index=4}
 
 ::::{.callout-note title="NB"}
 
@@ -1579,6 +1585,8 @@ A bowl is convex: every downhill path ends at the one global minimum. A network'
 
 (notebook 1.7)
 
+<div class="hb-space" style="height:1.8em"></div>
+
 **A vanilla SGD step, by hand:**
 
 ```python
@@ -1586,6 +1594,8 @@ with torch.no_grad():
     for p in model.parameters():
         p -= 0.1 * p.grad
 ```
+
+<div class="hb-space" style="height:1.8em"></div>
 
 ::: {.fragment fragment-index=1}
 
@@ -1597,6 +1607,8 @@ optimizer.step()
 ```
 
 :::
+
+<div class="hb-space" style="height:1.8em"></div>
 
 ::: {.fragment fragment-index=2}
 
@@ -1657,15 +1669,17 @@ optimizer.step()
 
 ## Rinse & repeat
 
+<div class="hb-gap"></div>
+
 :::: {.columns}
 
-::: {.column width="68%"}
+::: {.column width="74%"}
 
-![](../../assets/figures/doc/figs/s2-loop-epochs.png){fig-alt="Batches, epochs and early stopping: one step per mini-batch, one epoch per pass over the data, training and validation loss per epoch with the stopping point at the validation minimum"}
+![](../../assets/figures/d1-s3-loop-epochs-crop.png){fig-alt="Batches, epochs and early stopping: one step per mini-batch, one epoch per pass over the data, training and validation loss per epoch with the stopping point at the validation minimum"}
 
 :::
 
-::: {.column width="32%"}
+::: {.column width="26%"}
 
 - Start from random $\theta$
 - Repeat over batches
@@ -1675,6 +1689,10 @@ optimizer.step()
 :::
 
 ::::
+
+<div class="hb-gap"></div>
+
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
@@ -1695,6 +1713,10 @@ optimizer.step()
 
 **This is the canonical loop** (in unrealistic platonic form ✨)
 
+:::: {.columns .hb-slide-cols style="margin-top:0"}
+
+::: {.column width="66%"}
+
 ```python
 loader = DataLoader(
     TensorDataset(X_train, y_train),
@@ -1711,6 +1733,20 @@ for epoch in range(30):
         loss.backward()                         # 3. backward  
         optimizer.step()                        # 4. update    
 ```
+
+:::
+
+::: {.column width="34%"}
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/s2-loop-cycle.png){.hb-nofit style="height:212px" fig-alt="The training loop as a cycle (code version)"}
+
+:::
+
+:::
+
+::::
 
 ::::: {.explanation}
 
@@ -1797,22 +1833,20 @@ None of that changes the loop; session 3 sets up the pieces every thesis noteboo
 
 ## Where next: the engine is complete!
 
-::: {.fragment fragment-index=1}
-
 **That loop trains *every model* in this workshop, past & future.**
 
 - Swap `model=` and the other lines stay as they are.
 
-:::
-
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 From here on the question is no longer *how does it learn* but *what should the model assume about the data*?
 
 :::
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 ![](../../assets/figures/doc/figs/s0-workshop-map.png){fig-alt="The workshop map as layers (code version)"}
 
 :::
+
+## The End {.hb-card}

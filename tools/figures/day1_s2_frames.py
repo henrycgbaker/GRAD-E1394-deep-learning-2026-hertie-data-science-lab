@@ -39,7 +39,22 @@ def mask(im: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
     return out
 
 
+def width_pair() -> None:
+    """Width: the narrow and the wide layer, both cut to one box around their joint ink, so the pair stays at
+    one scale and fills its half of the slide (the originals carry a wide white margin)."""
+    srcs = [DOC / "s1-net-layer-narrow.png", DOC / "s1-net-layer-wide.png"]
+    ims = [Image.open(s).convert("RGB") for s in srcs]
+    ink = [np.nonzero(np.asarray(im.convert("L")) < 245) for im in ims]
+    pad = 20
+    box = (max(min(xs.min() for _, xs in ink) - pad, 0), max(min(ys.min() for ys, _ in ink) - pad, 0),
+           max(xs.max() for _, xs in ink) + pad, max(ys.max() for ys, _ in ink) + pad)
+    for s, im in zip(srcs, ims):
+        im.crop(box).save(OUT / f"d1-s2-{s.stem.removeprefix('s1-')}-trim.png")
+
+
 def main() -> None:
+    width_pair()
+
     # classify | detect | a new feature: one panel per click (each '=' arrives with the panel after it)
     im = Image.open(DOC / "figs" / "s1-classify-detect-feature.png")
     w, h = im.size

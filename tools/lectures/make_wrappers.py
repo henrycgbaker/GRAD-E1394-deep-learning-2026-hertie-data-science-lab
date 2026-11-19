@@ -14,12 +14,13 @@ LECTURES = {
     "L02_engine-inference": ("Lecture 2 · The engine I: inference", 1, ["02_engine-inference"]),
     "L03_engine-training": ("Lecture 3 · The engine II: training", 1, ["03_engine-training"]),
     "L04_spatial-data-cnns": ("Lecture 4 · Spatial data and CNNs", 1, ["04_spatial-data-cnns"]),
+    "L04b_residual-connections": ("Lecture 4 bonus · Residual connections", 1, ["04b_residual-connections"]),
 }
 DAYS = {1: ("01_day-1-foundations", "21 November 2026", "2026-11-21")}
 
 FRONT = '''---
 title: "{title}"
-subtitle: "Deep Learning Workshop 2026 · Day {day} · {day_long}"
+subtitle: "Deep Learning Workshop 2026 · Day {day}"
 author: "Henry Baker · Hertie School Data Science Lab"
 date: {day_iso}
 date-format: "D MMMM YYYY"
