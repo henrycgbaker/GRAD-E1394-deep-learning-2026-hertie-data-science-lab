@@ -3,7 +3,7 @@
 ## Location on the map
 
 ::: {.hb-map-nav}
-[Day 1]{.hb-day} [S1 What is deep learning]{.hb-badge} [S2 The engine I]{.hb-badge .hb-here} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge .hb-here} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
 
 [Day 2]{.hb-day} [S5 Sequences & recurrence]{.hb-badge} → [S6 Attention]{.hb-badge} → [Transformer blocks]{.hb-badge} → [S7 LLMs]{.hb-badge}
 :::
@@ -70,10 +70,10 @@ By the end of this session you can:
   - Which squish? Sigmoid and ReLU
   - A neuron is a regression, a linear classifier, and a new feature
   - From neurons to a layer, from a layer to a network; the output layer
-  - The full forward pass; back to depth
+  - The full forward pass
 - **B · What depth builds: complexity of learned representations**
   - Every layer is a latent representation
-  - Stack them: a hierarchy of representations (features of features)
+  - Stack layers (features of features)
   - Big body, small head
 - **C · Non-linearity: why the stack doesn't collapse**
   - Without the squash: collapse
@@ -88,19 +88,9 @@ By the end of this session you can:
 
 # A · The Forward Pass
 
-***What does a network compute when it turns an input into a prediction?***
-
-::: {.fragment .hb-li fragment-index=1}
-
-- How does data move through the network?
-
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
-- How do neurons become layers, become networks?
-
-:::
+- What does a network compute when it turns input into prediction?
+  - How does data move through the network?
+  - How do neurons become layers, layers become networks?
 
 ::: {.content-hidden when-format="revealjs"}
 
@@ -108,7 +98,7 @@ By the end of this session you can:
 
 1. DL's humble workhorse: the MLP
 2. The workhorse's workhorse: a neuron
-3. Which squish? 2 activations
+3. Which squish? Two Activations
 4. A neuron is a regression
 5. A neuron is a linear classifier
 6. Classify = detect = compute a new feature
@@ -116,7 +106,6 @@ By the end of this session you can:
 8. From a layer to a network
 9. The output layer
 10. The full forward pass
-11. Back to depth 🕳️.
 
 :::
 
@@ -223,46 +212,38 @@ These are all the same thing: **MLP**; **FFNN** (Feed Forward Neural Net); a sta
 - First we need to understand what a fully connected neural network is and does. To do this we will follow a full forward pass through a Multi-Layer Perceptron (MLP).
 - Clue is in the name: at all layers, every input unit is connected to every output unit.
 
-**The MLP is the humble workhorse inside every fancier architecture**
+#### The workhorse inside every fancier architecture
 
-- When we come to CNNs and transformers, the clever part (convolution, attention) is a particular way of wiring up weighted sums that builds in an assumption about the data (an inductive bias) and extracts features from it.
-  - 1\. The `weighted sum > add bias > non-linear` activation formula still applies to these fancy architectures, with some changes - so what is learned here applies there.
-  -  2. What follows these fancy extensions is still fully-connected layers, and the prediction is still read off by a linear head. This is why the MLP is our engine / workhorse.
+- CNNs and transformers change how the weighted sums are wired (convolution, attention), building in an assumption about the data (an inductive bias). Two things carry over unchanged:
+  - the recipe: weighted sum → add bias → non-linear activation;
+  - fully connected layers after the special part, and a linear head that reads off the prediction.
 - Understand the MLP, and the rest are variations on it.
 
-**Reading the figure**
+#### Reading the figure
 
 The figure is the smallest network that has everything: an input layer, one hidden layer and an output. Read it from the bottom up.
 
-![](../../assets/figures/doc/s1-net-single-hidden.png){fig-alt="A network with d inputs, H hidden units and one output, coloured by layer (full)"}
-
-*This diagram here includes the formal equations & dimensions for the handout. In the workshop slides we use the simpler figure as introduction.*
+![Full version, with equations and shapes.](../../assets/figures/doc/s1-net-single-hidden.png){fig-alt="A network with d inputs, H hidden units and one output, coloured by layer (full)"}
 
 - **Inputs.**
-  - $x_1, \dots, x_d$ are the $d$ features of *one observation* (row $x$ of $X$).
-  - E.g. Socio-economic characteristics of a voter, pixel values of an image, a token's embedding, hourly readings of a river gauge.
+  - $x_1, \dots, x_d$ are the $d$ features of *one observation* (one row $\mathbf{x}$ of the data matrix $X$).
+  - E.g. socio-economic characteristics of a voter, pixel values of an image, a token's embedding, hourly readings of a river gauge.
 - **Hidden units.**
-  - Each unit in the middle row is a neuron.
-    - Formally: $h^{(\ell)}_i$ is unit $i$ of layer $\ell$
-    - Here, the one hidden layer, so $h^{(1)}_i$
-  - Every input $x_j$ sends an arrow to every hidden unit $h^{(1)}_i$
-    - Every arrow is a weight $W^{(1)}_{ji}$: a number that says how strongly that input counts for that unit.
-    - $W^{(1)}_{j,i}$ is the weight from input $j$ to hidden unit $i$
-  - The small S-curve drawn in each unit is its activation function $g(\cdot)$
-  - The output of hidden unit $i$ is written $h^{(1)}_i$
+  - Each unit in the middle row is a neuron. Its output is written $h^{(\ell)}_i$: unit $i$ of layer $\ell$; here, with one hidden layer, $h^{(1)}_i$.
+  - Every input $x_j$ sends an arrow to every hidden unit. Every arrow is a weight $W^{(1)}_{ji}$, from input $j$ to hidden unit $i$: a number that says how strongly that input counts for that unit.
+  - The small S-curve drawn in each unit is its activation function $g(\cdot)$.
 - **Biases.**
-  - Each unit also receives a short stub arrow: its own bias $b$ - one per unit.
-  - Each unit's bias is a constant offset added to its weighted sum. This allows it to shift its activation threshold (i.e. the unit turns on when xw + b > 0).
+  - Each unit also receives a short stub arrow: its own bias, $b^{(\ell)}_i$ - one per unit. Here $b^{(1)}_i$ for hidden unit $i$, and $b^{(2)}$ for the output.
+  - The bias is a constant offset added to the unit's weighted sum. It shifts the activation threshold: the unit switches on when $\mathbf{x}\mathbf{w} + b > 0$.
     - A large positive bias makes the unit switch on easily.
     - A large negative one means it needs strong input to fire.
-  - Formally:
-    - Generically: $b^{(\ell)}_i$ - indexed by its unit
-    - Here: $b^{(1)}_i$ that unit's bias in the single hidden layer, and $b^{(2)}$ the output's bias.
 - **Output.**
-  - The top circle combines all the hidden units, with its own weights and bias, into the prediction $\hat{y} = f(x)$
-  - Here this is a single unit → a regression with an identity function.
+  - The top circle combines all the hidden units, with its own weights and bias, into the prediction $\hat{y} = f(\mathbf{x})$.
+  - Here this is a single unit with the identity as its activation: a regression output.
 
 :::::
+
+## A neuron {.hb-card}
 
 ## The workhorse's workhorse: a neuron
 
@@ -372,7 +353,7 @@ The figure is the smallest network that has everything: an input layer, one hidd
 ::: {.hb-lines-down style="--n:3"}
 
 ```python
-z = x @ w + b
+z = X @ w + b
 h = torch.sigmoid(z)
 ```
 
@@ -383,10 +364,10 @@ h = torch.sigmoid(z)
 ::: {.fragment .replace-in fragment-index=1}
 
 ```python
-x = torch.randn(10, 15)  # d=15
+X = torch.randn(10, 15)  # d=15
 w, b = torch.randn(15), torch.randn(1)
 
-z = x @ w + b
+z = X @ w + b
 h = torch.sigmoid(z)
 
 print(h.shape)           # torch.Size([10]); d=1
@@ -407,10 +388,10 @@ Or, to be more PyTorch-y (overkill)
 ```python
 # a neuron is the special case out_features=1
 neuron = nn.Sequential(
-    nn.Linear(d, 1),
+    nn.Linear(in_features=d, out_features=1),
     nn.Sigmoid(),
 )
-h = neuron(x)            # x: (n, d) -> h: (n, 1)
+h = neuron(X)            # X: (n, d) -> h: (n, 1)
 ```
 
 :::
@@ -427,40 +408,38 @@ h = neuron(x)            # x: (n, d) -> h: (n, 1)
 - It receives $d+1$ numbers → combines them → and produces one number.
 - Alternatively: takes inputs in $d$ dimensions → produces a single activation.
 
-![](../../assets/figures/doc/s1-neuron-v2.png){fig-alt="One artificial neuron (full: formulas and shapes), with z labelled pre-activation and h labelled activation (v2)"}
+![Full version, with equations and shapes.](../../assets/figures/doc/s1-neuron-v2.png){fig-alt="One artificial neuron (full: formulas and shapes), with z labelled pre-activation and h labelled activation (v2)"}
 
-This diagram here includes the formal equations & dimensions for the handout. In the workshop slides we use the simpler figure as introduction.
+- **Formally**, in sum notation and in matrix/vector notation:
 
-**Sum notation:**
+  $$
+  z = \sum_j \textcolor{#5f86a8}{w_j}\, x_j + \textcolor{#5f86a8}{b} = \mathbf{x}\textcolor{#5f86a8}{\mathbf{w}} + \textcolor{#5f86a8}{b},
+  \qquad h = \textcolor{#b3302f}{g(z)}
+  $$
 
-$$
-z = \sum_j \textcolor{#5f86a8}{w_j}\, x_j + \textcolor{#5f86a8}{b},  \qquad h = \textcolor{#b3302f}{g(z)}
-$$
+- **Step 1: a weighted sum.**
+  - The neuron receives $d$ input values $x_1, \dots, x_d$: the features of one observation, or the activations of the preceding layer.
+  - Each input $x_j$ is multiplied by its own weight $w_j$, and the products are added: $\sum_j w_j x_j$.
+  - The weights say how much each input matters to this neuron: how much input $j$ counts in its decision.
+  - A large positive weight amplifies an input's influence; a negative weight inverts it; a weight near zero ignores it.
+- **Step 2: add a bias.**
+  - A **bias** $b$ is added to the weighted sum. The result $z = \mathbf{x}\mathbf{w} + b$ is the **pre-activation**.
+  - The bias acts like an adjustable threshold: it shifts the point at which the neuron starts to respond, making it more or less "excitable".
+- **Step 3: squash.**
+  - Finally an **activation function** $g$ is applied, giving the neuron's output, its **activation**, $h = g(z)$.
+  - $g$ is a fixed non-linear function such as the sigmoid or the ReLU.
+- **In code.**
+  - `X @ w + b` does the weighted sum and bias for all 10 observations at once; `h` has one number per observation, shape `(10,)`.
+  - `nn.Linear(d, 1)` is the same neuron as a layer object; it keeps the unit dimension, so its output is `(n, 1)`. The difference between `(n,)` and `(n, 1)` matters as soon as predictions are compared with targets.
 
-**Matrix/vector notation:**
+:::::
 
-$$
-z = \mathbf{x}\textcolor{#5f86a8}{\mathbf{w}} + \textcolor{#5f86a8}{b},
-\qquad h = \textcolor{#b3302f}{g(z)}
-$$
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the neuron as biological analogy (and why to drop it)"}
 
-#### Step 1: A weighted sum
-
-- The neuron receives $d$ input values $x_1, \dots, x_d$; the features of one observation, or the activations of the preceding layer.
-- Each input $x_j$ is multiplied by its own weight $w_j$ ($x_j \times w_j$), and the products are added: $\sum_j w_j x_j$
-- The weights say how much each input '*matters'* to this neuron - i.e. how much $neuron_i$ considers $feature_j$ when making its decision.
-- A large positive weight amplifies an input's influence; a negative weight inverts it; a weight near zero ignores it.
-
-#### Step 2: Add a bias
-
-- A **bias** $b$ is added to the weighted sum.
-- The result $z = x\,w + b$ is the **pre-activation**.
-- The bias acts like an adjustable threshold: it shifts the point at which the neuron starts to respond, making it more or less "excitable".
-
-#### Step 3: Squash
-
-- Finally an **activation function** $g$ is applied, giving the neuron's output, its **activation**, $h = g(z)$
-- $g$ is a fixed non-linear function such as the sigmoid, Heaviside, ReLU, etc
+- The name comes from the biological neuron: signals arrive on the dendrites, are weighted by the strength of the synapses, summed in the cell body, and the neuron "fires" an impulse down its axon once a threshold is passed.
+- McCulloch and Pitts (1943) modelled exactly this as a threshold unit, and the perceptron is that picture made learnable: replace the sigmoid by a hard threshold (output 1 if $z > 0$, else 0) and you have Rosenblatt's perceptron (1958).
+- The analogy is loose: real neurons are far more complex, communicate in spikes over time, and do not learn by backpropagation.
+- Modern Deep Learning is engineering and statistics, not neuroscience.
 
 :::::
 
@@ -565,34 +544,15 @@ nn.Sigmoid(), nn.ReLU()
 
 ::::: {.explanation}
 
-#### The sigmoid
-
-- Squashes any real number into the interval $(0, 1)$, so its output can be read as a probability.
-- Its slope, the red dashed curve, is $\sigma'(z) = \sigma(z)\,(1 - \sigma(z))$
-  - Largest at $z = 0$, where it equals only 0.25
-  - Almost zero far from zero
-  - It **saturates**.
-- Saturation matters for training.
-  - The backward pass (back prop) multiplies these slopes together layer by layer through the chain rule (we will see this later).
-  - Every sigmoid contributes a factor of *at most 0.25*.
-  - Through many layers the product shrinks towards zero and the early layers stop learning.
-  - This is the *vanishing gradient* problem (more on this later).
-
-#### The ReLU (rectified linear unit)
-
-- Keeps positive values unchanged and sets negative ones to zero.
-- Its slope is exactly 1 for positive inputs and exactly 0 for negative ones.
-  - That makes it cheap to compute (identity or 0).
-  - For positive inputs, it never saturates, so gradients pass through it undiminished.
-  - This makes it the default activation inside modern networks (or a close relative).
-- Its weakness is the other half of the slope:
-  - A unit whose pre-activation is negative for every input passes back a zero gradient and stops learning, a "dead" unit (there are ways around this; see later).
-  - Has a kink at 0 where no derivative exists (also solvable; frameworks simply use $\mathrm{ReLU}'(0) = 0$, which never matters in practice because an input of exactly 0.0 is vanishingly rare.)
-
-#### The rule of thumb
-
-- Use ReLU (or a close relative) in the hidden layers.
-- Use a sigmoid or a softmax only at the output, where you need a probability (sigmoid for a yes/no outcome, a softmax for one of $K$ classes).
+- **The sigmoid** squashes any real number into the interval $(0, 1)$, so its output can be read as a probability.
+  - Its slope, the red dashed curve, is $\sigma'(z) = \sigma(z)\,(1 - \sigma(z))$: largest at $z = 0$, where it equals only 0.25, and almost zero far from zero. It **saturates**.
+  - Saturation matters for training. Backpropagation multiplies these slopes together layer by layer through the chain rule, and every sigmoid contributes a factor of *at most 0.25*: ten sigmoid layers scale the gradient by at most $0.25^{10} \approx 10^{-6}$.
+  - Through many layers the product shrinks towards zero and the early layers stop learning: the *vanishing gradient* problem.
+- **The ReLU** (rectified linear unit) keeps positive values unchanged and sets negative ones to zero.
+  - Its slope is exactly 1 for positive inputs and exactly 0 for negative ones, so it is cheap to compute.
+  - For positive inputs it never saturates, so gradients pass through it undiminished. This makes it (or a close relative) the default activation inside modern networks.
+  - Its weakness is the other half of the slope: a unit whose pre-activation is negative for every input passes back a zero gradient and stops learning, a "dead" unit (Leaky ReLU, in the table below, is one fix).
+  - It has a kink at 0 where no derivative exists; frameworks simply use $\mathrm{ReLU}'(0) = 0$, which never matters in practice because an input of exactly 0.0 is vanishingly rare.
 
 :::::
 
@@ -605,8 +565,8 @@ nn.Sigmoid(), nn.ReLU()
 | sigmoid | $\sigma(z) = \dfrac{1}{1+e^{-z}}$ | $(0, 1)$ | $\sigma(z)\,(1-\sigma(z)) \le 0.25$ | binary output; gates in LSTMs |
 | tanh | $\dfrac{e^z - e^{-z}}{e^z + e^{-z}} = 2\sigma(2z) - 1$ | $(-1, 1)$ | $1 - \tanh^2(z) \le 1$ | RNN hidden states; zero-centred |
 | ReLU | $\max(0, z)$ | $[0, \infty)$ | $\mathbf{1}[z > 0]$ | the default hidden activation |
-| Leaky ReLU | $z$ if $z>0$, else $\alpha z$ ($\alpha \approx 0.01$) | $\mathbb{R}$ | $1$ or $\alpha$ | fixes dead units (session 3) |
-| GELU | $z\,\Phi(z)$, $\Phi$ the standard-normal CDF | $\approx[-0.17, \infty)$ | $\Phi(z) + z\,\varphi(z)$ | transformers (session 6) |
+| Leaky ReLU | $z$ if $z>0$, else $\alpha z$ ($\alpha \approx 0.01$) | $\mathbb{R}$ | $1$ or $\alpha$ | fixes dead units |
+| GELU | $z\,\Phi(z)$, $\Phi$ the standard-normal CDF | $\approx[-0.17, \infty)$ | $\Phi(z) + z\,\varphi(z)$ | transformers |
 | softmax | $\hat{y}_k = e^{z_k}/\sum_l e^{z_l}$ (a vector map) | probabilities | Jacobian $\hat{y}_k(\delta_{kj} - \hat{y}_j)$ | $K$-class output |
 
 :::::
@@ -616,6 +576,8 @@ nn.Sigmoid(), nn.ReLU()
 ```{=html}
 {{< include ../../assets/widgets/neuron.html >}}
 ```
+
+## Three readings of a neuron {.hb-card}
 
 ## A neuron is a regression
 
@@ -730,87 +692,53 @@ An LLM is effectively billions of tiny regressions, stacked, with squashes in be
 
 ::::: {.explanation}
 
-**In code**
+- **The neuron as regression.** A single neuron with a sigmoid activation is just a logistic regression: $\mathbf{w}$ are the *coefficients* and $b$ is the *intercept*.
+  - Its output $h$ lies between 0 and 1.
+  - Fitted with cross-entropy, it estimates $P(y = 1 \mid \mathbf{x})$.
+- **Formally**, the neuron's two lines ($z$, then $h$) in classical logistic-regression notation:
 
-```python
-from sklearn.linear_model import LogisticRegression, LinearRegression
-logit = LogisticRegression().fit(X, y)     # g = sigmoid
-logit.coef_, logit.intercept_              # beta and beta_0: the neuron's w and b
-logit.predict_proba(X)[:, 1]               # p-hat = sigma(beta_0 + x beta): the neuron's h
-ols = LinearRegression().fit(X, y)         # g = identity (no squash): the same neuron is linear regression
-```
+  $$
+  \log\frac{\hat{p}}{1-\hat{p}} = \eta = \textcolor{#5f86a8}{\beta_0} + \sum_{j=1}^{d} \textcolor{#5f86a8}{\beta_j}\, x_j = \textcolor{#5f86a8}{\beta_0} + \mathbf{x}\textcolor{#5f86a8}{\boldsymbol{\beta}}, \qquad \hat{p} = \textcolor{#b3302f}{\sigma(\eta)} = P(y = 1 \mid \mathbf{x})
+  $$
 
-**The neuron as regression!**
-
-- A single neuron with a sigmoid activation is just a logistic regression.
-- When $g = \sigma$, then $w$ are the *coefficients* and $b$ is the *intercept*
+  - $\eta$ is the linear predictor (our $z$) and $\hat{p}$ the fitted probability (our $h$).
+  - $\boldsymbol{\beta}$ and $\beta_0$ are the coefficients and intercept (our $\mathbf{w}$ and $b$).
+- **With other activations** the same neuron is a different regression:
 
   $$
   \begin{gathered}
-  \textcolor{#b3302f}{g = \sigma(z) = \frac{1}{1 + e^{-z}}}
+  \text{When } \textcolor{#b3302f}{g(\cdot) = \sigma}
+  \rightarrow \textbf{\textit{\textcolor{#b3302f}{Logistic}}} \text{\textcolor{#5f86a8}{ Regression}} \\[4pt]
+  \text{When } \textcolor{#b3302f}{g(\cdot) = \mathrm{id}}
+  \rightarrow \textbf{\textit{\textcolor{#b3302f}{Linear}}} \text{\textcolor{#5f86a8}{ Regression}} \\[4pt]
+  \text{When } \textcolor{#b3302f}{g(\cdot) = \mathrm{ReLU}}
+  \rightarrow \text{\textcolor{#b3302f}{\textbf{Linear}}\textcolor{#5f86a8}{ Regression-ish}\textcolor{#b3302f}{ clipped at 0}}
   \end{gathered}
   $$
 
-- Its output $h$ lies between 0 and 1
-- Fitted with cross-entropy, estimates $P(y = 1 \mid x)$
-- Historical side note: replace the sigmoid by a hard threshold (output 1 if $z > 0$, else 0) and you have Rosenblatt's perceptron (1958).
+  - With the identity (no squash) the neuron is linear regression: $h = \mathbf{x}\mathbf{w} + b$.
+  - With a ReLU it is linear regression clipped at zero, $h = \max(0,\ \mathbf{x}\mathbf{w} + b)$. The fit differs from least squares: points in the flat part give no gradient.
+- **In code:**
 
-***Additional to slides** (we will cover these other activations later)*
-
-$$
-\begin{gathered}
-\text{When } \textcolor{#b3302f}{g(\cdot) = \sigma}
-\rightarrow \textbf{\textit{\textcolor{#b3302f}{Logistic}}} \text{\textcolor{#5f86a8}{ Regression}} \\[4pt]
-\text{When } \textcolor{#b3302f}{g(\cdot) = \mathrm{id}}
-\rightarrow \textbf{\textit{\textcolor{#b3302f}{Linear}}} \text{\textcolor{#5f86a8}{ Regression}} \\[4pt]
-\text{When } \textcolor{#b3302f}{g(\cdot) = \mathrm{ReLU}}
-\rightarrow \text{\textcolor{#b3302f}{\textbf{Linear}}\textcolor{#5f86a8}{ Regression-ish}\textcolor{#b3302f}{ clipped at 0}}
-\end{gathered}
-$$
-
-- <em>With the identity (no squash) the neuron is linear regression: $h = \mathbf{x}\mathbf{w} + b$.</em>
-- *With a ReLU it is linear regression clipped at zero, $h = \max(0,\ \mathbf{x}\mathbf{w} + b)$: wherever the prediction is positive it is exactly the linear-regression line, and everywhere else it is 0. NB: it is not the same fit, though. Points that land in the flat part give no gradient, so they don't pull on $\mathbf{w}$ the way they would in least squares.*
-
-**Formally**
-
-- Notation for a neuron:
-  - Sum notation:
-
-    $$
-    z = \sum_j \textcolor{#5f86a8}{w_j}\, x_j + \textcolor{#5f86a8}{b},  \qquad h = \textcolor{#b3302f}{g(z)}
-    $$
-
-  - Matrix/vector notation:
-
-    $$
-    z = \mathbf{x}\textcolor{#5f86a8}{\mathbf{w}} + \textcolor{#5f86a8}{b},
-    \qquad h = \textcolor{#b3302f}{g(z)}
-    $$
-
-- The same two lines in classical logistic-regression notation:
-  - Sum notation:
-
-    $$
-    \eta = \textcolor{#5f86a8}{\beta_0} + \sum_{j=1}^{p} \textcolor{#5f86a8}{\beta_j}\, x_j, \qquad \hat{p} = \textcolor{#b3302f}{\sigma(\eta)}
-    $$
-
-  - Matrix/vector notation:
-
-    $$
-    \log\frac{\hat{p}}{1-\hat{p}} = \eta = \textcolor{#5f86a8}{\beta_0} + \mathbf{x}\textcolor{#5f86a8}{\boldsymbol{\beta}}, \qquad \hat{p} = P(y = 1 \mid \mathbf{x})
-    $$
+  ```python
+  from sklearn.linear_model import LogisticRegression, LinearRegression
+  logit = LogisticRegression().fit(X, y)     # g = sigmoid
+  logit.coef_, logit.intercept_              # beta and beta_0: the neuron's w and b
+  logit.predict_proba(X)[:, 1]               # p-hat = sigma(beta_0 + x beta): the neuron's h
+  ols = LinearRegression().fit(X, y)         # g = identity (no squash): the same neuron is linear regression
+  ```
 
 :::::
 
 ## A neuron is a linear classifier
+
+### Setting $z = \mathbf{x}\mathbf{w} + b = 0$ gives us a decision boundary
 
 :::: {.columns}
 
 ::: {.column width="70%"}
 
 What does one neuron do with its weighted sum? *It draws a line.*
-
-Setting $z = \mathbf{x}\mathbf{w} + b = 0$ gives us a **decision boundary**
 
 ::: {.fragment fragment-index=1}
 
@@ -918,21 +846,16 @@ $d = 3$ inputs → a plane
 
 ::::: {.explanation}
 
-**Intuition:**
+- **The boundary.** Formally, it is the set
 
-- Each hidden unit asks the input: *which side of my boundary are you on, and how strongly?* Its activation is the answer. The exact interpretation of the activation depends on the selected function for $g$ (see later slides).
-  - <strong>For a sigmoid:</strong> a <em>degree of membership</em> or <em>confidence-like score - i.e.</em> how strongly the input matches the neuron's learned feature (a score between 0 and 1).
-  - **For a ReLU:** *whether the neuron activates* (0 = off; positive = on, with magnitude indicating strength).
-- Re: voter data example: this is an idealised example. Nobody engineers a unit for which question to ask: training picks each boundary, and real units rarely match one nameable concept. First-layer units draw their boundaries in input space (the raw features); deeper units draw them in latent space, the representation built by the layer before.
+  $$
+  \{\mathbf{x} : \mathbf{x}\mathbf{w} + b = 0\}
+  $$
 
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the neuron as biological analogy (and why to drop it)"}
-
-- The name comes from the biological neuron: signals arrive on the dendrites, are weighted by the strength of the synapses, summed in the cell body, and the neuron "fires" an impulse down its axon once a threshold is passed.
-- McCulloch and Pitts (1943) modelled exactly this as a threshold unit, and the perceptron is that picture made learnable.
-- The analogy is loose: real neurons are far more complex, communicate in spikes over time, and do not learn by backpropagation.
-- Modern Deep Learning is engineering and statistics, not neuroscience.
+  a hyperplane: a line for $d = 2$, a plane for $d = 3$, a flat $(d-1)$-dimensional surface in general.
+- **The weights set its orientation**: $\mathbf{w}$ is perpendicular to the boundary and points to the positive side. **The bias sets its position**: changing $b$ slides the boundary without turning it.
+- **The pre-activation is a signed distance**: $z / \lVert\mathbf{w}\rVert$ is how far $\mathbf{x}$ lies from the boundary, positive on one side and negative on the other. The activation turns that score into the unit's response (sigmoid: 0.5 on the boundary, towards 0 or 1 away from it; ReLU: 0 on the negative side, growing with distance on the positive side).
+- **The voter example is idealised.** Nobody engineers which question a unit asks: training picks each boundary, and real units rarely match one nameable concept. First-layer units draw their boundaries in input space (the raw features); deeper units draw them in latent space, the representation built by the layer before.
 
 :::::
 
@@ -1001,7 +924,7 @@ The same neuron, read three ways
 ::: {.fragment fragment-index=5}
 
 ```python
-h = torch.sigmoid(x @ w + b)  # in code, it's explicitly a new variable
+h = torch.sigmoid(X @ w + b)  # in code, it's explicitly a new variable
 ```
 
 :::
@@ -1044,9 +967,11 @@ h = torch.sigmoid(x @ w + b)  # in code, it's explicitly a new variable
   - In regression terms it is a *derived variable*, like an index built from survey items.
   - The difference is that the network *learns* which combination to build instead of you choosing it.
 - **Why this matters.**
-  - A layer is $H_1$ such detectors in parallel, so it re-describes each observation as $H_1$ new features. The next layer then classifies, detects and builds features from *those* new features (see next).
+  - A layer is $H$ such detectors in parallel, so it re-describes each observation as $H$ new features. The next layer then classifies, detects and builds features from *those* new features.
 
 :::::
+
+## A layer {.hb-card}
 
 ## From neurons to a layer
 
@@ -1169,38 +1094,41 @@ A layer turns one vector description of the input ($d$ numbers) into a new one (
 
 ```python
 layer = nn.Linear(d, H)          # H neurons at once: d -> H
-h = torch.sigmoid(layer(x))      # (n, H)
+h = torch.sigmoid(layer(X))      # (n, H)
 ```
 
 :::
 
 ::::: {.explanation}
 
-**A neuron detects a feature; a layer transforms the input.**
-
 #### What a layer is
 
-- A layer is $H_1$ neurons working in parallel. They share the input (*fully connected* or *dense*) and nothing else.
-  - Each has its own weight vector $\mathbf{w}_i$ ($d$ numbers) and its own bias $b_i$, so the layer holds $d \cdot H_1$ weights and $H_1$ biases.
-  - Neurons in the same layer do not talk to each other. Each computes its answer independently, which is why the whole layer can be computed in one go (part D: one matrix product).
+- A layer is $H$ neurons working in parallel. They share the input (*fully connected* or *dense*) and nothing else.
+  - Each has its own weight vector $\mathbf{w}_j$ ($d$ numbers) and its own bias $b_j$, so the layer holds $d \cdot H$ weights and $H$ biases.
+  - Neurons in the same layer do not talk to each other. Each computes its answer independently, which is why the whole layer can be computed in one go, as a single matrix product.
 - Each neuron computes one feature: a weighted sum of the inputs, then the squash. Its *boundary* is linear: 1 neuron = 1 straight cut (a hyperplane) = 1 feature.
-- Together, the layer computes $H_1$ features at once. It re-describes the $d$-dimensional input as $H_1$ new numbers, i.e. new coordinates, one per neuron, which the next layer can combine.
-- The layer itself is non-linear: it applies a linear map $\mathbf{x}\mathbf{W} + \mathbf{b}$ and then the squash $g$. Why that matters shows once layers stack: without the squash, stacked layers collapse into one (part C); with it, they can draw boundaries that are not straight cuts (the XOR slide, also part C).
+- Together, the layer computes $H$ features at once. It re-describes the $d$-dimensional input as $H$ new numbers, i.e. new coordinates, one per neuron, which the next layer can combine.
+- The layer itself is non-linear: a linear map $\mathbf{x}\mathbf{W} + \mathbf{b}$, then the squash $g$.
 
-#### Width
-
-- The width $H_1$ sets the layer's *capacity*: more neurons, more distinct features to build on, more parameters to fit.
-- $H_1$ can be larger than $d$ (expanding the input into more features) or smaller (compressing it); see the narrower/wider figures above.
-- The width is a design choice (a hyperparameter), not something training learns; typical MLP widths run from tens to a few thousand.
-- The neurons only end up asking *different* questions because they start from different random weights. Identical starting weights would get identical updates and stay copies of each other forever (initialisation, S3).
-
-From $d \rightarrow H_1$ dimensions:
+#### Formally
 
 $$
 \underbrace{\mathbf{x}}_{1 \times d} \;\longmapsto\; \underbrace{\mathbf{h} = \big(\textcolor{#b3302f}{g}(\mathbf{x}\textcolor{#5f86a8}{\mathbf{w}_1} + \textcolor{#5f86a8}{b_1}),\; \textcolor{#b3302f}{g}(\mathbf{x}\textcolor{#5f86a8}{\mathbf{w}_2} + \textcolor{#5f86a8}{b_2}),\; \dots,\; \textcolor{#b3302f}{g}(\mathbf{x}\textcolor{#5f86a8}{\mathbf{w}_H} + \textcolor{#5f86a8}{b_H})\big)}_{1 \times H}
 $$
 
+- $\mathbf{w}_j$ and $b_j$ are the weights and bias of neuron $j$; the $\mathbf{w}_j$ are the columns of $\mathbf{W}$.
+- $\mathbf{h}$ is the layer's output: $d$ dimensions in, $H$ out.
+
+#### Width
+
+- The width $H$ sets the layer's *capacity*: more neurons, more distinct features to build on, more parameters to fit.
+- $H$ can be larger than $d$ (expanding the input into more features) or smaller (compressing it), as in the two figures.
+- The width is a design choice (a hyperparameter), not something training learns; typical MLP widths run from tens to a few thousand.
+- The neurons only end up asking *different* questions because they start from different random weights. Identical starting weights would get identical updates and stay copies of each other forever, which is why weights are initialised randomly.
+
 :::::
+
+## A network {.hb-card}
 
 ## From a layer to a network
 
@@ -1266,15 +1194,10 @@ A network is regressions feeding regressions, feeding regressions. This allows t
 
 ::::: {.explanation}
 
-#### What stacking adds
-
-- Each layer is a function from one description to the next, so the whole network is a composition of functions, $f(\mathbf{x}) = f_L(\dots f_2(f_1(\mathbf{x})))$, as in S1.
-- Within a layer the width can be anything; between layers the widths must chain.
-- Information only flows one way, from input to output, with no loops: hence *feed-forward* network.
-
-**The squash matters here** (an assertion for now)
-
-- Stacking only adds power if there is a non-linear activation between the layers. Part C shows why (without it, the layers collapse into one linear layer) and what the squash buys (XOR, bending the space).
+- **Composition.** Each layer is a function from one description to the next, so the whole network is a composition of functions, $f(\mathbf{x}) = f_L(\dots f_2(f_1(\mathbf{x})))$.
+- **Shapes chain.** Each width is a free choice, but $\mathbf{W}^{(\ell)}$ is $H_{\ell-1} \times H_\ell$, so layer $\ell$'s input size is layer $\ell-1$'s width.
+- **Feed-forward.** Information only flows one way, from input to output, with no loops.
+- **The squash matters here** (an assertion for now). Stacking only adds power with a non-linear activation between the layers; without one the layers collapse into a single linear layer.
 
 :::::
 
@@ -1435,50 +1358,32 @@ head = nn.Linear(16, 1)                                       # (n, 1): any real
 
 ::::: {.explanation}
 
-**Logits**: the raw score pre-activations of the output layer
+- **Logits**: the raw scores, i.e. the pre-activations of the output layer. Any real number, one per output unit.
+- **The output layer is where the task enters**: it does so through its width and its squash. Formally:
 
-- Any real number
-- One per output unit
+  $$
+  \begin{aligned}
+  \text{regression:}\quad \underbrace{\hat{\mathbf{y}}}_{n \times 1} &= \textcolor{#b3302f}{\mathrm{id}(z) = z} &&\qquad \hat{y} \in \mathbb{R}\ \text{(the pre-activation itself)} \\[6pt]
+  \text{binary:}\quad \underbrace{\hat{\mathbf{y}}}_{n \times 1} &= \textcolor{#b3302f}{\sigma(z) = \frac{1}{1 + e^{-z}}} &&\qquad \hat{y} \in (0, 1)\ \text{(a probability)} \\[6pt]
+  K \text{ classes:}\quad \underbrace{\hat{\mathbf{y}}}_{n \times K} &= \textcolor{#b3302f}{\mathrm{softmax}(\mathbf{z}),\ \ \hat{y}_k = \frac{e^{z_k}}{\sum_{l=1}^{K} e^{z_l}}} &&\qquad \hat{y}_k > 0,\ \textstyle\sum_k \hat{y}_k = 1;\ \text{predict } \arg\max_k \hat{y}_k
+  \end{aligned}
+  $$
 
-**The output layer is where the task enters**: it does so through its width and its squash. Formally:
-
-$$
-\begin{aligned}
-\text{regression:}\quad \underbrace{\hat{\mathbf{y}}}_{n \times 1} &= \textcolor{#b3302f}{\mathrm{id}(z) = z} &&\qquad \hat{y} \in \mathbb{R}\ \text{(the pre-activation itself)} \\[6pt]
-\text{binary:}\quad \underbrace{\hat{\mathbf{y}}}_{n \times 1} &= \textcolor{#b3302f}{\sigma(z) = \frac{1}{1 + e^{-z}}} &&\qquad \hat{y} \in (0, 1)\ \text{(a probability)} \\[6pt]
-K \text{ classes:}\quad \underbrace{\hat{\mathbf{y}}}_{n \times K} &= \textcolor{#b3302f}{\mathrm{softmax}(\mathbf{z}),\ \ \hat{y}_c = \frac{e^{z_c}}{\sum_{c'=1}^{K} e^{z_{c'}}}} &&\qquad \hat{y}_c > 0,\ \textstyle\sum_c \hat{y}_c = 1;\ \text{predict } \arg\max_c \hat{y}_c
-\end{aligned}
-$$
+  - $z$ (or $\mathbf{z}$, one entry $z_k$ per class) is the logit; $\hat{y}$ is the prediction.
+  - The underbraces give the shape for a batch of $n$ observations.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the softmax function"}
 
-$$
-\hat{y}_k = \dfrac{e^{z_k}}{\sum_{l=1}^{K} e^{z_l}}
-$$
-
-**Softmax is the multi-class version of the sigmoid.**
-
-- It exponentiates each logit, $e^{z_k}$, which makes every value positive, and divides by the sum of all of them, so that the results add up to one.
-- A larger logit means a larger probability, and the order is preserved: the predicted class, $\arg\max_k \hat{y}_k$ ("the $k$ with the largest $\hat{y}_k$"), is also the class with the largest logit.
-- For two classes, softmax reduces to the sigmoid of the difference of the two logits.
-
-**Why not a sigmoid per class?**
-
-- $\sigma(1.2) = 0.77$ and $\sigma(0.3) = 0.57$ sum to $1.34$: not a distribution over mutually exclusive classes.
-- Per-class sigmoids are right only for **multi-label** problems, where a document can carry several codes at once (`BCEWithLogitsLoss`).
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: softmax by hand"}
-
-**By hand**
-
-- Two classes, logits $z = (1.2,\ 0.3)$.
-- Then $e^{1.2} = 3.32$, $e^{0.3} = 1.35$, sum $4.67$, so $\hat{y} = (0.71,\ 0.29)$ and the prediction is class 1.
-- If class 1 is right, $\mathcal{L} = -\ln 0.71 = 0.34$ and $\partial\mathcal{L}/\partial z = (0.71 - 1,\ 0.29 - 0) = (-0.29,\ 0.29)$: raise the right logit, lower the wrong one.
-- If class 2 is right, $\mathcal{L} = -\ln 0.29 = 1.24$.
+- **Softmax is the multi-class version of the sigmoid.**
+  - It exponentiates each logit, $e^{z_k}$, which makes every value positive, and divides by the sum of all of them, so that the results add up to one.
+  - A larger logit means a larger probability, and the order is preserved: the predicted class, $\arg\max_k \hat{y}_k$ ("the $k$ with the largest $\hat{y}_k$"), is also the class with the largest logit.
+  - For two classes, softmax reduces to the sigmoid of the difference of the two logits.
+- **By hand.** Two classes, logits $\mathbf{z} = (1.2,\ 0.3)$. Then $e^{1.2} = 3.32$, $e^{0.3} = 1.35$, sum $4.67$, so $\hat{\mathbf{y}} = (0.71,\ 0.29)$ and the prediction is class 1.
+- **Why not a sigmoid per class?**
+  - $\sigma(1.2) = 0.77$ and $\sigma(0.3) = 0.57$ sum to $1.34$: not a distribution over mutually exclusive classes.
+  - Per-class sigmoids are right only for **multi-label** problems, where a document can carry several codes at once (`BCEWithLogitsLoss`).
 
 :::::
 
@@ -1502,7 +1407,7 @@ model = nn.Sequential(
     nn.Linear(H1, H2), nn.ReLU(),   
     nn.Linear(H2, 1),                  
 )
-y_hat = model(x)                    
+y_hat = model(X)
 ```
 
 :::
@@ -1525,34 +1430,26 @@ y_hat = model(x)
 
 :::
 
+::::: {.explanation}
+
+- Each line of `nn.Sequential` is one step of $\mathbf{h}^{(\ell)} = g(\mathbf{h}^{(\ell-1)}\mathbf{W}^{(\ell)} + \mathbf{b}^{(\ell)})$: `nn.Linear` is the weighted sum plus bias, `nn.ReLU` the squash.
+- The last `nn.Linear(H2, 1)` has no activation after it: a regression head (identity output).
+- Shapes: `X` is $(n, d)$ → $(n, H_1)$ → $(n, H_2)$ → `y_hat` $(n, 1)$.
+- `model(X)` runs the layers in order; nothing is learned here. Inference is this pass with the weights fixed.
+
+:::::
+
 # B · What Depth Builds: Complexity of Learned Representations
 
-Neurons detect, layers transform... but, detect & transform what?
-
-::: {.fragment .hb-li fragment-index=1}
-
-- Each layer re-describes the one before, so depth builds a *hierarchy* of features in a learned latent space.
-
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
-- Layer by layer, the data is re-described until the head's job, the final decision, is easy.
-
-:::
-
-::: {.fragment .hb-li fragment-index=3}
-
-- It's feature extraction all the way down 🕳️.
-
-:::
+- Neurons detect, layers transform… but, detect & transform what?
+- Depth builds a *hierarchy* of features in a learned latent space.
 
 ::: {.content-hidden when-format="revealjs"}
 
 **Contents**
 
 1. Every layer is a latent representation
-2. Stack them: a hierarchy of representations
+2. Stack Layers
 3. Big body, small head
 
 :::
@@ -1585,21 +1482,25 @@ Neural nets being *black boxes* is a feature, not a bug
 
 ::::: {.explanation}
 
-#### Classifying what?
-
-- In logistic regression you choose the predictors, and each coefficient has a meaning.
-- In a network only the first layer sees your variables. Every later neuron takes the previous layer's outputs as its inputs, so what it detects is a set of features the network made up itself.
-- Each neuron asks a learned question of its input (is there an edge here? is this fur?), one that training has chosen.
-- This is why a trained network is a 'black box': its predictors are learned, not chosen, and need not match any variable you would name, or understand.
-
-#### Latent space
-
-- The space of a hidden layer's outputs is a **latent space**: one coordinate per neuron, never observed and never specified by anyone.
-- Each layer maps the input into a new latent space, and the next layer draws its cuts there.
+- **Classifying what?**
+  - In logistic regression you choose the predictors, and each coefficient has a meaning.
+  - In a network only the first layer sees your variables. Every later neuron takes the previous layer's outputs as its inputs, so what it detects is a set of features the network made up itself.
+  - Each neuron asks a learned question of its input (is there an edge here? is this fur?), one that training has chosen.
+  - This is why a trained network is a 'black box': its predictors are learned, not chosen, and need not match any variable you would name, or understand.
+- **What a representation is**: a description of the input as a vector of numbers.
+  - The raw pixels of a cat photo are one representation; the 32 numbers a network's last hidden layer computes for that photo are another.
+  - The word "cat" as a token ID is one representation; the 768 numbers an embedding layer computes for that word are another.
+  - "Layer" and "representation" are the same thing seen from two sides: each layer's output, its vector of activations, *is* a new description of the input.
+  - A common confusion is to think of a representation as something stored separately inside the model. It's not, it's just the activations, computed afresh every time an input passes through.
+- **Latent space.**
+  - The space of a hidden layer's outputs is a **latent space**: one coordinate per neuron, never observed and never specified by anyone.
+  - Each layer maps the input into a new latent space, and the next layer draws its cuts there.
 
 :::::
 
-## Stack them: a hierarchy of representations
+## Stack Layers
+
+### The payoff from depth: a hierarchy of features
 
 Stack layers and each re-combines the last, so features become more abstract and composed as we go deeper.
 
@@ -1623,9 +1524,9 @@ Stack layers and each re-combines the last, so features become more abstract and
 
 :::
 
-## Stack them: a hierarchy of representations
+## Stack Layers
 
-### Hierarchy: composition and re-composition → *efficient reuse*
+### Composition and re-composition → *efficient reuse*
 
 :::: {.columns}
 
@@ -1701,92 +1602,34 @@ $$
 
 ::::: {.explanation}
 
-#### What a representation is
-
-- A representation is a description of the input as a vector of numbers.
-  - The raw pixels of a cat photo are one representation; the 32 numbers a network's last hidden layer computes for that photo are another.
-  - The word “cat” represented as a token ID is one representation; the 768 numbers an embedding layer computes for that word are another; the 32 numbers a network's last hidden layer computes for that token are another.
-- **"Layer" and "representation" are the same thing seen from two sides**:
-  - each layer's output, its vector of activations, *is* a new description of the input.
-  - A common confusion is to think of a representation as something stored separately inside the model. It's not, it's just the activations, computed afresh every time an input passes through.
-
-#### Representation learning through depth
-
-- Stacked, the feature detectors form a hierarchy: each level is built by combining the level below.
-- The output neuron is still logistic regression. What changed is its inputs: features learned for this task, in which the classes have become (close to) linearly separable.
-- So the network learns its predictors and the regression on top of them together, end to end. This is **representation learning** (or feature learning), the ML-vs-DL difference - hand-made features versus learned ones.
-- Caveat: the clean edge-to-object ladder is idealised. Real features are often spread across many neurons, and a single neuron often responds to several unrelated things (it is *polysemantic*). The GoogLeNet features on the previous slide are real ones, hand-picked because they are readable.
-
-#### Why deep, and not just wide
-
-- The universal approximation theorem (Go deepers at the end of part C) says that one hidden layer, made wide enough, can approximate any continuous function. In principle, width alone is enough.
-- In practice width is the expensive route. A wide layer builds its function out of many independent pieces placed side by side (the bumps in those Go deepers), and it cannot reuse one piece inside another.
-- Depth composes: each layer works on the output of the one before, so a piece built once is reused many times. For many functions this cuts the units needed from exponential to linear in the number of layers (Go deeper 4/5 and 5/5, end of part C).
-
-#### Why it matters for the rest of the workshop
-
-- Depth is why this hierarchy of features exists, why a trained body can be reused for a new task (transfer, session 4), and why modern networks are deep rather than just wide.
-- Depth only pays off if the network can be trained: residual connections, normalisation and good initialisation (sessions 2-3) are what made very deep networks trainable.
+- **Representation learning through depth.**
+  - Stacked, the feature detectors form a hierarchy: each level is built by combining the level below.
+  - The output neuron is still logistic regression. What changed is its inputs: features learned for this task, in which the classes have become (close to) linearly separable.
+  - So the network learns its predictors and the regression on top of them together, end to end. This is **representation learning** (or feature learning), the ML-vs-DL difference - hand-made features versus learned ones.
+- **Features of features.** Unrolling $\mathbf{h}^{(L)}$, as in the callout, shows every feature at layer $\ell$ is a squashed weighted mix of the features at layer $\ell - 1$.
+- **Why deep, and not just wide.** One wide layer can in principle approximate any continuous function, but it cannot reuse one piece inside another; depth composes, so for many functions it needs exponentially fewer units.
+- **Caveat.** The clean edge-to-object ladder is idealised. Real features are often spread across many neurons, and a single neuron often responds to several unrelated things (it is *polysemantic*). The GoogLeNet features are real ones, hand-picked because they are readable.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: eigenfaces - a linear representation learner, and what depth adds"}
 
-**What are eigenfaces?**
-
-- Take a few thousand face photos, each flattened to a vector of $d \approx 10{,}000$ pixels, and run PCA.
-- The principal components are themselves $d$-vectors, so they can be displayed as images: eigenfaces.
-- Every actual face is then approximately the mean face plus a weighted sum of the first $k$ eigenfaces, $x \approx \bar{x} + \sum_{j=1}^{k} c_j v_j$, with $k \approx 100$.
-- The coefficients $c = (c_1, \dots, c_k)$ are a learned representation: nobody designed them, they come from the data, and they compress the face a hundredfold. Eigenfaces (Turk and Pentland, 1991) were the standard face-recognition method for two decades.
-
-**What PCA cannot do (and what neural nets' depth can)**
-
-- The representation is linear and flat (one layer), so the same person under different lighting, pose or expression lands far apart, because those variations are non-linear in pixel space.
-- A deep network composes non-linear layers (edges → parts → identity) and can learn a code that is *invariant* to exactly those nuisances.
-- From c.2014, deep models replaced eigenfaces in facial recognition applications.
-- In fact, the connection is exact: a one-hidden-layer *linear* autoencoder trained to reconstruct its input learns the PCA subspace; a deep, non-linear autoencoder is its generalisation.
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: scale & benign overfitting"}
-
-| Model | Year | Parameters | Trained on |
-| --- | --- | --- | --- |
-| LeNet | 1998 | ~60 thousand | 60k digit images |
-| AlexNet | 2012 | ~62 million | 1.2M labelled images |
-| GPT-3 | 2020 | 175 billion | ~300 billion tokens |
-
-- That is roughly six orders of magnitude in parameters in about twenty years, with a similar jump in data - yet little of it is new methodology: neural networks, backpropagation and convolutions are ideas from the 1980s and 1990s.
-- What changed around 2010 were the resources.
-  - **GPUs** for matrix multiplications
-  - **large labelled datasets** (such as ImageNet)
-  - **open frameworks** made the software freely available.
-- It is the same story for **training compute**, the total number of arithmetic operations (FLOP) used to train a model (see figure).
-
-![](../../assets/figures/doc/s1-compute.png){fig-alt="s1-compute (new)"}
-
-Training compute of twelve landmark models, 2012-2024, on a log scale; dashed line is least-squares trend showing roughly ×5 per year.
-
-- As data, parameters and compute grow together, performance has kept improving smoothly and predictably: on log scales, test loss falls along a nearly straight line.
-- These **scaling laws** are an observed regularity, not a theorem, and nothing guarantees they continue.
-
-**Why does scale not just overfit?**
-
-- Classical stats says a model with more parameters than data points will interpolate, learning to model noise as well as signal, and so should generalise badly.
-- A standard image classifier such as ResNet-18 has about 11 million parameters and is commonly trained on 50,000 images.
-- **Benign overfitting**, often drawn as **double descent**:
-  - as parameters are added, test error first follows the classical U-shape
-  - then peaks around the *interpolation point* where the model can just fit the training data exactly
-  - and then falls again.
-- Deep networks typically live on that far side. Why is not fully understood; the working explanations are:
-  - *implicit regularisation* (mini-batch gradient descent et al tends to find simpler, smoother functions)
-  - *architecture* (the structure we build in restricts which functions are easy to learn)
-  - *structure of real data* (real images and text lie close to a low-dimensional manifold).
-- The practical lesson: Deep Learning is not exempt from the bias-variance trade-off; you still need a held-out set, and you will still overfit, but the classical *counting* argument, parameters against observations, stops being the right diagnostic (see next session's notebooks).
+- **What are eigenfaces?**
+  - Take a few thousand face photos, each flattened to a vector of $d \approx 10{,}000$ pixels, and run PCA.
+  - The principal components are themselves $d$-vectors, so they can be displayed as images: eigenfaces.
+  - Every actual face is then approximately the mean face plus a weighted sum of the first $k$ eigenfaces, $\mathbf{x} \approx \bar{\mathbf{x}} + \sum_{j=1}^{k} c_j \mathbf{v}_j$, with $k \approx 100$.
+  - The coefficients $(c_1, \dots, c_k)$ are a learned representation: nobody designed them, they come from the data, and they compress the face a hundredfold. Eigenfaces (Turk and Pentland, 1991) were a standard face-recognition baseline for two decades.
+- **What PCA cannot do (and what neural nets' depth can).**
+  - The representation is linear and flat (one layer), so the same person under different lighting, pose or expression lands far apart, because those variations are non-linear in pixel space.
+  - A deep network composes non-linear layers (edges → parts → identity) and can learn a code that is *invariant* to exactly those nuisances.
+  - From c.2014, deep models replaced eigenfaces in facial recognition applications.
+  - In fact, the connection is exact: a one-hidden-layer *linear* autoencoder trained to reconstruct its input learns the PCA subspace; a deep, non-linear autoencoder is its generalisation.
 
 :::::
 
 ## Big body, small head
+
+### Where the heavy-lifting is done
 
 The body is deep representation-building machinery 💪
 
@@ -1834,7 +1677,7 @@ body = nn.Sequential( # the body: big, deep, reusable
     nn.Linear(128, 64),  nn.GELU(), # (n, 64): the representation
 )
 head = nn.Linear(64, 4) # the head: one small layer
-y_hat = head(body(x))
+y_hat = head(body(X))
 ```
 
 :::
@@ -1920,6 +1763,27 @@ head_sentiment(h), head_topic(h), head_risk(h), head_score(h)
 
 ::::
 
+::::: {.explanation}
+
+- **Body and head.**
+  - The last step in the figure is a **linear head**: an ordinary linear (or logistic) model that reads the *prediction* off the final *representation*.
+  - Everything before it is the **body**. The body's whole job is to produce a representation in which the head's job is easy (linearly separable).
+- **Formally:**
+
+  $$
+  f(x) = \phi(x;\theta_1)\,\theta_2
+  $$
+
+  - $\phi(x;\theta_1)$ is the body: the feature map, with learned weights $\theta_1$.
+  - $\theta_2$ is the head: the weights of the last linear layer.
+- **Reading the code.**
+  - In the first code block, read only the `nn.Linear` lines: 5 → 256 → 512 → 512 → 256 → 128 → 64 is the body, `nn.Linear(64, 4)` the head. The other layers (normalisation, dropout) help training and do not change the picture.
+  - Freezing (`requires_grad = False`) fixes the body's weights; only the new heads are trained.
+  - The four heads differ only in width and squash: 3 sentiment classes, 10 topics, one probability, one real-valued score.
+- **In practice.** Transfer learning, fine-tuning, embeddings and pre-training all repurpose a body that someone else has already trained, on far more data than you will have. Mostly you will just be attaching a new head.
+
+:::::
+
 ---
 
 <div class="hb-gap"></div>
@@ -1930,23 +1794,10 @@ So far, all of this magic rests on a secret ingredient: **activations** & their 
 
 <div class="hb-gap"></div>
 
-::::: {.explanation}
-
-#### Body and head
-
-- The last step in the figure is a **linear head**: an ordinary linear (or logistic) model that reads the *prediction* off the final *representation*.
-- Everything before it is the **body**. The body's whole job is to produce a representation in which the head's job is easy (linearly separable).
-- This is the equation of the slide "A model is a function" (S1) again: $f(x) = \phi(x;\theta_1)\,\theta_2$
-  - the body is $\phi(x;\theta_1)$
-  - the head is $\theta_2$, the last linear layer
-
-Transfer learning, fine-tuning, embeddings and pre-training all repurpose a body that someone else has already trained, on far more data than you will have. Mostly you will just be attaching a new head.
-
-:::::
-
 # C · Non-Linearity: Why the Stack Doesn't Collapse
 
-- Take the squash away and a deep network collapses into a single linear regression. Put it back and every layer can add something the layer before could not.
+- Take the squash away and networks collapses to linear regression.
+- Put it back and every layer can add something the layer before could not.
 
 ::: {.content-hidden when-format="revealjs"}
 
@@ -2077,27 +1928,23 @@ Another way to think of this, is in terms of **linear (in)dependence.**
 
 ::::: {.explanation}
 
-#### The glue: non-linearity
+- **In general.** Without an activation, $L$ layers give
 
-- Stacking alone does not build useful features. A re-description of a re-description is only *new* if something non-linear happens in between. Without it, all the layers fold into one linear map, and the final cut is again a straight line in the original inputs.
-- The activation is that glue. It turns each neuron's weighted sum into a *decision*, so the next layer gets genuinely new features to work with.
-- This is what lets simple regressions, stacked, become deep networks, all the way to LLMs.
-- In one line: ChatGPT is regressions, stacked, with a squash in between.
+  $$
+  \mathbf{x}\,W^{(1)}W^{(2)}\cdots W^{(L)} + \tilde{\mathbf{b}}
+  $$
 
-* **No activation**?
-  - A layer without it computes $x\,W + b$, a linear map.
-  - Stack two such layers and you get $(x\,W^{(1)} + b^{(1)})\,W^{(2)} + b^{(2)} = x\,(W^{(1)} W^{(2)}) + \text{const}$.
-  - However many layers you stack, the result is a single linear transformation with many redundant parameters.
-  - The product of two matrices is just another matrix → a deep net collapses to a flat linear model.
+  - $W^{(1)}\cdots W^{(L)}$ multiplies out to one matrix, and $\tilde{\mathbf{b}}$ collects all the biases into one, however many layers went in.
+- **Redundant parameters.** The stacked network has more parameters than the single layer but can represent exactly the same functions.
+- **No better than one layer.** 4 → 3 → 2 is at best a 4 → 2 linear map; a narrower middle layer (e.g. 4 → 1 → 2) can do less.
+- **In code:**
 
-**In code:**
-
-```python
-two = nn.Sequential(nn.Linear(4, 3), nn.Linear(3, 2)) # 2 layers, no activation
-W = two[0].weight.T @ two[1].weight.T                   # (4, 3) @ (3, 2) = (4, 2)
-b = two[0].bias @ two[1].weight.T + two[1].bias
-torch.allclose(two(x), x @ W + b)                       # True: it was one linear layer all along
-```
+  ```python
+  two = nn.Sequential(nn.Linear(4, 3), nn.Linear(3, 2)) # 2 layers, no activation
+  W = two[0].weight.T @ two[1].weight.T                   # (4, 3) @ (3, 2) = (4, 2)
+  b = two[0].bias @ two[1].weight.T + two[1].bias
+  torch.allclose(two(x), x @ W + b)                       # True: it was one linear layer all along
+  ```
 
 :::::
 
@@ -2190,20 +2037,14 @@ Non-linearity is the licence to stack layers.
 
 ::::: {.explanation}
 
-![](../../assets/figures/doc/figs/s1-new-column-rank.png){fig-alt="The data table with the neuron's output added as a column: without the squash z is a linear combination of x1 and x2 (rank 3); with the squash h is not (rank 4)"}
+- **What the squash buys.**
+  - Hidden layers can be stacked without collapsing into one linear map.
+  - Each layer bends the representation a little, and the next layer works on the bent version.
+  - So the stack can capture thresholds and interactions that a linear model would need you to type in by hand, as product terms in a hand-made feature map $\phi$.
 
-**What the squash buys**
+![The same five observations and the same neuron as in the classify/detect/new-feature figure. Left: without the squash, the new column $z = 6x_1 + 6x_2 - 8.4$ is a fixed recipe of the old ones. Right: with the squash, $h = \sigma(z)$ is not: no single choice of numbers $a, b, c$ gives $h = a + b\,x_1 + c\,x_2$ for every row.](../../assets/figures/doc/figs/s1-new-column-rank.png){fig-alt="The data table with the neuron's output added as a column: without the squash z is a linear combination of x1 and x2 (rank 3); with the squash h is not (rank 4)"}
 
-- Hidden layers can be stacked without collapsing into one linear map.
-- Each layer bends the representation a little, and the next layer works on the bent version.
-- So the stack can capture thresholds and interactions that a linear model would need you to type in by hand, as product terms in a hand-made feature map $\phi$.
-
-**Reading the figure**
-
-*The same five observations and the same neuron as in the classify/detect/new-feature figure. Left: without the squash, the new column $z = 6x_1 + 6x_2 - 8.4$ is a fixed recipe of the old ones. Right: with the squash, $h = \sigma(z)$ is not: no single choice of numbers $a, b, c$ gives $h = a + b\,x_1 + c\,x_2$ for every row.*
-
-- Think of each neuron's output as a new column added to the data table, as in both animations. The question is whether that column adds anything a *linear* model could not already do with the old ones.
-- **Without the squash** it adds nothing. $z$ is a *linear combination* of $\mathbf{1}, x_1, x_2$: it lies in their *span* (the column space), so it is *linearly dependent* on them (perfectly *collinear*, in regression terms). Put $[\mathbf{1}, x_1, x_2, z]$ side by side and the matrix has rank 3, not 4. A regression with $z$ added could not even estimate its coefficient separately, because $z$ can be stripped out and rebuilt from the others. The next layer would just be working with a re-mix of the same columns: the collapse shown earlier.
+- **Without the squash** the new column adds nothing. $z$ is a *linear combination* of $\mathbf{1}, x_1, x_2$: it lies in their *span* (the column space), so it is *linearly dependent* on them (perfectly *collinear*, in regression terms). Put $[\mathbf{1}, x_1, x_2, z]$ side by side and the matrix has rank 3, not 4. A regression with $z$ added could not even estimate its coefficient separately, because $z$ can be stripped out and rebuilt from the others. The next layer would just be working with a re-mix of the same columns: the collapse again.
 - **With the squash** the new column bends away. $h = \sigma(z)$ is still computed from $x_1, x_2$, but not by any linear recipe, so it points in a *new direction*: $[\mathbf{1}, x_1, x_2, h]$ has full column rank (4). The next layer can now use $h$ for something $x_1, x_2$ alone could not do linearly, e.g. a high value only for "high income *and* urban".
 
 :::::
@@ -2262,7 +2103,7 @@ Non-linearity is the licence to stack layers.
 
 ## What the bend buys: solving XOR
 
-**The fix: let the network build the features/coordinates.**
+### The fix: let the network build the features/coordinates.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
@@ -2324,37 +2165,13 @@ Non-linearity is the licence to stack layers.
 
 ::::: {.explanation}
 
-- With an activation between the layers, a network is no longer confined to linear functions of its input: it can represent non-linear ones.
-- XOR is the smallest problem that needs this.
-- Without an activation, two layers collapse into one, so none of this would be possible: the bend is what makes the new coordinates.
-
-#### Why not add the interaction by hand?
-
-You could add $x_1 x_2$ by hand, and a regression would fit XOR. Doing it by hand works when you know which terms matter and there are few of them. It stops working quickly:
-
-- **You have to know in advance.** XOR is easy because we already know the answer is $x_1 x_2$. In real data you don't know which interactions or curves exist.
-- **The candidates explode.** With 100 variables there are 4,950 pairwise interactions and 161,700 three-way ones, before any non-linear terms.
-- **For raw data you can't write them at all.** Nobody can hand-specify the interaction of a million pixels that means "cat", or of tokens that means "sarcastic".
-
-So XOR is not the motivating case. It is the smallest demonstration of the mechanism: two hidden units, given only $x_1$ and $x_2$, come up with the interaction term on their own. Depth scales this up: later layers build terms out of earlier terms, which is how you get from pixels to "cat". Part B showed what those learned terms look like.
-
-This is the S1 contrast between ML and DL (hand-made features versus learned ones), shown as a mechanism.
-
 #### One unit draws one line
-
-**Linearly separable:** OR and AND:
-
-![](../../assets/figures/doc/s1-linsep.png){fig-alt="s1-linsep: OR, AND(not x1, x2), AND(x1, not x2), recreated"}
 
 - A single neuron's boundary is the line where its weighted sum is zero, $w_1 x_1 + w_2 x_2 + b = 0$ (with two inputs/axes).
 - Whatever activation follows, the neuron can only say which side of that line an input is on.
-- So it can learn AND or OR, whose classes can be split by a line, but no pattern that needs a bent boundary.
+- So it can learn AND or OR, whose classes can be split by a line (they are *linearly separable*), but no pattern that needs a bent boundary.
 
 #### XOR: no line can split
-
-**Not linearly separable XOR**, however it is trained:
-
-![](../../assets/figures/doc/s1-xor-single.png){fig-alt="s1-xor-single: XOR (x1, x2), no single line separates the classes"}
 
 - XOR ("exclusive or") outputs 1 when exactly one of two binary inputs is 1.
 - Any line that puts both red triangles on one side also puts at least one blue circle with them.
@@ -2364,53 +2181,46 @@ This is the S1 contrast between ML and DL (hand-made features versus learned one
 #### The fix: new coordinates, not a cleverer line
 
 - A **hidden layer** computes new features from the inputs, and the output unit then draws its line in the space of those new features.
-  - The figure uses two hidden units with the ReLU activation:
-    - $h_1 = \mathrm{ReLU}(x_1 + x_2)$ counts how many inputs are on;
-    - $h_2 = \mathrm{ReLU}(x_1 + x_2 - 1)$ is positive only when both are on.
-    - *$h_2$* is an interaction term that the network built for itself, where a linear regression would need you to add $x_1 x_2$ by hand.
-  - Here one hidden layer is enough. With more layers, each one warps the space a little further, until the last layer's job becomes easy (linearly separable); why that is worth having is part B's story (and Go deeper 4/5 below).
-  - The final layer is still just a linear model; the hidden layer has changed what it looks at.
-  - In part B's language: the hidden layer is a learned *representation* (the body) and the output unit a linear *head* reading it.
+- The figure uses two hidden units with the ReLU activation:
+  - $h_1 = \mathrm{ReLU}(x_1 + x_2)$ counts how many inputs are on;
+  - $h_2 = \mathrm{ReLU}(x_1 + x_2 - 1)$ is positive only when both are on: an interaction term that the network built for itself, where a linear regression would need you to add $x_1 x_2$ by hand.
+- Check it on the four points: $(0,0)\mapsto(0,0)$, $(1,0)$ and $(0,1)\mapsto(1,0)$, $(1,1)\mapsto(2,1)$. An output unit such as $z = h_1 - 2h_2 - 0.5$ is positive only for the two class-1 points: one straight line in $(h_1, h_2)$.
+- The output layer is still a linear model; the hidden layer changed what it looks at.
+- These weights are picked by hand for readability; training finds an equivalent solution.
+
+#### Why not add the interaction by hand?
+
+Adding $x_1 x_2$ by hand works when you know which terms matter and there are few of them. It stops working quickly:
+
+- **You have to know in advance.** XOR is easy because we already know the answer is $x_1 x_2$. In real data you don't know which interactions or curves exist.
+- **The candidates explode.** With 100 variables there are 4,950 pairwise interactions and 161,700 three-way ones, before any non-linear terms.
+- **For raw data you can't write them at all.** Nobody can hand-specify the interaction of a million pixels that means "cat", or of tokens that means "sarcastic".
+- **So the network learns them.** XOR is the smallest demonstration of the mechanism: two hidden units, given only $x_1$ and $x_2$, build the interaction term themselves. Depth scales this up: later layers build terms out of earlier terms. This is the ML-versus-DL contrast (hand-made versus learned features) as a mechanism.
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: one layer, many cuts. But, still only straight cuts"}
-
-Each neuron in the layer still makes **only a straight cut**, so one layer on its own can still only split the space with straight cuts.
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: one layer, many cuts, all of them straight"}
 
 ![No single line separates the classes. With 3 neurons (each a line, $d=2$), every point gets a 3-number description $(h_1, h_2, h_3)$, one per neuron. In those new coordinates the classes are linearly separable: class 1 is exactly 111.](../../assets/figures/doc/s1-many-neurons.png){fig-alt="One, two and three neurons cutting the same 2D data: 2, 4 and 7 regions, each labelled with its code of neuron outputs"}
 
-**The same** in $d$ dimensions**; hyperplanes are linear boundaries**
-
 ![The same with $d = 3$ inputs: each neuron is now a plane, and every region still gets a code $(h_1, h_2, h_3)$; the class-1 points sit in region 111.](../../assets/figures/doc/s1-many-neurons-3d.png){fig-alt="The same in 3-D: with three inputs each neuron is a plane; 1, 2 and 3 planes make 2, 4 and 7 regions, each labelled with its code"}
 
-**Non-linear, but only straight cuts**
-
-- A layer is already non-linear: $\mathbf{h} = g(\mathbf{x}\mathbf{W} + \mathbf{b})$. The squash bends each neuron's *output*.
-- What stays linear is each neuron's *boundary*. The point where a neuron switches ($z = 0$) is still a straight line, a plane or a hyperplane, whatever $g$ is.
-- So one layer can only carve the input space into regions bounded by straight cuts, and gives each region a code $(h_1, h_2, \dots)$. That is what the figures above show.
-- Curved or compound boundaries (XOR, a disc, a ring) need a second layer that combines those codes. The non-linearity is there from the first layer, but its payoff, shapes that are not straight cuts, only shows once you stack.
-
-**Reading the figure**
-
-- No single line separates → requires a layer of three neurons drawing three lines
+- **Reading the figure.**
   - One neuron draws one line and splits the plane in two (0 or 1).
-  -  A second neuron adds a second line: 4 regions, and every point now gets a two-number description.
-  - A third makes 7 regions, each with its own code (h₁, h₂, h₃), one number per neuron.
-- Every point now gets a 3-number description $(h_1, h_2, h_3)$, one per neuron (here: on/off) and the class-1 points all share the pattern 111.
-- The next layer only has to pick out that pattern, which is a single straight cut in $(h_1, h_2, h_3)$ space: easy.
+  - A second neuron adds a second line: 4 regions, and every point now gets a two-number description.
+  - A third makes 7 regions, each with its own code $(h_1, h_2, h_3)$, one number per neuron (here: on/off); the class-1 points all share the pattern 111.
+  - The next layer only has to pick out that pattern, which is a single straight cut in $(h_1, h_2, h_3)$ space: easy.
+- **Non-linear, but only straight cuts.**
+  - A layer is already non-linear: $\mathbf{h} = g(\mathbf{x}\mathbf{W} + \mathbf{b})$. The squash bends each neuron's *output*.
+  - What stays linear is each neuron's *boundary*. The point where a neuron switches ($z = 0$) is still a straight line, a plane or a hyperplane, whatever $g$ is.
+  - So one layer can only carve the input space into regions bounded by straight cuts, giving each region a code $(h_1, h_2, \dots)$.
+  - Curved or compound boundaries (XOR, a disc, a ring) need a second layer that combines those codes. The non-linearity is there from the first layer, but its payoff, shapes that are not straight cuts, only shows once you stack.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: what one wide layer can build (steps, bumps, any curve)"}
 
 One hidden unit bends the space once. What can *many* of them, side by side in one layer, build?
-
-**Same network, other view:** plot the output as a function of the input.
-
-- One unit = a soft step
-- Two steps ($h_1 - h_2$) = a bump
-- Enough bumps = any curve
 
 One input $x$:
 
@@ -2420,91 +2230,67 @@ Two inputs $(x_1, x_2)$:
 
 ![The same idea holds in two dimensions: four sigmoid hidden units each make a ridge $y_1 \dots y_4$ over the $(x_1, x_2)$ plane; the output unit's weighted sum of them is a localised bump $z_1$.](../../assets/figures/doc/figs/s1-ridges-bump.png){fig-alt="Four sigmoid ridges summing to a bump (code version)"}
 
-::::{.callout-note appearance="simple"}
-
-<strong>Universal Approximation Theorem:</strong>
-
-One hidden layer (with a non-linear activation), made wide enough, can approximate any function\*\*.
-
-<em>But that says nothing about</em>
-
-1. Learning that function
-2. How many units it takes
-3. How generalisable that model would be.
-
-This asks the obvious question: if one hidden layer suffices, why do we use many? See Go-deeper in handout notes\
-\*\*continuous & bounded
-
-::::
-
 #### Two pictures of the same thing
 
-- The XOR slide shows what a hidden layer does to the input space: it bends or folds it, until the last layer can make a straight cut.
-- This Go deeper shows the same network from the outside: its output as a function of its input, built from steps and bumps. The plots look flat only because they have one input; they are curves, and they exist only because of the non-linearity (without it, the steps are straight lines and no bump can form).
+- The XOR figure shows what a hidden layer does to the input space: it bends or folds it, until the last layer can make a straight cut.
+- The plots here show the same kind of network from the outside: its output as a function of its input, built from steps and bumps. They are curves, and they exist only because of the non-linearity (without it, the steps are straight lines and no bump can form).
 - The two are one idea: a boundary in input space is just the place where that function crosses a threshold. A bendy function gives a bendy boundary.
 
 #### From steps to bumps
 
 Each panel is a function of a single input $x$.
 
-1. **One unit is a soft step.**
-   1. $h_1 = \sigma(8(x + 1))$ is a sigmoid neuron with weight 8 and bias 8.
-   2. It is close to 0 for $x$ well below $-1$ and close to 1 well above it.
-   3. The weight sets how sharp the step is (a larger weight gives a steeper step), and the bias sets where it sits.
-2. **A second unit, shifted.**
-   1. $h_2 = \sigma(8(x - 1))$ is the same step moved to $x = 1$.
-3. **Their difference is a bump.**
-   1. The output layer is a weighted sum of hidden units, so it computes $h_1 - h_2$ (weights $+1$ and $-1$).
-   2. Left of $-1$ both are 0; between $-1$ and $1$ only $h_1$ is on; right of $1$ both are on and cancel. The result is a bump.
-   3. In more dimensions the same construction gives ridges and, with more units, localised bumps.
-4. **Many bumps make any curve.**
-   1. Place enough bumps of the right heights at the right places and their sum follows any continuous curve as closely as you like (similar to Taylorian/polynomial expansion from Maths class).
-   2. The last panel approximates a wiggly target with six bumps (twelve hidden units); more units would follow it more closely still.
-
-#### Universal approximation, in brief
-
-- The theorem is about **width**, not depth. One hidden layer with a non-linear activation and a linear output, made wide enough, can approximate any continuous function on a bounded domain to any accuracy. So even a shallow, one-layer network is a "universal approximator".
-- It is an **existence result**: it proves suitable weights exist, but says nothing about how to find them (or whether training will), how many units are needed (for some functions exponentially many in the number of inputs), or whether the model will generalise. A model flexible enough to represent anything is also flexible enough to memorise noise.
-- The polynomial regression analogy: "some polynomial fits" never made high-degree polynomial regression a good idea, and "some network fits" is no better a reason to use a network.
-- The statement, its extensions and its limits in full: Go deeper 1/5 to 3/5, below.
-- This raises the obvious question: if one wide layer suffices, why do we use many? Go deeper 4/5.
+- **One unit is a soft step.**
+  - $h_1 = \sigma(8(x + 1))$ is a sigmoid neuron with weight 8 and bias 8.
+  - It is close to 0 for $x$ well below $-1$ and close to 1 well above it.
+  - The weight sets how sharp the step is (a larger weight gives a steeper step), and the bias sets where it sits.
+- **A second unit, shifted.** $h_2 = \sigma(8(x - 1))$ is the same step moved to $x = 1$.
+- **Their difference is a bump.**
+  - The output layer is a weighted sum of hidden units, so it computes $h_1 - h_2$ (weights $+1$ and $-1$).
+  - Left of $-1$ both are 0; between $-1$ and $1$ only $h_1$ is on; right of $1$ both are on and cancel. The result is a bump.
+  - In more dimensions the same construction gives ridges and, with more units, localised bumps.
+- **Many bumps make any curve.**
+  - Place enough bumps of the right heights at the right places and their sum follows any continuous curve as closely as you like (like building a curve from the bars of a histogram).
+  - The last panel approximates a wiggly target with six bumps (twelve hidden units); more units would follow it more closely still.
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: (1/5): the universal approximation theorem"}
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the universal approximation theorem"}
 
-The bumps above built any curve out of hidden units: one unit is a soft step, two steps make a bump, and enough bumps follow any curve. The universal approximation theorem says this always works.
+One unit is a soft step, two steps make a bump, and enough bumps follow any curve. The universal approximation theorem says this always works.
 
-**The network.** One hidden layer with $H$ sigmoid units and a linear output computes
+#### The network
 
-$$
-F_H(x) = \sum_{j=1}^{H} \textcolor{#5f9c92}{v_j}\, \textcolor{#b3302f}{\sigma}\big(x\,\textcolor{#5f86a8}{w_j} + \textcolor{#5f86a8}{b_j}\big)
-$$
-
-where $x\,w_j + b_j$ is unit $j$'s pre-activation, $\sigma$ the sigmoid, and $v_j$ the output weight that scales unit $j$'s contribution (the $+1$ and $-1$ of the bump).
-
-**The statement** (Cybenko 1989). For any continuous $f$ on $[0,1]^d$ and any tolerance $\varepsilon > 0$, there is a width $H$ and weights such that
+One hidden layer with $H$ sigmoid units and a linear output computes
 
 $$
-\forall\, \varepsilon > 0\ \ \exists\, H, \textcolor{#5f86a8}{w_j, b_j}, \textcolor{#5f9c92}{v_j}:\quad \sup_{x \in [0,1]^d} \Big|\, f(x) - \sum_{j=1}^{H} \textcolor{#5f9c92}{v_j}\, \textcolor{#b3302f}{\sigma}(x\,\textcolor{#5f86a8}{w_j} + \textcolor{#5f86a8}{b_j}) \Big| < \varepsilon
+F_H(\mathbf{x}) = \sum_{j=1}^{H} \textcolor{#5f9c92}{v_j}\, \textcolor{#b3302f}{\sigma}\big(\mathbf{x}\,\textcolor{#5f86a8}{\mathbf{w}_j} + \textcolor{#5f86a8}{b_j}\big)
 $$
 
-- The $\sup$ (supremum) is the worst case over all $x$, so the guarantee holds everywhere on the domain, not only on average.
-- It is an existence result: such an $H$ exists, but the theorem does not say how large it is or how to find the weights (Go deeper 3).
+- $\mathbf{x}\,\mathbf{w}_j + b_j$ is unit $j$'s pre-activation and $\sigma$ the sigmoid.
+- $v_j$ is the output weight that scales unit $j$'s contribution (the $+1$ and $-1$ of the bump).
 
-:::::
+#### The statement
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: (2/5): which activations, how wide"}
+Cybenko (1989): for any continuous $f$ on $[0,1]^d$ and any tolerance $\varepsilon > 0$, there is a width $H$ and weights $\textcolor{#5f86a8}{\mathbf{w}_j, b_j}$, $\textcolor{#5f9c92}{v_j}$ such that
+
+$$
+\sup_{\mathbf{x} \in [0,1]^d} \big|\, f(\mathbf{x}) - F_H(\mathbf{x}) \big| < \varepsilon
+$$
+
+- The $\sup$ (supremum) is the worst case over all $\mathbf{x}$, so the guarantee holds everywhere on the domain, not only on average.
+- It is about **width**, not depth: even a one-layer network is a "universal approximator".
+- It is an **existence result**: such an $H$ exists, but the theorem does not say how large it is or how to find the weights.
+
+#### Which activations
 
 Cybenko's result is for the sigmoid. Later work shows how little it depends on that choice.
 
-- **Hornik (1991)** extends it to any bounded, non-constant, continuous activation, and to approximating derivatives and $L^p$ norms as well.
-- **Leshno et al. (1993)**: one hidden layer is a universal approximator if and only if the activation is not a polynomial. So ReLU qualifies, and a linear (identity) activation does not: this is the collapse from earlier in this part, in theorem form.
-- **Lu et al. (2017)** turn the question around: with ReLU, a fixed width of $d + 4$ is enough if depth may grow. Width and depth can stand in for each other, which raises the question of which is cheaper (Go deeper 4 and 5).
+- **Hornik (1991)** extends it to any bounded, non-constant, continuous activation.
+- **Leshno et al. (1993)**: one hidden layer is a universal approximator if and only if the activation is not a polynomial. So ReLU qualifies, and a linear (identity) activation does not: this is the collapse, in theorem form.
+- **Lu et al. (2017)** turn the question around: with ReLU, a fixed width of $d + 4$ is enough if depth may grow. Width and depth can stand in for each other, which raises the question of which is cheaper.
 
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: (3/5): what the theorem does not say"}
+#### What the theorem does not say
 
 | It guarantees | It does not guarantee |
 | --- | --- |
@@ -2512,94 +2298,36 @@ Cybenko's result is for the sigmoid. Later work shows how little it depends on t
 | the error can be made arbitrarily small | how many units: possibly exponential in $d$ |
 | expressive power | generalisation to new data, or tractable training |
 
-Three misreadings follow from forgetting this:
-
-1. Networks can learn anything.
-2. A shallow network is as good as a deep one.
-3. More units are always better.
-
-The polynomial (Taylor) analogy is the quickest antidote: "some polynomial fits" never made high-degree polynomial regression a good idea, and "some network fits" is no better a reason to use a network.
+A model flexible enough to represent anything is also flexible enough to memorise noise. The polynomial analogy is the quickest antidote: "some polynomial fits" never made high-degree polynomial regression a good idea, and "some network fits" is no better a reason to use a network.
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: (4/5): why depth, if one layer suffices"}
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why depth, if one layer suffices"}
 
-One bend solved XOR. In principle, one wide layer of them can fit anything (the universal approximation theorem). So why go deep? In short:
+One bend solved XOR, and in principle one wide layer of them can fit anything (the universal approximation theorem). So why go deep? Depth has to earn its place, and it does, for three reasons.
 
-- **Reuse**: later layers reuse what earlier layers built (interactions of interactions) → for many functions, the same result with exponentially fewer units
-- **Width adds, depth multiplies**: wide = many bumps side by side; deep = folds on folds
-- **Hierarchy**: pixels → edges → parts → objects, one level per layer
-
-In full: depth has to earn its place, and it does, for three reasons.
-
-1. **Efficiency: reuse.** A deep network can reuse what earlier layers computed; a shallow one has to build everything from scratch in one go. The **tent function** $t(x) = 2\min(x, 1-x)$ rises from 0 to 1 on $[0, \tfrac12]$ and falls back on $[\tfrac12, 1]$; two ReLU units compute it exactly. Applying it again to its own output doubles the number of peaks each time.
+- **Efficiency: reuse.** A deep network can reuse what earlier layers computed; a shallow one has to build everything from scratch in one go.
+  - The **tent function** $t(x) = 2\min(x, 1-x)$ rises from 0 to 1 on $[0, \tfrac12]$ and falls back on $[\tfrac12, 1]$; two ReLU units compute it exactly. Applying it again to its own output doubles the number of peaks each time.
+  - Composing $k$ times gives $2^{k-1}$ peaks, with $k$ layers of two units each. A single hidden layer would need exponentially many units to draw the same zig-zag, because it has no way to reuse one tent inside another.
+  - This is the fold from XOR again: each tent layer folds the interval in half onto itself, and the next layer works on the folded result. Depth multiplies the folds; width only adds them.
 
 ![Each layer folds the line once more: 1, 2, 3 layers give 1, 2, 4 peaks. One wide layer would need ever more units to draw the same zig-zag.](../../assets/figures/doc/s1-tent.png){fig-alt="s1-tent (new)"}
 
-Composing $k$ times gives $2^{k-1}$ peaks, with $k$ layers of two units each. A single hidden layer would need exponentially many units to draw the same zig-zag, because it has no way to reuse one tent inside another. This is the warping picture from the XOR slide: each tent layer folds the interval in half onto itself, and the next layer works on the folded result. Depth multiplies the folds; width only adds them.
-
-2. **Compositionality: matching the data.** Images and text are hierarchical (pixels make edges, edges make parts, parts make objects), and a stack of layers has the same shape, so each layer only has to learn one level from the level below.
-3. **Transfer: reusable middles.** The intermediate representations of a deep network are useful beyond the task they were trained for: edge and texture detectors learned on photos help with satellite images too. Keep the body, replace the head (session 4). A single wide layer has no such reusable middle.
-
-**Intuition:**
-
-- Think of how language works: letters make words, words make phrases, phrases make sentences. You don't memorise every possible sentence; you reuse the same words in new combinations.
-- A deep network does the same. Early layers build general parts once; later layers combine them in many ways. A single wide layer has to memorise every combination separately.
+- **Compositionality: matching the data.** Images and text are hierarchical (pixels make edges, edges make parts, parts make objects), and a stack of layers has the same shape, so each layer only has to learn one level from the level below.
+- **Transfer: reusable middles.** The intermediate representations of a deep network are useful beyond the task they were trained for: edge and texture detectors learned on photos help with satellite images too. Keep the body, replace the head. A single wide layer has no such reusable middle.
+- **Depth separation: the formal results.**
+  - **Telgarsky (2016)**: the $k$-fold tent $t^{\circ k}$ oscillates $2^{k-1}$ times, is computed exactly by a depth-$k$ ReLU network with $O(k)$ units, and any single-hidden-layer network needs $\Omega(2^{k/2})$ units to approximate it to constant accuracy.
+  - **Eldan and Shamir (2016)** give a radial function in high dimension that a depth-3 network of polynomial width can express, but no depth-2 network can approximate unless its width is exponential in the dimension.
+- **What it leaves out**: that very deep networks can be trained at all; that took residual connections, normalisation and careful initialisation.
 
 :::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: (5/5): depth separation, the formal results"}
-
-Go deeper 4 made the efficiency argument with the tent function. These results make it precise.
-
-- **Telgarsky (2016)**: the $k$-fold tent $t^{\circ k}$ oscillates $2^{k-1}$ times, is computed exactly by a depth-$k$ ReLU network with $O(k)$ units, and any single-hidden-layer network needs $\Omega(2^{k/2})$ units to approximate it to constant accuracy.
-- **Eldan and Shamir (2016)** give a radial function in high dimension that a depth-3 network of polynomial width can express, but no depth-2 network can approximate unless its width is exponential in the dimension.
-- **The practical reading**: for hierarchically structured targets, depth buys exponential savings in parameters.
-- **What it leaves out**: that very deep networks are *trainable* at all. That needed residual connections, normalisation and good initialisation (sessions 2-3).
-
-:::::
-
-
 
 # D · Neural Nets as Matrix Multiplication
 
-Nothing new: a forward pass *is* matrix products. Everything so far, rewritten as matrices.
-
-<div class="hb-space"></div>
-
-::: {.fragment fragment-index=1}
-
-**Underneath, it is all matrices:**
-
-- Every neuron, layer and network is matrix multiplication (hence GPUs).
-- Every design choice in a model is a choice of matrix shapes.
-- PyTorch makes those choices explicit: `nn.Linear(in, out)` is one matrix of shape $\text{in} \times \text{out}$.
-- Following how the shapes change is how you read, build and debug a model.
-
-:::
+- Nothing new: everything we've seen so far, rewritten as matrices.
+- Under-the-hood, it's all matrix multiplication (hence GPUs). Every design choice in a model is a choice of matrix shapes; following how the shapes change is how you read, build and debug models.
 
 <div class="hb-gap"></div>
-
-:::: {.columns style="align-items:flex-end"}
-
-::: {.column width="42%"}
-
-::: {.fragment fragment-index=2}
-
-**We'll build this up in four steps:**
-
-1. One observation, one unit
-2. One observation, all units in the layer
-3. A batch, all the units in the layer
-4. A batch moving through multiple layers
-
-:::
-
-:::
-
-::: {.column width="58%"}
-
-::: {.fragment fragment-index=3}
 
 ::::{.callout-note title="NB"}
 
@@ -2608,7 +2336,18 @@ Nothing new: a forward pass *is* matrix products. Everything so far, rewritten a
 
 ::::
 
-:::
+## Contents
+
+:::: {.content-visible when-format="revealjs"}
+
+**We'll build this up in four steps:**
+
+::: {style="display:block"}
+
+1. One observation, one unit
+2. One observation, all units in the layer
+3. A batch, all the units in the layer
+4. A batch moving through multiple layers
 
 :::
 
@@ -2636,11 +2375,8 @@ These are all equivalent:
 
 ::::: {.explanation}
 
-#### Why rows
-
-- We write an observation as a row because that is how data is stored: a data table, a numpy array and a PyTorch tensor: all keep one observation per row and one feature per column.
-- With observations as rows, the data comes first and the weights second, $x\,w$, and the same formula will scale up to a whole batch on the next two slides without any transposes.
-- *NB: many textbooks write observations as columns, $w^\top x$; the numbers are the same.*
+- **Three views of one network**: equations (one line per layer), the diagram (one row of units per layer), matrix products (one $\mathbf{W}^{(\ell)}$ per layer). Each row of the figure is the same layer in all three.
+- **Observations are rows**, as data is stored (one observation per row, one feature per column), so the data comes first: $\mathbf{x}\mathbf{W}$. Many textbooks use columns and write $\mathbf{W}\mathbf{x}$; the numbers are the same.
 
 :::::
 
@@ -2648,21 +2384,16 @@ These are all equivalent:
 
 There are two consistent ways to write a linear layer:
 
-1. **The ML-library convention** (used throughout this workshop):
-   1. inputs are **row vectors**
-   2. the weight matrix has shape $W \in \mathbb{R}^{d_{\text{in}} \times d_{\text{out}}}$
-   3. a layer computes $x\,W + b$ for one observation and $X W + b$ for a batch.
-   4. The input comes first.
-2. **The mathematics convention**:
-   1. inputs are **column vectors**
-   2. weight matrix has shape $(d_{\text{out}} \times d_{\text{in}})$,
-   3. a layer computes $W x + b$.
-
-Both are correct; one $W$ is the transpose of the other, and nothing else changes. If inputs are rows, always write $XW$; if they are columns, write $Wx$.
-
-**PyTorch sits in between.** `nn.Linear(d_in, d_out)` *stores* its weight in the mathematics layout, `weight.shape == (d_out, d_in)`, but takes inputs as rows, so it computes $x\,W_{\text{stored}}^\top + b$.
-
-For example `nn.Linear(64, 32).weight.shape` is `(32, 64)`. The layer behaves exactly like our $x\,W + b$ with $W = W_{\text{stored}}^\top$ of shape $(64, 32)$.
+- **The ML-library convention** (the one I use throughout):
+  - inputs are **row vectors**;
+  - the weight matrix has shape $d_{\text{in}} \times d_{\text{out}}$;
+  - a layer computes $\mathbf{x}\mathbf{W} + \mathbf{b}$ for one observation and $X\mathbf{W} + \mathbf{b}$ for a batch: the input comes first.
+- **The mathematics convention**:
+  - inputs are **column vectors**;
+  - the weight matrix has shape $d_{\text{out}} \times d_{\text{in}}$;
+  - a layer computes $\mathbf{W}\mathbf{x} + \mathbf{b}$.
+- **Both are correct**: one $\mathbf{W}$ is the transpose of the other, and nothing else changes. If inputs are rows, always write $X\mathbf{W}$; if they are columns, write $\mathbf{W}\mathbf{x}$.
+- **PyTorch sits in between.** `nn.Linear(d_in, d_out)` *stores* its weight in the mathematics layout, `weight.shape == (d_out, d_in)`, but takes inputs as rows, so it computes $\mathbf{x}\mathbf{W}_{\text{stored}}^\top + \mathbf{b}$. For example `nn.Linear(64, 32).weight.shape` is `(32, 64)`: the layer behaves exactly like our $\mathbf{x}\mathbf{W} + \mathbf{b}$ with $\mathbf{W} = \mathbf{W}_{\text{stored}}^\top$ of shape $64 \times 32$.
 
 :::::
 
@@ -2727,20 +2458,17 @@ For example `nn.Linear(64, 32).weight.shape` is `(32, 64)`. The layer behaves ex
 
 ::::: {.explanation}
 
-- $x$ is **one observation:** written as a row vector of its $d$ features; shape $(1 \times d)$
-- $w$ is **one unit's weights:** written as a column vector with one weight per feature: shape $(d \times 1)$.
-- **Their dot product** $\sum_j x_j w_j$
-  - Multiplies the first entry of the row by the first entry of the column; multiplies the second by the second; etc.
-  - Adds the results.
-  - Outputs a scalar $(1 \times 1)$.
-- $b$ is the **bias**, a scalar offset per unit; must match the pre-activation output's shape
-- $z_{ij}$ is the **pre-activation**, a scalar
-- $h_{ij}$ is the activation, a scalar
-
-The rule that makes a matrix product conformable
-
-- The **inner dimensions match**: the number of columns of the left factor equals the number of rows of the right one
-- The result has the **outer dimensions**
+- $\mathbf{x}$ is **one observation**, written as a row vector of its $d$ features: shape $(1 \times d)$.
+- $\mathbf{w}$ is **one unit's weights**, written as a column vector with one weight per feature: shape $(d \times 1)$.
+- **Their dot product** $\sum_k x_k w_k$:
+  - multiplies the first entry of the row by the first entry of the column, the second by the second, and so on;
+  - adds the results;
+  - outputs a scalar $(1 \times 1)$.
+- $b$ is the **bias**, a scalar offset per unit, matching the shape of the pre-activation.
+- $z_{ij}$ is the **pre-activation** and $h_{ij}$ the **activation**, both scalars: observation $i$, unit $j$.
+- **The rule that makes a matrix product conformable:**
+  - the **inner dimensions match**: the number of columns of the left factor equals the number of rows of the right one;
+  - the result has the **outer dimensions**.
 
 :::::
 
@@ -2805,15 +2533,13 @@ The rule that makes a matrix product conformable
 
 ::::: {.explanation}
 
-- **Packing the units into a matrix**: instead of computing each unit separately, we place all $d$ weight columns of all $H$ units side by side. The result is the **weight matrix** $W$, with $d$ rows (one per input feature) and $H$ columns (one per unit):
-  - Column $j$ ($j = 1, \dots, H$, one column per unit) holds all the weights of unit $j$: how each of the $d$ inputs feeds into that one unit;
-  - Row $k$ ($k = 1, \dots, d$, one row per input feature) holds the weights leaving input $k$: how that one input feeds into each of the $H$ units.
-  - So a single entry $w_{kj}$ is the weight from input $k$ to unit $j$.
-- **Parallel computing**: multiplying the row $x$ by $W$ computes $H$ dot products at once:
-  - $x$ with column 1 gives $z_1$
-  - $x$ with column 2 gives $z_2$
-  - ...
-  - The shapes check: $(1 \times d)$ times $(d \times H)$ gives $(1 \times H)$
+- **Packing the units into a matrix**: instead of computing each unit separately, we place the $H$ units' weight columns (each of length $d$) side by side. The result is the **weight matrix** $\mathbf{W}$, with $d$ rows (one per input feature) and $H$ columns (one per unit):
+  - Column $j$ ($j = 1, \dots, H$) holds all the weights of unit $j$: how each of the $d$ inputs feeds into that one unit.
+  - Row $k$ ($k = 1, \dots, d$) holds the weights leaving input $k$: how that one input feeds into each of the $H$ units.
+  - So a single entry $W_{kj}$ is the weight from input $k$ to unit $j$.
+- **Parallel computing**: multiplying the row $\mathbf{x}$ by $\mathbf{W}$ computes $H$ dot products at once:
+  - $\mathbf{x}$ with column 1 gives $z_1$, $\mathbf{x}$ with column 2 gives $z_2$, and so on.
+  - The shapes check: $(1 \times d)$ times $(d \times H)$ gives $(1 \times H)$.
   - The bias is now a row of $H$ numbers, one per unit.
   - The activation $g$ is applied to each of the $H$ entries separately.
 
@@ -2890,44 +2616,33 @@ a batch of $n$ rows goes through the same layer at once, for parallel computatio
 
 ::::: {.explanation}
 
-- In practice a network never processes one observation at a time. It takes a batch of $n$ observations and pushes them through together, to maximise parallel computation.
-- Each batch is stacked as $n$ rows of a data matrix $X$, giving a subset of shape $(n \times d)$.
-
-#### Reading the output matrix in both directions:
-
-- A row of $Z$ holds all $H$ unit values for one observation: that observation's new description, the same row you would get by running it through the layer on its own.
-- A column of $Z$ holds one unit's values across all $n$ observations: how that unit responds to each example in the batch.
-
-#### The bias broadcasts
-
-- $XW$ has shape $(n \times H)$, but $b$ has only one row, $(1 \times H)$
-- One bias per unit, the same for every observation
-- Most ML libraries add it to every row automatically, which is called **broadcasting**.
-
-#### Only the feature dimension changes
-
-- The batch has $n$ rows going in and $n$ rows coming out.
-- As before, a layer re-describes each observation; it never mixes observations or changes how many there are. Only the second dimension, the number of features, changes from $d$ to $H$.
+- **A batch.** In practice a network rarely processes one observation at a time. It takes a batch of $n$ observations, stacked as the $n$ rows of a data matrix $X$ of shape $(n \times d)$, and pushes them through together, to maximise parallel computation.
+- **Reading the output matrix in both directions.**
+  - A row of $Z$ holds all $H$ unit values for one observation: that observation's new description, the same row you would get by running it through the layer on its own.
+  - A column of $Z$ holds one unit's values across all $n$ observations: how that unit responds to each example in the batch.
+- **The bias broadcasts.**
+  - $X\mathbf{W}$ has shape $(n \times H)$, but $\mathbf{b}$ has only one row, $(1 \times H)$: one bias per unit, the same for every observation.
+  - Most ML libraries add it to every row automatically, which is called **broadcasting**.
+- **Only the feature dimension changes.**
+  - The batch has $n$ rows going in and $n$ rows coming out.
+  - As before, a layer re-describes each observation; it never mixes observations or changes how many there are. Only the second dimension, the number of features, changes from $d$ to $H$.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: broadcasting, and the $(n,)$ vs $(n,1)$ bug"}
 
-**The rule.**
-
-- Under the hood, when numpy or PyTorch combine two arrays of different shapes element-wise, they align the shapes from the right.
-- Each pair of dimensions must either be equal or one of them must be 1 (or missing); a dimension of size 1 is stretched to match the other.
-- So $(n, H) + (H,)$ works: $b$ is treated as $(1, H)$ and repeated down the $n$ rows.
-- Formally the batch layer is $Z = XW + \mathbf{1}_n b$, where $\mathbf{1}_n$ is a column of $n$ ones, and broadcasting computes it without ever building the repeated matrix.
-
-**The bug.**
-
-- A regression network ending in `nn.Linear(h, 1)` returns predictions of shape $(n, 1)$, a column.
-- Targets loaded from a table often have shape $(n,)$, a flat vector.
-- Subtracting them, `y_hat - y`, aligns $(n, 1)$ with $(n,)$, treats the second as $(1, n)$, stretches both, and returns an $(n \times n)$ matrix of every prediction minus every target.
-- The mean of that is a number, so the loss computes and training runs, but it is the wrong loss and the model learns badly.
-- PyTorch's `nn.MSELoss` prints a `UserWarning` about "a target size that is different to the input size"; numpy says nothing.
-- The fix is to make the shapes agree, with `y_hat.squeeze(1)` or `y.unsqueeze(1)` (equivalently `y.view(-1, 1)`), and the habit that prevents it is printing `.shape` on both before computing a loss.
+- **The rule.**
+  - Under the hood, when numpy or PyTorch combine two arrays of different shapes element-wise, they align the shapes from the right.
+  - Each pair of dimensions must either be equal or one of them must be 1 (or missing); a dimension of size 1 is stretched to match the other.
+  - So $(n, H) + (H,)$ works: $\mathbf{b}$ is treated as $(1, H)$ and repeated down the $n$ rows.
+  - Formally the batch layer is $Z = X\mathbf{W} + \mathbf{1}_n \mathbf{b}$, where $\mathbf{1}_n$ is a column of $n$ ones, and broadcasting computes it without ever building the repeated matrix.
+- **The bug.**
+  - A regression network ending in `nn.Linear(H, 1)` returns predictions of shape $(n, 1)$, a column.
+  - Targets loaded from a table often have shape $(n,)$, a flat vector.
+  - Subtracting them, `y_hat - y`, aligns $(n, 1)$ with $(n,)$, treats the second as $(1, n)$, stretches both, and returns an $(n \times n)$ matrix of every prediction minus every target.
+  - The mean of that is a number, so the loss computes and training runs, but it is the wrong loss and the model learns badly.
+  - PyTorch's `nn.MSELoss` prints a `UserWarning` about "a target size that is different to the input size"; numpy says nothing.
+  - The fix is to make the shapes agree, with `y_hat.squeeze(1)` or `y.unsqueeze(1)` (equivalently `y.view(-1, 1)`), and the habit that prevents it is printing `.shape` on both before computing a loss.
 
 :::::
 
@@ -2943,7 +2658,33 @@ a batch of $n$ rows goes through the same layer at once, for parallel computatio
 
 <div class="hb-gap"></div>
 
+::::: {.explanation}
+
+- **The same step, repeated.** Formally, with $H^{(0)} = X$, for $\ell = 1, \dots, L$:
+
+  $$
+  Z^{(\ell)} = H^{(\ell-1)}\, \mathbf{W}^{(\ell)} + \mathbf{b}^{(\ell)}, \qquad H^{(\ell)} = g\big(Z^{(\ell)}\big)
+  $$
+
+  - $H^{(\ell)}$ is the batch's matrix of activations at layer $\ell$, one row per observation; $Z^{(\ell)}$ is the matching matrix of pre-activations.
+  - $\mathbf{W}^{(\ell)}$ and $\mathbf{b}^{(\ell)}$ are layer $\ell$'s weights and biases; $\mathbf{b}^{(\ell)}$ is broadcast to every row.
+  - The last layer applies the output function $g_{\text{out}}$ instead of $g$ (identity, sigmoid or softmax): $\hat{Y} = g_{\text{out}}\big(Z^{(L)}\big)$.
+- **Shapes chain.** $\mathbf{W}^{(\ell)}$ is $H_{\ell-1} \times H_\ell$, so $H^{(\ell)}$ is $n \times H_\ell$. In the figure: $n \times 8 \to n \times 3 \to n \times 5$.
+- **$n$ never changes**: rows are observations, and no layer mixes them.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why matrices, not loops"}
+
+- A *dot product* is one whole weighted sum: one unit applied to one observation, i.e. one cell of $Z^{(\ell)}$. Inside it sit $H_{\ell-1}$ multiplications, one per incoming weight. So dot products are counted per unit, multiplications per weight.
+- Written as loops, one layer is $n \cdot H_\ell$ dot products, or $n \cdot H_{\ell-1} \cdot H_\ell$ multiply-adds, issued one at a time.
+- Written as `H @ W` it is one call that the library hands to optimised, parallel hardware. Typically two or three orders of magnitude faster in numpy on a CPU, more on a GPU.
+
+:::::
+
 ## The final picture
+
+### Equations, dependency diagram, matrix products
 
 ::: {.hb-push style="--push:27px"}
 
@@ -2956,6 +2697,13 @@ a batch of $n$ rows goes through the same layer at once, for parallel computatio
 ### With actual dims
 
 ![](../../assets/figures/doc/figs/s1-mlp-panel-v2.png){.hb-nofit .hb-fill fig-alt="The whole network on one slide: equations, network and matrices (d=5, 8, 6, K=4), no dashed arrows (v2)"}
+
+::::: {.explanation}
+
+- With actual dimensions ($d = 5$, hidden widths 8 and 6, $K = 4$ outputs), a batch goes $n \times 5 \to n \times 8 \to n \times 6 \to n \times 4$.
+- The weight matrices are $5 \times 8$, $8 \times 6$ and $6 \times 4$: each one's rows match the layer feeding it, its columns the layer it produces.
+
+:::::
 
 ## [Final bonus] Counting parameters
 
@@ -3025,105 +2773,25 @@ Now you can read a model card. **DeepSeek-V4-Pro: 1.6T parameters** means 1.6 tr
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: parameter counting"}
 
-**One dense layer**, with d\_in inputs and d\_out units:
-
-- Each unit has one weight per input plus one bias: d\_in + 1 parameters
-- The layer has d\_out such units, so:
-
-$$
-\#\text{params} = \underbrace{d_{\text{in}} \times d_{\text{out}}}_{W} + \underbrace{d_{\text{out}}}_{b} = (d_{\text{in}} + 1)\, d_{\text{out}}
-$$
-
-- E.g. `nn.Linear(64, 32)`: 64 × 32 + 32 = 2,080 parameters
-- Activations (ReLU, sigmoid) have no parameters
-
-**A whole MLP**, with layer widths $H_0 = d, H_1, \dots, H_L$: add up the layers
-
-$$
-\#\text{params} = \sum_{\ell=1}^{L} (H_{\ell-1} + 1)\, H_\ell
-$$
-
-- E.g. the 64 → 32 → 16 → 10 network (the network in the next Go deeper):
+- **One dense layer**, with $d_{\text{in}}$ inputs and $d_{\text{out}}$ units:
+  - Each unit has one weight per input plus one bias, $d_{\text{in}} + 1$ parameters, and the layer has $d_{\text{out}}$ such units: $(d_{\text{in}} + 1)\, d_{\text{out}}$ in all.
+  - E.g. `nn.Linear(64, 32)`: $64 \times 32 + 32 = 2{,}080$ parameters.
+  - Activations (ReLU, sigmoid) have no parameters.
+- **A whole MLP**: add up the layers. E.g. a 64 → 32 → 16 → 10 network:
 
   $$
   \underbrace{(64 + 1)\cdot 32}_{\text{layer 1}} + \underbrace{(32 + 1)\cdot 16}_{\text{layer 2}} + \underbrace{(16 + 1)\cdot 10}_{\text{output}} = 2{,}080 + 528 + 170 = 2{,}778
   $$
 
-**Some observations:**
-
-- The count is dominated by the widest pair of neighbouring layers
-- The first layer grows with the input size $d$:
-  - A 1-megapixel colour image into 1,000 units is already 3 billion weights (this will be a problem CNNs solve)
-
-**Variants** you will meet later:
-
-- No bias, `nn.Linear(d_in, d_out, bias=False)`: d\_in × d\_out.
-- Convolutional layer (S4): k × k × C\_in × C\_out + C\_out, whatever the image size.
-- Embedding layer (Day 2): vocabulary size × embedding dimension.
-- Batch normalisation (S3): 2 per channel, a scale and a shift.
-- Transformer block (Day 2): about 12·d\_model² (attention 4·d\_model², feed-forward 8·d\_model²).
-
-**In code, for any model:**
-
-```python
-sum(p.numel() for p in model.parameters())     # every weight and bias, whatever the architecture
-```
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: how much 'work' is a forward pass? Dot products vs multiplications"}
-
-**Two different units of work.**
-
-1. A *dot product* is one whole weighted sum: one unit applied to one observation, producing one number in $Z^{(\ell)}$.
-2. Inside it sit $H_{\ell-1}$ *multiplications*, one per incoming weight, which are added up, plus the unit's bias.
-
-So dot products are counted per unit, multiplications per weight.
-
-**Try it.**
-
-A fully-connected network maps 64 input features → 32 → 16 → 10 outputs, and takes a batch of $n = 32$ observations.
-
-1. How many dot products does the forward pass compute?
-2. How many multiplications?
-
-**Explanation**
-
-1. **Dot products = n × units.** Layer $\ell$ fills $Z^{(\ell)}$, shape $(n \times H_\ell)$, with one dot product per cell:
-   1. layer 1: $32 \cdot 32 = 1{,}024$ dot products, each of length 64;
-   2. layer 2: $32 \cdot 16 = 512$, each of length 32;
-   3. layer 3: $32 \cdot 10 = 320$, each of length 16.
-   4. Total: $32 \times (32 + 16 + 10) = 1{,}856$ dot products.
-2. **Multiplications = n × weights.** Each weight is used once per observation: $32 \times 2{,}720 = 87{,}040$ multiplications, the same as $1{,}024 \cdot 64 + 512 \cdot 32 + 320 \cdot 16$ (dot products times their lengths).
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the forward pass in matrix form, for $L$ layers"}
-
-**One hidden layer, written out in sum form.**
-
-$$
-f(x) = o\Big(b^{(2)} + \sum_{i=1}^{H} w^{(2)}_i\; g\Big(b^{(1)}_i + \sum_{j=1}^{d} x_j\, w^{(1)}_{ji}\Big)\Big),
-$$
-
-**One observation, matrix form** (row vectors):
-
-$$
-z^{(1)} = x\,W^{(1)} + b^{(1)}, \quad h^{(1)} = g(z^{(1)}), \quad z^{(2)} = h^{(1)} W^{(2)} + b^{(2)}, \quad \hat{y} = o(z^{(2)}).
-$$
-
-**Matrix form, a batch** $X \in \mathbb{R}^{n \times d}$, for $L$ layers. With $H^{(0)} = X$, for $\ell = 1, \dots, L$:
-
-$$
-Z^{(\ell)} = H^{(\ell-1)} W^{(\ell)} + \mathbf{1}_n b^{(\ell)}, \qquad H^{(\ell)} = g\big(Z^{(\ell)}\big) \ (\ell < L), \qquad \hat{Y} = o\big(Z^{(L)}\big),
-$$
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why matrices, not loops"}
-
-- Written as loops, one layer is $n \cdot H_{\ell-1} \cdot H_\ell$ multiply-adds issued one at a time.
-- Written as `H @ W` it is one call that the library hands to optimised, parallel hardware. Typically two or three orders of magnitude faster in numpy on a CPU, more on a GPU.
+- **Some observations:**
+  - The count is dominated by the widest pair of neighbouring layers.
+  - The first layer grows with the input size $d$: a 1-megapixel colour image into 1,000 units is already 3 billion weights (this will be a problem CNNs solve).
+- **Variants:**
+  - No bias, `nn.Linear(d_in, d_out, bias=False)`: $d_{\text{in}} \times d_{\text{out}}$.
+  - Convolutional layer: $k \times k \times C_{\text{in}} \times C_{\text{out}} + C_{\text{out}}$, whatever the image size.
+  - Embedding layer: vocabulary size × embedding dimension.
+  - Batch normalisation: 2 per channel, a scale and a shift.
+  - Transformer block: about $12\, d_{\text{model}}^2$ (attention $4\, d_{\text{model}}^2$, feed-forward $8\, d_{\text{model}}^2$).
 
 :::::
 
@@ -3154,5 +2822,15 @@ $$
 :::
 
 <div class="hb-gap"></div>
+
+## Location on the map {.hb-deck-only}
+
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge .hb-here} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+
+[Day 2]{.hb-day} [S5 Sequences & recurrence]{.hb-badge} → [S6 Attention]{.hb-badge} → [Transformer blocks]{.hb-badge} → [S7 LLMs]{.hb-badge}
+:::
+
+![](../../assets/figures/doc/figs/s1-map-mlp.png){fig-alt="Map with the MLP column in colour (middle column renamed 'spatial data & images')"}
 
 ## The End {.hb-card}
