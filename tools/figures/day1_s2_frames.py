@@ -92,11 +92,11 @@ def main() -> None:
     im.crop((xs.min() - pad, ys.min() - pad, xs.max() + pad, ys.max() + pad)).save(
         OUT / "d1-s2-network-per-layer-matrices-side-side-trim.png")
 
-    # the MLP builds click by click (the author paces it): every frame of the animation but the last
-    g = Image.open(OUT / "d1-s2-building-the-network-step-by-step.gif")
-    for k in range(g.n_frames - 1):
-        g.seek(k)
-        g.convert("RGB").save(OUT / f"d1-s2-building-the-network-step-{k}.png")
+    # the MLP builds click by click (the author paces it): the ten frames of the v3 build (empty units first,
+    # then the pre-activation z on its own step; figs/s1-net-build-v3.py), step-9 being the finished network
+    frames = sorted((DOC / "figs" / "s1-net-build-v3-simple-frames").glob("step-*.png"))
+    for k, f in enumerate(frames):
+        Image.open(f).convert("RGB").save(OUT / f"d1-s2-building-the-network-step-{k}.png")
 
     # the finished frame of each animation
     for gif in ["figs/s1-composition-v2.gif", "figs/s1-composition-text-v2.gif", "figs/s2-collapse-matrix.gif",

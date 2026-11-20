@@ -84,8 +84,9 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
 
 
 def lenet(name: str, keep: list | None = None, rings: tuple = (), tints: tuple = (), brackets: tuple = (),
-          strength: float = 0.74) -> None:
-    """One LeNet frame: fade everything outside `keep`, tint polygons, ring boxes in red, bracket spans below."""
+          strength: float = 0.74, strip: bool = True) -> None:
+    """One LeNet frame: fade everything outside `keep`, tint polygons, ring boxes in red, bracket spans below.
+    `strip=False` leaves out the strip for the brackets (a frame that stands alone, not one of a build)."""
     src = Image.open(OUT / "d1-s4-lenet-architecture-from-companion-notes-28.png").convert("RGB")
     bg = src.getpixel((2, 2))
     im = src
@@ -101,6 +102,9 @@ def lenet(name: str, keep: list | None = None, rings: tuple = (), tints: tuple =
     d = ImageDraw.Draw(im)
     for box in rings:
         d.rectangle(box, outline=RED, width=7)
+    if not strip:
+        save_png(im, OUT / f"d1-s4-lenet-hl-{name}.png")
+        return
     canvas = Image.new("RGB", (src.width, src.height + PAD), bg)
     canvas.paste(im, (0, 0))
     d = ImageDraw.Draw(canvas)
@@ -122,6 +126,7 @@ def lenet_frames() -> None:
     lenet("windows", [L_W1, L_W3], rings=(L_IN_WIN, L_S2_WIN), strength=0.6)
     lenet("onemap", [L_C1], rings=(L_C1_FRONT,))
     lenet("pool", [L_S2, L_S4])
+    lenet("pool-only", [L_S2, L_S4], strip=False)  # "pooling layers" slide: just the pooling layers in colour
     lenet("sizes", [L_C1, L_S2, L_C3, L_S4])
     lenet("flatten", [L_S4, L_F5])
     lenet("types", tints=((L_C1, BLUE), (L_C3, BLUE), (L_S2, ORANGE), (L_S4, ORANGE)))
@@ -147,6 +152,10 @@ KT = {
 }
 KT["hierarchy"] = KT["tensor"] + KT["filter"] + KT["slice"]
 KT["learn"] = KT["filter"] + KT["maps"] + [(0.40, 0.24, 0.70, 0.83)]
+# "in theory" shows the figure full size, so its frames lose the white margins (px of the 2600-px canvas); the
+# small copies on "Convolutions 101" keep the uncropped canvas.
+KT_CROP = (74, 56, 2361, 1277)
+KT_BIG = ("full", "conv", "filter", "tensor", "slice", "channel", "inout", "maps")
 
 
 def kernel_tensor_frames() -> None:
@@ -154,11 +163,15 @@ def kernel_tensor_frames() -> None:
     src = src.resize((2600, round(2600 * src.height / src.width)), Image.LANCZOS)
     faded = Image.blend(src, Image.new("RGB", src.size, src.getpixel((2, 2))), 0.8)
     save_png(src, OUT / "d1-s4-ktensor-full.png")
+    frames = {"full": src}
     for name, boxes in KT.items():
         im = faded.copy()
         for box in boxes:
             im.paste(src.crop(px(src, box)), px(src, box)[:2])
         save_png(im, OUT / f"d1-s4-ktensor-{name}.png")
+        frames[name] = im
+    for name in KT_BIG:
+        save_png(frames[name].crop(KT_CROP), OUT / f"d1-s4-ktensor-big-{name}.png")
 
 
 def main() -> None:
