@@ -73,7 +73,7 @@ By the end of this session you can:
   - The full forward pass
 - **B · What depth builds: complexity of learned representations**
   - Every layer is a latent representation
-  - Stack them: a hierarchy of representations (features of features)
+  - Stack layers (features of features)
   - Big body, small head
 - **C · Non-linearity: why the stack doesn't collapse**
   - Without the squash: collapse
@@ -353,7 +353,7 @@ The figure is the smallest network that has everything: an input layer, one hidd
 ::: {.hb-lines-down style="--n:3"}
 
 ```python
-z = x @ w + b
+z = X @ w + b
 h = torch.sigmoid(z)
 ```
 
@@ -364,10 +364,10 @@ h = torch.sigmoid(z)
 ::: {.fragment .replace-in fragment-index=1}
 
 ```python
-x = torch.randn(10, 15)  # d=15
+X = torch.randn(10, 15)  # d=15
 w, b = torch.randn(15), torch.randn(1)
 
-z = x @ w + b
+z = X @ w + b
 h = torch.sigmoid(z)
 
 print(h.shape)           # torch.Size([10]); d=1
@@ -388,10 +388,10 @@ Or, to be more PyTorch-y (overkill)
 ```python
 # a neuron is the special case out_features=1
 neuron = nn.Sequential(
-    nn.Linear(d, 1),
+    nn.Linear(in_features=d, out_features=1),
     nn.Sigmoid(),
 )
-h = neuron(x)            # x: (n, d) -> h: (n, 1)
+h = neuron(X)            # X: (n, d) -> h: (n, 1)
 ```
 
 :::
@@ -429,7 +429,7 @@ h = neuron(x)            # x: (n, d) -> h: (n, 1)
   - Finally an **activation function** $g$ is applied, giving the neuron's output, its **activation**, $h = g(z)$.
   - $g$ is a fixed non-linear function such as the sigmoid or the ReLU.
 - **In code.**
-  - `x @ w + b` does the weighted sum and bias for all 10 observations at once; `h` has one number per observation, shape `(10,)`.
+  - `X @ w + b` does the weighted sum and bias for all 10 observations at once; `h` has one number per observation, shape `(10,)`.
   - `nn.Linear(d, 1)` is the same neuron as a layer object; it keeps the unit dimension, so its output is `(n, 1)`. The difference between `(n,)` and `(n, 1)` matters as soon as predictions are compared with targets.
 
 :::::
@@ -732,13 +732,13 @@ An LLM is effectively billions of tiny regressions, stacked, with squashes in be
 
 ## A neuron is a linear classifier
 
+### Setting $z = \mathbf{x}\mathbf{w} + b = 0$ gives us a decision boundary
+
 :::: {.columns}
 
 ::: {.column width="70%"}
 
 What does one neuron do with its weighted sum? *It draws a line.*
-
-Setting $z = \mathbf{x}\mathbf{w} + b = 0$ gives us a **decision boundary**
 
 ::: {.fragment fragment-index=1}
 
@@ -924,7 +924,7 @@ The same neuron, read three ways
 ::: {.fragment fragment-index=5}
 
 ```python
-h = torch.sigmoid(x @ w + b)  # in code, it's explicitly a new variable
+h = torch.sigmoid(X @ w + b)  # in code, it's explicitly a new variable
 ```
 
 :::
@@ -1094,7 +1094,7 @@ A layer turns one vector description of the input ($d$ numbers) into a new one (
 
 ```python
 layer = nn.Linear(d, H)          # H neurons at once: d -> H
-h = torch.sigmoid(layer(x))      # (n, H)
+h = torch.sigmoid(layer(X))      # (n, H)
 ```
 
 :::
@@ -1407,7 +1407,7 @@ model = nn.Sequential(
     nn.Linear(H1, H2), nn.ReLU(),   
     nn.Linear(H2, 1),                  
 )
-y_hat = model(x)                    
+y_hat = model(X)
 ```
 
 :::
@@ -1434,8 +1434,8 @@ y_hat = model(x)
 
 - Each line of `nn.Sequential` is one step of $\mathbf{h}^{(\ell)} = g(\mathbf{h}^{(\ell-1)}\mathbf{W}^{(\ell)} + \mathbf{b}^{(\ell)})$: `nn.Linear` is the weighted sum plus bias, `nn.ReLU` the squash.
 - The last `nn.Linear(H2, 1)` has no activation after it: a regression head (identity output).
-- Shapes: `x` is $(n, d)$ → $(n, H_1)$ → $(n, H_2)$ → `y_hat` $(n, 1)$.
-- `model(x)` runs the layers in order; nothing is learned here. Inference is this pass with the weights fixed.
+- Shapes: `X` is $(n, d)$ → $(n, H_1)$ → $(n, H_2)$ → `y_hat` $(n, 1)$.
+- `model(X)` runs the layers in order; nothing is learned here. Inference is this pass with the weights fixed.
 
 :::::
 
@@ -1449,7 +1449,7 @@ y_hat = model(x)
 **Contents**
 
 1. Every layer is a latent representation
-2. Stack them: a hierarchy of representations
+2. Stack Layers
 3. Big body, small head
 
 :::
@@ -1498,7 +1498,9 @@ Neural nets being *black boxes* is a feature, not a bug
 
 :::::
 
-## Stack them: a hierarchy of representations
+## Stack Layers
+
+### The payoff from depth: a hierarchy of features
 
 Stack layers and each re-combines the last, so features become more abstract and composed as we go deeper.
 
@@ -1522,9 +1524,9 @@ Stack layers and each re-combines the last, so features become more abstract and
 
 :::
 
-## Stack them: a hierarchy of representations
+## Stack Layers
 
-### Hierarchy: composition and re-composition → *efficient reuse*
+### Composition and re-composition → *efficient reuse*
 
 :::: {.columns}
 
@@ -1627,6 +1629,8 @@ $$
 
 ## Big body, small head
 
+### Where the heavy-lifting is done
+
 The body is deep representation-building machinery 💪
 
 The head is a simple linear model, fitted on top 🧠
@@ -1673,7 +1677,7 @@ body = nn.Sequential( # the body: big, deep, reusable
     nn.Linear(128, 64),  nn.GELU(), # (n, 64): the representation
 )
 head = nn.Linear(64, 4) # the head: one small layer
-y_hat = head(body(x))
+y_hat = head(body(X))
 ```
 
 :::
@@ -2099,7 +2103,7 @@ Non-linearity is the licence to stack layers.
 
 ## What the bend buys: solving XOR
 
-**The fix: let the network build the features/coordinates.**
+### The fix: let the network build the features/coordinates.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
@@ -2679,6 +2683,8 @@ a batch of $n$ rows goes through the same layer at once, for parallel computatio
 :::::
 
 ## The final picture
+
+### Equations, dependency diagram, matrix products
 
 ::: {.hb-push style="--push:27px"}
 
