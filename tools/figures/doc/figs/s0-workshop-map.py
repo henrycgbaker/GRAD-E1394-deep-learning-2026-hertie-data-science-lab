@@ -30,7 +30,7 @@ def draw(focus, stem):
     # row 2: architectures by data type
     c.text(1000, 412, W("Row 2 · architectures as inductive biases, by data type", bf=True), fs=17,
            color=T("arch", BLUE) if focus in ("all", "arch") else (BLUE if focus == "mlp" else G_T))
-    for x, head, inner, key, extra in ((390, "tabular", "MLP", "mlp", "often not DL at all"),
+    for x, head, inner, key, extra in ((390, "tabular", "MLP", "mlp", "sometimes not DL at all"),
                                        (1000, "spatial data & images", "CNN · ViT", "cnn", None),
                                        (1610, "sequences & text", "attention · transformers", "attn", "RNN/LSTM — history")):
         k = key if focus not in ("arch",) else "arch"

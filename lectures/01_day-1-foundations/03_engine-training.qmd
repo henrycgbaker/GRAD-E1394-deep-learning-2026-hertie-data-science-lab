@@ -77,15 +77,11 @@ By the end of this session you understand:
 
 In most ML libraries we called `.fit()` and got a model back.
 
-::: {.fragment fragment-index=1}
-
 *Why is that not enough for training neural nets?*
-
-:::
 
 <div class="hb-space" style="height:.6em"></div>
 
-::: {.fragment .hb-list-row fragment-index=2}
+::: {.fragment .hb-list-row fragment-index=1}
 
 **Same principles:**
 
@@ -101,31 +97,31 @@ In most ML libraries we called `.fit()` and got a model back.
 
 ::: {.column width="46%"}
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 **New challenges:**
 
 :::
 
-::: {.fragment .hb-li fragment-index=3}
+::: {.fragment .hb-li fragment-index=2}
 
 - **Non-convex** (layers compose non-linearly), so no guaranteed best answer (minima, saddle points and flat regions)
 
 :::
 
-::: {.fragment .hb-li fragment-index=4}
+::: {.fragment .hb-li fragment-index=3}
 
 - **Features** are also learned in the same training loop - 99.5% of params
 
 :::
 
-::: {.fragment .hb-li fragment-index=5}
+::: {.fragment .hb-li fragment-index=4}
 
 - **Scale**: too big to fit in one go → many small steps on mini-batches
 
 :::
 
-::: {.fragment .hb-li fragment-index=6}
+::: {.fragment .hb-li fragment-index=5}
 
 - **Compute**: runs are expensive, failures are quiet
 
@@ -135,7 +131,7 @@ In most ML libraries we called `.fit()` and got a model back.
 
 ::: {.column width="54%"}
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=2}
 
 ![Convex vs non-convex loss. Real network landscapes: [Li et al. 2018](https://arxiv.org/abs/1712.09913) · [interactive explainer](https://jtuckerk.github.io/loss_landscape.html)](../../assets/figures/d1-s3-loss-landscapes-crop.png){fig-alt="s2-loss-landscapes.png"}
 
@@ -145,7 +141,7 @@ In most ML libraries we called `.fit()` and got a model back.
 
 ::::
 
-::: {.fragment fragment-index=7}
+::: {.fragment fragment-index=6}
 
 **As a result:** no more this:
 
@@ -485,7 +481,7 @@ So with cross-entropy the gradient stays large exactly when the model is confide
 
 ```python
 # inputs: preds (y_hat) & numeric targets (y)
-# both shape: (batch_size,)
+# both vectors: (batch_size,)
 mse = nn.MSELoss() 
 mse(torch.tensor(y_hat), torch.tensor(y)) # squares then avgs for us
 ```
@@ -496,10 +492,9 @@ mse(torch.tensor(y_hat), torch.tensor(y)) # squares then avgs for us
 
 ```python
 # inputs: raw logits (one per observation) & 0/1 targets
-# both shape: (batch_size,)
+# both vectors: (batch_size,)
 bce = nn.BCEWithLogitsLoss()
-bce(torch.tensor(logits), torch.tensor(y).float())
-# sigmoid + binary cross-entropy internally
+bce(torch.tensor(logits), torch.tensor(y).float()) # sigmoid + binary cross-entropy internally
 ```
 
 :::
@@ -540,6 +535,22 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 # C · The Backward Pass
 
+- Backpropagation of errors with the multivariate chain rule
+- Backpropagation as an efficient algorithm for computing gradients
+- The gradient, as stored in PyTorch
+
+## Contents
+
+- **One path**
+  - The chain rule: assigning blame, one path at a time
+  - Backpropagation: the chain as an algorithm, one path at a time
+- **Many paths**
+  - Multivariate chain rule: assigning blame, multiple paths at a time
+  - Backpropagation: the chain as an algorithm, multiple paths at a time
+- **The gradient $\nabla_\theta\mathcal{L}$**
+  - The gradient: a parameter-shaped vector
+  - Autograd: you write forward, the framework writes backward
+
 ## One path {.hb-card}
 
 ## **The chain rule**: assigning blame - *one path at a time*
@@ -550,7 +561,7 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 **The loss is one number** at the far end of the network.
 
-- We want to know *which weights caused it, and by how much?*
+We want to know *which weights caused it,* and by *how much?*
 
 <div class="hb-space"></div>
 
@@ -566,7 +577,7 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 ## **The chain rule**: assigning blame - *one path at a time*
 
-### $\dfrac{\partial\mathcal{L}}{\partial w_1}$ {.fragment fragment-index=2}
+### $\dfrac{\partial\mathcal{L}}{\partial w_1}$ {.fragment fragment-index=3}
 
 :::: {.columns .hb-top-align}
 
@@ -576,13 +587,31 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 [Start with **one path** through the network.]{.hb-label}
 
-![](../../assets/figures/d1-s3-chain-0-path-aligned.png){fig-alt="One path through the network"}
-
 :::
 
 ::: {.fragment .replace-in fragment-index=2}
 
 [Compute the loss]{.hb-label}
+
+:::
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/d1-s3-one-path-plain.png){fig-alt="One path through the network"}
+
+:::
+
+::: {.fragment .replace-in .hb-frame fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+![](../../assets/figures/d1-s3-one-path-loss-only.png){fig-alt="One path through the network, with the loss L floating above y-hat (dashed ochre step)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
 
 ![](../../assets/figures/d1-s3-one-path-through-the-network-with.png){fig-alt="One path through the network, with the loss L floating above y-hat (dashed ochre step) and a dotted link from L down to w1, labelled dL/dw1 ? (v2)"}
 
@@ -600,7 +629,7 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 ::: {.fragment fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
 ![](../../assets/figures/d1-s3-chain-1-forward-crop.png){fig-alt="The path flattened: x to y-hat"}
 
@@ -608,7 +637,7 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 
 :::
 
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .replace-in fragment-index=2}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
@@ -665,9 +694,13 @@ ce(torch.tensor(logits), torch.tensor(y).long())
 :::
 
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=3}
 
 **Differentiate the loss** w.r.t. each element in the chain:
+
+:::
+
+::: {.fragment fragment-index=4}
 
 1. **Compute each local partial derivative:** each answers *nudge this step's input a little; how much does its output move?*
 
@@ -974,7 +1007,7 @@ The possible paths through our NN:
 
 ::: {.fragment fragment-index=1}
 
-As the number of computational paths balloons, backpropagation is the efficient bookkeeping that avoids tracing each path separately by efficiently reusing intermediate gradients.
+As the number of computational paths balloons, backpropagation is the **efficient bookkeeping** that avoids tracing each path separately by efficiently reusing intermediate gradients.
 
 :::
 
@@ -1121,7 +1154,7 @@ $$
 
 ## **The gradient**: a parameter-shaped vector (!?)
 
-What comes out of the backward pass?
+*What comes out of the backward pass?*
 
 **The gradient vector $\nabla_\theta\mathcal{L}$**: one number per parameter.
 
@@ -1247,25 +1280,13 @@ for name, p in model.named_parameters():
 
 ## **Autograd**: you write forward, framework writes backward
 
-::: {.hb-li}
-
 - PyTorch knows the local derivative of every primitive operation (`+`, `*`, `matmul`, `exp`, `relu`, …)
-
-:::
-
-::: {.fragment .hb-li fragment-index=1}
-
 - Forward pass records every operation into a *computation graph*
-
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
 - `loss.backward()` walks that graph in reverse → writes $\partial\mathcal{L}/\partial\theta$ in each parameter's `.grad`
 
-:::
+<div class="hb-space"></div>
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=1}
 
 **Result: exact gradients, at $\approx$ cost of one forward pass**
 
@@ -1282,7 +1303,7 @@ for p in model.parameters():  # every parameter now holds its gradient dL/dp
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=2}
 
 ::::{.callout-note title="NB"}
 
@@ -1516,6 +1537,12 @@ optimizer.step()
 
 ## Rinse & repeat
 
+### Over batches {#s3-over-batches}
+
+```{=html}
+<style>.reveal #s3-over-batches { position: absolute; left: 0; top: 2.1em; margin: 0; }  /* sits in the empty top-left of the cycle figure, so the figure keeps its size (deck only) */</style>
+```
+
 ![](../../assets/figures/doc/figs/s2-loop-cycle.png){fig-alt="The training loop as a cycle (code version)"}
 
 ::: {.fragment fragment-index=1}
@@ -1540,30 +1567,80 @@ optimizer.step()
 
 ## Rinse & repeat
 
-<div class="hb-gap"></div>
+### Over epochs
 
-:::: {.columns}
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
 
 ::: {.column width="74%"}
 
-![](../../assets/figures/d1-s3-loop-epochs-crop.png){fig-alt="Batches, epochs and early stopping: one step per mini-batch, one epoch per pass over the data, training and validation loss per epoch with the stopping point at the validation minimum"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/d1-s3-epochs-0-start.png){.hb-nofit style="height:540px; max-height:none" fig-alt="Start: every batch and both loss curves greyed out; one dot at the far left, random weights and a high loss"}
+
+:::
+
+::: {.fragment .replace-in .hb-frame fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+::: {.hb-gifpause}
+![](../../assets/figures/d1-s3-epochs-1-batches.gif){.hb-nofit style="height:540px; max-height:none" fig-alt="The batches of epoch 1 light up one at a time; with each step the training loss curve is coloured a little further"}
+![](../../assets/figures/d1-s3-epochs-1-batches.png){.hb-still .hb-nofit fig-alt="Epoch 1: its five batches done, the training loss coloured up to epoch 1"}
+:::
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/d1-s3-epochs-2-epoch.png){.hb-nofit style="height:540px; max-height:none" fig-alt="One full pass is an epoch: epoch 1 boxed and bracketed, a band over epoch 1 on the plot, and the first validation loss point at its end"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in .hb-frame fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+::: {.hb-gifpause}
+![](../../assets/figures/d1-s3-epochs-3-epochs.gif){.hb-nofit style="height:540px; max-height:none" fig-alt="Epochs 2 to 9 as chunks, one validation point each; after epoch 6 the validation loss rises and a patience counter runs to 3 of 3, where training stops"}
+![](../../assets/figures/d1-s3-epochs-3-epochs.png){.hb-still .hb-nofit fig-alt="Stopped after epoch 9: no improvement in validation loss for 3 epochs; epochs 10 to 12 never run"}
+:::
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/d1-s3-epochs-4-best.png){.hb-nofit style="height:540px; max-height:none" fig-alt="Batches, epochs and early stopping: training stopped at epoch 9 after 3 epochs without improvement, and the weights are taken back from epoch 6, where validation loss was lowest"}
+
+:::
 
 :::
 
 ::: {.column width="26%"}
 
-- Start from random $\theta$
-- Repeat over batches
-- One full pass over the data is an **epoch**
-- Multiple epochs until **stopping criterion**
+<div class="hb-space"></div>
+
+```{=html}
+<ul>
+<li>Start from random \(\theta\)</li>
+<li class="fragment" data-fragment-index="1">Repeat over batches</li>
+<li class="fragment" data-fragment-index="2">One full pass over the data is an <strong>epoch</strong></li>
+<li class="fragment" data-fragment-index="3">Multiple epochs until <strong>stopping criterion</strong></li>
+</ul>
+```
 
 :::
 
 ::::
-
-<div class="hb-gap"></div>
-
-<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
@@ -1698,15 +1775,5 @@ From here on the question is no longer *how does it learn* but *what should the 
 ![](../../assets/figures/doc/figs/s0-workshop-map.png){fig-alt="The workshop map as layers (code version)"}
 
 :::
-
-## Location on the map {.hb-deck-only}
-
-::: {.hb-map-nav}
-[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge .hb-here} [S4 Spatial data: CNNs]{.hb-badge}
-
-[Day 2]{.hb-day} [S5 Sequences & recurrence]{.hb-badge} → [S6 Attention]{.hb-badge} → [Transformer blocks]{.hb-badge} → [S7 LLMs]{.hb-badge}
-:::
-
-![](../../assets/figures/doc/figs/s2-map-loop-v2.png){fig-alt="Map with the training loop in colour (v3: middle column renamed 'spatial data & images')"}
 
 ## The End {.hb-card}

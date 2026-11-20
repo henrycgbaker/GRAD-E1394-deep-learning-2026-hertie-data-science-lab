@@ -9,7 +9,7 @@ Output: assets/figures/d1-s3-*-crop.png
 """
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets" / "figures"
@@ -42,3 +42,36 @@ crop(DOC / "s2-loop-epochs.png", "loop-epochs", (56, 162, 3116, 1800))
 
 # "Opening up .fit()": convex vs non-convex loss. Canvas 2424 x 1168, ink 82..2393 x 34..1087.
 crop(OUT / "s2-loss-landscapes.png", "loss-landscapes", (62, 14, 2413, 1107))
+
+# "The chain rule" (part 2), "Compute the loss": the left picture first gains only the loss L and the dashed ochre
+# step up to it; the dotted link to w1 and its dL/dw1 label come a click later. Cut from the finished picture
+# (same canvas, 2500 x 2216): the link and the label are painted over with the plain path, which is drawn on the
+# same pixels.
+def loss_only_frame() -> None:
+    import numpy as np
+
+    def on_white(p: Path) -> np.ndarray:
+        im = Image.open(p).convert("RGBA")
+        return np.array(Image.alpha_composite(Image.new("RGBA", im.size, (255, 255, 255, 255)), im).convert("RGB"))
+
+    full = on_white(OUT / "d1-s3-one-path-through-the-network-with.png")
+    path = on_white(OUT / "d1-s3-chain-0-path-aligned.png")
+    grey_f, grey_p = full.mean(-1), path.mean(-1)
+    neutral = (full.max(-1).astype(int) - full.min(-1)) < 40       # the link and the label are black; w1 is blue
+    link = neutral & (grey_f < 200) & (np.abs(grey_f - grey_p) > 40)  # black ink the plain path does not have
+    zone = np.zeros(link.shape, bool)
+    zone[200:560, 380:720] = True                                  # the dL/dw1 ? label
+    zone[150:1700, 820:1312] = True                                # the dotted link, up to the L box's edge
+    m = np.array(Image.fromarray(((link & zone) * 255).astype("uint8")).filter(ImageFilter.MaxFilter(13))) > 0
+    ink = neutral & (grey_f < 250)                                 # only the black ink is painted over: w1's label
+    out = np.where((m & zone & ink)[..., None], path, full)        # and the L box keep their own pixels
+    Image.fromarray(out).save(OUT / "d1-s3-one-path-loss-only.png", optimize=True)
+    # and the path alone (the slide opens on it), cut from the same picture, so the grey layer labels, which sit
+    # a little differently in d1-s3-chain-0-path-aligned.png, do not move when the loss arrives
+    r, g, b = (out[..., i].astype(int) for i in range(3))
+    ochre = (r - b > 40) & (r >= g) & (g - b > 25)                 # the loss box, its step and (y - y-hat)^2
+    ochre = np.array(Image.fromarray((ochre * 255).astype("uint8")).filter(ImageFilter.MaxFilter(5))) > 0
+    Image.fromarray(np.where(ochre[..., None], path, out)).save(OUT / "d1-s3-one-path-plain.png", optimize=True)
+
+
+loss_only_frame()
