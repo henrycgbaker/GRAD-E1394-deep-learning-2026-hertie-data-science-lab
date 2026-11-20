@@ -2327,7 +2327,7 @@ Z.shape  # (1, 64, 62, 62)
   - One such sum per output channel $o = 1, \dots, C_{\text{out}}$.
 - In the figure above, the weights form a $2 \times 3 \times 2 \times 2$ tensor.
 - In PyTorch, `conv.weight.shape` is $(C_{\text{out}}, C_{\text{in}}, k, k)$ and `conv.bias.shape` is $(C_{\text{out}},)$.
-- **The common confusion.** `Conv2d(3, 64, 3)` is 64 kernels, each $3\times3\times3$, so the weight tensor is $(64, 3, 3, 3)$. It is not $3\times64$ separate two-dimensional kernels.
+- **The common confusion.** `Conv2d(3, 64, kernel_size=3)` is 64 kernels, each $3\times3\times3$, so the weight tensor is $(64, 3, 3, 3)$. It is not $3\times64$ separate two-dimensional kernels.
 - **Parameter count.** With one bias per kernel, that layer has the $64 \times 28 = 1{,}792$ parameters counted earlier. In code, against one dense layer on the same tile:
 
 ```python
@@ -3303,7 +3303,7 @@ Position is essential for *building* a feature and useless once it is built.
 Both properties, checked numerically on a small square moved by 5 pixels:
 
 ```python
-conv, pool = nn.Conv2d(1, 4, 3, padding=1), nn.AdaptiveMaxPool2d(1)
+conv, pool = nn.Conv2d(1, 4, kernel_size=3, padding=1), nn.AdaptiveMaxPool2d(1)
 x = torch.zeros(1, 1, 16, 16); x[..., 4:7, 4:7] = 1          # a small square
 x_moved = torch.roll(x, shifts=(5, 5), dims=(2, 3))          # the same square, moved
 torch.allclose(torch.roll(conv(x), (5, 5), (2, 3)), conv(x_moved))   # True: the maps move with it (equivariant)
@@ -3452,12 +3452,12 @@ Our toy, `SmallCNN`:
 class SmallCNN(nn.Sequential):
     def __init__(self, n_classes):
         super().__init__(
-            nn.Conv2d(3, 32, kernel_size=3, padding=1), nn.ReLU(),  # 3×32×32  → 32×32×32   (same padding)
-            nn.MaxPool2d(kernel_size=2),                            #          → 32×16×16   (local invariance)
-            nn.Conv2d(32, 64, 3, padding=1), nn.ReLU(),             #          → 64×16×16   (more channels, deeper RF)
-            nn.MaxPool2d(kernel_size=2),                            #          → 64×8×8
-            nn.AdaptiveAvgPool2d(1), nn.Flatten(),                  #          → 64         (global average pool: position gone)
-            nn.Linear(64, n_classes),                               #          → n_classes  (the head)
+            nn.Conv2d(3, 32, kernel_size=3, padding=1), nn.ReLU(),   # 3×32×32  → 32×32×32   (same padding)
+            nn.MaxPool2d(kernel_size=2),                             #          → 32×16×16   (local invariance)
+            nn.Conv2d(32, 64, kernel_size=3, padding=1), nn.ReLU(),  #          → 64×16×16   (more channels, deeper RF)
+            nn.MaxPool2d(kernel_size=2),                             #          → 64×8×8
+            nn.AdaptiveAvgPool2d(1), nn.Flatten(),                   #          → 64         (global average pool: position gone)
+            nn.Linear(64, n_classes),                                #          → n_classes  (the head)
         )
 
 model = SmallCNN(n_classes=10)
