@@ -48,6 +48,9 @@ format:
     fig-dpi: 200
   html:
     output-file: handout.html
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
     self-contained: true
     theme: [cosmo, ../../_theme/handout.scss]
     toc: true
