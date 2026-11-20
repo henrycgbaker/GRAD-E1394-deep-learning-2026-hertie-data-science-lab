@@ -43,3 +43,12 @@ lab(c, KX + 1.5 * CELL, KY, KY + 3 * CELL, "kernel", r"$W$", r"$3 \times 3$")
 lab(c, M0 + S / 2, Y0, Y0 + S, r"$\mathrm{pre}$-$\mathrm{activation\ map}$", r"$Z$", r"$62 \times 62$")
 pass  # dkey(c, M0 + S / 2, Y0 + S + 175)
 c.save("s4-window-to-map-v2", OUT)
+
+# Re-save the PNG with PIL's optimiser. Matplotlib's own stream for this picture happened to hold a run of bytes
+# that base64-encodes to "AKIA" + 16 capitals, which secret scanners read as an AWS key id: once the picture is
+# embedded in a rendered deck, that blocks the commit. Same pixels, different compressed bytes.
+from pathlib import Path  # noqa: E402
+from PIL import Image  # noqa: E402
+_png = Path(OUT) / "s4-window-to-map-v2.png"
+_im = Image.open(_png); _im.load()
+_im.save(_png, "PNG", optimize=True, dpi=_im.info.get("dpi", (250, 250)))
