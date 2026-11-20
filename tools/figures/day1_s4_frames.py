@@ -7,6 +7,8 @@ Two kinds, both on the canvas of the original so a frame and the finished figure
   focus frames   everything but the part being talked about is faded towards the background (`-focus-*`)
 Boxes are fractions of the picture (x0, y0, x1, y1), read off the figure. Output: assets/figures/d1-s4-*.png
 """
+import base64
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -16,6 +18,20 @@ FIGS = ROOT / "assets" / "figures" / "doc" / "figs"
 OUT = ROOT / "assets" / "figures"
 
 Box = tuple[float, float, float, float]
+
+# Strings a secret scanner reads as keys. A picture's bytes can base64-encode to one by chance, and the picture is
+# embedded as base64 in every self-contained deck, where the match blocks the commit of the rendered lectures.
+_KEYLIKE = re.compile(rb"AKIA[0-9A-Z]{16}|(sk|pk)_(test|live)_[a-zA-Z0-9]{24,}|AIza[0-9A-Za-z_-]{35}")
+
+
+def save_png(im: Image.Image, path: Path) -> None:
+    """Save a PNG whose base64 holds no key-like string: try other compression levels until it is clean."""
+    for kw in ({"optimize": True}, {"compress_level": 9}, {"compress_level": 6}, {"compress_level": 4}, {"compress_level": 2}):
+        im.save(path, **kw)
+        if not _KEYLIKE.search(base64.b64encode(path.read_bytes())):
+            return
+    raise SystemExit(f"{path}: every compression level gives a key-like string in its base64")
+
 
 
 def px(im: Image.Image, box: Box) -> tuple[int, int, int, int]:
@@ -28,7 +44,7 @@ def mask(src: Path, name: str, *boxes: Box) -> None:
     im = Image.open(src).convert("RGB")
     for box in boxes:
         im.paste((255, 255, 255), px(im, box))
-    im.save(OUT / f"d1-s4-{name}.png", optimize=True)
+    save_png(im, OUT / f"d1-s4-{name}.png")
 
 
 def focus(src: Path, name: str, *keep: Box, strength: float = 0.78) -> None:
@@ -37,7 +53,7 @@ def focus(src: Path, name: str, *keep: Box, strength: float = 0.78) -> None:
     faded = Image.blend(im, Image.new("RGB", im.size, im.getpixel((2, 2))), strength)
     for box in keep:
         faded.paste(im.crop(px(im, box)), px(im, box)[:2])
-    faded.save(OUT / f"d1-s4-{name}.png", optimize=True)
+    save_png(faded, OUT / f"d1-s4-{name}.png")
 
 
 # ---- LeNet highlights for part B: every frame on one canvas (the figure plus a strip below for the body/head bracket),
@@ -93,7 +109,7 @@ def lenet(name: str, keep: list | None = None, rings: tuple = (), tints: tuple =
         y = src.height + 2
         d.line([(x0, y - 14), (x0, y), (x1, y), (x1, y - 14)], fill=colour, width=5)
         d.text(((x0 + x1) / 2, y + 12), label, fill=colour, font=font, anchor="ma")
-    canvas.save(OUT / f"d1-s4-lenet-hl-{name}.png", optimize=True)
+    save_png(canvas, OUT / f"d1-s4-lenet-hl-{name}.png")
 
 
 def lenet_frames() -> None:
@@ -137,12 +153,12 @@ def kernel_tensor_frames() -> None:
     src = Image.open(FIGS / "s4-kernel-tensor-v5.png").convert("RGB")
     src = src.resize((2600, round(2600 * src.height / src.width)), Image.LANCZOS)
     faded = Image.blend(src, Image.new("RGB", src.size, src.getpixel((2, 2))), 0.8)
-    src.save(OUT / "d1-s4-ktensor-full.png", optimize=True)
+    save_png(src, OUT / "d1-s4-ktensor-full.png")
     for name, boxes in KT.items():
         im = faded.copy()
         for box in boxes:
             im.paste(src.crop(px(src, box)), px(src, box)[:2])
-        im.save(OUT / f"d1-s4-ktensor-{name}.png", optimize=True)
+        save_png(im, OUT / f"d1-s4-ktensor-{name}.png")
 
 
 def main() -> None:
