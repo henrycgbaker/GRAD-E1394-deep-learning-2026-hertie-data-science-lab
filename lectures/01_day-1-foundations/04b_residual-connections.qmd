@@ -27,9 +27,9 @@ Plain stacks hit a wall at about 20 layers. Residual skip connections remove tha
 ::::: {.explanation}
 
 - **The evidence.** He et al. (2016) trained plain stacks of $3\times3$ conv layers of different depths. On CIFAR-10 the 56-layer network had *higher* training and test error than the 20-layer one, and the same happened on ImageNet (34 vs 18 layers).
-- **This is surprising -** take the trained 20-layer network and add 36 layers that each copy their input unchanged: you get a 56-layer network exactly as good as the 20-layer one. *So a solution at least as good exists; gradient descent just doesn't find it*.
+- **Why this is surprising.** Take the trained 20-layer network and add 36 layers that each copy their input unchanged: you get a 56-layer network exactly as good as the 20-layer one. *So a solution at least as good exists; gradient descent just doesn't find it*.
 - **Why it doesn't find it.** For an extra layer to do "nothing", its weights must reproduce the identity map *exactly*, through a convolution and a ReLU. That is a very specific setting, and nothing in training pulls the weights towards it. It isn't simply vanishing gradients either: these networks already used batch norm, which keeps the gradients a healthy size.
-- **The idea that follows.** If copying the input is the hard part, build the copy into the architecture, so each layer only has to learn what to *add*. That is the residual block on the next slide.
+- **The idea that follows.** If copying the input is the hard part, build the copy into the architecture, so each layer only has to learn what to *add*. That is the residual block.
 
 :::::
 
@@ -74,7 +74,7 @@ $$
 \frac{\partial H^{(\ell+1)}}{\partial H^{(\ell)}} = I + \frac{\partial F}{\partial H^{(\ell)}}
 $$
 
-- The $I$ is a gradient highway: even when $\partial F / \partial H$ is tiny, the gradient reaches earlier layers unshrunk (the vanishing-gradient fix from S3).
+- The $I$ is a gradient highway: even when $\partial F / \partial H$ is tiny, the gradient reaches earlier layers unshrunk (a fix for vanishing gradients).
 
 :::
 
@@ -110,44 +110,38 @@ The same trick is in every **transformer block** and in the **LSTM's** cell stat
 
 ::::: {.explanation}
 
-#### The idea
-
-- In an ordinary network each block computes a completely new representation of its input. A residual block instead computes a *correction*: it copies its input forward unchanged and adds something to it.
+- **The idea.** In an ordinary network each block computes a completely new representation of its input. A residual block instead computes a *correction*: it copies its input forward unchanged and adds something to it.
 - The output is still a new representation; it is just *parameterised* as the old one plus a learned change.
 - $F$ is the learned part.
   - Here it is two convolutional layers with a ReLU between them.
   - The block's output $H^{(\ell+1)}$ is the input plus $F$'s correction. The first term is the **skip**: a free copy of the input that costs no parameters.
 - **Why at least two layers.**
-  - With a single layer, the block would be $H + HW = H(I + W)$: just another linear map, so the skip would add nothing new.
+  - With a single layer, the block would be $H + HW = H(I + W)$: an ordinary layer with weights $I + W$, so the skip would add nothing new.
   - Two layers with a ReLU between them make $F$ nonlinear, the minimum for the branch to learn something the skip cannot.
-  - Deeper networks often use a *bottleneck* of three, $1\times1 \to 3\times3 \to 1\times1$, where the $1\times1$s shrink and restore the channels to save compute.
-- **Why a correction, not a new representation?**
-  - Optimisation: learning a small change from "do nothing" is easier than rebuilding the whole representation in every layer → this trains better.
+- **Why a correction, not a new representation?** Learning a small change from "do nothing" is easier than rebuilding the whole representation in every layer.
   - **Forward: doing nothing is easy.** The network is *identity by default*.
-    - In a plain stack, a layer that should not change anything has to learn the identity map exactly, which turns out to be surprisingly hard with convolutions and ReLUs.
-    - In a residual block it only has to set $F\approx0$, which small weights near zero already do.
+    - In a plain stack, a layer that should not change anything has to learn the identity map exactly; in a residual block it only has to set $F\approx0$, which small weights near zero already do.
     - So adding blocks can no longer make the network worse than a shallower one: extra blocks start out close to "pass the input through" and only add refinements where they help.
   - **Backward: the gradient survives.**
-    - By the chain rule, the gradient passes back through each block's local Jacobian, the matrix of how the block's output changes with its input.
-    - For a residual block that Jacobian is $I + \partial F/\partial H^{(\ell)}$, where $I$ is the identity matrix contributed by the skip.
+    - By the chain rule, the gradient passes back through each block's local Jacobian, the matrix of how the block's output changes with its input. For a residual block that is $I + \partial F/\partial H^{(\ell)}$, with the identity matrix $I$ contributed by the skip.
     - In a plain stack the gradient must pass through every layer's Jacobian in turn, and the product is hard to keep well conditioned over many layers.
     - Here, even if $\partial F/\partial H^{(\ell)}$ is small, the $I$ passes the gradient through unchanged (important for deep networks).
+    - Batch norm already keeps gradient *size* healthy; the identity term keeps the gradient *informative* through many layers, which is the part plain stacks lose.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the gradient highway, projection shortcuts, and ResNet-18"}
 
-**Gradient flow:** for a chain of $L$ residual blocks, $\partial \mathcal{L}/\partial H^{(\ell)} = \partial \mathcal{L}/\partial H^{(L)} \cdot \prod_{m=\ell}^{L-1}\left(I + \partial F_m/\partial H^{(m)}\right)$. Expand the product: one term is the bare identity, so the upstream gradient reaches layer $\ell$ *undiminished* along the skip path whatever the $F_m$ do - contrast the plain stack's $\prod_m \partial H^{(m+1)}/\partial H^{(m)}$, a product that is hard to keep well conditioned over many layers.
+- **Gradient flow.** For a chain of $L$ residual blocks,
 
-**Projection shortcut**: when $F$ changes the number of channels or the spatial size (stride 2), the skip cannot be a bare copy; use $H^{(\ell+1)} = H^{(\ell)} W_s + F(H^{(\ell)})$ with a $1\times1$ convolution $W_s$ (and stride 2).
+  $$
+  \frac{\partial \mathcal{L}}{\partial H^{(\ell)}} = \frac{\partial \mathcal{L}}{\partial H^{(L)}} \cdot \prod_{m=\ell}^{L-1}\left(I + \frac{\partial F_m}{\partial H^{(m)}}\right)
+  $$
 
-**Bottleneck block (ResNet-50+):** $1\times1$ down to $C/4$ channels, $3\times3$, $1\times1$ back up - the expensive $3\times3$ runs on a quarter of the channels.
-
-**ResNet-18:** $7\times7$ stem conv → max-pool → four stages of two basic blocks (64, 128, 256, 512 channels; stride 2 at each stage boundary) → global average pool → linear; $2\cdot 8 + 1 + 1 = 18$ weight layers (convolutions and the linear head — not "18 hidden layers"), 11.7 M parameters, and `torchvision.models.resnet18`.
-
-***Why the stem looks like that***: the $7\times7$ stride-2 convolution followed by a stride-2 max-pool shrinks a $224\times224$ input to $56\times56$ before any residual block runs, so the expensive stages work on $1/16$ of the pixels; the large first kernel gives each unit a wide view immediately, and the stem widens 3 channels to 64. Inside each basic block the order is conv–BN–ReLU–conv–BN, add the skip, then ReLU.
-
-***A residual block is a two-branch Inception block:*** the Inception module runs several branches in parallel and merges them; a residual block is the special case with exactly two branches - one is the identity (or the $1\times1$ projection), the other is $F$ -merged by *addition* instead of channel concatenation, which is why both branches must produce the same shape. ResNeXt (2017) closes the circle by making $F$ itself many parallel, identical branches.
+  Expand the product: one term is the bare identity, so the upstream gradient reaches layer $\ell$ *undiminished* along the skip path whatever the $F_m$ do.
+- **Projection shortcut.** When $F$ changes the number of channels or the spatial size (stride 2), the skip cannot be a bare copy; use $H^{(\ell+1)} = H^{(\ell)} W_s + F(H^{(\ell)})$ with a $1\times1$ convolution $W_s$ (and stride 2).
+- **Bottleneck block (ResNet-50+).** $1\times1$ down to $C/4$ channels, $3\times3$, $1\times1$ back up: the expensive $3\times3$ runs on a quarter of the channels.
+- **ResNet-18.** $7\times7$ stem conv → max-pool → four stages of two basic blocks (64, 128, 256, 512 channels; stride 2 at each stage boundary) → global average pool → linear. That is $2\cdot 8 + 1 + 1 = 18$ weight layers (convolutions and the linear head, not "18 hidden layers") and 11.7 M parameters; in code, `torchvision.models.resnet18`.
 
 ![The standard residual block (left) and the version with a $1\times1$ projection shortcut (right), used when the block changes the number of channels or the size of the map.](../../assets/figures/d1-s4b-two-residual-blocks-one-with-an.png){fig-alt="Two residual blocks: one with an identity shortcut, one with a 1 by 1 convolution on the shortcut"}
 
