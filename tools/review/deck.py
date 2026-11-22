@@ -52,13 +52,12 @@ DAYS = {  # day: (lecture folder, {tab key: (qmd file, anchor, convert flags)})
         "s4": ("04_spatial-data-cnns.qmd", "sec-04", []),
         "s4b": ("04b_residual-connections.qmd", "sec-04b", []),
     }),
-    2: ("02_day-2-sequences-to-practice", {  # the Day 2 doc's tabs, in tab order
-        "s5": ("06_sequences-to-attention.qmd", "sec-06", []),
-        "s6": ("07_transformers.qmd", "sec-07", []),
-        "s6a": ("07a_transformers-practically.qmd", "sec-07a", []),
-        "s6b": ("08_llms-in-practice.qmd", "sec-08", []),
-        "s6c": ("08a_vision-transformers.qmd", "sec-08a", []),
-        "s7": ("09_dl-for-your-thesis.qmd", "sec-09", []),
+    2: ("02_day-2-sequences-to-practice", {  # the Day 2 doc's session tabs, in tab order; parked tabs (_parked/) are in no deck
+        "s5": ("06_sequence-data-rnns.qmd", "sec-06", []),
+        "s6": ("07_attention.qmd", "sec-07", []),
+        "s7": ("08_transformers.qmd", "sec-08", []),
+        "s8": ("09_llms-the-model.qmd", "sec-09", []),
+        "s9": ("10_llms-in-use.qmd", "sec-10", []),
     }),
 }
 
