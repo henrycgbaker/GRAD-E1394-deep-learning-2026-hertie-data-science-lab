@@ -1,31 +1,38 @@
-"""S7 LLMs: a reasoning model writes working tokens before the answer: the same generation loop, longer.
+"""S7 LLMs: a reasoning model writes working tokens before the answer: the same generation loop, longer,
+and on a multi-step question with a trap it can be the difference between a wrong and a right answer.
 
-Each cell is one token. Both models get the same question (29 tokens). The chat model writes its answer at
-once (8 tokens + <eos> = 9). The reasoning model first writes a thinking segment, <think> ... </think>
-(59 tokens of working + the two markers = 61), then the same 9-token answer: 70 written tokens, about 8 times
-the forward passes. Token counts were taken once with the GPT-2 tokenizer (exact for that tokenizer, close for
-others; the working counted with its line breaks); <think> and </think> are one special token each, as in
-Qwen3 / DeepSeek-R1. The working is a short, hand-written trace; real reasoning traces often run to thousands
-of tokens.
+The question: a 630-seat parliament, party A 221 seats, party B 94; does A + B have a majority? The trap: A + B
+= 315 is exactly half, and a majority needs MORE than half (316). The chat model answers at once and falls into it
+("Yes"); the reasoning model works out the threshold first and gets "No: one seat short". All arithmetic is
+computed below. The chat answer is illustrative (a typical immediate mistake), not a logged model output.
+
+Each cell is one token. Token counts were taken once with the GPT-2 tokenizer (exact for that tokenizer, close
+for others): question 26 (lines joined by a space); chat answer 11 + <eos>; working 41 (lines joined by line
+breaks) + <think> and </think>, one special token each as in Qwen3 / DeepSeek-R1; reasoning answer 9 + <eos>.
+Real reasoning traces often run to thousands of tokens.
 
 Outputs: d2-s7-llm-reasoning-tokens-1.png ... -4.png, .gif, and the static .png/.svg (= last frame)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
-from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, SAGE, TT, EDGE_G, txt, rbox, model_box, progress,
+from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, SAGE, TERRA, TT, BF, EDGE_G, txt, rbox, model_box, progress,
                               render, tint)
 
 NAME = "d2-s7-llm-reasoning-tokens"
 CW, CH = 2900, 1640
-Q = ["A majority needs 316 of 630 seats. Party A has 206, B 118 and C 92.",
-     "Which two-party coalitions have a majority?"]
-THINK = ["A majority needs 316 seats.",
-         "A + B = 206 + 118 = 324 >= 316: yes.",
-         "A + C = 206 + 92 = 298 < 316: no.",
-         "B + C = 118 + 92 = 210: no.",
-         "So only A + B has a majority."]
-ANSWER = "Only A + B (324 seats)."
-N_PROMPT, N_THINK, N_ANS = 29, 59 + 2, 8 + 1        # GPT-2 tokenizer counts; +2 think markers, +1 <eos>
+SEATS, A_, B_ = 630, 221, 94
+NEED = SEATS // 2 + 1                                   # a majority is MORE than half
+AB = A_ + B_
+assert AB == SEATS // 2 and AB < NEED                   # the trap: exactly half
+Q = [f"Parliament has {SEATS} seats. Party A has {A_} and party B {B_}.",
+     "Does a coalition of A and B have a majority?"]
+THINK = [f"A majority is more than half of {SEATS}.",
+         f"{SEATS} / 2 = {SEATS // 2}, so it needs {NEED}.",
+         f"A + B = {A_} + {B_} = {AB}.",
+         f"{AB} < {NEED}: one seat short."]
+ANSWER_CHAT = f"Yes: A + B have {AB} of {SEATS} seats."
+ANSWER = f"No: {AB}, one short of {NEED}."
+N_PROMPT, N_THINK, N_ANS_CHAT, N_ANS = 26, 41 + 2, 11 + 1, 9 + 1   # GPT-2 counts; +2 think markers, +1 <eos>
 
 X_CELLS, STEP, CW_ = 560, 22, 18                    # first cell x, cell pitch, cell width
 Y_A, Y_B = 390, 735                                 # centre of the cell rows
@@ -68,9 +75,12 @@ def draw(k):
     row_model(c, Y_A, "chat model", "answers at once", True)
     cells(c, 0, N_PROMPT, "prompt", Y_A)
     seg_label(c, 0, N_PROMPT, yl, f"prompt: {N_PROMPT}")
-    cells(c, N_PROMPT, N_ANS, "ans", Y_A)
-    seg_label(c, N_PROMPT, N_ANS, yl, f"answer: {N_ANS}", color=INK)
-    txt(c, X_CELLS + (N_PROMPT + N_ANS) * STEP + 30, Y_A, ANSWER, fs=24, ha="left", fam=TT)
+    cells(c, N_PROMPT, N_ANS_CHAT, "ans", Y_A)
+    seg_label(c, N_PROMPT, N_ANS_CHAT, yl, f"answer: {N_ANS_CHAT}", color=INK)
+    xa = X_CELLS + (N_PROMPT + N_ANS_CHAT) * STEP + 30
+    txt(c, xa, Y_A, ANSWER_CHAT, fs=24, ha="left", fam=TT)
+    if k >= 2:                                          # once the worked answer is in: the immediate one was wrong
+        txt(c, xa, Y_A + 58, f"wrong: {AB} is exactly half, not more", fs=24, ha="left", color=TERRA, fam=BF)
 
     # row B: reasoning model
     yl = Y_B - CELL_H / 2 - 24
@@ -83,14 +93,14 @@ def draw(k):
         cells(c, N_PROMPT + 1, N_THINK - 2, "think", Y_B)
         seg_label(c, N_PROMPT, N_THINK, yl, f"thinking: {N_THINK} tokens, often hidden by the app", color=INK)
         py0 = Y_B + CELL_H / 2 + 22
-        rbox(c, x0, py0, 1000, 352, ec=SAGE, fc=tint(SAGE, 0.12), lw=2.6, r=14)
+        rbox(c, x0, py0, 905, 330, ec=SAGE, fc=tint(SAGE, 0.12), lw=2.6, r=14)
         txt(c, x0 + 24, py0 + 38, "<think>", fs=21, ha="left", fam=TT, color=MUTED)
         for i, s in enumerate(THINK):
             txt(c, x0 + 24, py0 + 85 + 45 * i, s, fs=21, ha="left", fam=TT)
         if k >= 2:
-            txt(c, x0 + 24, py0 + 85 + 45 * 5, "</think>", fs=21, ha="left", fam=TT, color=MUTED)
-        txt(c, x0 + 1040, py0 + 40, "the same loop as before:", fs=24, ha="left", color=MUTED)
-        txt(c, x0 + 1040, py0 + 85, "one forward pass per token", fs=24, ha="left", color=MUTED)
+            txt(c, x0 + 24, py0 + 85 + 45 * len(THINK), "</think>", fs=21, ha="left", fam=TT, color=MUTED)
+        txt(c, x0 + 940, py0 + 40, "the same loop as before:", fs=24, ha="left", color=MUTED)
+        txt(c, x0 + 940, py0 + 85, "one forward pass per token", fs=24, ha="left", color=MUTED)
     if k >= 2:
         cells(c, N_PROMPT + N_THINK - 1, 1, "mark", Y_B)
         ia = N_PROMPT + N_THINK
@@ -98,14 +108,15 @@ def draw(k):
         seg_label(c, ia, N_ANS, yl, f"{N_ANS}", color=INK)
         py0 = Y_B + CELL_H / 2 + 22
         txt(c, CW - 40, py0 + 175, ANSWER, fs=24, ha="right", fam=TT)
-        txt(c, CW - 40, py0 + 228, "the same answer,", fs=24, ha="right", color=MUTED)
-        txt(c, CW - 40, py0 + 272, "written after the working", fs=24, ha="right", color=MUTED)
+        txt(c, CW - 40, py0 + 228, "right, because the working", fs=24, ha="right", color=INK, fam=BF)
+        txt(c, CW - 40, py0 + 272, "found the threshold first", fs=24, ha="right", color=MUTED)
 
     # cost: tokens the model writes, one forward pass each, on the cell scale above
     yb = 1290
     if k >= 3:
         txt(c, 40, yb - 70, "tokens each model writes:", fs=26, ha="left")
-        for j, (lab, segs) in enumerate([("chat", [(N_ANS, "ans")]), ("reasoning", [(N_THINK, "think"), (N_ANS, "ans")])]):
+        for j, (lab, segs) in enumerate([("chat", [(N_ANS_CHAT, "ans")]),
+                                         ("reasoning", [(N_THINK, "think"), (N_ANS, "ans")])]):
             y = yb + j * 82
             txt(c, X_CELLS - 30, y, lab, fs=25, ha="right")
             x = X_CELLS
@@ -114,10 +125,11 @@ def draw(k):
                 c.ax.add_patch(Rectangle((x, y - 26), n * STEP - (STEP - CW_), 52, fc=fc, ec=ec, lw=2, zorder=4))
                 x += n * STEP
             txt(c, x + 10, y, f"{sum(n for n, _ in segs)}", fs=25, ha="left")
-        ratio = (N_THINK + N_ANS) / N_ANS
+        ratio = (N_THINK + N_ANS) / N_ANS_CHAT
         txt(c, 1000, yb, f"about {ratio:.0f} times the forward passes: the compute and the wait", fs=25, ha="left")
-        txt(c, 2200, yb + 82, "real traces: often thousands", fs=22, ha="left", color=MUTED)
-        txt(c, X_CELLS, yb + 160, "worth it on maths, code and planning; little use for a one-word label",
+        txt(c, X_CELLS + (N_THINK + N_ANS) * STEP + 100, yb + 82, "but right; real traces: often thousands", fs=22,
+            ha="left", color=MUTED)
+        txt(c, X_CELLS, yb + 160, "worth it on multi-step maths, code and planning; little use for a one-word label",
             fs=23, ha="left", color=MUTED)
     progress(c, k, ["chat model", "reasoning: thinking", "reasoning: answer", "cost"], CW, CH, w=480)
     return c

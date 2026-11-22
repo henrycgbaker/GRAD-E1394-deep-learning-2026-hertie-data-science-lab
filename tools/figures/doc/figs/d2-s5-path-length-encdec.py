@@ -18,7 +18,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch
+import numpy as np
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from PIL import Image
 from d2_common import Canvas, OUT, TERRA, PLUM, MUTED, EDGE, INK, tint
 
@@ -88,8 +89,14 @@ def frame(hops, attn=False):
 
     # attention edge
     if attn:
-        c.arrow((XE[SRC - 1], YE), (XD[DST - 1], YD), R, R + 4, color=PLUM, lw=7, head=38, rad=0.15, z=5)
-        c.text(1110, 765, W("cross-attention"), fs=27, color=PLUM, ha="right")
+        # leaves h_3 below "source word 3"'s end and drops onto s_10 through the gap between hop numbers 12 and 13
+        # (angles and bend found by a clearance search over the labels, numbers and nodes)
+        ts, te = np.radians(60), np.radians(75)
+        a = (XE[SRC - 1] + R * np.cos(ts), YE + R * np.sin(ts))
+        b = (XD[DST - 1] - (R + 8) * np.cos(te), YD - (R + 8) * np.sin(te))
+        c.ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=38, lw=7, color=PLUM, shrinkA=0,
+                                       shrinkB=0, zorder=5, joinstyle="miter", connectionstyle="arc3,rad=-0.1"))
+        c.text(1365, 505, W("cross-attention"), fs=27, color=PLUM, ha="left")
 
     # states
     for i, x in enumerate(XE):
@@ -108,7 +115,8 @@ def frame(hops, attn=False):
     for k, (row, i) in enumerate(PATH[:hops], 1):  # hops taken to reach each state on the path
         x, y = (XE[i - 1], YE) if row == "e" else (XD[i - 1], YD)
         last = k == HOPS
-        c.text(x, y - R - 34, rf"${k}$", fs=28 if last else 24, color=rc)
+        dx = -48 if (row, i) == ("d", 1) else (24 if last else 0)   # s_1: beside the context arrow; 13: clear of the arc
+        c.text(x + dx, y - R - 34, rf"${k}$", fs=28 if last else 24, color=rc)
     return c
 
 

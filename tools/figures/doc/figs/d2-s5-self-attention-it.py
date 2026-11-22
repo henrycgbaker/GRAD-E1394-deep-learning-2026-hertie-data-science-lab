@@ -1,14 +1,21 @@
-"""S5: self-attention worked through for one token, then for all at once.
-Sentence "the court overturned the ban because it was unlawful"; query token "it".
-Frames: 1 token vectors x_j (d = 4) -> 2 each projected three ways, q_j = x_j W_Q, k_j = x_j W_K, v_j = x_j W_V
-(d_k = d_v = 2; the product for "it" worked out with the actual W's) -> 3 the query of "it" against every key
--> 4 divide by sqrt(2), softmax: weights (largest on "ban", some on "court") -> 5 each value times its weight ->
-6 summed: the new, contextual vector z_it -> 7 the same for every token at once: the full 9 x 9 weight matrix
-(row "it" is the row just computed), Z = A V, as in d2-s5-attention-matmul.
-Same grammar as the rest of the family: one column per token (keys along the top = K^T), query BLUE on the left,
-keys OCHRE, values TEAL, weights PLUM, outputs grey on the right.  Token vectors and W's are hand-picked
-(d2_s5_attn_common.X9, WQ, WK, WV); everything shown is computed from them.
-Writes d2-s5-self-attention-it-1..7.png, d2-s5-self-attention-it.gif, d2-s5-self-attention-it.png."""
+"""S5: self-attention, the LEAD example of the attention session (no encoder or decoder needed).
+Sentence "the court overturned the ban because it was unlawful"; the word under study is "it".
+Frames (stills):
+  1  the sentence, "it" highlighted, the question: which words does "it" need?
+  2  intuition, no numbers: relevance weights as bar heights over the words (largest on "ban", some on "court")
+  3  intuition, no numbers: the new vector for "it" as a weighted blend of the words, in those proportions
+  4  each token as a vector x_j (d = 4)
+  5  three learned projections q_j = x_j W_Q, k_j = x_j W_K, v_j = x_j W_V (d_k = d_v = 2), worked out for "it"
+  6  the query of "it" against every key (the GIF sweeps key by key)
+  7  divide by sqrt(2), softmax: the weights (the same bars as frame 2, now with numbers)
+  8  each value times its weight
+  9  summed: the new, contextual vector z_it
+ 10  every token at once: the full 9 x 9 weight matrix (row "it" is the row just computed), Z = A V
+Same grammar as the rest of the attention family: one column per token (keys along the top = K^T), query BLUE,
+keys OCHRE, values TEAL, weights PLUM, outputs grey.  Token vectors and W's are hand-picked
+(d2_s5_attn_common.X9, WQ, WK, WV); everything shown is computed from them, and the intuition bars of frames 2-3
+are the same weights as frame 7.
+Writes d2-s5-self-attention-it-1..10.png, d2-s5-self-attention-it.gif, d2-s5-self-attention-it.png."""
 import os
 import sys
 
@@ -31,19 +38,23 @@ z_it = AV.sum(0)
 assert np.allclose(AV.round(2).sum(0), z_it.round(2))
 assert a_it.argmax() == SENT.index("ban") and np.argsort(a_it)[-2] == SENT.index("court")
 
-WD, HT = 2390, 1320
-CX = [600 + 176 * j for j in range(9)]
-VW, VH = 84, 40
-SW, SH = 140, 50
-LX = 330
-QX = 340
-XZ = 2250
-Y_WORD, Y_X, Y_Q, Y_K, Y_V = 56, 96, 300, 400, 500
-Y_SC, Y_BASE, Y_AV = 640, 970, 1010
-Y_BAND, Y_PROG = 1180, 1235
-BAR_W, BAR_SCALE = 110, 380
-Y_A, AH = 628, 50                      # the full weight matrix (last frame)
-STEPS = ["token vectors", "project", "scores", "weights", "weight the values", "sum", "every token"]
+WD, HT = 2330, 1400
+CX = [455 + 190 * j for j in range(9)]
+VW, VH = 116, 46
+SW, SH = 140, 54
+LX = 330                               # row labels end here
+XZ = 2190                              # z column
+FN = 22                                # numbers in cells
+Y_WORD, Y_X, Y_Q, Y_K, Y_V = 58, 98, 318, 432, 546
+Y_SC, Y_BASE, Y_AV = 680, 1030, 1062
+Y_BAND, Y_PROG = 1250, 1318
+BAR_W, BAR_SCALE = 120, 470
+Y_A, AH, CWM = 676, 56, 164            # the full weight matrix (last frame)
+ZW = 110                               # its output cells
+# the intuition frames
+Y_IBASE, I_SCALE = 560, 620            # relevance bars hang on this baseline
+Y_BLEND, BLEND_H = 780, 86             # the blend strip
+STEPS = ["the idea", "vectors", "scores", "weights", "blend", "all at once"]
 
 
 def g(v):
@@ -53,7 +64,7 @@ def g(v):
     return num(float(s), len(s.split(".")[1]))
 
 
-def vcol(c, x, y, v, color, t=0.32, dim=False, fs=15, fmt=g, w=VW):
+def vcol(c, x, y, v, color, t=0.32, dim=False, fs=FN, fmt=g, w=VW):
     for k, val in enumerate(v):
         fc = tint(color, t) if color else "#e4e4e4"
         if dim:
@@ -65,40 +76,95 @@ def vcol(c, x, y, v, color, t=0.32, dim=False, fs=15, fmt=g, w=VW):
 def lab(c, y, s, sub=None, color=INK, dim=False):
     col = DIMTXT if dim else color
     if sub:
-        c.text(LX, y - 15, s, fs=22, color=col, ha="right")
-        c.text(LX, y + 20, sub, fs=17, color=DIMTXT if dim else MUTED, ha="right")
+        c.text(LX, y - 19, s, fs=25, color=col, ha="right")
+        c.text(LX, y + 25, sub, fs=21, color=DIMTXT if dim else MUTED, ha="right")
     else:
-        c.text(LX, y, s, fs=22, color=col, ha="right")
+        c.text(LX, y, s, fs=25, color=col, ha="right")
 
 
-def mini_product(c, x0, y0, xv, Wm, out, col, name, oname):
-    """x_it (1 x 4) times W (4 x 2) = out (1 x 2), drawn as cells with numbers."""
-    S = 54
-    matrix(c, x0, y0 + 1.5 * S, xv[None, :], S, color=None, fills=lambda i, j: "#e4e4e4", nd=None)
-    for j, v in enumerate(xv):
-        c.text(x0 + (j + 0.5) * S, y0 + 2 * S, g(v), fs=15)
-    c.text(x0 + 2 * S, y0 + 1.5 * S - 26, r"$x_{\mathit{it}}$", fs=19)
-    c.text(x0 + 4 * S + 24, y0 + 2 * S, r"$\times$", fs=24, color=DARK)
-    xw = x0 + 4 * S + 48
-    matrix(c, xw, y0, Wm, S, color=col, t=0.22, nd=None)
+def projections(c, y0):
+    """x_it (1 x 4) times [W_Q | W_K | W_V] (4 x 6) = [q_it | k_it | v_it] (1 x 6): the three projections as one
+    product, each block in its colour."""
+    cw, ch = 100, 58
+    WALL = np.hstack([WQ, WK, WV])
+    OUTS = np.concatenate([Q[I], K[I], V[I]])
+    cols = [QC, QC, KC, KC, VC, VC]
+    x0 = (WD - (4 + 6 + 6) * cw - 2 * 70) / 2
+    yx = y0 + 1.5 * ch
+    for j, v in enumerate(X9[I]):
+        cell(c, x0 + j * cw, yx, cw, ch, "#e4e4e4")
+        c.text(x0 + (j + 0.5) * cw, yx + ch / 2, g(v), fs=FN, z=7)
+    c.text(x0 + 2 * cw, yx - 30, r"$x_{\mathit{it}}$", fs=25)
+    xw = x0 + 4 * cw + 70
+    c.text(xw - 35, yx + ch / 2, r"$\times$", fs=28, color=DARK)
     for i in range(4):
-        for j in range(2):
-            c.text(xw + (j + 0.5) * S, y0 + (i + 0.5) * S, f"${Wm[i, j]:g}$", fs=15)
-    c.text(xw + S, y0 - 24, name, fs=20, color=col)
-    c.text(xw + 2 * S + 24, y0 + 2 * S, r"$=$", fs=24, color=DARK)
-    xo = xw + 2 * S + 48
-    matrix(c, xo, y0 + 1.5 * S, out[None, :], S, color=col, t=0.38, nd=None)
-    for j, v in enumerate(out):
-        c.text(xo + (j + 0.5) * S, y0 + 2 * S, g(v), fs=14)
-    c.text(xo + S, y0 + 1.5 * S - 26, oname, fs=20, color=col)
+        for j in range(6):
+            cell(c, xw + j * cw + (j // 2) * 6, y0 + i * ch, cw, ch, tint(cols[j], 0.22))
+            c.text(xw + (j + 0.5) * cw + (j // 2) * 6, y0 + (i + 0.5) * ch, f"${WALL[i, j]:g}$", fs=FN, z=7)
+    xo = xw + 6 * cw + 12 + 70
+    c.text(xo - 35, yx + ch / 2, r"$=$", fs=28, color=DARK)
+    for j in range(6):
+        cell(c, xo + j * cw + (j // 2) * 6, yx, cw, ch, tint(cols[j], 0.4))
+        c.text(xo + (j + 0.5) * cw + (j // 2) * 6, yx + ch / 2, g(OUTS[j]), fs=FN, z=7)
+    for k, (wn, on, col) in enumerate([(r"$W_Q$", r"$q_{\mathit{it}}$", QC), (r"$W_K$", r"$k_{\mathit{it}}$", KC),
+                                       (r"$W_V$", r"$v_{\mathit{it}}$", VC)]):
+        c.text(xw + (2 * k + 1) * cw + k * 6, y0 - 30, wn, fs=25, color=col)
+        c.text(xo + (2 * k + 1) * cw + k * 6, yx - 30, on, fs=25, color=col)
+    c.text(WD / 2, y0 + 4 * ch + 50, W("one product does all three: each") + r" $W$ " + W("is") + r" $4 \times 2$",
+           fs=24, color=MUTED)
+
+
+def words(c, hl):
+    for k, (x, w) in enumerate(zip(CX, SENT)):
+        on = k == I and hl
+        if on:
+            c.ax.add_patch(__import__("matplotlib.patches", fromlist=["FancyBboxPatch"]).FancyBboxPatch(
+                (x - 34, Y_WORD - 24), 68, 48, boxstyle="round,pad=0,rounding_size=10", fc=tint(QC, 0.18),
+                ec="none", zorder=1))
+        c.text(x, Y_WORD, it(w) if not on else rf"$\mathbf{{\mathit{{{w}}}}}$", fs=23, color=QC if on else INK)
+
+
+def draw_idea(c, stage, static=False):
+    """stage 0: the question; 1: + relevance bars; 2: + the blend.  No numbers, no shapes."""
+    words(c, True)
+    if stage == 0:
+        c.text(WD / 2, 470, W("which words does") + " " + rf"$\mathbf{{\mathit{{it}}}}$" + " " + W("need?"),
+               fs=40, color=INK)
+        c.text(WD / 2, 560, W("to know what") + " " + it("it") + " " + W("refers to, it has to look at the others"),
+               fs=27, color=MUTED)
+    if stage >= 1:
+        c.ax.plot([CX[0] - 100, CX[-1] + 100], [Y_IBASE, Y_IBASE], color="#bbbbbb", lw=2, zorder=2)
+        for k, x in enumerate(CX):
+            h = a_it[k] * I_SCALE
+            cell(c, x - BAR_W / 2, Y_IBASE - h, BAR_W, h, tint(AC, 0.75), ec="none", z=3)
+        lab(c, Y_IBASE - 70, W("relevance"), W("to") + " " + it("it"), AC)
+        c.text(CX[SENT.index("ban")], Y_IBASE - a_it[4] * I_SCALE - 32, W("most"), fs=24, color=AC)
+        c.text(CX[SENT.index("court")], Y_IBASE - a_it[1] * I_SCALE - 32, W("some"), fs=24, color=AC)
+    if stage >= 2:
+        x0, x1 = CX[0] - CWM / 2, CX[-1] + CWM / 2
+        xs = x0 + np.concatenate([[0], np.cumsum(a_it)]) * (x1 - x0)
+        for k in range(9):
+            cell(c, xs[k], Y_BLEND, xs[k + 1] - xs[k], BLEND_H, wfill(a_it[k], 0.6), ec="white", lw=3, z=3)
+            c.ax.plot([CX[k], (xs[k] + xs[k + 1]) / 2], [Y_IBASE + 8, Y_BLEND - 6], color="#c9c0cd", lw=2.2,
+                      zorder=2, solid_capstyle="round")
+            if a_it[k] >= 0.15:
+                c.text((xs[k] + xs[k + 1]) / 2, Y_BLEND + BLEND_H / 2, it(SENT[k]), fs=24,
+                       color=wtext(a_it[k], 0.6), z=7)
+        lab(c, Y_BLEND + BLEND_H / 2, W("new") + " " + rf"$\mathbf{{\mathit{{it}}}}$", W("a blend"), QC)
+        c.text(WD / 2, Y_BLEND + BLEND_H + 60, W("in the same proportions: mostly") + " " + it("ban") + W(", some")
+               + " " + it("court") + W(", a little of the rest"), fs=26, color=MUTED)
+    band = {0: W("self-attention: every word looks at every other word"),
+            1: W("relevance weights: how much") + " " + it("it") + " " + W("needs each word"),
+            2: W("the new") + " " + it("it") + W(": a weighted blend, now it carries") + " " + it("ban")}
+    if not static:
+        c.text(WD / 2, Y_BAND, band[stage], fs=27)
+        progress(c, STEPS, 0, Y_PROG, w=360, fs=21)
 
 
 def draw(c, step, show, j=None, static=False, full=False):
     """show: 0 tokens, 1 projections, 2 scores (up to j), 3 weights, 4 alpha v, 5 z, 6 all tokens."""
     allt = show == 6
-    for k, (x, w) in enumerate(zip(CX, SENT)):
-        hl = k == I and 2 <= show
-        c.text(x, Y_WORD, it(w) if not hl else rf"$\mathbf{{\mathit{{{w}}}}}$", fs=20.5, color=QC if hl else INK)
+    words(c, show >= 2)
     # token vectors
     xd = show >= 2
     lab(c, Y_X + 2 * VH, W("tokens") + r" $x_j$", r"$d = 4$", GREY if not xd else INK, dim=xd)
@@ -122,39 +188,30 @@ def draw(c, step, show, j=None, static=False, full=False):
                 for k in range(2):
                     ghost(c, x - VW / 2, y + k * VH, VW, VH)
     if show == 1:                         # the projections of "it", worked out
-        y0 = 700
-        mini_product(c, 420, y0, X9[I], WQ, Q[I], QC, r"$W_Q$", r"$q_{\mathit{it}}$")
-        mini_product(c, 1030, y0, X9[I], WK, K[I], KC, r"$W_K$", r"$k_{\mathit{it}}$")
-        mini_product(c, 1640, y0, X9[I], WV, V[I], VC, r"$W_V$", r"$v_{\mathit{it}}$")
+        projections(c, 730)
         frame_box(c, CX[I] - VW / 2, Y_X, VW, 4 * VH, INK, lw=4)
     if 2 <= show <= 5:
-        qrow = Q[I]
-        matrix(c, QX, Y_SC + SH / 2 - VH / 2, qrow[None, :], VW, VH, color=QC, t=0.38, nd=None)
-        for k in range(2):
-            c.text(QX + (k + 0.5) * VW, Y_SC + SH / 2, g(qrow[k]), fs=15)
-        c.text(QX + VW, Y_SC - 30, r"$q_{\mathit{it}}$", fs=22, color=QC)
         nsc = (j + 1) if (show == 2 and j is not None and not full) else 9
         sd = show >= 4
-        c.text(QX - 22, Y_SC + SH / 2, r"$q_{\mathit{it}} \cdot k_j$", fs=21, ha="right",
-               color=DIMTXT if sd else INK)
+        lab(c, Y_SC + SH / 2, r"$q_{\mathit{it}} \cdot k_j$", dim=sd)
         for k, x in enumerate(CX):
             if k < nsc:
                 cell(c, x - SW / 2, Y_SC, SW, SH, blend_white("#ececec", 0.5) if sd else "#ececec",
                      ec="#c8c8c8" if sd else "#8a8a8a")
-                c.text(x, Y_SC + SH / 2, num(s_it[k], 2), fs=17, color=DIMTXT if sd else INK, z=7)
+                c.text(x, Y_SC + SH / 2, num(s_it[k], 2), fs=FN, color=DIMTXT if sd else INK, z=7)
             else:
                 ghost(c, x - SW / 2, Y_SC, SW, SH)
         if show == 2 and j is not None:
             frame_box(c, CX[j] - VW / 2, Y_K, VW, 2 * VH, INK, lw=4)
             frame_box(c, CX[j] - SW / 2, Y_SC, SW, SH, INK, lw=4)
         # weights
-        lab(c, Y_BASE - 60, W("weights") + r" $\alpha_j$", color=AC)
+        lab(c, Y_BASE - 70, W("weights") + r" $\alpha_j$", color=AC)
         c.ax.plot([CX[0] - 90, CX[-1] + 90], [Y_BASE, Y_BASE], color="#bbbbbb", lw=1.6, zorder=2)
         for k, x in enumerate(CX):
             if show >= 3:
                 h = a_it[k] * BAR_SCALE
                 cell(c, x - BAR_W / 2, Y_BASE - h, BAR_W, h, tint(AC, 0.75), ec="none", z=3)
-                c.text(x, Y_BASE - h - 22, num(a_it[k], 2), fs=18, color=AC, z=7)
+                c.text(x, Y_BASE - h - 24, num(a_it[k], 2), fs=FN, color=AC, z=7)
             else:
                 ghost(c, x - BAR_W / 2, Y_BASE - 30, BAR_W, 30)
         # weighted values and z
@@ -163,47 +220,42 @@ def draw(c, step, show, j=None, static=False, full=False):
             if show >= 4:
                 for r in range(2):
                     cell(c, x - VW / 2, Y_AV + r * VH, VW, VH, tint(VC, 0.08 + 0.8 * a_it[k]))
-                    c.text(x, Y_AV + (r + 0.5) * VH, num(AV[k, r], 2), fs=14, z=7)
+                    c.text(x, Y_AV + (r + 0.5) * VH, num(AV[k, r], 2), fs=FN, z=7)
             else:
                 for r in range(2):
                     ghost(c, x - VW / 2, Y_AV + r * VH, VW, VH)
         if show >= 5:
-            c.text((CX[-1] + VW / 2 + XZ - VW / 2) / 2, Y_AV + VH, r"$\Sigma_j \rightarrow$", fs=21, color=DARK)
+            c.text((CX[-1] + VW / 2 + XZ - VW / 2) / 2, Y_AV + VH, r"$\Sigma_j$", fs=26, color=DARK)
             for r in range(2):
                 cell(c, XZ - VW / 2, Y_AV + r * VH, VW, VH, OUTG)
-                c.text(XZ, Y_AV + (r + 0.5) * VH, num(z_it[r], 2), fs=15, z=7)
+                c.text(XZ, Y_AV + (r + 0.5) * VH, num(z_it[r], 2), fs=FN, z=7)
             frame_box(c, XZ - VW / 2, Y_AV, VW, 2 * VH, INK, lw=4)
-            c.text(XZ, Y_AV - 30, r"$z_{\mathit{it}}$", fs=24)
+            c.text(XZ, Y_AV - 32, r"$z_{\mathit{it}}$", fs=27)
         else:
             for r in range(2):
                 ghost(c, XZ - VW / 2, Y_AV + r * VH, VW, VH)
         if show == 4:
             k = SENT.index("ban")
             frame_box(c, CX[k] - VW / 2, Y_AV, VW, 2 * VH, INK, lw=4)
-    if allt:                              # every token at once: Q rows | A (9 x 9) | Z rows
-        CW = 160
+    if allt:                              # every token at once: A (9 x 9) | Z rows (queries are the q row above)
         for i in range(9):
             y = Y_A + i * AH
-            c.text(QX - 22, y + AH / 2, it(SENT[i]), fs=19, ha="right", color=QC if i == I else INK)
-            for k in range(2):
-                cell(c, QX + k * VW, y, VW, AH, tint(QC, 0.32))
-                c.text(QX + (k + 0.5) * VW, y + AH / 2, g(Q[i, k]), fs=14, z=7)
+            c.text(CX[0] - CWM / 2 - 16, y + AH / 2, it(SENT[i]), fs=22, ha="right", color=QC if i == I else INK)
             for k, x in enumerate(CX):
-                cell(c, x - CW / 2, y, CW, AH, wfill(A[i, k], 0.6), ec="white", lw=2.5)
-                c.text(x, y + AH / 2, num(A[i, k], 2), fs=15, color=wtext(A[i, k], 0.6), z=7)
+                cell(c, x - CWM / 2, y, CWM, AH, wfill(A[i, k], 0.6), ec="white", lw=2.5)
+                c.text(x, y + AH / 2, num(A[i, k], 2), fs=FN, color=wtext(A[i, k], 0.6), z=7)
             for k in range(2):
-                cell(c, XZ - VW + k * VW, y, VW, AH, OUTG)
-                c.text(XZ - VW + (k + 0.5) * VW, y + AH / 2, num(Z[i, k], 2), fs=14, z=7)
-        frame_box(c, CX[0] - CW / 2, Y_A + I * AH, CX[-1] - CX[0] + CW, AH, INK, lw=4)
-        frame_box(c, XZ - VW, Y_A + I * AH, 2 * VW, AH, INK, lw=4)
-        c.text(QX + VW, Y_A - 26, r"$\mathbf{Q}$", fs=23, color=QC)
-        c.text(XZ, Y_A - 26, r"$\mathbf{Z} = \mathbf{A}\mathbf{V}$", fs=23)
+                cell(c, XZ - ZW + k * ZW, y, ZW, AH, OUTG)
+                c.text(XZ - ZW + (k + 0.5) * ZW, y + AH / 2, num(Z[i, k], 2), fs=FN, z=7)
+        frame_box(c, CX[0] - CWM / 2, Y_A + I * AH, CX[-1] - CX[0] + CWM, AH, INK, lw=4)
+        frame_box(c, XZ - ZW, Y_A + I * AH, 2 * ZW, AH, INK, lw=4)
+        c.text(XZ, Y_A - 26, r"$\mathbf{Z} = \mathbf{A}\mathbf{V}$", fs=25)
     band = {
         0: W("each token starts as a vector") + r" $x_j$" + W(", here") + r" $d = 4$",
         1: W("three learned projections; for") + " " + it("it") + r": $q_{\mathit{it}} = x_{\mathit{it}} W_Q = "
            + tup(Q[I], 2).replace(".50", ".5").replace(".80", ".8") + "$",
         3: rf"$\div \sqrt{{d_k}} = \div \sqrt{{2}}$, " + W("softmax:") + " " + it("ban") + rf" $ {a_it[4]:.2f}$, "
-           + it("court") + rf" ${a_it[1]:.2f}$",
+           + it("court") + rf" ${a_it[1]:.2f}$" + W(": the bars from the start, now computed"),
         4: rf"$\alpha_{{\mathit{{ban}}}}\, v_{{\mathit{{ban}}}} = {a_it[4]:.2f} \times {tup(V[4], 2)} = "
            rf"{tup(AV[4], 2)}$",
         5: rf"$z_{{\mathit{{it}}}} = \Sigma_j\, \alpha_j v_j = {tup(z_it, 2)}$" + W(":  the new") + " " + it("it")
@@ -216,23 +268,27 @@ def draw(c, step, show, j=None, static=False, full=False):
         band[2] = (rf"$q_{{\mathit{{it}}}} \cdot k_{{\mathit{{{SENT[jj]}}}}} = ({g(Q[I, 0])[1:-1]})({g(K[jj, 0])[1:-1]})"
                    rf" + ({g(Q[I, 1])[1:-1]})({g(K[jj, 1])[1:-1]}) = {s_it[jj]:.2f}$")
     if not static:
-        c.text(WD / 2, Y_BAND, band[show], fs=23)
-        progress(c, STEPS, step, Y_PROG, w=290)
+        c.text(WD / 2, Y_BAND, band[show], fs=27)
+        progress(c, STEPS, step, Y_PROG, w=360, fs=21)
 
 
 if __name__ == "__main__":
     an = Anim("d2-s5-self-attention-it", WD, HT)
-    an.add(lambda c: draw(c, 0, 0), 2200)
+    an.add(lambda c: draw_idea(c, 0), 2600)
+    an.add(lambda c: draw_idea(c, 1), 2800)
+    an.add(lambda c: draw_idea(c, 2), 3400)
+    an.add(lambda c: draw(c, 1, 0), 2200)
     an.add(lambda c: draw(c, 1, 1), 3600)
     for j in range(9):
         an.add(lambda c, j=j: draw(c, 2, 2, j=j), 1800 if j == 4 else 700, still=False)
     an.add(lambda c: draw(c, 2, 2, j=4, full=True), 2400)
     an.add(lambda c: draw(c, 3, 3), 2600)
     an.add(lambda c: draw(c, 4, 4), 2400)
-    an.add(lambda c: draw(c, 5, 5), 3000)
-    an.blend_to(lambda c: draw(c, 6, 6))
-    an.add(lambda c: draw(c, 6, 6), 4400)
+    an.add(lambda c: draw(c, 4, 5), 3000)
+    an.blend_to(lambda c: draw(c, 5, 6))
+    an.add(lambda c: draw(c, 5, 6), 4400)
     an.write_gif()
     an.static(lambda c: draw(c, None, 6, static=True))
-    an.sheet()
-    print("q_it", Q[I], "scores", s_it.round(2), "weights", a_it.round(2), "z_it", z_it.round(2))
+    an.sheet(cols=2, width=1050)
+    print("stills", len(an.stills), "q_it", Q[I], "scores", s_it.round(2), "weights", a_it.round(2), "z_it",
+          z_it.round(2))

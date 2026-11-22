@@ -9,7 +9,8 @@ GIF d2-s5-rnn-step-matmul.gif: the same, filling cell by cell (column j of each 
 strip underneath), ending on the single-matrix view.
 Also: -concat.png  [x_t, h_{t-1}] (1 x 7) times the stacked W (7 x 4): one dense layer whose input is token + state.
       -batch.png   the batch version, shapes only: X_t (n x 3), H_{t-1} (n x 4) -> H_t (n x 4).
-Colours: data and activations grey; W_xh and b_h blue, W_hh terracotta; only tanh red."""
+Colours: data and activations grey; W_xh blue, W_hh terracotta; the bias b_h neutral grey (it belongs to
+neither product); only tanh red."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -49,6 +50,7 @@ P1, P2, Z, HT = step(X, H1)
 S, GAP = 100, 26
 XG, HG, ZG = "#d6d6d6", "#bdbdbd", "#d6d6d6"
 WB, WT = tint(BLUE, 0.32), tint(TERRA, 0.32)
+BC, WBIAS = MUTED, tint(MUTED, 0.2)        # the bias: neutral grey, not the colour of either weight
 DARK = "#555555"
 FS = 17                                   # numbers in cells
 
@@ -151,13 +153,13 @@ def draw(st, band=False):
     n1, n2, nz, nh = st.get("p1", 0), st.get("p2", 0), st.get("z", 0), st.get("h", 0)
     cells(c, XP, YX, P1[None], ZG, show=lambda i, j: j < n1)
     cells(c, XP, YH, P2[None], ZG, show=lambda i, j: j < n2)
-    cells(c, XP, YB, B_H[None], WB, dec=1)
+    cells(c, XP, YB, B_H[None], WBIAS, dec=1)
     c.ax.plot([XP - 70, XP + 4 * S + 10], [YRULE, YRULE], color=DARK, lw=2.6, zorder=3)
     cells(c, XP, YZ, Z[None], ZG, show=lambda i, j: j < nz)
     lx = XP + 4 * S + 26
     c.text(lx, YX + S / 2, r"$\mathbf{x}_t\mathbf{W}_{xh}$", fs=27, ha="left", color=DARK)
     c.text(lx, YH + S / 2, r"$+\ \mathbf{h}_{t-1}\mathbf{W}_{hh}$", fs=27, ha="left", color=DARK)
-    c.text(lx, YB + S / 2, r"$+\ \mathbf{b}_h$", fs=27, ha="left", color=BLUE)
+    c.text(lx, YB + S / 2, r"$+\ \mathbf{b}_h$", fs=27, ha="left", color=BC)
     c.text(XP + 2 * S, YZ + S + 40, r"$\mathbf{z}_t\ \ \ 1 \times 4$", fs=26, color=DARK)
     # ---- tanh, h_t
     ax0, ax1 = XP + 4 * S + 40, XT - 40
@@ -185,11 +187,11 @@ def draw(st, band=False):
     elif f == "z":
         if col is not None:
             for y in (YX, YH, YB, YZ):
-                box(c, XP + col * S, y, 1, 1, INK if y != YB else BLUE, lw=5, z=6)
+                box(c, XP + col * S, y, 1, 1, INK if y != YB else BC, lw=5, z=6)
         else:
             for y in (YX, YH, YZ):
                 box(c, XP, y, 1, 4, INK)
-            box(c, XP, YB, 1, 4, BLUE)
+            box(c, XP, YB, 1, 4, BC)
     elif f == "h":
         box(c, XP, YZ, 1, 4, INK)
         box(c, XT, YZ, 1, 4, INK)
@@ -263,8 +265,8 @@ def draw_concat(ch=1060):
     c.text(xw + 2 * S2, y0 - 44, r"$\mathbf{W}\ \ \ 7 \times 4$", fs=28, color=DARK)
     xb = xw + 4 * S2 + 175
     op(c, xb - 70, yr + S2 / 2, r"$+$")
-    cells(c, xb, yr, B_H[None], WB, dec=1)
-    c.text(xb + 2 * S2, yr - 40, r"$\mathbf{b}_h$", fs=30, color=BLUE)
+    cells(c, xb, yr, B_H[None], WBIAS, dec=1)
+    c.text(xb + 2 * S2, yr - 40, r"$\mathbf{b}_h$", fs=30, color=BC)
     xz = xb + 4 * S2 + 110
     op(c, xz - 60, yr + S2 / 2, r"$=$")
     cells(c, xz, yr, Z[None], ZG)
@@ -313,7 +315,7 @@ def draw_batch():
     x += 4 * s + 90; op(c, x - 45, yc, r"$\times$")
     ghost(x, yc - 2 * s, 4, 4, WT); lab(x, 4, yc - 2 * s, 4, r"$\mathbf{W}_{hh}$", r"$4 \times 4$", TERRA)
     x += 4 * s + 90; op(c, x - 45, yc, r"$+$")
-    ghost(x, yc - s / 2, 1, 4, WB); lab(x, 4, yc - s / 2, 1, r"$\mathbf{b}_h$", r"$1 \times 4$", BLUE)
+    ghost(x, yc - s / 2, 1, 4, WBIAS); lab(x, 4, yc - s / 2, 1, r"$\mathbf{b}_h$", r"$1 \times 4$", BC)
     x += 4 * s + 150
     c.text(x - 75, yc, r"$\longrightarrow$", fs=36, color=DARK)
     c.text(x - 75, yc - 46, r"$\tanh$", fs=26, color=ACT)

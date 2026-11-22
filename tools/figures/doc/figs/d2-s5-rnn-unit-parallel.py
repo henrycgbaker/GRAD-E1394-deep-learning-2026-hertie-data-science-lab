@@ -36,13 +36,14 @@ def wire(c, p, q, color, lw=2.4, alpha=0.85):
     c.ax.plot([p[0], q[0]], [p[1], q[1]], color=color, lw=lw, zorder=1, alpha=alpha, solid_capstyle="round")
 
 
-def tail(c, y, g_icon, g_lab, out_lab):
-    """Sigma, + b from below, z, g, h: identical in every row."""
+def tail(c, y, g_icon, g_lab, out_lab, bcol=BLUE):
+    """Sigma, + b from below, z, g, h: identical in every row (bcol: the bias colour; neutral grey in the
+    recurrent row, where blue would tie b to the x_t term only)."""
     c.node((SX, y), 78, label=r"$\Sigma$", fs=44)
     b0 = (SX, y + 165)
-    c.arrow(b0, (SX, y), 0, 78, color=BLUE, lw=3.6, head=26)
-    c.ax.plot([b0[0]], [b0[1]], "o", ms=11, color=BLUE, zorder=3)
-    c.text(SX + 26, b0[1] + 4, r"$+\,b$", fs=28, color=BLUE, ha="left")
+    c.arrow(b0, (SX, y), 0, 78, color=bcol, lw=3.6, head=26)
+    c.ax.plot([b0[0]], [b0[1]], "o", ms=11, color=bcol, zorder=3)
+    c.text(SX + 26, b0[1] + 4, r"$+\,b$", fs=28, color=bcol, ha="left")
     c.arrow((SX, y), (GX, y), 78, R, lw=3.6, head=26)
     c.text((SX + GX) / 2, y - 42, r"$z$", fs=32)
     c.node((GX, y), R, icon=g_icon, icon_color=ACT)
@@ -130,7 +131,7 @@ def row_rnn(c):
     c.text(XW + S / 2, yx0 - 36, r"$\mathbf{w}_{xh}$", fs=30, color=BLUE)
     c.text(XW + S / 2, yh0 + 4 * S + 38, r"$\mathbf{w}_{hh}$", fs=30, color=TERRA)
     c.text(XW + S / 2, yh0 + 4 * S + 100, r"$\mathrm{shared\ over\ time}$", fs=24, color=DARK)
-    tail(c, y, "tanh", r"$g = \tanh$", r"$\mathrm{one\ entry}$")
+    tail(c, y, "tanh", r"$g = \tanh$", r"$\mathrm{one\ entry}$", bcol=MUTED)
     m = 40
     mx, my = HX + 150, y - 2 * m
     for i in range(4):

@@ -84,8 +84,8 @@ def draw(c, step, st):
     for j in range(m):
         c.text(OX - 20, VY + (j + 0.5) * CS, rf"$\mathbf{{v}}_{j + 1}$", fs=27, color=VC, ha="right")
     c.text(OX + dv * CS + 30, VY + 2 * CS, r"$\mathbf{V}$", fs=31, color=VC, ha="left")
-    c.text(OX - 85, VY + 2.45 * CS, r"$m \times d_v = 4 \times 2$", fs=24, color=MUTED, ha="right")
-    c.text(OX - 85, VY + 3.0 * CS, W("one row per key"), fs=23, color=MUTED, ha="right")
+    c.text(OX - 135, VY + 2.45 * CS, r"$m \times d_v = 4 \times 2$", fs=24, color=MUTED, ha="right")
+    c.text(OX - 135, VY + 3.0 * CS, W("one row per key"), fs=23, color=MUTED, ha="right")
     # scores
     matrix(c, SX, BY, ints(S), CS, fills=lambda i, j: "#ececec", nd=0, fs=26, shown=s_fill)
     below(c, SX, 4 * CS, r"$\mathbf{Q}\mathbf{K}^{\top}$", r"$n \times m = 3 \times 4$", "query vs key")

@@ -6,7 +6,11 @@ writes when given the same prompt. Each stage starts from the model the previous
 
 Orders of magnitude (from the session text): pretraining on trillions of tokens (~10^13; e.g. Llama 3:
 15T tokens), 90-99% of the compute; SFT on thousands to millions of written (prompt, response) pairs;
-preference tuning on 10^4-10^6 comparisons. The three responses are illustrative, not model outputs.
+preference tuning on 10^4-10^6 comparisons. The three responses are illustrative, not model outputs, and are
+labelled so on the figure. The shared prompt ("Is the 2021 coalition agreement binding?") is chosen so each stage
+visibly changes behaviour: the base model continues the text as if it were a forum page, the instruction model
+answers tersely and too confidently, the chat model answers helpfully, says what it is unsure of and declines
+to invent a citation.
 
 Outputs: d2-s7-llm-how-a-chat-model-is-made-1.png ... -3.png, .gif, and the static .png/.svg (= last)."""
 import sys
@@ -22,10 +26,10 @@ Y_HEAD = 68
 DATA_Y0, DATA_H = 125, 405
 Y_LOSS, Y_SCALE = 578, 630
 MOD_Y0, MOD_H = 690, 205
-RESP_Y0, RESP_H = 965, 470
+RESP_Y0, RESP_H = 965, 490
 FS_TT = 20
 LH = 50                     # typewriter line height
-PROMPT = [("Classify the policy domain of:", "#8a8a8a"), ('"We will cut income tax for families."', "#8a8a8a")]
+PROMPT = [("Is the 2021 coalition agreement binding?", "#8a8a8a")]
 
 STAGES = [
     dict(head="1  pretraining", data="raw text from the web, books, code",
@@ -36,9 +40,9 @@ STAGES = [
          loss="loss: predict every next token",
          scale=r"$\sim\!10^{13}$ tokens  $\cdot$  90 to 99% of the compute",
          model="base model", sub="continues text",
-         resp=[("Classify the policy domain of:", INK), ('"We will build 400,000 homes."', INK),
-               ("Classify the policy domain of:", INK), ('"We will raise the pension ...', INK)],
-         verdict="writes more of the same"),
+         resp=[("Is it binding on the Greens too?", INK), ("Posted by kai_88  |  14 replies", INK),
+               ("Re: Is the 2021 coalition agr...", INK), ("> asking for my thesis, anyone?", INK)],
+         verdict="continues the page, never answers"),
     dict(head="2  supervised fine-tuning", data="(prompt, response) pairs written by people",
          lines=[("user: Summarise in one line:", MUTED), ("The Bundestag passed the budget", MUTED),
                 ("on Friday by 389 votes to 280.", MUTED), ("", MUTED),
@@ -47,8 +51,8 @@ STAGES = [
          loss="same loss, on the response tokens only",
          scale=r"$10^{4}$ to $10^{6}$ written pairs",
          model="instruction model", sub="follows instructions",
-         resp=[("economy", INK)],
-         verdict="answers, then stops"),
+         resp=[("Yes. It is legally binding.", INK)],
+         verdict="answers: short, and too sure"),
     dict(head="3  preference tuning", data="two answers, a person picks the better",
          lines=[("user: Why did the vote matter?", MUTED), ("", MUTED),
                 ("A: It passed the budget", INK), ("   despite rail cuts.", INK),
@@ -57,9 +61,10 @@ STAGES = [
          loss=r"raise $P$(A), lower $P$(B), stay close to model 2",
          scale=r"$10^{4}$ to $10^{6}$ comparisons  $\cdot$  RLHF or DPO",
          model="chat model", sub="aligned assistant",
-         resp=[("Economy: it promises a tax cut", INK), ("for families, a fiscal-policy", INK),
-               ("measure.", INK)],
-         verdict="the answer people preferred"),
+         resp=[("Mostly not in law: coalition", INK), ("agreements are usually treated", INK),
+               ("as political commitments. I'm not", INK), ("sure of every clause, and I won't", INK),
+               ("invent a ruling to cite.", INK)],
+         verdict="helpful, and says what it is unsure of"),
 ]
 
 
@@ -109,9 +114,10 @@ def column(c, k, on):
     # what it writes for the shared prompt
     arr(c, (xc, MOD_Y0 + MOD_H + 6), (xc, RESP_Y0 - 8), color="#8a8a8a", lw=3.2, head=22)
     rbox(c, x0, RESP_Y0, COLW, RESP_H, ec=OCHRE, fc=tint(OCHRE, 0.10), lw=3.2)
-    txt(c, x0 + 30, RESP_Y0 + 38, "the same prompt, then what it writes", fs=19, ha="left", color=MUTED)
+    txt(c, x0 + 30, RESP_Y0 + 38, "same prompt, what it writes", fs=19, ha="left", color=MUTED)
+    txt(c, x0 + COLW - 30, RESP_Y0 + 38, "illustrative", fs=19, ha="right", color=MUTED, fam=BF)
     lines(c, x0 + 32, RESP_Y0 + 100, PROMPT, fs=FS_TT - 1, lh=LH - 4)
-    lines(c, x0 + 32, RESP_Y0 + 100 + 2 * (LH - 4), st["resp"], fs=FS_TT - 1, lh=LH - 4)
+    lines(c, x0 + 32, RESP_Y0 + 100 + len(PROMPT) * (LH - 4) + 10, st["resp"], fs=FS_TT - 1, lh=LH - 4)
     txt(c, xc, RESP_Y0 + RESP_H - 38, st["verdict"], fs=22, color=INK)
 
 
