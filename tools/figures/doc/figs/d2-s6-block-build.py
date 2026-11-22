@@ -13,22 +13,28 @@ from matplotlib.patches import Rectangle
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_ATT, C_MLP, tint, W, rbox, arr, line, plus, cells,
                           snap, write_gif, progress, T)
 
-CW, CH = 2900, 1000
-YS = 610                 # the residual stream
-YB = 330                 # the branches
-XT1, XN1, XA, XP1 = 520, 680, 990, 1290          # tap, norm, attention, add
-XT2, XN2, XM, XP2 = 1560, 1720, 2050, 2380
+CW, CH = 2440, 1220     # 2:1, so boxes and labels stay large at slide width
+YS = 770                 # the residual stream
+YB = 390                 # the branches
+XT1, XN1, XA, XP1 = 225, 370, 715, 1020          # tap, norm, attention, add
+XT2, XN2, XM, XP2 = 1270, 1415, 1750, 2045
+PN = 123                 # post-norm variant: its norms sit on the stream at XP + PN
+XZ = XP1 + PN            # Z between the sub-layers (pre-norm)
+NW, NH = 170, 104        # norm box
+SUBH = 240               # sub-layer box height
+SW_A, SW_M = 500, 470    # sub-layer box widths
 STEPS = ["stream", "norm", "attention", "add", "norm", "MLP", "add", "block"]
-CAPS = ["the residual stream carries $X$ through unchanged: $n \\times d$ in, $n \\times d$ out",
-        "layer norm: rescale each token's row, on a copy that branches off the stream",
-        "self-attention on the normalised copy: the only place rows exchange information",
-        "add the result back onto the stream: $X + \\mathrm{MHA}(\\mathrm{LN}(X))$, still $n \\times d$",
+CAPS = ["the residual stream carries $X$ through: $n \\times d$ in, $n \\times d$ out",
+        "layer norm: rescale each token's row, on a copy off the stream",
+        "self-attention on the copy: the only place rows exchange information",
+        "add the result back: $X + \\mathrm{MHA}(\\mathrm{LN}(X))$, still $n \\times d$",
         "second branch: normalise again",
         "MLP on each row on its own: $d \\to 4d \\to d$",
         "add back: $Z + \\mathrm{MLP}(\\mathrm{LN}(Z))$, still $n \\times d$",
         "one pre-norm block: $n \\times d$ in, $n \\times d$ out, so $N$ of them stack",
-        "post-norm (2017 original): the norms sit on the stream itself, after each add"]
+        "post-norm (2017 original): norms on the stream, after each add"]
 GREYN = "#8a8a8a"
+FS_SHAPE = 27
 
 
 def glyph(c, x, y, cols=4, S=22, fc=DATA, name=None, shape=r"$n \times d$", above=True, ec="#9a9a9a"):
@@ -36,9 +42,9 @@ def glyph(c, x, y, cols=4, S=22, fc=DATA, name=None, shape=r"$n \times d$", abov
     w, h = cols * S, 5 * S
     cells(c, x - w / 2, y - h / 2, (5, cols), S, fc, ec=ec, lw=1.2, z=6)
     if name:
-        c.text(x, y - h / 2 - 34 if above else y + h / 2 + 34, name, fs=26, z=8)
+        c.text(x, y - h / 2 - 38 if above else y + h / 2 + 38, name, fs=34, z=8)
     if shape:
-        c.text(x, y + h / 2 + 32 if above else y - h / 2 - 32, shape, fs=21, color=MUTED, z=8)
+        c.text(x, y + h / 2 + 36 if above else y - h / 2 - 36, shape, fs=FS_SHAPE, color=MUTED, z=8)
 
 
 def draw(k, post=False):
@@ -53,86 +59,88 @@ def draw(k, post=False):
         return INK if (full or idx == k) else "#8a8a8a"
 
     # ---- the stream
-    x_in, x_out = 170, 2740
-    lw_s = 7
-    pts = [x_in + 70, x_out - 70]
+    x_in, x_out = 90, 2350
+    lw_s = 8
+    pts = [x_in + 65, x_out - 60]
     line(c, (pts[0], YS), (pts[1] - 20, YS), color="#3a3a3a", lw=lw_s, z=2)
-    arr(c, (pts[1] - 40, YS), (pts[1], YS), color="#3a3a3a", lw=lw_s, head=34, z=2)
+    arr(c, (pts[1] - 40, YS), (pts[1], YS), color="#3a3a3a", lw=lw_s, head=36, z=2)
     glyph(c, x_in, YS, name=r"$X$")
-    glyph(c, x_out, YS, name=r"$X'$" if k >= 1 else r"$X' = X$")
+    glyph(c, x_out, YS, name=r"$X'$" if k >= 1 else None)
+    if k < 1:                                                   # right-aligned so it stays on the canvas
+        c.text(x_out + 50, YS - 93, r"$X' = X$", fs=34, z=8, ha="right")
     if k >= 4 and not post:
-        glyph(c, (XP1 + XT2) / 2 + 20, YS, name=r"$Z$", S=18)
-    c.text(400, YS + 50, W("residual stream"), fs=22, color=MUTED)
+        glyph(c, XZ, YS, name=r"$Z$", S=18)
+    c.text((XT1 + XP1) / 2, YS + 52, W("residual stream"), fs=29, color=MUTED)
 
     def branch(idx_norm, idx_sub, idx_add, xt, xn, xs, xp, name, base, sub_w, inner):
         if k < idx_norm and not post:
             return
         # tap and the line up to the branch
-        c.ax.plot([xt], [YS], "o", ms=14, color="#3a3a3a", zorder=5)
-        line(c, (xt, YS), (xt, YB), color="#6a6a6a", lw=3.6, z=1)
+        c.ax.plot([xt], [YS], "o", ms=16, color="#3a3a3a", zorder=5)
+        line(c, (xt, YS), (xt, YB), color="#6a6a6a", lw=4, z=1)
         if not post:
-            arr(c, (xt, YB), (xn - 75, YB), color="#6a6a6a", lw=3.6, head=24)
-            rbox(c, xn, YB, 150, 90, W("norm"), ec=col(GREYN, idx_norm), fc="white", lw=3.4, fs=24,
+            arr(c, (xt, YB), (xn - NW / 2, YB), color="#6a6a6a", lw=4, head=26)
+            rbox(c, xn, YB, NW, NH, W("norm"), ec=col(GREYN, idx_norm), fc="white", lw=3.8, fs=29,
                  color=ink(idx_norm))
-            c.text(xn, YB + 72, r"$n \times d$", fs=20, color=MUTED)
-            x_from = xn + 75
+            c.text(xn, YB + NH / 2 + 36, r"$n \times d$", fs=FS_SHAPE, color=MUTED)
+            x_from = xn + NW / 2
         else:
             x_from = xt
         if k >= idx_sub or post:
-            arr(c, (x_from, YB), (xs - sub_w / 2, YB), color="#6a6a6a", lw=3.6, head=24)
+            arr(c, (x_from, YB), (xs - sub_w / 2, YB), color="#6a6a6a", lw=4, head=26)
             sc = col(base, idx_sub) if not post else base
-            rbox(c, xs, YB, sub_w, 170, ec=sc, fc=tint(base, 0.14 if (full or idx_sub == k or post) else 0.07),
-                 lw=4.4 if (idx_sub == k) else 3.6, r=18)
+            rbox(c, xs, YB, sub_w, SUBH, ec=sc, fc=tint(base, 0.14 if (full or idx_sub == k or post) else 0.07),
+                 lw=4.8 if (idx_sub == k) else 4.0, r=20)
             inner(c, xs, YB, ink(idx_sub) if not post else INK, sc)
         elif not post:
-            arr(c, (x_from, YB), (x_from + 70, YB), color="#b5b5b5", lw=3.0, head=20, ls=(0, (4, 3)))
+            arr(c, (x_from, YB), (x_from + 70, YB), color="#b5b5b5", lw=3.2, head=22, ls=(0, (4, 3)))
         if k >= idx_add or post:
-            line(c, (xs + sub_w / 2, YB), (xp, YB), color="#6a6a6a", lw=3.6)
-            arr(c, (xp, YB), (xp, YS - 38), color="#6a6a6a", lw=3.6, head=24)
-            plus(c, xp, YS, r=36, color=ink(idx_add) if not post else INK, lw=4.2, z=7)
-            c.text(xp + 22, (YB + YS) / 2, r"$n \times d$", fs=20, color=MUTED, ha="left")
+            line(c, (xs + sub_w / 2, YB), (xp, YB), color="#6a6a6a", lw=4)
+            arr(c, (xp, YB), (xp, YS - 42), color="#6a6a6a", lw=4, head=26)
+            plus(c, xp, YS, r=40, color=ink(idx_add) if not post else INK, lw=4.6, z=7)
+            c.text(xp - 18, (YB + YS) / 2 + 40, r"$n \times d$", fs=FS_SHAPE, color=MUTED, ha="right")
 
     def att_inner(c, x, y, txt_col, ec):
-        c.text(x, y - 52, W("self-attention"), fs=25, color=txt_col)
-        A = np.tril(np.ones((5, 5))) * 0 + np.array([[.7, .1, .1, .05, .05]] * 5)
-        s = 17
-        gx = x - 110
+        c.text(x, y - 70, W("self-attention"), fs=31, color=txt_col)
+        s = 22
+        gx = x - 222                                      # left edge of the 5 x 5 weight grid
         for i in range(5):
             for j in range(5):
                 v = [.75, .2, .45, .15, .55][(i + 2 * j) % 5]
-                c.ax.add_patch(Rectangle((gx - 2.5 * s + j * s, y - 22 + i * s), s, s, fc=tint(C_ATT, .15 + .7 * v),
-                                         ec="white", lw=1, zorder=7))
-        c.text(gx + 2.5 * s + 22, y - 22 + 2.5 * s, W("across tokens"), fs=20, color=MUTED, ha="left")
+                c.ax.add_patch(Rectangle((gx + j * s, y - 28 + i * s), s, s,
+                                         fc=tint(C_ATT, .15 + .7 * v), ec="white", lw=1, zorder=7))
+        c.text(gx + 5 * s + 22, y - 28 + 2.5 * s, W("across tokens"), fs=26, color=MUTED, ha="left")
 
     def mlp_inner(c, x, y, txt_col, ec):
-        c.text(x, y - 50, W("MLP, per token"), fs=25, color=txt_col)
-        s = 18
-        yy = y + 18
-        for x0, n, w_ in ((x - 190, 4, s), (x - 80, 16, s * 0.6), (x + 134, 4, s)):
+        c.text(x, y - 70, W("MLP, per token"), fs=30, color=txt_col)
+        s = 22
+        yy = y + 8
+        blocks = ((x - 191, 3, s), (x - 79, 12, s * 0.6), (x + 125, 3, s))   # d -> 4d -> d (3 -> 12 -> 3 cells)
+        for x0, n, w_ in blocks:
             for j in range(n):
                 c.ax.add_patch(Rectangle((x0 + j * w_, yy - s / 2), w_, s, fc=tint(C_MLP, .55), ec="white", lw=.8,
                                          zorder=7))
-        arr(c, (x - 112, yy), (x - 82, yy), color=DARK, lw=2.4, head=14, z=8)
-        arr(c, (x + 100, yy), (x + 128, yy), color=DARK, lw=2.4, head=14, z=8)
-        c.text(x - 154, yy + 36, r"$d$", fs=20, color=MUTED)
-        c.text(x + 6, yy + 36, r"$4d$", fs=20, color=MUTED)
-        c.text(x + 170, yy + 36, r"$d$", fs=20, color=MUTED)
+        arr(c, (x - 119, yy), (x - 87, yy), color=DARK, lw=2.6, head=16, z=8)
+        arr(c, (x + 85, yy), (x + 117, yy), color=DARK, lw=2.6, head=16, z=8)
+        c.text(x - 158, yy + 48, r"$d$", fs=26, color=MUTED)
+        c.text(x, yy + 48, r"$4d$", fs=26, color=MUTED)
+        c.text(x + 158, yy + 48, r"$d$", fs=26, color=MUTED)
 
-    branch(1, 2, 3, XT1, XN1, XA, XP1, "attention", C_ATT, 400, att_inner)
-    branch(4, 5, 6, XT2, XN2, XM, XP2, "MLP", C_MLP, 440, mlp_inner)
+    branch(1, 2, 3, XT1, XN1, XA, XP1, "attention", C_ATT, SW_A, att_inner)
+    branch(4, 5, 6, XT2, XN2, XM, XP2, "MLP", C_MLP, SW_M, mlp_inner)
 
     if post:                                    # the norms sit on the stream, after each add
         for xp in (XP1, XP2):
-            rbox(c, xp + 150, YS, 150, 80, W("norm"), ec=GREYN, fc="white", lw=3.4, fs=24, z=8)
+            rbox(c, xp + PN, YS, 150, 86, W("norm"), ec=GREYN, fc="white", lw=3.6, fs=26, z=8)
     if full or post:                            # the block bracket and x N
-        x0, x1 = XT1 - 120, XP2 + 100
-        c.ax.plot([x0, x0, x1, x1], [YS + 120, YS + 140, YS + 140, YS + 120], color="#555555", lw=4, zorder=1)
-        c.text((x0 + x1) / 2, YS + 180, W("one block") + r"$,\ \times N$", fs=28, color="#333333")
+        x0, x1 = XT1 - 90, XP2 + 90
+        c.ax.plot([x0, x0, x1, x1], [YS + 125, YS + 148, YS + 148, YS + 125], color="#555555", lw=4.4, zorder=1)
+        c.text((x0 + x1) / 2, YS + 198, W("one block") + r"$,\ \times N$", fs=32, color="#333333")
 
     # caption and progress
-    c.text(CW / 2, 95, T(CAPS[8 if post else min(k, 7)]), fs=26, color=INK)
+    c.text(CW / 2, 85, T(CAPS[8 if post else min(k, 7)]), fs=32, color=INK)
     if not post:
-        progress(c, STEPS, min(k, 7), CW / 2, CH - 115, w=320)
+        progress(c, STEPS, min(k, 7), CW / 2, CH - 130, w=285, fs=19.5)
     return c
 
 

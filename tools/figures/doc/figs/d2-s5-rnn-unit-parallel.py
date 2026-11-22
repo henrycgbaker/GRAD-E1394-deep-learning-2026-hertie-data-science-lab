@@ -18,13 +18,13 @@ from matplotlib.patches import Rectangle, FancyBboxPatch
 from PIL import Image
 from d2_common import Canvas, OUT, ACT, BLUE, TERRA, OCHRE, MUTED, INK, tint
 
-CW, CH = 2520, 1700
+CW, CH = 2520, 1930
 XG, HG = "#d6d6d6", "#bdbdbd"
 DARK = "#555555"
 SX, GX, HX = 1390, 1770, 2100          # Sigma, g, h node centres (same in every row)
 R = 62
 XW = 860                               # left edge of the weight cells
-ROWS = {"a": 380, "b": 830, "c": 1350}  # vertical centre of each row
+ROWS = {"a": 400, "b": 930, "c": 1530}  # vertical centre of each row (clear gaps between rows)
 TITLE = {k: v - (205 if k != "c" else 270) for k, v in ROWS.items()}
 
 
