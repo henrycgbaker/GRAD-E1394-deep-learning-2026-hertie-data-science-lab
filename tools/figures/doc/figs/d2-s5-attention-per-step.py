@@ -1,0 +1,101 @@
+"""S5: the same attention at every decoder step.  While writing "das Gericht hob das Verbot auf", the query
+q = s_{t'-1} changes at each step, so the weights over the five source words and the context c_t' change too.
+Each step's weights are deposited as a new row below; the last frame IS the attention heatmap (rows = output
+words, columns = source words, rows sum to 1), with "hob" and "auf" both pointing at "overturned".
+Same grammar as d2-s5-attention-one-query (step 3 here is that figure): query BLUE on the left, keys OCHRE along
+the top, weights PLUM, contexts grey on the right.  Numbers: ENC / DEC in d2_s5_attn_common (computed, d_k = 3).
+Writes d2-s5-attention-per-step-1..8.png, d2-s5-attention-per-step.gif, d2-s5-attention-per-step.png."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from d2_s5_attn_common import (Anim, QC, KC, AC, INK, MUTED, DARK, OUTG, W, it, num, ghost, cell, frame_box, matrix,
+                               progress, softmax, wfill, wtext, tint, SRC, TGT, ENC, DEC)
+
+A = softmax(DEC @ ENC.T / np.sqrt(3))
+C = A @ ENC
+assert A[2].argmax() == 2 and A[5].argmax() == 2
+
+WD, HT = 2200, 1230
+CX = [780 + 210 * j for j in range(5)]
+CW, CH = 204, 64                        # heatmap cell
+VW, VH = 86, 46                         # vector entry (keys)
+QW = 94                                 # query / context entry
+QX = 300                                # query cells (live row and heatmap rows)
+XC = CX[-1] + CW / 2 + 60               # context cells
+Y_WORD, Y_K = 58, 96
+Y_BASE = 520                            # baseline of the live bars
+Y_HM = 600                              # top of the heatmap
+BAR_W, BAR_SCALE = 120, 300
+STEPS = TGT
+
+
+def draw(c, t, final=False, static=False):
+    """t: steps done so far (0..6); the live row shows step t (1-based), None for the final heatmap."""
+    for x, w in zip(CX, SRC):
+        c.text(x, Y_WORD, it(w), fs=25)
+    for j, x in enumerate(CX):
+        matrix(c, x - VW / 2, Y_K, ENC[j][:, None], VW, VH, color=KC, t=0.3, nd=1, fs=15)
+    c.text(QX + 1.5 * QW, Y_K + 0.9 * VH, W("keys") + r" $k_j = h_j$", fs=22, color=KC)
+    c.text(QX + 1.5 * QW, Y_K + 1.9 * VH, W("fixed for every step"), fs=17, color=MUTED)
+    # live row: step t
+    c.ax.plot([CX[0] - 110, CX[-1] + 110], [Y_BASE, Y_BASE], color="#bbbbbb", lw=1.6, zorder=2)
+    if t >= 1 and not final:
+        i = t - 1
+        matrix(c, QX, Y_BASE - VH, DEC[i][None, :], QW, VH, color=QC, t=0.38, nd=1, fs=15)
+        c.text(QX + 1.5 * QW, Y_BASE - VH - 34, rf"$q = s_{{{i}}}$", fs=23, color=QC)
+        c.text(QX + 1.5 * QW, Y_BASE - VH - 92, W("writing") + " " + it(TGT[i]), fs=20, color=DARK)
+        for j, x in enumerate(CX):
+            h = A[i, j] * BAR_SCALE
+            cell(c, x - BAR_W / 2, Y_BASE - h, BAR_W, h, tint(AC, 0.75), ec="none", z=3)
+            c.text(x, Y_BASE - h - 22, num(A[i, j], 2), fs=19, color=AC, z=7)
+        matrix(c, XC, Y_BASE - VH, C[i][None, :], QW, VH, fills=lambda a, b: OUTG, nd=2, fs=14)
+        c.text(XC + 1.5 * QW, Y_BASE - VH - 34, rf"$c_{{{i + 1}}}$", fs=23)
+    else:
+        for j, x in enumerate(CX):
+            ghost(c, x - BAR_W / 2, Y_BASE - 30, BAR_W, 30)
+    if final:
+        c.text((CX[0] + CX[-1]) / 2, Y_BASE - 120, W("the attention heatmap: one row per output word"), fs=22,
+               color=DARK)
+        c.text((CX[0] + CX[-1]) / 2, Y_BASE - 70, W("each row sums to 1"), fs=19, color=MUTED)
+    # heatmap rows deposited so far (with their queries on the left and contexts on the right)
+    for i in range(6):
+        y = Y_HM + i * CH
+        c.text(QX - 24, y + CH / 2, it(TGT[i]), fs=21, ha="right", color=INK if i < t else "#c8c8c8")
+        if i < t:
+            matrix(c, QX, y, DEC[i][None, :], QW, CH, color=QC, t=0.3, nd=1, fs=14)
+            for j, x in enumerate(CX):
+                cell(c, x - CW / 2, y, CW, CH, wfill(A[i, j], 0.6), ec="white", lw=3)
+                c.text(x, y + CH / 2, num(A[i, j], 2), fs=17, color=wtext(A[i, j], 0.6), z=7)
+            matrix(c, XC, y, C[i][None, :], QW, CH, fills=lambda a, b: OUTG, nd=2, fs=14)
+        else:
+            for k in range(3):
+                ghost(c, QX + k * QW, y, QW, CH)
+                ghost(c, XC + k * QW, y, QW, CH)
+            for x in CX:
+                ghost(c, x - CW / 2, y, CW, CH)
+    if 1 <= t and not final:
+        y = Y_HM + (t - 1) * CH
+        frame_box(c, CX[0] - CW / 2, y, CX[-1] - CX[0] + CW, CH, INK, lw=4)
+    if final:
+        for i in (2, 5):
+            frame_box(c, CX[2] - CW / 2, Y_HM + i * CH, CW, CH, INK, lw=4.5)
+    yb = Y_HM + 6 * CH + 36
+    c.text(QX + 1.5 * QW, yb, W("queries") + r" $s_{t'-1}$", fs=20, color=QC)
+    c.text((CX[0] + CX[-1]) / 2, yb, W("weights") + r" $\alpha_{t'j}$", fs=20, color=AC)
+    c.text(XC + 1.5 * QW, yb, W("contexts") + r" $c_{t'}$", fs=20)
+    if not static:
+        progress(c, STEPS + ["heatmap"], 6 if final else t - 1, HT - 95, w=270)
+
+
+if __name__ == "__main__":
+    an = Anim("d2-s5-attention-per-step", WD, HT)
+    for t in range(1, 7):
+        an.add(lambda c, t=t: draw(c, t), 2000 if t != 3 else 2600)
+    an.add(lambda c: draw(c, 6, final=True), 4200)
+    an.write_gif()
+    an.static(lambda c: draw(c, 6, final=True, static=True))
+    an.sheet()
+    print(A.round(2))

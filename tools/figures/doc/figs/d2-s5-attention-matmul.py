@@ -1,0 +1,200 @@
+"""S5: scaled dot-product attention as matrix products, cell by cell (in the style of s1-matmul-v4).
+Attn(Q, K, V) = softmax(Q K^T / sqrt(d_k)) V with n = 3 queries, m = 4 keys, d_k = 3, d_v = 2 (small integers,
+so every score is an integer the class can check).  Laid out so that row i of Q, of the scores, of the weights A
+and of the output O sit on the same line: the rows stay "one per query" all the way through; only what they are
+written in changes (first one column per key, then one column per value feature).  K^T sits above the scores
+(entry (i, j) = q_i . k_j is where row i meets column j), V sits above O (o_ic = row i of A . column c of V).
+Colours: Q blue, K ochre, V teal, A plum tints, scores and outputs grey.
+Writes stills d2-s5-attention-matmul-1..N.png, GIFs d2-s5-attention-matmul.gif (all), -scores.gif, -softmax.gif,
+-output.gif (the three stages, like s1-matmul-v4's three GIFs) and the static d2-s5-attention-matmul.png."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from d2_s5_attn_common import (Anim, QC, KC, VC, AC, INK, MUTED, DARK, OUTG, W, num, tup, ghost, cell, frame_box,
+                               matrix, progress, softmax, wfill, wtext, arr, tint)
+
+Q = np.array([[2, 0, 1], [0, 2, -1], [1, 1, 0]], float)
+K = np.array([[1, 0, 1], [0, 1, 0], [1, 1, -1], [-1, 1, 1]], float)
+V = np.array([[-1, 0], [0, 2], [1, 1], [1, 0]], float)   # chosen so the worked sums add up at 2 decimals
+n, dk = Q.shape
+m, dv = V.shape
+S = Q @ K.T
+ST = S / np.sqrt(dk)
+EX = np.exp(ST)
+A = softmax(ST)
+O = A @ V
+assert np.allclose((A.round(2) @ V).round(2), O.round(2))
+
+CS = 92                                   # cell size
+BY = 490                                  # top of the query band (Q, scores, A, O share rows)
+QX = 230
+SX = QX + 3 * CS + 70
+TX = SX + 4 * CS + 200
+AX = TX + 4 * CS + 200
+OX = AX + 4 * CS + 160
+KY = BY - 40 - dk * CS
+VY = BY - 40 - m * CS
+WD, HT = 2760, 1040
+LAB_Y = BY + n * CS + 42
+WORK_X, WORK_Y = (SX + 4 * CS + OX) / 2 - 10, 190
+STEPS = ["Q, K, V", "scores QKᵀ", "scale", "softmax, row by row", "weights × V"]
+
+
+def ints(M):
+    return M.astype(int)
+
+
+def below(c, x, w, name, shape, reading, col=INK):
+    c.text(x + w / 2, LAB_Y, name, fs=25, color=col)
+    c.text(x + w / 2, LAB_Y + 56, shape, fs=19, color=MUTED)
+    c.text(x + w / 2, LAB_Y + 94, W(reading), fs=18, color=MUTED)
+
+
+def draw(c, step, st):
+    """st keys: s (set of filled score cells), t (scaled shown), a (rows of A filled), o (filled O cells),
+    cur (('s'|'o', i, j) or ('row', i)), work (list of text lines), stripe (row index)."""
+    s_fill, a_rows, o_fill = st.get("s", set()), st.get("a", set()), st.get("o", set())
+    cur = st.get("cur")
+    if st.get("stripe") is not None:
+        i = st["stripe"]
+        c.ax.add_patch(__import__("matplotlib.patches", fromlist=["Rectangle"]).Rectangle(
+            (QX - 130, BY + i * CS - 8), OX + dv * CS + 200 - QX, CS + 16, fc="#f1eef3", ec="none", zorder=1))
+    # Q
+    matrix(c, QX, BY, ints(Q), CS, color=QC, t=0.3, nd=0, fs=21)
+    for i in range(n):
+        c.text(QX - 22, BY + (i + 0.5) * CS, rf"$\mathbf{{q}}_{i + 1}$", fs=23, color=QC, ha="right")
+    below(c, QX, 3 * CS, r"$\mathbf{Q}$", r"$n \times d_k = 3 \times 3$", "one row per query", QC)
+    # K^T
+    matrix(c, SX, KY, ints(K.T), CS, color=KC, t=0.32, nd=0, fs=21)
+    for j in range(m):
+        c.text(SX + (j + 0.5) * CS, KY - 26, rf"$\mathbf{{k}}_{j + 1}$", fs=23, color=KC)
+    c.text(SX - 30, KY + 0.9 * CS, r"$\mathbf{K}^{\top}$", fs=27, color=KC, ha="right")
+    c.text(SX - 30, KY + 1.65 * CS, r"$d_k \times m = 3 \times 4$", fs=21, color=MUTED, ha="right")
+    c.text(SX - 30, KY + 2.25 * CS, W("one column per key"), fs=20, color=MUTED, ha="right")
+    # V
+    matrix(c, OX, VY, ints(V), CS, color=VC, t=0.32, nd=0, fs=21)
+    for j in range(m):
+        c.text(OX - 20, VY + (j + 0.5) * CS, rf"$\mathbf{{v}}_{j + 1}$", fs=23, color=VC, ha="right")
+    c.text(OX + dv * CS + 30, VY + 1.3 * CS, r"$\mathbf{V}$", fs=27, color=VC, ha="left")
+    c.text(OX + dv * CS + 30, VY + 2.05 * CS, r"$m \times d_v = 4 \times 2$", fs=21, color=MUTED, ha="left")
+    c.text(OX + dv * CS + 30, VY + 2.65 * CS, W("one row per key"), fs=20, color=MUTED, ha="left")
+    # scores
+    matrix(c, SX, BY, ints(S), CS, fills=lambda i, j: "#ececec", nd=0, fs=21, shown=s_fill)
+    below(c, SX, 4 * CS, r"$\mathbf{Q}\mathbf{K}^{\top}$", r"$n \times m = 3 \times 4$", "query vs key")
+    # scaled
+    matrix(c, TX, BY, ST, CS, fills=lambda i, j: "#ececec", nd=2, fs=15,
+           shown={(i, j) for i in range(n) for j in range(m)} if st.get("t") else set())
+    below(c, TX, 4 * CS, r"$\mathbf{Q}\mathbf{K}^{\top} / \sqrt{d_k}$", r"$3 \times 4$", "rescaled")
+    arr(c, (SX + 4 * CS + 30, BY + 1.5 * CS), (TX - 30, BY + 1.5 * CS), color="#808080")
+    c.text((SX + 4 * CS + TX) / 2, BY + 1.5 * CS - 40, r"$\div \sqrt{3}$", fs=24, color=DARK)
+    # weights A
+    matrix(c, AX, BY, A, CS, fills=lambda i, j: wfill(A[i, j], 0.75), nd=2, fs=16.5,
+           shown={(i, j) for i in a_rows for j in range(m)}, txtcol=INK)
+    for i in a_rows:                                     # row sums
+        c.text(AX + 4 * CS + 22, BY + (i + 0.5) * CS, r"$\Sigma = 1$", fs=19, color=AC, ha="left")
+    below(c, AX, 4 * CS, W("weights") + r" $\mathbf{A}$", r"$n \times m = 3 \times 4$", "who looks at whom", AC)
+    arr(c, (TX + 4 * CS + 30, BY + 1.5 * CS), (AX - 30, BY + 1.5 * CS), color="#808080")
+    c.text((TX + 4 * CS + AX) / 2, BY + 1.5 * CS - 40, W("softmax"), fs=22, color=DARK)
+    c.text((TX + 4 * CS + AX) / 2, BY + 1.5 * CS + 40, W("each row"), fs=19, color=MUTED)
+    # output
+    matrix(c, OX, BY, O, CS, fills=lambda i, j: OUTG, nd=2, fs=16.5, shown=o_fill)
+    for i in range(n):
+        c.text(OX + dv * CS + 22, BY + (i + 0.5) * CS, rf"$\mathbf{{o}}_{i + 1}$", fs=23, ha="left")
+    below(c, OX, dv * CS, r"$\mathbf{O} = \mathbf{A}\mathbf{V}$", r"$n \times d_v = 3 \times 2$",
+          "one new vector per query")
+    # highlights
+    if cur and cur[0] == "s":
+        _, i, j = cur
+        frame_box(c, QX, BY + i * CS, 3 * CS, CS, QC, lw=5.5)
+        frame_box(c, SX + j * CS, KY, CS, 3 * CS, KC, lw=5.5)
+        frame_box(c, SX + j * CS, BY + i * CS, CS, CS, INK, lw=5)
+    if cur and cur[0] == "t":
+        frame_box(c, SX, BY, 4 * CS, 3 * CS, DARK, lw=4)
+        frame_box(c, TX, BY, 4 * CS, 3 * CS, INK, lw=4.5)
+    if cur and cur[0] == "row":
+        i = cur[1]
+        frame_box(c, TX, BY + i * CS, 4 * CS, CS, DARK, lw=5)
+        frame_box(c, AX, BY + i * CS, 4 * CS, CS, AC, lw=5.5)
+    if cur and cur[0] == "o":
+        _, i, j = cur
+        frame_box(c, AX, BY + i * CS, 4 * CS, CS, AC, lw=5.5)
+        frame_box(c, OX + j * CS, VY, CS, 4 * CS, VC, lw=5.5)
+        frame_box(c, OX + j * CS, BY + i * CS, CS, CS, INK, lw=5)
+    # work area
+    for k, line in enumerate(st.get("work", [])):
+        c.text(WORK_X, WORK_Y + k * 64, line, fs=24, color=INK if k == 0 else DARK)
+    if step is not None:
+        progress(c, STEPS, step, HT - 95, w=330)
+
+
+def dot_lines(i, j):
+    terms = " + ".join(f"({int(Q[i, k])})({int(K[j, k])})" for k in range(dk))
+    return [rf"$s_{{{i + 1}{j + 1}}} = \mathbf{{q}}_{i + 1} \cdot \mathbf{{k}}_{j + 1}$",
+            rf"$= {terms} = {int(S[i, j])}$"]
+
+
+def row_lines(i):
+    e = ", ".join(f"{v:.2f}" for v in EX[i])
+    return [rf"$\mathrm{{row}}\ {i + 1}:\ \ e^{{(\cdot)}} = ({e})$",
+            rf"$\div\ \Sigma = {EX[i].sum():.2f}\ \ \rightarrow\ \ {tup(A[i], 2)}$",
+            rf"$\mathrm{{sums\ to}}\ 1:\ \mathrm{{a\ distribution\ over\ the\ 4\ keys}}$"]
+
+
+def out_lines(i, j):
+    terms = " + ".join(f"{A[i, k]:.2f}({int(V[k, j])})" for k in range(m))
+    return [rf"$o_{{{i + 1}{j + 1}}} = \Sigma_j\, \alpha_{{{i + 1}j}}\, v_{{j{j + 1}}}$",
+            rf"$= {terms} = {O[i, j]:.2f}$"]
+
+
+if __name__ == "__main__":
+    an = Anim("d2-s5-attention-matmul", WD, HT)
+    cuts = {}
+    allS = {(i, j) for i in range(n) for j in range(m)}
+    an.add(lambda c: draw(c, 0, {"work": [r"$\mathrm{softmax}\left(\mathbf{Q}\mathbf{K}^{\top} / \sqrt{d_k}\right)"
+                                          r"\mathbf{V}$", r"$n = 3\ \mathrm{queries},\ m = 4\ \mathrm{keys}$"]}),
+           2600)
+    cuts["scores"] = len(an.gif) - 1
+    done = set()
+    key_cells = {(0, 0), (0, 3), (1, 2), (2, 3)}
+    for i in range(n):
+        for j in range(m):
+            done = done | {(i, j)}
+            stt = {"s": set(done), "cur": ("s", i, j), "work": dot_lines(i, j)}
+            an.add(lambda c, stt=stt: draw(c, 1, stt), 2600 if (i, j) == (0, 0) else 1300,
+                   still=(i, j) in key_cells)
+    cuts["softmax"] = len(an.gif)
+    an.add(lambda c: draw(c, 2, {"s": allS, "t": True, "cur": ("t",),
+                                 "work": [r"$\div \sqrt{d_k} = \div \sqrt{3}$",
+                                          rf"$\mathrm{{e.g.}}\ \ 2 / \sqrt{{3}} = {2 / np.sqrt(3):.2f}$"]}), 2200)
+    rows = set()
+    for i in range(n):
+        rows = rows | {i}
+        stt = {"s": allS, "t": True, "a": set(rows), "cur": ("row", i), "work": row_lines(i)}
+        an.add(lambda c, stt=stt: draw(c, 3, stt), 2600)
+    cuts["output"] = len(an.gif)
+    done = set()
+    key_cells = {(0, 0), (0, 1), (2, 1)}
+    for i in range(n):
+        for j in range(dv):
+            done = done | {(i, j)}
+            stt = {"s": allS, "t": True, "a": {0, 1, 2}, "o": set(done), "cur": ("o", i, j), "work": out_lines(i, j)}
+            an.add(lambda c, stt=stt: draw(c, 4, stt), 2400 if (i, j) == (0, 0) else 1500,
+                   still=(i, j) in key_cells)
+    final = {"s": allS, "t": True, "a": {0, 1, 2}, "o": set(allS) | {(i, j) for i in range(n) for j in range(dv)},
+             "stripe": 0,
+             "work": [r"$\mathbf{o}_1 = \Sigma_j\, \alpha_{1j}\, \mathbf{v}_j$",
+                      W("a weighted average of the rows of") + r" $\mathbf{V}$",
+                      W("row 1 is query 1 all the way through,"),
+                      W("written over keys, then over value features")]}
+    an.add(lambda c: draw(c, 4, final), 4200)
+    an.write_gif()
+    g, d = an.gif, an.durs
+    an.write_gif("d2-s5-attention-matmul-scores.gif", g[:cuts["softmax"]], d[:cuts["softmax"]], 2400)
+    an.write_gif("d2-s5-attention-matmul-softmax.gif", g[cuts["softmax"]:cuts["output"]], d[cuts["softmax"]:cuts["output"]], 3000)
+    an.write_gif("d2-s5-attention-matmul-output.gif", g[cuts["output"]:], d[cuts["output"]:], 4200)
+    an.static(lambda c: draw(c, None, {k: v for k, v in final.items() if k not in ("stripe", "work")}))
+    an.sheet()
+    print("S", S, "A", A.round(2), "O", O.round(2), "stills", len(an.stills), sep="\n")
