@@ -5,7 +5,8 @@ the model it produces (the transformer as one box, as in d2-s7-llm-generation-lo
 writes when given the same prompt. Each stage starts from the model the previous stage produced.
 
 Orders of magnitude (from the session text): pretraining on trillions of tokens (~10^13; e.g. Llama 3:
-15T tokens), 90-99% of the compute; SFT on thousands to millions of written (prompt, response) pairs;
+15T tokens), most of the compute (DeepSeek-V3: 96%, pretraining GPU hours in its Table 1); SFT on thousands to
+millions of written (prompt, response) pairs;
 preference tuning on 10^4-10^6 comparisons. The three responses are illustrative, not model outputs, and are
 labelled so on the figure. The shared prompt ("Is the 2021 coalition agreement binding?") is chosen so each stage
 visibly changes behaviour: the base model continues the text as if it were a forum page, the instruction model
@@ -24,8 +25,8 @@ COLW, GAP = 900, 50
 X0 = [(CW - 3 * COLW - 2 * GAP) / 2 + k * (COLW + GAP) for k in range(3)]
 Y_HEAD = 68
 DATA_Y0, DATA_H = 125, 405
-Y_LOSS, Y_SCALE = 578, 630
-MOD_Y0, MOD_H = 690, 205
+Y_LOSS, Y_SCALE, LH_SCALE = 574, 624, 46
+MOD_Y0, MOD_H = 718, 182
 RESP_Y0, RESP_H = 965, 490
 FS_TT = 20
 LH = 50                     # typewriter line height
@@ -38,7 +39,7 @@ STAGES = [
                 ("rural commuters hardest. In a", INK), ("statement, the minister ...", INK)],
          score=[0, 1, 2, 3, 4, 5],
          loss="loss: predict every next token",
-         scale=r"$\sim\!10^{13}$ tokens  $\cdot$  90 to 99% of the compute",
+         scale=r"$\sim\!10^{13}$ tokens  $\cdot$  most of the compute", scale2="(DeepSeek-V3: 96%)",
          model="base model", sub="continues text",
          resp=[("Is it binding on the Greens too?", INK), ("Posted by kai_88  |  14 replies", INK),
                ("Re: Is the 2021 coalition agr...", INK), ("> asking for my thesis, anyone?", INK)],
@@ -106,6 +107,8 @@ def column(c, k, on):
     # loss and scale
     txt(c, xc, Y_LOSS, st["loss"], fs=22)
     txt(c, xc, Y_SCALE, st["scale"], fs=21, color=MUTED)
+    if "scale2" in st:
+        txt(c, xc, Y_SCALE + LH_SCALE, st["scale2"], fs=21, color=MUTED)
     # the model this stage produces
     model_box(c, x0 + 90, MOD_Y0, COLW - 180, MOD_H, label=st["model"], sub=st["sub"], fs=30)
     if k > 0:                                           # each stage starts from the previous model
