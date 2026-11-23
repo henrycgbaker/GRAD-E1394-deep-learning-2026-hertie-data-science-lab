@@ -169,7 +169,75 @@ def softmax_rows(rows):
     return f
 
 
+# ---------------------------------------------------------------- family 3: the softmax saturating, animated
+WS, HS = 1800, 900
+SD_END = SD[512]
+SWEEP = np.geomspace(1, SD_END, 400)                  # the curves on the right, sampled finely
+TOP_W = np.array([softmax(z * s).max() for s in SWEEP])
+GRAD = np.array([grad_norm(z * s) for s in SWEEP])
+
+
+def saturate(sd):
+    """The same 8 scores spread to standard deviation sd: their softmax (left) and, traced up to sd, the largest
+    weight and the size of the softmax gradient (right)."""
+    def f(c):
+        w = softmax(z * sd)
+        g = grad_norm(z * sd)
+        m = w.max()
+        desc = W("a real mixture") if m < 0.9 else (W("almost one-hot") if m < 0.99 else W("one-hot"))
+        c.text(0.05 * WS, 62, W("softmax of the same 8 scores, spread to"), fs=24, ha="left")
+        c.text(0.05 * WS, 128, rf"$\mathrm{{sd}}\ {sd:.1f}$", fs=34, ha="left")
+        c.text(0.05 * WS + 300, 130, desc, fs=24, color=MUTED, ha="left")
+        ax = c.fig.add_axes([0.05, 0.1, 0.44, 0.66])
+        ax.set_xlim(-0.6, 7.6)
+        ax.set_ylim(0, 1.13)
+        ax.axis("off")
+        ax.plot([-0.55, 7.55], [0, 0], color="#bbbbbb", lw=1.8)
+        ax.bar(range(8), w, width=0.7, color=tint(AC, 0.75), zorder=3)
+        for j in range(8):
+            ax.text(j, w[j] + 0.02, f"${w[j]:.2f}$", ha="center", va="bottom", fontsize=19,
+                    color=AC if j == int(w.argmax()) else DARK)
+        # right: largest weight and gradient size against the spread, traced up to sd
+        bx = c.fig.add_axes([0.6, 0.17, 0.36, 0.62])
+        lx = np.log2(SWEEP)
+        on = SWEEP <= sd + 1e-9
+        for xv, lab in ((0, r"$\div\sqrt{d_k}$"), (3, r"$d_k = 64$"), (np.log2(SD_END), r"$d_k = 512$")):
+            bx.plot([xv, xv], [0, 1.04], color="#cfcfcf", lw=1.6, ls=(0, (4, 3)), zorder=1)
+            bx.text(xv, 1.07, lab, fontsize=19, color=MUTED, ha="center", va="bottom")
+        bx.plot(lx[on], TOP_W[on], color=AC, lw=3.8, zorder=3)
+        bx.plot(lx[on], GRAD[on], color="#6f6f6f", lw=3.8, zorder=3)
+        x0 = np.log2(sd)
+        bx.plot([x0], [m], "o", ms=11, color=AC, zorder=4)
+        bx.plot([x0], [g], "o", ms=11, color="#6f6f6f", zorder=4)
+        right = x0 > 3.2                                 # put the readouts on the side with room
+        dx, ha = (-0.15, "right") if right else (0.15, "left")
+        if m > 0.85 or m < g:                            # near the top, or below the grey dot: readout underneath
+            bx.text(x0 + dx, m - 0.05, f"${m:.2f}$", fontsize=22, color=AC, ha=ha, va="top")
+        else:
+            bx.text(x0 + dx, m + 0.05, f"${m:.2f}$", fontsize=22, color=AC, ha=ha, va="bottom")
+        bx.text(x0 + dx, g + 0.05, f"${g:.2f}$", fontsize=22, color="#4a4a4a", ha=ha, va="bottom")
+        arrow_axes(bx, (-0.15, 4.75), (0, 1.0), xticks=[0, 1, 2, 3, 4], yticks=[0, 0.5, 1],
+                   xticklabels=[r"$1$", r"$2$", r"$4$", r"$8$", r"$16$"],
+                   yticklabels=[r"$0$", r"$0.5$", r"$1$"], xlabel=W("spread of the scores (sd)"),
+                   fs_tick=21, fs_label=24)
+        c.text(0.6 * WS, 52, W("largest weight"), fs=24, color=AC, ha="left")
+        c.text(0.6 * WS + 400, 52, W("gradient size"), fs=24, color="#4a4a4a", ha="left")
+    return f
+
+
 if __name__ == "__main__":
+    s = Anim("d2-s5-sqrt-dk-saturate", WS, HS)
+    s.add(saturate(1.0), 2400)
+    for v in np.geomspace(1, 8, 18)[1:-1]:
+        s.add(saturate(float(v)), 90, still=False)
+    s.add(saturate(8.0), 2400)
+    for v in np.geomspace(8, SD_END, 10)[1:-1]:
+        s.add(saturate(float(v)), 90, still=False)
+    s.add(saturate(SD_END), 4200)
+    s.write_gif()
+    s.static(saturate(SD_END))
+    s.sheet(cols=1, width=1300)
+
     a = Anim("d2-s5-sqrt-dk-spread", WA, HA)
     a.add(spread(1, 0), 2000)
     a.add(spread(2, 0), 2000)
