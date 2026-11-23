@@ -87,7 +87,7 @@ Sequences are everywhere in thesis data:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s6-tokenise-1.png){fig-alt="The input is a string: The Bundestag overturned the ban; the model cannot read letters"}
+![](../../assets/figures/doc/figs/d2-s5-tokenise-1.png){.hb-nofit style="height:290px; max-height:none" fig-alt="The court overturned the ban as a reader sees it: court marked who, ban marked what"}
 
 :::
 
@@ -95,7 +95,7 @@ Sequences are everywhere in thesis data:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s6-tokenise-2.png){fig-alt="Lower-cased and split at the spaces: the, bundestag, overturned, the, ban"}
+![](../../assets/figures/doc/figs/d2-s5-tokenise-2.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Split into tokens: the, court, overturned, the, ban"}
 
 :::
 
@@ -103,7 +103,7 @@ Sequences are everywhere in thesis data:
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s6-tokenise-5.png){fig-alt="Each piece replaced by its row number in BERT's vocabulary of 30,522: 101, 1996, 21122, 6155, 15900, 17068, 1996, 7221, 102; n = 9"}
+![](../../assets/figures/doc/figs/d2-s5-tokenise-3.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Each token replaced by its row number in the vocabulary: 0, 1, 2, 0, 3, T = 5; the vocabulary panel lists 0 the, 1 court, 2 overturned, 3 ban, 4 minister, ..., V - 1"}
 
 :::
 
@@ -121,7 +121,7 @@ The input is a string of letters, which no network can read
 
 ::: {.fragment .fade-out .replaced fragment-index=2}
 
-**Tokenise**: split the text into tokens (here, mostly words)
+**Tokenise**: split the text into tokens (here, words)
 
 :::
 
@@ -137,9 +137,9 @@ The input is a string of letters, which no network can read
 
 ::::: {.explanation}
 
-- **A token** is a word or a piece of a word. Modern tokenisers keep common words whole and split rare ones into frequent pieces (*Bundestag* in the figure becomes *bun* + *##des* + *##tag*), so no word is ever unknown.
+- **A token** is a word or a piece of a word. Here every word is one token; real tokenisers keep common words whole and split rare ones into frequent pieces, so no word is ever unknown (how they are built comes with the transformer, in S7).
 - **The tokeniser is fixed before training** and ships with the model: its ids are row numbers of that model's embedding matrix $E$, so always load the tokeniser published with the checkpoint.
-- **Special tokens** such as `[CLS]` and `[SEP]` mark the start and end; how a tokeniser is built (byte-pair encoding) comes with the transformer.
+- **Repeated words get the same id**: both *the*s are 0. The vocabulary is fixed, so the same word always maps to the same row.
 - **Formally**, the tokeniser maps a string to a list of ids
   $$
   \text{text} \;\longmapsto\; (\text{id}_1, \ldots, \text{id}_T), \qquad \text{id}_t \in \{0, \ldots, V - 1\}
@@ -153,7 +153,27 @@ The input is a string of letters, which no network can read
 
 ### Ids become vectors: the embedding is a learned lookup
 
-![](../../assets/figures/doc/figs/d2-s6-embedding-lookup-table.png){.hb-nofit style="height:290px" fig-alt="Embedding lookup: the ids of the, court, overturned, the, ban (0, 1, 2, 0, 3) each pick one row of E (8 x 4); the picked rows stacked give X = E[ids], 5 x 4; both 'the' get the same row"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-alt-1.png){.hb-nofit style="height:262px; max-height:none" fig-alt="The ids 0, 1, 2, 0, 3 of the court overturned the ban beside the embedding matrix E, V x d = 8 x 3, one row per vocabulary word"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-alt-2.png){.hb-nofit style="height:262px; max-height:none" fig-alt="Both 'the' (id 0) point to the same row of E, (0.3, 0.5, -0.4): same id, same row"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-alt-3.png){.hb-nofit style="height:262px; max-height:none" fig-alt="Every id picks its row; the picked rows stacked give X = E[ids], T x d = 5 x 3; rows x_1 and x_4 are identical"}
+
+:::
 
 <div class="hb-space"></div>
 
@@ -165,22 +185,22 @@ The input is a string of letters, which no network can read
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- Stacked: a sentence of $T$ tokens becomes a matrix $X = E[\text{ids}] \in \mathbb{R}^{T \times d}$
+- **Same id, same row**: both *the*s get the same vector, wherever they sit
 
 :::
 
 ::: {.fragment .hb-li fragment-index=2}
 
-- **$E$ is a weight matrix**, learned by backprop like any $W$
+- Stacked: a sentence of $T$ tokens becomes a matrix $X = E[\text{ids}] \in \mathbb{R}^{T \times d}$, and **$E$ is a weight matrix**, learned by backprop like any $W$
 
 :::
 
-<div class="hb-gap"></div>
+<div class="hb-space"></div>
 
 ::: {.fragment fragment-index=3}
 
 ::::{.callout-note title="Notation"}
-Row $t$ of $X$ is $x_t \in \mathbb{R}^{1 \times d}$, one token; $t = 1, \ldots, T$ indexes position (time, for a series). The sequence is $X = (x_1, \ldots, x_T) \in \mathbb{R}^{T \times d}$.
+Row $t$ of $X$ is $x_t \in \mathbb{R}^{1 \times d}$, one token (here $d = 3$); $t = 1, \ldots, T$ indexes position (time, for a series). The sequence is $X = (x_1, \ldots, x_T) \in \mathbb{R}^{T \times d}$.
 ::::
 
 :::
@@ -189,8 +209,9 @@ Row $t$ of $X$ is $x_t \in \mathbb{R}^{1 \times d}$, one token; $t = 1, \ldots, 
 
 - **The lookup.** $E$ has one row per vocabulary entry ($V$ rows) and $d$ columns; token id $i$ gets row $i$. Stacking the rows of a sentence's $T$ tokens gives $X$.
 - **Learned, not hand-made.** $E$ starts random and is updated by the same training loop as every other weight, so it ends up holding whatever about each token helps the task.
-- **The lookup ignores context.** Both *the*s in the figure get the same row: the vector for a token is the same wherever it sits. Giving each position a vector that depends on its neighbours is the job of the layers that follow (here, the recurrent layer).
-- **Dimensions.** $d$ is fixed by the model (4 in the toy, 768 in BERT-base); $T$ comes from the text.
+- **The lookup ignores context.** Both *the*s get the same row: the vector for a token is the same wherever it sits. Giving each position a vector that depends on its neighbours is the job of the layers that follow (here, the recurrent layer).
+- **These rows carry on.** The same three numbers per word are the inputs $x_t$ of the recurrent layer later in the session.
+- **Dimensions.** $d$ is fixed by the model (3 in the toy, 768 in BERT-base); $T$ comes from the text.
 
 :::::
 
@@ -408,19 +429,53 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 :::
 
-::: {.fragment .hb-li fragment-index=2}
+::: {.fragment .hb-li fragment-index=4}
 
 - **Hand-made lags** (e.g. \"load 24 hours ago\"), as extra columns in a table
 
 :::
 
-::: {.fragment fragment-index=2}
+::: {style="height:265px; text-align:center"}
 
-![](../../assets/figures/d2-s5-hourly-load-on-a-time-axis.png){.hb-nofit style="height:230px" fig-alt="Hourly load on a time axis: lag features at 1 h, 24 h and 168 h inside a window chosen in advance capture a recent dependency but miss one from last winter"}
+::: {.fragment fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-bag-of-words-1.png){.hb-nofit style="height:255px; max-height:none" fig-alt="the court overturned the ban counted into a bag of words: the 2, court 1, overturned 1, ban 1: (2, 1, 1, 1)"}
 
 :::
 
-::: {.fragment fragment-index=3}
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-bag-of-words-2.png){.hb-nofit style="height:255px; max-height:none" fig-alt="the ban overturned the court gives the same counts (2, 1, 1, 1): not equal sentences, equal vectors, order lost"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-bag-of-words-3.png){.hb-nofit style="height:255px; max-height:none" fig-alt="Bigram tables for the two sentences: adjacent pairs tell them apart (court-overturned vs ban-overturned); V squared = 16 cells, with V = 20,000 words 4 x 10^8"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/d2-s5-hourly-load-on-a-time-axis.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Hourly load on a time axis: lag features at 1 h, 24 h and 168 h inside a window chosen in advance capture a recent dependency but miss one from last winter"}
+
+:::
+
+:::
+
+::: {.fragment fragment-index=5}
 
 → look through a window whose size you choose in advance. **A model built for sequences is supposed to discover for itself how far back to look.**
 
@@ -428,7 +483,7 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=6}
 
 :::::: {.hb-mds .hb-small}
 
@@ -491,42 +546,68 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ## The Solution? Read in order, reuse, remember
 
-<div class="hb-gap"></div>
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-::: {.hb-open}
+![](../../assets/figures/doc/figs/d2-s5-solution-principles-1.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Read in order: the court overturned the ban read one token at a time, positions 1 to 5; a long strip below: any length, just more steps"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-solution-principles-2.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Reuse: Day 1, one kernel at every position of an image; Day 2, one update at every step, the same cell for x_1 to x_5"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-solution-principles-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Remember: states h_0 to h_5 carried along the sequence; all read so far goes into h_5"}
+
+:::
+
+<div class="hb-space"></div>
+
+:::: {.columns}
+
+::: {.column width="33%"}
 
 **Read in order**
 
 - **One element at a time, left to right**, for as many steps as the sequence has
-  - Any $T$: a longer sentence is just more steps (fixes Problem #1)
+- Any $T$: a longer sentence is just more steps (fixes Problem #1)
 
 :::
 
-<div class="hb-gap"></div>
+::: {.column width="33%"}
 
 ::: {.fragment fragment-index=1}
 
 **Reuse**
 
 - **The same update at every step** (*weight sharing*), as one kernel is reused at every position of an image
-  - "court" is learned once, wherever it sits (fixes Problem #2)
+- "court" is learned once, wherever it sits (fixes Problem #2)
 
 :::
 
-<div class="hb-gap"></div>
+:::
+
+::: {.column width="34%"}
 
 ::: {.fragment fragment-index=2}
 
 **Remember**
 
 - **A running *state* carries what has been read so far**
-  - Far-apart words can meet, in principle: the state is the only bridge between them
+- Far-apart words can meet, in principle: the state is the only bridge between them
 
 :::
 
-<div class="hb-gap"></div>
+:::
 
-<div class="hb-gap"></div>
+::::
 
 ::::: {.explanation}
 
@@ -681,6 +762,12 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 **Between today's sessions only the *blocks* box changes** (and how position enters).
 
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-body.png){.hb-nofit style="height:200px; max-height:none" fig-alt="The Day 2 pipeline with only the transformer blocks box lit"}
+
+:::
+
 :::
 
 <div class="hb-gap"></div>
@@ -694,41 +781,38 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ## Why start with recurrence?
 
-<div class="hb-gap"></div>
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-::: {.hb-li}
-
-1. **The smallest model that meets all three requirements**: any length, order, far-apart dependencies (in principle)
+![](../../assets/figures/doc/figs/d2-s5-day1-day2-analogy-1.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Day 1: spatial data, images, CNN. Day 2: sequence data, text, RNN (S5), then attention and transformer (S6, S7), then LLM (S8, S9)"}
 
 :::
 
-<div class="hb-gap"></div>
+::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-2. **The vocabulary of language models starts here**: state, encoder, decoder, next-token training, the generation loop
-
-:::
-
-<div class="hb-gap"></div>
-
-::: {.fragment .hb-li fragment-index=2}
-
-3. **Its three limits are the specification attention was built to meet**
+![](../../assets/figures/doc/figs/d2-s5-day1-day2-analogy-2.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Under RNN, three ticks: any length, order, far-apart dependencies (in principle)"}
 
 :::
 
-<div class="hb-gap"></div>
+:::
 
-::: {.fragment .hb-li fragment-index=3}
+::: {.fragment .replace-in fragment-index=3}
 
-4. **Still the right tool** for small series and streaming data
+![](../../assets/figures/doc/figs/d2-s5-day1-day2-analogy-3.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Arrows from the RNN to attention, transformer: the three limits of the RNN, long path, fixed-size state, sequential compute"}
 
 :::
 
-<div class="hb-gap"></div>
+<div class="hb-space"></div>
 
-<div class="hb-gap"></div>
+```{=html}
+<ol>
+<li class="fragment" data-fragment-index="1"><strong>The smallest model that meets all three requirements</strong>: any length, order, far-apart dependencies (in principle)</li>
+<li class="fragment" data-fragment-index="2"><strong>The vocabulary of language models starts here</strong>: state, encoder, decoder, next-token training, the generation loop</li>
+<li class="fragment" data-fragment-index="3"><strong>Its three limits are the specification attention was built to meet</strong></li>
+<li class="fragment" data-fragment-index="4"><strong>Still the right tool</strong> for small series and streaming data</li>
+</ol>
+```
 
 ::::: {.explanation}
 
@@ -800,10 +884,35 @@ A recurrent network reads a sequence the way you read a sentence. It takes one e
 
 **Dense layers had 2 points of failure** when applied to sequences:
 
+:::
+
+:::: {.columns .hb-slide-cols}
+
+::: {.column width="50%"}
+
 1. The length is fixed 📏
-2. Every position needs its own weights 💰
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-2.png){.hb-nofit style="height:175px; max-height:none" fig-alt="Reminder: a sixth token has no weights: shape error"}
 
 :::
+
+:::
+
+::: {.column width="50%"}
+
+2. Every position needs its own weights 💰
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-3.png){.hb-nofit style="height:175px; max-height:none" fig-alt="Reminder: court at two positions meets two different weight blocks"}
+
+:::
+
+:::
+
+::::
 
 <div class="hb-space"></div>
 
@@ -834,7 +943,7 @@ A recurrent network reads a sequence the way you read a sentence. It takes one e
 
 :::
 
-<div class="hb-gap"></div>
+<div class="hb-space" style="height:2.4em"></div>
 
 ::: {style="display:flex; justify-content:space-between; align-items:flex-end; gap:1.5em"}
 
@@ -1317,7 +1426,7 @@ $\tanh$ squashes each entry into $(-1, 1)$: $h_t$, the new state
 
 ::: {.fragment .replace-in fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-long.png){.hb-nofit style="height:440px" fig-alt="5 tokens go into h_5, 1 x 4; 50 tokens (schematic) go into h_50, also 1 x 4: any length in, always 4 numbers out"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-long-tight.png){.hb-nofit style="height:440px" fig-alt="5 tokens go into h_5, 1 x 4; 50 tokens (schematic) go into h_50, also 1 x 4: any length in, always 4 numbers out"}
 
 :::
 
@@ -1410,6 +1519,8 @@ $h_0 = 0$: nothing read yet
   - $d_h$ (here 4, in practice 128 to 1,024) is fixed by the layer, whatever $t$.
 - **Its entries are not human labels.** No slot means "subject" or "negation". The weights are trained so that the state keeps whatever the loss needs: for a topic classifier, the topic; for a next-word model, what helps guess the next word.
 - **Same word, different state.** Both *the*s enter with the same vector; the states after them differ because the state before them did. This is how a recurrent layer gives a token a context, which the embedding lookup cannot.
+
+![The two *the*s: the same input vector, two different states.](../../assets/figures/doc/figs/d2-s5-same-word-different-state.png){fig-alt="x_1 = x_4 = (0.3, 0.5, -0.4) for the two 'the's; their states as bar charts: h_1 = (-0.06, -0.02, 0.47, -0.23) and h_4 = (0.13, -0.10, 0.57, -0.07), not equal"}
 - **Fixed size.** Five tokens or fifty, the summary is $d_h$ numbers. That is what makes the layer work for any length, and it is also its weak point.
 
 :::::
@@ -1431,7 +1542,7 @@ $h_0 = 0$: nothing read yet
 
 Stack $N$ sentences: $X$ is $(N, T, d)$; at step $t$ take the slice $X_t$, one row per sentence ($N \times d$)
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-batch.png){.hb-nofit style="height:250px" fig-alt="The step for a batch: X_t (n x 3) times W_xh (3 x 4) plus H_t-1 (n x 4) times W_hh (4 x 4) plus b_h (1 x 4), tanh, gives H_t (n x 4); row i is sentence i at step t"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-batch-tight.png){.hb-nofit style="height:235px" fig-alt="The step for a batch: X_t (n x 3) times W_xh (3 x 4) plus H_t-1 (n x 4) times W_hh (4 x 4) plus b_h (1 x 4), tanh, gives H_t (n x 4); row i is sentence i at step t"}
 
 ::: {.fragment fragment-index=1}
 
@@ -1511,7 +1622,11 @@ print(out.shape, h_T.shape)              # (8, 5, 32): h_t at every step; (1, 8,
 
 :::
 
-<div class="hb-gap"></div>
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align .hb-slide-cols}
+
+::: {.column width="56%"}
 
 ::: {.fragment fragment-index=2}
 
@@ -1522,6 +1637,20 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::::
 
 :::
+
+:::
+
+::: {.column width="44%"}
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-v2-2.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Reminder: the cell drawn once and unrolled over four steps, the same W_xh, W_hh, W_hy at every step"}
+
+:::
+
+:::
+
+::::
 
 ::::: {.explanation}
 
@@ -1549,7 +1678,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-1.png){.hb-nofit style="height:330px" fig-alt="Many-to-one, sequence to label: x_1 to x_3 read by a chain of cells, one output y-hat from the last state; speech to topic"}
+![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-tight-1.png){.hb-nofit style="height:265px" fig-alt="Many-to-one, sequence to label: x_1 to x_3 read by a chain of cells, one output y-hat from the last state; speech to topic"}
 
 :::
 
@@ -1557,7 +1686,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-2.png){.hb-nofit style="height:330px" fig-alt="Many-to-many, one output per step: an output from every state; tag each word"}
+![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-tight-2.png){.hb-nofit style="height:265px" fig-alt="Many-to-many, one output per step: an output from every state; tag each word"}
 
 :::
 
@@ -1565,7 +1694,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-5.png){.hb-nofit style="height:330px" fig-alt="Next-step, predict the next value: the output at step t is x_t+1; load to next hour, words to next word; the other shapes greyed"}
+![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-tight-5.png){.hb-nofit style="height:265px" fig-alt="Next-step, predict the next value: the output at step t is x_t+1; load to next hour, words to next word; the other shapes greyed"}
 
 :::
 
@@ -1727,7 +1856,37 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ### Feed each prediction back
 
-![](../../assets/figures/doc/figs/d2-s5-read-then-write-1.png){.hb-nofit style="height:300px" fig-alt="One RNN: given the and court, it predicts overturned, which is fed back as the next input; then the, then ban, then <eos>; given versus its own predictions, fed back"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-generation-loop-1.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Given the and court, h_2 predicts p_2 over the vocabulary: overturned 0.46, resigned 0.18, <eos> 0.04"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-generation-loop-2.png){.hb-nofit style="height:320px; max-height:none" fig-alt="overturned is fed back as the next input; p_3: the 0.62, <eos> 0.07"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-generation-loop-3.png){.hb-nofit style="height:320px; max-height:none" fig-alt="the is fed back; p_4: ban 0.48, court 0.14, <eos> 0.10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-generation-loop-4.png){.hb-nofit style="height:320px; max-height:none" fig-alt="ban is fed back; p_5: <eos> 0.71: stop"}
+
+:::
 
 <div class="hb-space"></div>
 
@@ -1743,7 +1902,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 :::
 
-::: {.fragment .hb-li fragment-index=2}
+::: {.fragment .hb-li fragment-index=3}
 
 - **It stops when `<eos>` wins**: the end-of-sentence token is just one more word in the vocabulary
 
@@ -1752,7 +1911,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::::: {.explanation}
 
 - **Training and generation differ in one place**: the input at each step. Training feeds the true previous word; generation feeds the word the model just picked, so it must run one step at a time.
-- **`<eos>` is an ordinary token.** It has its own row in the output layer and its own probability at every step; the model learned when to stop because every training sentence ended with it. Generation stops the first time it is picked (or at a length limit).
+- **`<eos>` is an ordinary token.** It has its own row in the output layer and its own probability at every step; the model learned when to stop because every training sentence ended with it. Here its probability climbs from 0.04 to 0.71 as the sentence completes; generation stops the first time it is picked (or at a length limit).
 - **Picking a word** from $p_t$: take the most probable one (*greedy*, arg max) or draw one at random in proportion to its probability (*sampling*).
 
 :::::
@@ -2117,7 +2276,7 @@ One sampled, less likely pick (*Gesetz*, $p = 0.14$) is fed forward, and every l
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-1.png){.hb-nofit style="height:330px" fig-alt="5 tokens, the court overturned the ban, through the encoder RNN into c = (-0.72, -0.48, 0.42, 0.49), 1 x 4; the decoder sees only c"}
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-tight-1.png){.hb-nofit style="height:285px" fig-alt="5 tokens, the court overturned the ban, through the encoder RNN into c = (-0.72, -0.48, 0.42, 0.49), 1 x 4; the decoder sees only c"}
 
 :::
 
@@ -2125,7 +2284,7 @@ One sampled, less likely pick (*Gesetz*, $p = 0.14$) is fed forward, and every l
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-2.png){.hb-nofit style="height:330px" fig-alt="Beside it, 50 tokens through the encoder into c = (-0.99, 0.18, 0.37, -0.80), also 1 x 4: the same four numbers, whatever the length"}
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-tight-2.png){.hb-nofit style="height:285px" fig-alt="Beside it, 50 tokens through the encoder into c = (-0.99, 0.18, 0.37, -0.80), also 1 x 4: the same four numbers, whatever the length"}
 
 :::
 
@@ -2133,7 +2292,7 @@ One sampled, less likely pick (*Gesetz*, $p = 0.14$) is fed forward, and every l
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-3.png){.hb-nofit style="height:330px" fig-alt="Plus a schematic plot after Bahdanau et al. 2015: translation quality against source sentence length, falling for one fixed c from about 30 words"}
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-tight-3.png){.hb-nofit style="height:285px" fig-alt="Plus a schematic plot after Bahdanau et al. 2015: translation quality against source sentence length, falling for one fixed c from about 30 words"}
 
 :::
 
@@ -2312,19 +2471,19 @@ The codes $z$ cluster similar sequences, and a sequence the model reconstructs b
 
 ::: {.content-visible when-format="revealjs"}
 
-::: {style="height:240px; overflow:hidden; text-align:center"}
+::: {style="text-align:center"}
 
-::: {.fragment .fade-out .replaced fragment-index=1}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-path-length-8.png){.hb-nofit style="height:540px; max-height:none" fig-alt="Recurrence, 7 hops: ten cells in a chain; from position 3 to position 10 the signal is scaled by 0.6 at every hop: 1, 0.6, 0.36, 0.22, 0.13, 0.08, 0.05, 0.03"}
+![](../../assets/figures/doc/figs/d2-s5-path-length-rnn-strip.png){.hb-nofit style="height:205px; max-height:none" fig-alt="Recurrence, 7 hops: from position 3 to position 10 the signal is scaled by 0.6 at every hop, 1 down to 0.03"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced fragment-index=2}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-2.png){.hb-nofit style="height:240px" fig-alt="5 tokens and 50 tokens each squeezed by the encoder RNN into a c of the same four numbers"}
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-strip.png){.hb-nofit style="height:205px; max-height:none" fig-alt="50 tokens squeezed by the encoder RNN into c, four numbers; the decoder sees only c"}
 
 :::
 
@@ -2332,7 +2491,7 @@ The codes $z$ cluster similar sequences, and a sequence the model reconstructs b
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-sequential-parallel-rnn.png){.hb-nofit style="height:240px" fig-alt="RNN, 10 ticks: ten cells computed one after another, tick 1 to tick 10"}
+![](../../assets/figures/doc/figs/d2-s5-sequential-parallel-rnn-strip.png){.hb-nofit style="height:205px; max-height:none" fig-alt="RNN, 10 ticks: ten cells computed one after another"}
 
 :::
 
@@ -2677,7 +2836,7 @@ print(x.grad.abs().squeeze()[[99, 90, 60, 0]])   # ~0.28, 0.0056, 1.6e-09, 1.9e-
 
 :::: {.columns .hb-top-align}
 
-::: {.column width="42%"}
+::: {.column width="36%"}
 
 ::: {.hb-li}
 
@@ -2702,17 +2861,17 @@ print(x.grad.abs().squeeze()[[99, 90, 60, 0]])   # ~0.28, 0.0056, 1.6e-09, 1.9e-
 
 :::
 
-::: {.column width="58%"}
+::: {.column width="64%"}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-lstm-gate-intuition-1.png){.hb-nofit style="height:330px" fig-alt="Plain RNN, rewrites the state every step: h_0 to h_4 through W_hh and tanh; the gradient back from h_4: 1, 0.6, 0.36, 0.22, 0.13"}
+![](../../assets/figures/doc/figs/d2-s5-lstm-gate-intuition-tight-1.png){.hb-nofit style="height:370px; max-height:none" fig-alt="Plain RNN, rewrites the state every step: h_0 to h_4 through W_hh and tanh; the gradient back from h_4: 1, 0.6, 0.36, 0.22, 0.13"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-lstm-gate-intuition-2.png){.hb-nofit style="height:330px" fig-alt="Below, gated (LSTM), keeps the state, adds to it: the cell state c runs along the top through a keep gate (times f) and a write (plus) at each step; the gradient back from c_4: 1, 0.97, 0.94, 0.91, 0.89"}
+![](../../assets/figures/doc/figs/d2-s5-lstm-gate-intuition-tight-2.png){.hb-nofit style="height:370px; max-height:none" fig-alt="Below, gated (LSTM), keeps the state, adds to it: the cell state c runs along the top through a keep gate (times f) and a write (plus) at each step; the gradient back from c_4: 1, 0.97, 0.94, 0.91, 0.89"}
 
 :::
 
@@ -2784,33 +2943,81 @@ for cell in (nn.RNN, nn.GRU, nn.LSTM):             # same call, same shapes in a
 
 ## Where recurrence is still the right tool
 
-<div class="hb-gap"></div>
-
 ::: {.hb-li}
 
 - **Small time-series forecasting**: a few thousand observations of one or a few series, where a one-layer GRU is still a sensible (cheap & well-understood) baseline
 
 :::
 
-<div class="hb-gap"></div>
+::: {style="height:310px; text-align:center"}
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-alt-1.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Hourly load, hours 901 to 949; the state h_t after hour 948 (4 numbers, whatever t) gives through W_hy the forecast 56.6 GW; test error 1.4 GW, last hour as forecast 1.9"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-alt-2.png){.hb-nofit style="height:300px; max-height:none" fig-alt="One hour later: state after hour 949, forecast 56.3 GW; last forecast 56.6, actual 56.2"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-alt-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Another hour: state after hour 950, forecast 53.9 GW; last forecast 56.3, actual 54.6"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-1.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Readings arrive one at a time: 43.6 at t = 1 goes through W_xh into the state h_1, 4 numbers; keeping every reading would need 1 number so far"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-2.png){.hb-nofit style="height:240px; max-height:none" fig-alt="t = 2: the first reading is dropped, the state h_2 is still 4 numbers; keeping every reading needs 2"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-4.png){.hb-nofit style="height:240px; max-height:none" fig-alt="t = 1000: still one state of 4 numbers, overwritten each step; keeping every reading needs 1000 numbers and growing"}
+
+:::
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=3}
 
 - **Streaming and on-device**: data arrives one step at a time, and each step costs the same small update, whatever came before
 
 :::
 
-<div class="hb-gap"></div>
-
-::: {.fragment .hb-li fragment-index=2}
+::: {.fragment .hb-li fragment-index=6}
 
 - **Recurrence returns** in state-space models (Mamba): a state carried forward, trained in parallel
 
 :::
-
-<div class="hb-gap"></div>
-
-<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
@@ -2883,6 +3090,12 @@ for cell in (nn.RNN, nn.GRU, nn.LSTM):             # same call, same shapes in a
 ::: {.hb-centre}
 
 **Next, S6 · Transformers I: Attention**: every position looks at every other, directly, all at once.
+
+:::
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-attention.png){.hb-nofit style="height:220px; max-height:none" fig-alt="The Day 2 pipeline with the attention box inside the transformer blocks lit, the rest greyed"}
 
 :::
 
