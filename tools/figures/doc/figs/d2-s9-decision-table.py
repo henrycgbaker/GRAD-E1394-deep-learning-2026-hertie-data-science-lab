@@ -6,6 +6,11 @@ next to a weight grid; frozen weights grey, trained weights BLUE, retrieved pass
 what it needs (labels, compute) and what it fixes (the author's three gaps: the task format, the knowledge,
 consistency at scale). The requirements are the session text's (outline A3); no cost figures.
 
+Retrieval sits BESIDE the accuracy ladder (it adds knowledge; it is not a step up), so its row is set apart:
+the four ladder rows (prompt, embed + classical, small encoder, fine-tune an LLM) stand together and the
+retrieval row sits below a gap, in its own ochre panel. Frame numbering keeps the option order of the session
+text (frame 4 introduces retrieval in its panel; frame 5 fills the fourth ladder row).
+
 The last frame revisits the table for the running example (manifesto sentences into seven domains): the model
 lacks the task, not facts, so the path is prompt, measured on dev, falls short, fine-tune (an encoder or LoRA);
 the retrieval row is struck.
@@ -30,15 +35,22 @@ COMPUTE = ["none to train", "a CPU", "one GPU", "an index", "one or more\nGPUs"]
 FIXES = ["the task format", "consistency\nat scale", "the task,\nat scale", "the knowledge", "the task,\nat scale"]
 
 CW, CH = 3060, 1640
-YH, Y0, RH = 205, 250, 230             # header, first row top, row height
+YH, Y0, RH = 205, 250, 215             # header, first row top, row height
+GAP = 95                               # the space that sets the retrieval row apart from the ladder
+SLOT = {0: 0, 1: 1, 2: 2, 4: 3, 3: 4}  # option -> row slot: the ladder rows 0-3, retrieval below the gap
+RAG_TOP = Y0 + 4 * RH + GAP            # top of the retrieval row
 XO, XG, XC, XL, XP, XF, XR = 130, 590, 1080, 1520, 1880, 2200, 2560
 XEND = XR - 20                         # right end of the table rules
 STEPS = ["prompt", "embed + classical", "small encoder", "retrieve", "fine-tune an LLM", "revisited"]
 S = 18                                 # weight-cell size
 
 
+def ytop(k):
+    return Y0 + SLOT[k] * RH + (GAP if k == 3 else 0)
+
+
 def ymid(k):
-    return Y0 + k * RH + RH / 2
+    return ytop(k) + RH / 2
 
 
 def text_lines(c, x0, y0, n, w, col, dy=22, lw=5):
@@ -99,8 +111,8 @@ def glyph(c, k, on=True):
 def row(c, k, cur, rev):
     y = ymid(k)
     if k == cur:
-        c.ax.add_patch(Rectangle((XO - 30, Y0 + k * RH + 6), XEND - XO + 30, RH - 12, fc="#f3f3f3", ec="none",
-                                 zorder=0))
+        c.ax.add_patch(Rectangle((XO - 30, ytop(k) + 6), XEND - XO + 30, RH - 12,
+                                 fc="#f3f3f3" if k != 3 else tint(OCHRE, 0.16), ec="none", zorder=0))
     txt(c, XO, y + 2, OPTS[k], fs=27, ha="left", va="bottom", fam=BF, linespacing=1.15)
     txt(c, XO, y + 16, SUB[k], fs=21, ha="left", va="top", color=MUTED)
     glyph(c, k)
@@ -139,9 +151,15 @@ def draw(f):
     c.ax.plot([XO - 30, XEND], [Y0 - 2, Y0 - 2], color="#cfcfcf", lw=2, zorder=1)
     n = min(f, 5)
     cur = f - 1 if f <= 5 else None
+    # retrieval's own panel, below the ladder rows: beside the ladder, not a step on it
+    rbox(c, XO - 50, RAG_TOP - 8, XEND - XO + 70, RH + 16, ec=tint(OCHRE, 0.75 if n >= 4 else 0.3),
+         fc=tint(OCHRE, 0.06) if n >= 4 else "white", lw=2.6, r=18, z=0, ls="-" if n >= 4 else (0, (5, 4)))
+    txt(c, XO - 30, RAG_TOP - 8 - GAP / 2, "beside the ladder: retrieval adds knowledge, it is not a step up",
+        fs=24, ha="left", color="#8a6a1f" if n >= 4 else "#d0d0d0")
     for k in range(n):
         row(c, k, cur, f == 6)
-        c.ax.plot([XO - 30, XEND], [Y0 + (k + 1) * RH] * 2, color="#ececec", lw=1.6, zorder=1)
+        if k != 3:
+            c.ax.plot([XO - 30, XEND], [ytop(k) + RH] * 2, color="#ececec", lw=1.6, zorder=1)
     if f == 6:
         revisit(c)
     progress(c, f - 1, STEPS, CW, CH, w=460, fs=21, y=CH - 110)

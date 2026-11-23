@@ -11,12 +11,14 @@ changes. The label probabilities are hand-specified, illustrative (each row sums
 toy-model figures of this session.
 
 Frames: 1-5 the segments; 6 the free space and the budget; 7 zero-shot; 8 few-shot, no weights changed.
-Outputs: d2-s7-llm-context-window-1.png ... -8.png, .gif, static .png/.svg (= last frame)."""
+Outputs: d2-s7-llm-context-window-1.png ... -8.png, .gif, static .png/.svg (= last frame); and
+d2-s7-llm-context-window-budget.png, frame 6 cropped to the budget strip (title, bar and segment boxes) for
+the retrieval slide (replaces a CSS crop)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
-from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, TEAL, SAGE, TERRA, BLUE, GHOST, TT, txt, rbox, model_box,
+from d2_s7_llm_common import (OUT, Canvas, INK, MUTED, OCHRE, TEAL, SAGE, TERRA, BLUE, GHOST, TT, txt, rbox, model_box,
                               arr, hbars, progress, render, tint, width)
 
 NAME = "d2-s7-llm-context-window"
@@ -134,4 +136,8 @@ def draw(f):
 
 if __name__ == "__main__":
     render(NAME, draw, list(range(1, 9)), 2200, hold=5000)
+    c = draw(6)                                         # the budget strip alone: frame 6, cropped
+    c.ax.set_ylim(585, 0)
+    c.fig.set_size_inches(CW / 150, 585 / 150)
+    c.fig.savefig(f"{OUT}/{NAME}-budget.png", dpi=250, facecolor="white")
     print("free", FREE)

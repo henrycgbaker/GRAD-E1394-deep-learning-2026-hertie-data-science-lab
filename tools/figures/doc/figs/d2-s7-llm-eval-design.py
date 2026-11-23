@@ -11,6 +11,9 @@ Frames: 1 held-out set, coder A  2 the model's labels  3 confusion matrix and me
 5 the comparison: model-human kappa against the human-human ceiling.
 Focus stills of frame 3 (same canvas, not in the GIF): 6 precision (the model's env. column, 6 of 8)
 7 recall (coder A's env. row, 6 of 10)  8 accuracy against F1 (env.) and macro-F1.
+Tight stills for slides: frames 1-3 and 6-8 draw only in the top-left of the shared canvas, so they are also
+written cropped to one common, tighter canvas (TIGHT: the union of their content, progress bar dropped) as
+d2-s7-llm-eval-design-tight-1.png ... -3.png and -tight-6.png ... -8.png; the original frames are unchanged.
 Outputs: d2-s7-llm-eval-design-1.png ... -8.png, .gif (1-5), and the static .png/.svg (= frame 5)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -41,6 +44,7 @@ CMB = confusion_matrix(A, Bc, labels=[ENV, OTH])
 assert abs(MET["f1"] - 0.667) < 1e-3 and abs(MET["k"] - 0.634) < 1e-3
 
 CW, CH = 2800, 1500
+TIGHT = (25, 2565, 15, 1030)                    # x0, x1, y0, y1 of the cropped stills
 S, YG = 42, 330                                 # grid cell, grid top
 XG = [110, 620, 1130]
 ENVC, OTHC = SAGE, "#e6e6e6"
@@ -183,4 +187,11 @@ if __name__ == "__main__":
     render(NAME, draw, list(range(5)), [2600] * 5)
     for i, fo in enumerate(("p", "r", "f"), start=6):   # focus stills of frame 3 for C2-C3 (not in the GIF)
         draw(2, focus=fo).fig.savefig(f"{OUT}/{NAME}-{i}.png", dpi=250, facecolor="white")
+    X0, X1, Y0, Y1 = TIGHT                              # one common crop for frames 1-3 and 6-8
+    for i, (k, fo) in {1: (0, None), 2: (1, None), 3: (2, None), 6: (2, "p"), 7: (2, "r"), 8: (2, "f")}.items():
+        c = draw(k, focus=fo)
+        c.ax.set_xlim(X0, X1)
+        c.ax.set_ylim(Y1, Y0)
+        c.fig.set_size_inches((X1 - X0) / 150, (Y1 - Y0) / 150)
+        c.fig.savefig(f"{OUT}/{NAME}-tight-{i}.png", dpi=250, facecolor="white")
     print({n: round(v, 3) for n, v in MET.items()}, "| kappa A-B", round(K_H, 3), CMB.tolist())

@@ -1,7 +1,9 @@
 """S7 LLMs: LoRA in Day 1 matmul style, row form as in the session text:
     h = x W0 + x A B,   W0 frozen (d x d), A (d x r, down), B (r x d, up, starts at 0).
 Drawn with d = 8, r = 2 so every cell is visible; the counts are for one d = 768 matrix at r = 8:
-d^2 = 589,824 trained numbers for full fine-tuning against 2 d r = 12,288 for LoRA (2.1 %).
+d^2 = 589,824 trained numbers for full fine-tuning against 2 d r = 12,288 for LoRA (2.1 %). The two sizes are
+kept visibly apart: a "drawn small: d = 8, r = 2" line under the title on every frame, and the counts in their
+own framed panel headed "counted at real size: d = 768, r = 8".
 
 Cell shades are real seeded numbers: W0 ~ N(0, 1) in grey; the full fine-tuning update dW ~ N(0, 0.3)
 and the LoRA factors A, B in blue. The adapted matrix W is drawn as W0's grey with a blue wash whose
@@ -86,10 +88,11 @@ def label(c, x, w, top, shape, sub=None, col=INK, scol=MUTED):
 
 
 def counts(c, k):
-    """Right panel: trained numbers for one 768 x 768 matrix."""
+    """Right panel, framed apart from the drawing: trained numbers for one 768 x 768 matrix at r = 8."""
     x0, y0, L = XP0, YT - 75, 600
-    txt(c, x0, y0, "trained numbers for one", fs=24, ha="left", color=MUTED)
-    txt(c, x0, y0 + 50, r"$768 \times 768$" + " matrix", fs=24, ha="left", color=MUTED)
+    rbox(c, x0 - 40, y0 - 70, L + 75, 690, ec="#b0b0b0", fc="#fafafa", lw=2.4, r=16, z=1)
+    txt(c, x0, y0 - 25, "counted at real size", fs=25, ha="left", color=INK)
+    txt(c, x0, y0 + 25, r"one $768 \times 768$ matrix, $r = 8$", fs=24, ha="left", color=MUTED)
     yb = y0 + 120
     on_full = k in (0,)
     c.ax.add_patch(Rectangle((x0, yb), L, 46, fc=BLUE if on_full else "#d4d4d4", ec="none", zorder=3))
@@ -129,8 +132,8 @@ def forward(c, k):
         0: "every one of the " + r"$d^2$" + " weights gets a gradient and two Adam states",
         1: "the pretrained weights stay exactly as they are",
         2: "training starts exactly at the pretrained model",
-        3: r"$x\,A$" + " is " + r"$1 \times r$" + ": squeezed to 2 numbers, then expanded back to "
-           + r"$d$" + " by " + r"$B$",
+        3: r"$x\,A$" + " is " + r"$1 \times r$" + ": squeezed to " + r"$r$" + " numbers (2 drawn, 8 counted), "
+           "then expanded back to " + r"$d$" + " by " + r"$B$",
         4: "one matrix again: no extra cost when the model runs; or keep " + r"$A, B$"
            + " as a small swappable adapter",
     }[k]
@@ -141,6 +144,7 @@ def draw(k):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
     txt(c, 60, 80, "LoRA: freeze the weights, train a low-rank correction", fs=34, ha="left")
+    txt(c, 60, 150, r"drawn small so every cell shows: $d = 8$, $r = 2$", fs=25, ha="left", color=MUTED)
 
     # W0
     w0c = [[grey(W0[i, j]) for j in range(D)] for i in range(D)]
@@ -189,7 +193,8 @@ def draw(k):
         txt(c, X_B + wb / 2, YT + hb + 95, sub, fs=23, color=lc)
         txt(c, X_UP + wa / 2, YT + D * S + 105, {2: "random", 3: "trained", 4: ""}[k], fs=23, color=lc)
         if k >= 3:
-            txt(c, X_B + wb / 2, YT + hb + 175, r"$A\,B$" + " is " + r"$d \times d$" + ",\nbut only rank " + r"$r = 2$",
+            txt(c, X_B + wb / 2, YT + hb + 175, r"$A\,B$" + " is " + r"$d \times d$" + ",\nbut only rank " + r"$r$"
+                + "\n" + r"(drawn: $r = 2$)",
                 fs=24, color=MUTED if k == 4 else INK, va="top", linespacing=1.5)
     txt(c, X_RES - 70, YT + D * S / 2, r"$=$", fs=44, color="#555555")
 
@@ -207,7 +212,8 @@ def draw(k):
 
     counts(c, k)
     forward(c, k)
-    progress(c, k, ["full fine-tuning", "freeze W0", "add A, B (B = 0)", "train A, B", "merge"], CW, CH, w=440)
+    progress(c, k, ["full fine-tuning", "freeze W0", "add A, B (B = 0)", "train A, B", "merge"], CW, CH, w=440,
+             fs=19)
     return c
 
 
