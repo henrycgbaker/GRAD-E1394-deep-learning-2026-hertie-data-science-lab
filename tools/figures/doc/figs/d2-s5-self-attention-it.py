@@ -15,15 +15,17 @@ Same grammar as the rest of the attention family: one column per token (keys alo
 keys OCHRE, values TEAL, weights PLUM, outputs grey.  Token vectors and W's are hand-picked
 (d2_s5_attn_common.X9, WQ, WK, WV); everything shown is computed from them, and the intuition bars of frames 2-3
 are the same weights as frame 7.
-Writes d2-s5-self-attention-it-1..10.png, d2-s5-self-attention-it.gif, d2-s5-self-attention-it.png."""
+Writes d2-s5-self-attention-it-1..10.png, d2-s5-self-attention-it.gif, d2-s5-self-attention-it.png.
+Also d2-s5-self-attention-it-5a.png (frame 5 without the W-product strip, same canvas: q, k, v rows only) and
+d2-s5-self-attention-it-heatmap.png (the 9 x 9 weights A alone, large, both axes labelled, row "it" outlined)."""
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from d2_s5_attn_common import (Anim, QC, KC, VC, AC, INK, MUTED, DARK, OUTG, GREY, W, it, num, tup, ghost, cell,
-                               frame_box, matrix, progress, softmax, wfill, wtext, tint, blend_white, DIMTXT,
+from d2_s5_attn_common import (Anim, Canvas, OUT, QC, KC, VC, AC, INK, MUTED, DARK, OUTG, GREY, W, it, num, tup,
+                               ghost, cell, frame_box, matrix, progress, softmax, wfill, wtext, tint, blend_white, DIMTXT,
                                SENT, X9, WQ, WK, WV)
 
 Q, K, V = X9 @ WQ, X9 @ WK, X9 @ WV
@@ -161,7 +163,7 @@ def draw_idea(c, stage, static=False):
         progress(c, STEPS, 0, Y_PROG, w=360, fs=21)
 
 
-def draw(c, step, show, j=None, static=False, full=False):
+def draw(c, step, show, j=None, static=False, full=False, strip=True):
     """show: 0 tokens, 1 projections, 2 scores (up to j), 3 weights, 4 alpha v, 5 z, 6 all tokens."""
     allt = show == 6
     words(c, show >= 2)
@@ -187,7 +189,7 @@ def draw(c, step, show, j=None, static=False, full=False):
             for x in CX:
                 for k in range(2):
                     ghost(c, x - VW / 2, y + k * VH, VW, VH)
-    if show == 1:                         # the projections of "it", worked out
+    if show == 1 and strip:               # the projections of "it", worked out
         projections(c, 730)
         frame_box(c, CX[I] - VW / 2, Y_X, VW, 4 * VH, INK, lw=4)
     if 2 <= show <= 5:
@@ -272,6 +274,27 @@ def draw(c, step, show, j=None, static=False, full=False):
         progress(c, STEPS, step, Y_PROG, w=360, fs=21)
 
 
+def heatmap():
+    """A alone, large: rows = queries, columns = keys, both labelled; row "it" outlined (for "Reading the weights")."""
+    S_, x0, y0 = 120, 400, 300
+    c = Canvas(1700, 1560)
+    for i in range(9):
+        c.text(x0 - 18, y0 + (i + 0.5) * S_, it(SENT[i]), fs=30, ha="right", color=QC if i == I else INK)
+        c.ax.text(x0 + (i + 0.5) * S_ - 12, y0 - 16, it(SENT[i]), fontsize=30, rotation=50, ha="left",
+                  va="bottom", rotation_mode="anchor", color=KC, zorder=6)
+        for k in range(9):
+            cell(c, x0 + k * S_, y0 + i * S_, S_, S_, wfill(A[i, k], 0.6), ec="white", lw=3)
+            c.text(x0 + (k + 0.5) * S_, y0 + (i + 0.5) * S_, num(A[i, k], 2), fs=25, color=wtext(A[i, k], 0.6),
+                   z=7)
+    frame_box(c, x0, y0 + I * S_, 9 * S_, S_, INK, lw=5)
+    c.text(x0 - 18, y0 - 60, W("query"), fs=27, color=QC, ha="right")
+    c.text(x0 + 4.5 * S_, y0 + 9 * S_ + 60, W("each row: how much one word draws on every word"), fs=28,
+           color=MUTED)
+    c.text(x0 + 4.5 * S_, y0 + 9 * S_ + 112, W("every row sums to 1"), fs=28, color=MUTED)
+    c.text(x0 + 9 * S_ + 20, y0 - 60, W("key"), fs=27, color=KC, ha="left")
+    return c
+
+
 if __name__ == "__main__":
     an = Anim("d2-s5-self-attention-it", WD, HT)
     an.add(lambda c: draw_idea(c, 0), 2600)
@@ -289,6 +312,10 @@ if __name__ == "__main__":
     an.add(lambda c: draw(c, 5, 6), 4400)
     an.write_gif()
     an.static(lambda c: draw(c, None, 6, static=True))
+    c5a = an.canvas()                     # frame 5 without the W-product strip (for the "1 · Score" slide)
+    draw(c5a, 1, 1, strip=False)
+    c5a.fig.savefig(os.path.join(OUT, "d2-s5-self-attention-it-5a.png"), dpi=250, facecolor="white")
+    heatmap().save("d2-s5-self-attention-it-heatmap", OUT)
     an.sheet(cols=2, width=1050)
     print("stills", len(an.stills), "q_it", Q[I], "scores", s_it.round(2), "weights", a_it.round(2), "z_it",
           z_it.round(2))
