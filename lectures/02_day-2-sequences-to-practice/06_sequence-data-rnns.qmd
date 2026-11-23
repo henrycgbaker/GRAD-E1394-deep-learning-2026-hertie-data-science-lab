@@ -35,7 +35,7 @@ By the end of this session you understand:
   - Outputs by shape; next-token prediction; generating a new sequence
   - Read, then write: the encoder-decoder; teacher forcing; the bottleneck; the body without a head
 - **E · The Limits of Recurrence**
-  - Three limits; backprop through time; vanishing and exploding gradients
+  - Three limits; backprop through time; the Jacobian; vanishing and exploding gradients
   - Gating; where recurrence is still the right tool; where next
 
 # A · The Problem: Sequences Break Our Engine
@@ -497,15 +497,11 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ::::: {.explanation}
 
-Standard ways of forcing a sequence into a fixed-size vector:
-
-- **padding** short sequences with zeros and **truncating** long ones to a fixed $T$;
-- **$n$-grams**, which count pairs or triples of adjacent words and so restore some local order;
-- **hand-made lags** (e.g. "load 24 hours ago"), as extra columns in a table.
-
-→ look through a window whose size you choose in advance.
-
-- works well as long as the dependency that matters fits inside the window → fail as soon as it does not.
+- **Standard ways of forcing a sequence into a fixed-size vector:**
+  - **padding** short sequences with zeros and **truncating** long ones to a fixed $T$;
+  - **$n$-grams**, which count pairs or triples of adjacent words and so restore some local order;
+  - **hand-made lags** (e.g. "load 24 hours ago"), as extra columns in a table.
+- **All of them look through a window whose size you choose in advance.** They work well as long as the dependency that matters fits inside the window, and fail as soon as it does not.
 - A model built for sequences is supposed to discover for itself how far back to look.
 
 :::::
@@ -860,8 +856,8 @@ At every step: the hidden state $h$ passed from left to right; one input $x_t$ i
 
 ::::: {.explanation}
 
-A recurrent network reads a sequence the way you read a sentence. It takes one element at a time and keeps a running summary of what it has read so far. That summary is the **hidden state**: a vector of fixed size, say 128 numbers, that is updated at every step.
-
+- **A recurrent network reads a sequence the way you read a sentence**: one element at a time, keeping a running summary of what it has read so far.
+- **That summary is the hidden state**: a vector of fixed size (say 128 numbers), updated at every step.
 - **Reading the equation**, $h_t = f_\theta(h_{t-1}, x_t)$ for $t = 1, \ldots, T$:
   - $x_t$ is the element arriving at step $t$, for example the vector for one word;
   - $h_{t-1}$ is the summary of everything before it, $x_1$ to $x_{t-1}$, and the sequence starts from an initial state $h_0$, usually all zeros;
@@ -2712,6 +2708,117 @@ An MLP: 3 layers, 3 different matrices. An RNN over 5 tokens: 5 layers, **one** 
 
 ## Vanishing and exploding gradients
 
+### The Jacobian: how each output moves with each input
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-jacobian-1.png){.hb-nofit style="height:430px" fig-alt="A 2-unit RNN over the court overturned the ban, states h_1 to h_5 as pairs of numbers. Step h_4 to h_5 lit: nudge h_4,1 by +0.01 and h_5 moves by +0.0031 and -0.0023; the first row of a table fills: 0.31, -0.23"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-jacobian-2.png){.hb-nofit style="height:430px" fig-alt="Nudge h_4,2 by +0.01: h_5 moves by +0.0019 and +0.0046; the second row fills: 0.19, 0.46. The whole table is dh_5/dh_4 = J_5, size 0.51"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-jacobian-3.png){.hb-nofit style="height:430px" fig-alt="One step further back: times J_4 gives dh_5/dh_3 = J_4 J_5 = (0.10, -0.24; 0.19, 0.18), size 0.30"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-jacobian-4.png){.hb-nofit style="height:430px" fig-alt="Times J_3: dh_5/dh_2 = J_3 J_4 J_5 = (0.00, -0.16; 0.13, 0.02), size 0.16"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-jacobian-5.png){.hb-nofit style="height:430px" fig-alt="Times J_2: dh_5/dh_1 = J_2 J_3 J_4 J_5 = (-0.02, -0.04; 0.04, -0.02), size 0.05. Four tables in a row under h_1 to h_4, fading as they go back"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**Nudge one input of a step, watch every output move**: one row of a table
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+Nudge the other input: the second row. The full table is the step's **Jacobian**, $d_h \times d_h$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+**Walking back multiplies Jacobians**: two steps back, two of them
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+Three steps back, three of them: $J_3 J_4 J_5$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+**$k$ steps back, $k$ Jacobians**: here each one shrinks the table, from size 0.51 to 0.05
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **A derivative for a step from a vector to a vector is a table.** One entry per (input, output) pair: how far that output moves per unit move of that input.
+- **For one recurrent step $h_{t-1} \to h_t$, that table is the step's Jacobian.** $d_h$ numbers in, $d_h$ out, so it is $d_h \times d_h$; for a state of one number it is the ordinary slope.
+- **Read it off by nudging.** The figure runs a 2-unit RNN over *the court overturned the ban*. Nudge $h_{4,1}$ by 0.01 and $h_5$ moves by $(+0.0031, -0.0023)$; divided by the nudge, that is the first row, $(0.31, -0.23)$.
+- **Formally**, for $h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$ with row vectors:
+  $$
+  J_t = \frac{\partial h_t}{\partial h_{t-1}} = W_{hh}\, \mathrm{diag}(1 - h_t^2)
+  $$
+  - entry $(i, j)$: how far $h_{t,j}$ moves per unit move of $h_{t-1,i}$;
+  - $W_{hh}$: how strongly each old entry feeds each new one;
+  - $1 - h_t^2$: the slope of $\tanh$ at each new entry, at most 1 and small near $\pm 1$.
+- **Walking back $k$ steps multiplies $k$ Jacobians**, in time order: $\partial h_t / \partial h_{t-k} = J_{t-k+1} \cdots J_t$, again a $d_h \times d_h$ table.
+- **Size** is the most a table can stretch a nudge (its largest singular value). Here it falls 0.51, 0.30, 0.16, 0.05; the last drop is steep because $h_2 = (0.75, -0.68)$ sits where $\tanh$ is flat.
+
+![The whole build: one step's table, read off by nudging, then multiplied back to $h_1$.](../../assets/figures/doc/figs/d2-s5-jacobian.gif){fig-alt="Animation: nudging each entry of h_4 fills the 2 x 2 table J_5; then J_4 J_5, J_3 J_4 J_5 and J_2 to J_5 appear under h_3, h_2 and h_1, sizes 0.51, 0.30, 0.16, 0.05"}
+
+:::::
+
+## Vanishing and exploding gradients
+
 ### The same factor, $T - k$ times
 
 :::: {.columns .hb-top-align}
@@ -2730,17 +2837,11 @@ $$
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- **Jacobian**: for one number, the slope $\partial h_j / \partial h_{j-1}$; for a state, the matrix of slopes
-
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
 - **If every factor were the same number**, the product is factor$^{T-k}$: exponential decay or growth
 
 :::
 
-::: {.fragment .hb-li fragment-index=4}
+::: {.fragment .hb-li fragment-index=3}
 
 - **In our simulation of a $\tanh$ RNN** (unit-size inputs), scale $W_{hh}$ by 1.1 or 1.5 and the gradient still vanishes; growth starts near 2. **Vanishing is the usual case; exploding needs large weights.**
 
@@ -2748,7 +2849,7 @@ $$
 
 <div class="hb-space"></div>
 
-::: {.fragment fragment-index=5}
+::: {.fragment fragment-index=4}
 
 **That fails the long-range-dependency requirement for a sequence model!**
 
@@ -2760,9 +2861,9 @@ $$
 
 <div class="hb-space"></div>
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
 ![](../../assets/figures/doc/figs/d2-s5-gradient-scale-factors-1.png){.hb-nofit style="height:330px" fig-alt="factor to the power T - k on a log scale against steps back, 0 to 100: x1.1 climbs to about 10^4, x0.9 falls to about 10^-5; a grey usable band around 1"}
 
@@ -2770,9 +2871,9 @@ $$
 
 :::
 
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .replace-in fragment-index=2}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
 ![](../../assets/figures/doc/figs/d2-s5-gradient-scale-factors-2.png){.hb-nofit style="height:330px" fig-alt="The same plot with more factors: x2 and x1.25 climb fast, x1 flat, x0.8 and x0.5 fall fast; only near 1 stays in the usable band"}
 
@@ -2780,7 +2881,7 @@ $$
 
 :::
 
-::: {.fragment .replace-in fragment-index=4}
+::: {.fragment .replace-in fragment-index=3}
 
 ![](../../assets/figures/doc/figs/d2-s5-gradient-scale-factors-sim.png){.hb-nofit style="height:330px" fig-alt="Measured in random tanh RNNs (d_h = 32, 50 seeds): size of dh_T/dh_k against steps back for W_hh scales 0.5, 0.9, 1, 1.1, 1.5, 2, 4; everything up to 1.5 falls, 2 stays about level, 4 climbs"}
 
@@ -2794,7 +2895,7 @@ $$
 
 - **The product of Jacobians** measures how much the final state $h_T$ depends on an earlier state $h_k$.
   - By the chain rule, that sensitivity is the product of the step-by-step sensitivities between the two.
-  - Each factor $\partial h_j / \partial h_{j-1}$ is a **Jacobian**, the matrix of how each entry of $h_j$ changes when each entry of $h_{j-1}$ is nudged, and it describes one step of the update $f_\theta$. For a state of one number it is just the slope of the update.
+  - Each factor $\partial h_j / \partial h_{j-1}$ is the Jacobian of one step of the update $f_\theta$.
   - There are $T - k$ factors, one for each step separating the two positions.
 - **Multiplying many similar factors is exponential growth or decay.**
   - If the factors are slightly smaller than 1 in size, the product shrinks towards zero (it **vanishes**): at 0.9, the signal from 40 steps back is about $0.015$ of its original size, and from 60 steps back about $0.002$.
