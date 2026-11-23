@@ -15,7 +15,7 @@
 
 ### Course contents
 
-A condensed, two-day introduction to Deep Learning for Master of Data Science students about to start their theses. Day 1 builds the foundations (what makes Deep Learning different, the training loop and backpropagation, making training work, convolutions and vision). Day 2 goes from sequences to attention and transformers, to pretrained models and LLMs in practice, and closes with a practical block on using Deep Learning in a thesis.
+A condensed, two-day introduction to Deep Learning for Master of Data Science students about to start their theses. Day 1 builds the foundations (what makes Deep Learning different, the training loop and backpropagation, making training work, convolutions and vision). Day 2 turns to text and sequences (recurrent networks, attention, the transformer), then to large language models: how one is made, how it writes and where it fails, and how to use one as a method in a thesis.
 
 ### Main learning objectives
 
@@ -24,8 +24,9 @@ By the end of the workshop students can:
 - situate any deep-learning method or paper on a map of the field, and say what they would need to learn to use it;
 - explain the training loop — model, loss, optimiser, backpropagation, generalisation — and diagnose a training run from its curves;
 - explain the inductive biases behind convolutional, recurrent and attention-based models, and choose between them for a given data type;
-- use pretrained models (fine-tuning, parameter-efficient methods, retrieval) and evaluate them honestly;
-- decide when *not* to use Deep Learning, and plan compute, uncertainty, interpretability and responsible use for a thesis project.
+- explain how a large language model is made, how it generates text and where it fails;
+- use pretrained models and LLMs (prompting, fine-tuning, parameter-efficient methods, retrieval) and evaluate them honestly;
+- decide when *not* to use Deep Learning.
 
 ### Target group and prerequisites
 
@@ -33,7 +34,7 @@ Final-year MDS students who have completed the Machine Learning course (hertie-m
 
 ## 3. Structure
 
-Two sessions under `lectures/` (one deck per day, nine blocks as sections), with further-work notebooks under `labs/` and reference material under `readings/`, one folder per day. Optional interim work between the two days lives in `interim/`.
+Two decks under `lectures/` (one per day, with its sessions as sections: S0-S4 on Day 1, S5-S9 on Day 2), with further-work notebooks under `labs/` and reference material under `readings/`, one folder per day. Optional interim work between the two days lives in `interim/`.
 
 ## 4. Sessions and readings
 

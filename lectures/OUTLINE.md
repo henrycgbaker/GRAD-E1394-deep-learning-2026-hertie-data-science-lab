@@ -133,126 +133,207 @@
 - Try it [workshop]
 - Where this sits
 
-## 06 · Sequences to Attention
-- Where we are on the map
+## S5 · Sequence Data: RNNs
+- Location on the map
 - Learning objectives
-    - objective: say what makes sequence data different and why a fixed-size model cannot take it as-is
-    - objective: explain the recurrent idea in one sentence and name the two reasons it struggled
-    - objective: write down attention as a **weighted average of values, weights from query–key similarity** — and recognise it as kernel regression
-    - objective: say what self-attention assumes about the data (its inductive bias) and what it costs
-- Sequence data is thesis data
+    - objective: **What makes data sequential:** any length, order matters, far-apart dependencies; why an MLP on a raw sequence is a bad idea
+    - objective: **The recurrent layer:** one dense layer applied at every step to the new token *and* the previous state; its weights $W_{xh}, W_{hh}, b_h$ and their shapes
+    - objective: **One body, many heads:** one output per sequence, per position, or a new sequence (next-token training, the generation loop, encoder-decoder)
+    - objective: **The limits of recurrence:** long path, fixed-size state, sequential compute; what gating patches and what attention removes
+- Contents
+### A · The Problem: Sequences Break Our Engine
+- Sequence data
+- How a computer sees text
 - What makes a sequence different
-- The recurrent idea, in one slide
-- Unrolled, a 100-token sentence is a 100-layer network
-- The fixes, and why they were not enough
-- We're skipping this: recurrent internals
-- Encoder–decoder: one vector has to carry the sentence
-- The first attention: let the decoder look back
-- Attention weights are a picture of what the model used
-- We're skipping this: seq2seq training
-- Attention, generalised: query, key, value
-- You already know this: it is kernel regression
-- Scaled dot-product attention: the matrix form
-- Self-attention: the sequence attends to itself
-- What self-attention assumes, buys and costs
-- The same story, told three times
-- The hand-off: a transformer is self-attention plus an MLP, stacked
-- Live demo — `06_sequences-to-attention.ipynb` [notebook]
-- Try it [workshop]
-- Where this sits
+- Problem #1 · An MLP fixes the length 📏
+- Problem #2 · Every position needs its own weights 💰
+- The limits of fixed-length tricks (... and a caveat)
+- The Solution? Read in order, reuse, remember
+### B · The Big Picture: Where Day 2 Is Going
+- The destination
+- Why start with recurrence?
+- The recurrent idea
+- Why this beats the MLP
+### C · The Recurrent Layer
+- Still a neuron
+- A recurrent unit is still a neuron
+- A recurrent layer
+- One step, in numbers
+- One step as matrix multiplication
+- The hidden state
+- Shapes & PyTorch
+### D · The Whole Model
+- What you can ask of a sequence
+- Next-token prediction
+- Generating a new sequence
+- Read, then write
+- The encoder-decoder, run
+- Training vs generating
+- The Bottleneck: one vector to rule them all
+- The representation
+### E · The Limits of Recurrence
+- Three limits
+- Backprop through time (BPTT)... and its problems
+- Vanishing and exploding gradients
+- 20 years of fixes... and why they were not enough
+- Where recurrence is still the right tool
+- Where next
+- The End
 
-## 07 · Transformers
-- Where we are on the map
+## S6 · Transformers I: Attention
+- Location on the map
 - Learning objectives
-    - objective: trace a sentence from text → token ids → vectors → contextual vectors → prediction
-    - objective: draw the transformer block and say what each of its four pieces is for
-    - objective: explain why position must be injected and what the causal mask does
-    - objective: choose between encoder, decoder and encoder–decoder models for a thesis task — and say why nobody trains one from scratch
-- The whole pipeline on one slide
-- Step 1 — text becomes token ids
-- Step 2 — token ids become vectors
-- Step 3, ingredient one — self-attention, from block 06
+    - objective: **Why attention:** the three limits of recurrence it removes: long path, fixed-size state, sequential compute
+    - objective: **Scaled dot-product attention:** score (query · key), softmax, weighted average of values; for one token, then for every token as two matrix products, with their shapes
+    - objective: **One operation, three variants:** self, causal and cross attention differ only in where $Q$, $K$, $V$ come from and who may look at whom
+    - objective: **What attention assumes, buys and costs:** one hop between any two positions, fully parallel; blind to order, quadratic in length
+- Contents
+### A · The Problem: Recurrence Hits Three Walls
+- Three limits of recurrence
+### B · The Big Picture: Same Pipeline, a New Box
+- Where attention sits
+- A summary made for you, or one you make
+### C · Attention, Unpacked
+- One token's view
+- Scaled dot-product attention
+- Why three roles?
+- Every token at once
+### D · Three Variants, One Operation
+- Self, causal, cross
+- Causal attention
+- Cross-attention
+### E · What Attention Assumes, Buys and Costs
+- What attention assumes
+- Attention is order-blind
+- The quadratic cost
+- Where next
+- The End
+
+## S7 · Transformers II: The Model
+- Location on the map
+- One architecture, two sessions
+- Learning objectives
+    - objective: **Draw the transformer block** and say what each piece is for: multi-head attention, residual stream, layer norm, MLP
+    - objective: **Trace a text through the whole model with its shapes:** subword tokens, ids, padding and mask, embedding + position, $N$ blocks, head
+    - objective: **Tell the three families apart** by who may see what and how each is pretrained (masked token vs next token)
+    - objective: **Use a pretrained encoder** for a thesis task (fine-tune a head, or take its embeddings), and name what a transformer costs ($n^2$, data)
+- Contents
+### A · The Block
+- Where S6 left us
+- One attention layer is not yet a model
 - The transformer block
-- What each piece is for
-- Multi-head: several attention patterns at once
-- Attention is order-blind — so position is injected
-- Three ways to build the position vector
-- The block, in PyTorch
-- Encoder or decoder: who is allowed to see what
-- How it is trained: the label is the data
+- Multi-head attention
+- Inside the block
+- Stacking blocks
+- The transformer block, in PyTorch
+### B · The Whole Model
+- A note on code, libraries & implementation
+- Tokenise
+- Embed
+- Padding & attention masks
+- Position
+- The head
+- The whole model, end to end
+### C · Who May See What
+- Three model types, one architecture
+- Encoder or decoder
+- The third family
+### D · Training
+- Pre-training: the data is the label
+- Three things called a mask
+- Two stages: pretraining, then fine-tuning
 - Three families, one table
-- Scale: what the numbers on a model card mean
-- The quadratic cost, and why GPUs
-- Pretraining: why nobody trains from scratch
-- Images are sequences too: the vision transformer
-- What the heads learn — and what they do not tell you
-- Three thesis problems, mapped
-- Live demo — `07_transformers.ipynb` [notebook]
-- Try it [workshop]
-- Where this sits
+### E · Using a Pretrained Encoder
+- Fine-tune
+- Embeddings
+- What the heads learn, and what they do not tell you
+### F · Beyond Sequences, and Limits
+- Images are sequences too
+- Limits
+- How one attention layer becomes a model
+- The End
 
-## 08 · LLMs in Practice
-- Where we are on the map
+## S8 · LLMs: The Model
+- Location on the map
 - Learning objectives
-    - objective: say what a base, an instruction-tuned and a chat model are, and how the last two are made from the first
-    - objective: choose between **prompting, retrieval (RAG) and fine-tuning** for a given thesis problem, and justify the choice
-    - objective: explain what LoRA changes in the training loop, and what you need to run it
-    - objective: design an evaluation that would survive a thesis committee: a held-out, hand-labelled set, and a validation of the model against it
-- The landscape: three kinds of model, two ways to get one
-- Where models live: the Hugging Face Hub
-- How a chat model is made (1): pretraining
-- How a chat model is made (2): supervised fine-tuning
-- How a chat model is made (3): preference tuning
-- What "aligned" means — and does not
-- Two words you will meet in papers: reasoning models, the bitter lesson
-- The decision: prompt, retrieve, or fine-tune
+    - objective: **Say what an LLM is:** Day 2's parts assembled (decoder, next-token objective) at scale, then post-trained; read the scale numbers on a model card
+    - objective: **Describe how one is made:** pretraining, supervised fine-tuning, preference tuning; what each loss scores; what a base, an instruction-tuned and a chat model each do with the same prompt
+    - objective: **Trace how it writes:** the generation loop; temperature, top-$k$ and top-$p$; the context window
+    - objective: **Explain in-context learning:** why examples in the prompt change the answer without changing a weight
+    - objective: **Place two recent directions:** reasoning models; images as tokens
+    - objective: **Name the ways it fails**, and the mechanism behind each: hallucination, cut-off, memorisation, bias, sensitivity to wording
+- Contents
+### A · From Transformer to LLM
+- What an LLM is
+- How large is large?
+### B · How an LLM Is Made
+- Three stages, one model
+- Stage 1 · Pretraining
+- Pretraining
+- Stage 2 · Supervised fine-tuning
+- Supervised fine-tuning
+- Stage 3 · Preference tuning
+- Preference tuning
+- What comes out
+- What "aligned" means - and does not
+### C · How It Writes
+- The generation loop
+- Choosing the token
+- A chat is one long sequence
+- The context window
+### D · Learning from the Prompt
+- In-context learning
+### E · Recent Directions
+- Reasoning models
+- Multimodal input
+### F · Where It Fails
+- Hallucination
+- What the weights hold
+- Bias
+- Sensitivity to wording
+- What S9 does about it
+- The End
+
+## S9 · LLMs: In Use
+- Location on the map
+- Learning objectives
+    - objective: **Choose an option for a thesis task:** prompt, embed + classical model, fine-tune a small encoder, retrieve, or fine-tune an LLM, by asking what the model is missing
+    - objective: **Write a prompt as a method:** a specification with structured output, pinned, logged and never tuned on the test set
+    - objective: **Evaluate an LLM's output as a measurement:** held-out hand labels, macro-F1, Cohen's $\kappa$ against the human ceiling, a bootstrap interval; and say what changes when the output is free text
+    - objective: **Explain the mechanism** of retrieval (embed, retrieve, paste), LoRA (a low-rank update on frozen weights) and the tool loop, and where each breaks
+- Contents
+### A · The Decision, Previewed
+- A model that fails in known ways
+- Our running example: coding policy text
+- Five options, one question: what is missing?
+- Where each option acts on the pipeline
+- The rule: start cheap, measure, move only when it says so
+### B · Prompting as a Method
 - Prompting as a method
+- Structured output
 - Reproducibility hygiene
+- Prompt iteration is training
+### C · Evaluation
+- Evaluate it like any classifier
+- Cohen's κ: agreement beyond chance
+- The ceiling is human agreement, not 1.0
+- How sure is that number? The bootstrap
+- When the output is text
+- LLM-as-judge, and its limits
+- Validate, validate, validate
+### D · Retrieval
 - RAG: give the model the documents
+- Hybrid retrieval
 - RAG: what it fixes and what it does not
+### E · Fine-Tuning
 - Fine-tuning: full versus parameter-efficient
 - LoRA: a low-rank update on frozen weights
-- Fine-tuning a classifier with `peft` and the `Trainer`
-- Evaluation (1): a classifier is a classifier
-- Evaluation (2): when the output is text
-- Validate, validate, validate
-- The running example: coding policy text with an open LLM
-- The accuracy ladder: zero-shot → few-shot → fine-tuned
+- What you need to run it
+### F · Tools and Agents, Honestly
 - Tool calling and agents, honestly
-- Live demo — `08_llms-in-practice.ipynb` [notebook]
-- Try it [workshop]
-- Where this sits
-
-## 09 · DL for Your Thesis
-- Where we are on the map
-- Learning objectives
-    - objective: decide whether Deep Learning earns its place on *your* data — and defend the decision
-    - objective: run the thesis workflow: baseline → DL model → honest comparison on leak-free splits
-    - objective: put a trustworthy uncertainty on a prediction, and say what an explanation can and cannot show
-    - objective: read a DL paper with a seven-question checklist — and write a methods section that passes it
-- Should you use Deep Learning at all?
-- A pretrained model is a free dataset
-- The thesis workflow
-- You have 300 labelled examples. Now what?
-- Fine-tune, prompt, or retrieve? (block 08, one slide)
-- Splits, leakage and the thing that sinks a thesis
-- Reporting: seeds, variance, compute
-- What compute you have
-- How long things take
-- Three lines that save you
-- A softmax is not a probability you can trust
-- Fixing it: temperature scaling
-- Beyond one network: MC dropout and deep ensembles
-- Conformal prediction: intervals on top of *any* model
-- When does a thesis need intervals?
-- Interpretability: what you can and cannot say
-- "Attention is not explanation" — and the honest framing
-- Responsible use I: what the model brings with it
-- Responsible use II: cost and documentation
-- The EU AI Act in one slide
-- Reading a DL paper: seven questions
-- The map, revisited
-- The notebook — `09_dl-for-your-thesis.ipynb` [notebook]
-- Try it [workshop]
-- Closing: the ML Clinic
-- Where this sits
+### G · The Decision, Revisited
+- The accuracy ladder: zero-shot → few-shot → fine-tuned
+- The decision, revisited
+- Try it: three thesis designs
+- So: how do you use an LLM as a method you can defend?
+- The End
