@@ -197,7 +197,7 @@ Read the block as two sub-layers, each wrapped in the same pattern: *normalise a
 - **Add** again: the MLP's output is added to $Z$, giving $X'$.
 - **Formally**, $Z = X + \mathrm{MHA}(\mathrm{LN}(X))$ and $X' = Z + \mathrm{MLP}(\mathrm{LN}(Z))$.
   - $\mathrm{LN}$ is layer norm, $\mathrm{MHA}$ multi-head attention, $\mathrm{MLP}$ the position-wise MLP.
-  - This is the *pre-norm* arrangement used by nearly every model since GPT-2. The 2017 original put the norm after each add instead (post-norm, at the end of the "Inside the block" slides).
+  - This is the *pre-norm* arrangement of GPT-2 and nearly every large decoder since; BERT keeps the 2017 original, which put the norm after each add instead (post-norm, at the end of the "Inside the block" slides).
 
 :::::
 
@@ -320,7 +320,7 @@ $$
 \mathrm{MHA}(X) = [\text{head}_1; \dots; \text{head}_h]\,W^O
 $$
 
-[$\text{head}_i$: an attention with its own $W^Q_i, W^K_i, W^V_i$, each $h$ times narrower · $[\,;\,]$: concatenate · $W^O$: project back to $d$. Same cost as one big head; $h = 12$ to $128$.]{.hb-footnote}
+[$\text{head}_i$: an attention with its own $W^Q_i, W^K_i, W^V_i$, each $h$ times narrower · $[\,;\,]$: concatenate · $W^O$: project back to $d$. Same cost as one big head; $h = 8$ to $128$.]{.hb-footnote}
 
 :::
 
@@ -613,7 +613,7 @@ Layer norm rescales **one token's row** of $d$ numbers, on a copy off the stream
 
 - **Batch norm** (named on Day 1) normalises each feature across the examples of a batch. That needs batch statistics, behaves differently at training and test time (running averages), and fits badly with texts of different lengths and padding. Layer norm takes its statistics over the $d$ features of one token instead, which removes all three problems - the reasons it replaced batch norm in sequence models.
 - **RMSNorm**, used by most current open LLMs (Llama, Qwen), skips the mean: it divides by the root mean square of the row and keeps only $\gamma$. Cheaper, and works as well in practice.
-- **Pre-norm vs post-norm.** The original transformer (2017) normalised *after* each residual add, $\mathrm{LN}(x + f(x))$: post-norm. Nearly every model since GPT-2 normalises the copy *before* each sub-layer, $x + f(\mathrm{LN}(x))$: pre-norm. The stream itself then carries an un-normalised sum, the gradient has a clean identity path through every block, and training is more stable without a carefully tuned learning-rate warm-up. Pre-norm models add one final layer norm after the last block.
+- **Pre-norm vs post-norm.** The original transformer (2017) normalised *after* each residual add, $\mathrm{LN}(x + f(x))$: post-norm. GPT-2 and nearly every large decoder since normalise the copy *before* each sub-layer, $x + f(\mathrm{LN}(x))$: pre-norm (BERT is still post-norm). The stream itself then carries an un-normalised sum, the gradient has a clean identity path through every block, and training is more stable without a carefully tuned learning-rate warm-up. Pre-norm models add one final layer norm after the last block.
 
 :::::
 
@@ -1204,7 +1204,7 @@ There are two obvious ways to cut up text, and both fail.
 
 1. start with the vocabulary of single characters;
 2. count every adjacent pair of tokens in the corpus; merge the most frequent pair into a new token;
-3. repeat until the vocabulary has the target size (30k–50k merges).
+3. repeat until the vocabulary has the target size (about 30k to 260k tokens).
 
 ![Byte-pair encoding on a toy corpus, one merge per frame: start from single characters plus an end-of-word marker, count the adjacent pairs, merge the most frequent, repeat. After eight merges the unseen word "lowest" is cut into "low" + "est⟨/w⟩" with no unknown token.](../../assets/figures/doc/figs/d2-s6-tokenise-bpe.gif){fig-alt="BPE on the corpus low ×5, lower ×2, newest ×6, widest ×3: eight merges (es, est, est</w>, lo, low, ne, new, newest</w>) grow the vocabulary from 11 to 19 tokens; the unseen word lowest becomes low + est</w>"}
 
@@ -1212,7 +1212,7 @@ On the toy corpus of the figure (low ×5, lower ×2, newest ×6, widest ×3, eac
 
 Two consequences for your thesis:
 
-1. **token count ≠ word count** - budget context length in tokens, and non-English text often costs 2–3× more tokens
+1. **token count ≠ word count** - budget context length in tokens, and non-English text often costs more tokens, up to 15× for some languages
 2. always load the tokeniser that shipped with the checkpoint.
 
 :::::
@@ -1433,7 +1433,7 @@ torch.allclose(o @ E.weight, X)              # True: the lookup is the one-hot t
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the embedding matrix is a linear layer on one-hot inputs"}
 
-Write the token as a one-hot vector $o_t \in \{0,1\}^{1 \times V}$. Then $x_t = o_t E$ is an ordinary matrix multiply, and $\partial \mathcal{L}/\partial E$ is non-zero only in the rows of tokens that appeared in the batch. So "lookup table" and "linear layer with a one-hot input" are the same thing, and the training loop treats $E$ like any other $W^{(\ell)}$. For GPT-2-small, $E$ has $50{,}257 \times 768 \approx 38.6$M entries - nearly a third of the model; most decoders reuse $E^\top$ as the output head (*weight tying*). In the Machine Learning course you saw this as "embeddings as a learned input head"; word2vec and GloVe are the same matrix trained on its own with a self-supervised objective, before transformers made it part of the model.
+Write the token as a one-hot vector $o_t \in \{0,1\}^{1 \times V}$. Then $x_t = o_t E$ is an ordinary matrix multiply, and $\partial \mathcal{L}/\partial E$ is non-zero only in the rows of tokens that appeared in the batch. So "lookup table" and "linear layer with a one-hot input" are the same thing, and the training loop treats $E$ like any other $W^{(\ell)}$. For GPT-2-small, $E$ has $50{,}257 \times 768 \approx 38.6$M entries - nearly a third of the model; GPT-2 and many small decoders reuse $E^\top$ as the output head (*weight tying*); larger ones such as Llama 3.1 8B learn a separate head. In the Machine Learning course you saw this as "embeddings as a learned input head"; word2vec and GloVe are the same matrix trained on its own with a self-supervised objective, before transformers made it part of the model.
 
 :::::
 
@@ -1455,9 +1455,9 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 *Where is the probability, if the target is one-hot?* The target is the observed context word, written one-hot; the model's distribution is the softmax above. Cross-entropy between a one-hot target and the softmax is exactly $-\log P(w_o \mid w_c)$, so maximising the likelihood and minimising cross-entropy are the same thing - ordinary multi-class classification, with $V$ classes. Nobody cares about the predictions afterwards: the product is the learned matrix of centre vectors.
 
-*Gradient and its cost.* $\partial \log P(w_o \mid w_c) / \partial v_c = u_o - \sum_{j \in \mathcal{V}} P(w_j \mid w_c)\, u_j$ - the observed context vector minus the model's expected one. The sum runs over the whole vocabulary (often $10^5$ words) for every training pair. **Negative sampling** replaces the softmax by $K$ binary questions: maximise $\log \sigma(u_o v_c^\top) + \sum_{k=1}^{K} \log \sigma(-u_{n_k} v_c^\top)$, where the $n_k$ are $K \approx 5$–$20$ random "noise" words; the cost is now linear in $K$, not $V$.
+*Gradient and its cost.* $\partial \log P(w_o \mid w_c) / \partial v_c = u_o - \sum_{j \in \mathcal{V}} P(w_j \mid w_c)\, u_j$ - the observed context vector minus the model's expected one. The sum runs over the whole vocabulary (often $10^5$ words) for every training pair. **Negative sampling** replaces the softmax by $K$ binary questions: maximise $\log \sigma(u_o v_c^\top) + \sum_{k=1}^{K} \log \sigma(-u_{n_k} v_c^\top)$, where the $n_k$ are $K \approx 5$–$20$ random "noise" words (2–5 on large corpora); the cost is now linear in $K$, not $V$.
 
-*CBOW* reverses the task: average the context vectors, $\bar{v} = \frac{1}{2m}\sum_{j \ne 0} v_{w_{t+j}}$, and predict the centre word with $\mathrm{softmax}(\bar{v}\, u^\top)$. It trains faster and suits smaller corpora; skip-gram is better for rare words. In both, the embedding is the **input-side** matrix $W \in \mathbb{R}^{V \times N}$ (one row per word); the output matrix $W'$ is usually discarded. *GloVe* (Pennington et al. 2014) instead fits global co-occurrence counts $X_{ij}$ with a weighted least-squares loss $\sum_{ij} f(X_{ij})\,(u_j v_i^\top + b_i + c_j - \log X_{ij})^2$; centre and context vectors play symmetric roles and are summed at the end.
+*CBOW* reverses the task: average the context vectors, $\bar{v} = \frac{1}{2m}\sum_{j \ne 0} v_{w_{t+j}}$, and predict the centre word with $\mathrm{softmax}(\bar{v}\, u^\top)$. It trains faster; skip-gram is better for rare words. In both, the embedding is the **input-side** matrix $W \in \mathbb{R}^{V \times N}$ (one row per word); the output matrix $W'$ is usually discarded. *GloVe* (Pennington et al. 2014) instead fits global co-occurrence counts $X_{ij}$ with a weighted least-squares loss $\sum_{ij} f(X_{ij})\,(u_j v_i^\top + b_i + c_j - \log X_{ij})^2$; centre and context vectors play symmetric roles and are summed at the end.
 
 *Static versus contextual.* word2vec and GloVe give **one** vector per word type, so "bank" has the same vector next to "river" and "loan"; the transformer's blocks make the vector depend on the sentence (part A, "One word, two vectors").
 
@@ -1956,7 +1956,7 @@ $$
 P_{\text{pos},\,2i} = \sin\!\left(\frac{\text{pos}}{10000^{2i/d}}\right), \qquad P_{\text{pos},\,2i+1} = \cos\!\left(\frac{\text{pos}}{10000^{2i/d}}\right)
 $$
 
-Each pair of dimensions is a wave of a different frequency: low dimensions vary fast with position, high dimensions slowly, so every position gets a unique fingerprint - a smooth analogue of a binary counter. The useful property: for a fixed offset $k$, $P_{\text{pos}+k}$ is a *linear* function of $P_{\text{pos}}$ (a rotation, by the angle-addition identities), so a head can learn "attend three tokens back" with a single matrix. Learned embeddings drop this and cannot extrapolate beyond the training length; RoPE applies the rotation inside the attention score instead of adding to $X$, which is why it extrapolates better and is the current default. Why *add* $P$ rather than concatenate it: concatenation would widen every vector and every weight matrix; adding keeps $d$ fixed, and in a high-dimensional space the model can learn to keep position and content in nearly separate directions anyway.
+Each pair of dimensions is a wave of a different frequency: low dimensions vary fast with position, high dimensions slowly, so every position gets a unique fingerprint - a smooth analogue of a binary counter. The useful property: for a fixed offset $k$, $P_{\text{pos}+k}$ is a *linear* function of $P_{\text{pos}}$ (a rotation, by the angle-addition identities), so a head can learn "attend three tokens back" with a single matrix. Learned embeddings drop this and cannot extrapolate beyond the training length; RoPE applies the rotation inside the attention score instead of adding to $X$; it is the current default, and with rescaling it can be stretched somewhat past its training length. Why *add* $P$ rather than concatenate it: concatenation would widen every vector and every weight matrix; adding keeps $d$ fixed, and in a high-dimensional space the model can learn to keep position and content in nearly separate directions anyway.
 
 ```python
 import torch
@@ -2420,7 +2420,7 @@ out.shape                        # (2, 7, 64): one row per target
 
 - **Cross-attention is Bahdanau's attention**, inside a transformer. Bahdanau et al. (2015) let an RNN decoder look back at all of the encoder's states instead of one summary vector; the transformer (Vaswani et al. 2017) kept that link between the two stacks and replaced the recurrences on each side by self-attention.
 - **T5** (Raffel et al. 2020) casts **every** task as text in, text out, with the task named by a prefix: `"translate English to German: …"`, `"summarize: …"`, `"cola sentence: …"` (answer `acceptable`), even regression as a number written in text. One encoder–decoder, one loss (cross-entropy on the output tokens), one training loop for all tasks; pretrained by *span corruption* - delete random spans, reconstruct them. The task prefix is an early form of prompting.
-- **BART** (Lewis et al. 2020) pretrains the same shape by *denoising*: corrupt a text (mask, delete or shuffle spans) and reconstruct it. **Whisper** (Radford et al. 2022) is an encoder–decoder from speech to text.
+- **BART** (Lewis et al. 2020) pretrains the same shape by *denoising*: corrupt a text (mask or delete tokens and spans, shuffle sentences) and reconstruct it. **Whisper** (Radford et al. 2022) is an encoder–decoder from speech to text.
 
 :::::
 
@@ -2861,7 +2861,7 @@ Most encoders you will meet are BERT with one thing changed:
 | SpanBERT | masks contiguous spans rather than single tokens: better for question answering and coreference |
 | DistilBERT | a 6-layer student trained to imitate BERT-base: 40% smaller, 60% faster, ~97% of its accuracy |
 | DeBERTa | separates content and position in attention: strong default for classification |
-| domain models | the same recipe on domain text: SciBERT (papers), BioBERT / ClinicalBERT / BlueBERT (biomedical), ClimateBERT (climate disclosures), legal and financial BERTs; mBERT and XLM-R for many languages |
+| domain models | the same recipe on domain text: SciBERT (papers), BioBERT / ClinicalBERT / BlueBERT (biomedical), ClimateBERT (climate news, papers and company reports), legal and financial BERTs; mBERT and XLM-R for many languages |
 
 *Knowledge distillation* trains a small **student** on the soft output probabilities of a large **teacher** (often with a softened softmax, $\mathrm{softmax}(z/\tau)$ with $\tau > 1$) as well as on the true labels; the soft targets carry more information per example than one-hot labels ("this is mostly law, a little economy"). It is how most small, fast checkpoints are made.
 
@@ -3151,7 +3151,7 @@ Open a trained BERT and look at its 144 heads (12 layers × 12):
 ::: {.column width="50%"}
 
 - some are **positional**: previous token, next token, `[CLS]`, `[SEP]`
-- some are **syntactic**: verb → subject, verb → object, noun → determiner
+- some are **syntactic**: object → verb, determiner → noun
 
 :::
 
@@ -3203,7 +3203,7 @@ That the model looks somewhere sensible. Not that it decided because of "flood":
 BERT-base has 12 layers with 12 heads each, so 144 separate attention patterns. Plotting them shows that heads specialise, even though nobody told the model to learn grammar (Clark et al. 2019):
 
 - **positional** heads attend by position alone: to the previous or next token, or to the special `[CLS]` and `[SEP]` tokens, which often act as a "nowhere in particular" default;
-- **syntactic** heads link words by grammatical role, such as a verb to its subject or object, or a noun to its article;
+- **syntactic** heads link words by grammatical role, such as a direct object to its verb, or an article to its noun;
 - **coreference** heads link a pronoun to the noun it refers to, as in "it → ban";
 - **many heads are diffuse or redundant**: removing (pruning) a large share of them changes performance very little (Michel et al. 2019). So not every head has an interpretable job.
 
@@ -3372,13 +3372,13 @@ print(y_hat.shape)                              # torch.Size([1, 1000])
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: CLIP, multimodal models, AlphaFold"}
 
-The same block reaches beyond single modalities. **CLIP** (2021) trains a ViT image encoder and a text encoder together on 400 million image–caption pairs, pulling matching pairs together and pushing mismatched ones apart (a *contrastive* loss); the shared space gives zero-shot image classification, image search by text, and the text side of text-to-image models. Multimodal LLMs feed ViT patch embeddings into a decoder as if they were tokens. **AlphaFold 2** (2021) applies attention over amino-acid sequences and residue pairs to predict a protein's 3-D structure - the result that made "tokenise, then transform" a scientific method.
+The same block reaches beyond single modalities. **CLIP** (2021) trains an image encoder (a ResNet or a ViT) and a text encoder together on 400 million image–caption pairs, pulling matching pairs together and pushing mismatched ones apart (a *contrastive* loss); the shared space gives zero-shot image classification, image search by text, and the text side of text-to-image models. Multimodal LLMs feed ViT patch embeddings into a decoder as if they were tokens. **AlphaFold 2** (2021) applies attention over amino-acid sequences and residue pairs to predict a protein's 3-D structure - the result that made "tokenise, then transform" a scientific method.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: using a pretrained ViT"}
 
-A ViT trained from scratch needs tens of millions of images, which no thesis has. Borrow a backbone someone else pretrained and adapt it:
+A ViT trained from scratch needs at least ImageNet's 1.3 million images and heavy augmentation, which no thesis has. Borrow a backbone someone else pretrained and adapt it:
 
 ```python
 import torch.nn as nn
@@ -3502,7 +3502,7 @@ For sequence length $n$ and width $d$
   - Computational complexity remains $O(n^2d)$, but it substantially reduces memory requirements and often improves speed.
 - **2. Sparse attention - only attend to selected tokens** (e.g. Longformer, Beltagy et al. 2020)
   - Instead of allowing every token to attend to every other token, sparse attention restricts which tokens can interact.
-  - E.g. sliding-window attention lets each token attend only to the previous $w$ tokens.
+  - E.g. sliding-window attention lets each token attend only to its $w$ nearest neighbours (Longformer adds a few global tokens).
   - If each token attends to only $w$ other tokens: $O(nwd)$
   - If $w$ is fixed, this becomes $O(nd)$, effectively linear in sequence length.
 - **3. Linear attention - reformulate the computation** (Katharopoulos et al. 2020)

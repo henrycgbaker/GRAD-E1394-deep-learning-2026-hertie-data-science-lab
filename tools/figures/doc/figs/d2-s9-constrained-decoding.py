@@ -6,8 +6,8 @@ them may come next. The figure uses the bar style of d2-s7-llm-sampling: one pan
 vocabulary; a real model scores ~150,000 and the mask removes almost all of them).
 
 Numbers: the logits Z are hand-picked (the chatty "The" is the model's favourite); p = softmax(Z); the mask
-keeps the tokens that are the first word of an allowed label; the kept probabilities are renormalised
-(p_i / sum of kept p), exactly as top-k renormalises in S8; greedy decoding picks the largest. After
+keeps the tokens that are the first word of an allowed label; the kept probabilities, as printed to two
+decimals, are renormalised (p_i / sum of kept p: 0.60, 0.26, 0.14, summing to 1.00), exactly as top-k renormalises in S8; greedy decoding picks the largest. After
 "welfare" the schema leaves one way to finish the label, so the remaining tokens are forced.
 Toy tokenisation: one word per token.
 
@@ -30,9 +30,11 @@ W = ["The", "welfare", "economy", "This", "social", "Welfare", "benefits", "I"]
 Z = np.array([2.3, 1.9, 1.1, 0.9, 0.5, 0.3, 0.0, -0.3])
 P = softmax(Z)
 KEEP = np.array([w in FIRST for w in W])                 # case-sensitive: "Welfare" is not an allowed string
-PR = np.where(KEEP, P, 0) / P[KEEP].sum()
-PICK = int(np.argmax(PR))
+PS = P.round(2)                                          # the raw values as the figure prints them
+PR = np.where(KEEP, PS, 0) / PS[KEEP].sum()              # renormalise those, so the slide's sums check by hand:
+PICK = int(np.argmax(PR))                                # 0.25 / 0.42 = 0.60, 0.11 / 0.42 = 0.26, 0.06 / 0.42 = 0.14
 assert W[int(np.argmax(P))] == "The" and W[PICK] == "welfare"
+assert abs(PS.sum() - 1) < 1e-9 and abs(PR.round(2).sum() - 1) < 1e-9
 FORCED = LABELS[4].split()[1:]                           # and quality of life
 
 CW, CH = 2600, 1500

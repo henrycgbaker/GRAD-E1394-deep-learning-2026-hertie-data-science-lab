@@ -9,7 +9,8 @@ Dates and papers checked against the arXiv records (first versions and the venue
         dot-product and multiplicative scores
   2016  Cheng, Dong & Lapata, "Long Short-Term Memory-Networks for Machine Reading" (EMNLP 2016);
         Parikh et al., "A Decomposable Attention Model for Natural Language Inference" (EMNLP 2016):
-        attention within one sequence
+        attention within one sequence (Cheng: inside an LSTM; Parikh: no RNN at all, two sentences attending
+        to each other, with optional intra-sentence attention)
   2017  Vaswani et al., "Attention Is All You Need" (arXiv Jun 2017, NeurIPS 2017): the RNN removed,
         scaled dot-product self-attention throughout
 Writes d2-s6-history-timeline.png."""
@@ -35,8 +36,8 @@ STEPS = [
      ["each output word looks", "back at every encoder", "state: additive score"],
      ["Bahdanau, Cho and Bengio", "(ICLR 2015); Luong et al.", "2015: dot product"]),
     ("2016", ["attention within", "one sequence"],
-     ["words attend to their", "own sentence, still", "beside an RNN"],
-     ["Cheng, Dong and Lapata", "2016; Parikh et al. 2016"]),
+     ["words attend to their", "own sentence: inside", "an LSTM, or with", "no RNN at all"],
+     ["Cheng, Dong and Lapata", "2016 (LSTM); Parikh et al.", "2016 (no RNN)"]),
     ("2017", ["the RNN removed"],
      ["self-attention", "throughout, scaled", "dot product"],
      ["Vaswani et al. 2017,", "Attention Is All", "You Need"]),
@@ -86,7 +87,7 @@ def glyph(c, k, x):
         chain(c, xs, YG + 40)
         for i in range(4):
             arc(c, (xs[i], YG + 22), (xs[4], YG + 20), lw=1.6 + 1.6 * (i == 1), rad=-0.5, alpha=1.0 if i == 1 else 0.45)
-        c.text(x, YG + 90, W("one sequence, still recurrent"), fs=20, color=MUTED)
+        c.text(x, YG + 90, W("one sequence, in an LSTM"), fs=20, color=MUTED)
     else:
         xs = [x - 200 + 80 * i for i in range(6)]
         for i in range(6):

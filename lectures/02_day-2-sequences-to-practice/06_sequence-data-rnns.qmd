@@ -145,7 +145,7 @@ The input is a string of letters, which no network can read
   \text{text} \;\longmapsto\; (\text{id}_1, \ldots, \text{id}_T), \qquad \text{id}_t \in \{0, \ldots, V - 1\}
   $$
   - $T$: the number of tokens, which differs from text to text;
-  - $V$: the vocabulary size, roughly 30k to 150k for current models.
+  - $V$: the vocabulary size, roughly 30k to 260k for current models.
 
 :::::
 
@@ -359,7 +359,7 @@ layer = nn.Linear(5 * 3, 1)          # one unit: 15 weights, T is in its shape
 X = torch.randn(5, 3)                # one sentence: T = 5 tokens, d = 3
 x = X.flatten()                      # (15,): one row of T * d numbers
 layer = nn.Linear(5 * 3, 1)          # one unit: 15 weights, T is in its shape
-layer(torch.randn(6, 3).flatten())   # RuntimeError: shapes (1x18) and (15x1)
+layer(torch.randn(6, 3).flatten())   # RuntimeError: ... (1x18 and 15x1)
 ```
 
 :::
@@ -1529,8 +1529,8 @@ $h_0 = 0$: nothing read yet
 
 **What is in the state can be measured, not read off**
 
-- **Probing classifiers**: freeze the network, collect its states, and train a small classifier to predict some property from them (the part of speech of the current word, the tense of the sentence). If a linear probe succeeds, the information is in the state in an easily usable form (Alain & Bengio, 2016).
-- **Single interpretable units are the exception.** A few have been found: units in character-level LSTMs that track the position in a line or whether the text is inside quotes (Karpathy et al., 2015), and a "sentiment unit" in an LSTM trained only to predict the next character of product reviews (Radford et al., 2017). Most units mix many properties.
+- **Probing classifiers**: freeze the network, collect its states, and train a small classifier to predict some property from them (the part of speech of the current word, the tense of the sentence). If a linear probe succeeds, the information is in the state in an easily usable form (the method: Alain & Bengio, 2016, on image networks).
+- **Single interpretable units are the exception.** A few have been found: units in character-level LSTMs that track the position in a line or whether the text is inside quotes (Karpathy et al., 2015), and a "sentiment unit" in an LSTM trained only to predict the next byte of Amazon product reviews (Radford et al., 2017). Most units mix many properties.
 
 :::::
 
@@ -1655,7 +1655,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::::: {.explanation}
 
 - **`out` and `h_T`.** `out` holds every state $h_1, \ldots, h_T$ for every sequence, $(N, T, d_h)$; `h_T` holds only the last one, $(1, N, d_h)$, where the leading 1 counts stacked layers.
-- **Same computation.** With `nn.RNN`'s own weights copied into the loop (`W_xh = rnn.weight_ih_l0.T`, `W_hh = rnn.weight_hh_l0.T`), the loop's final `h` equals `h_T`.
+- **Same computation.** With `nn.RNN`'s own weights and biases copied into the loop (`W_xh = rnn.weight_ih_l0.T`, `W_hh = rnn.weight_hh_l0.T`, `b = rnn.bias_ih_l0 + rnn.bias_hh_l0`), the loop's final `h` equals `h_T`.
 - **Why 23,040, not 22,912.** $W_{xh}$ is $50 \times 128 = 6{,}400$, $W_{hh}$ is $128 \times 128 = 16{,}384$, and $b_h$ adds 128: 22,912. PyTorch keeps two bias vectors, `bias_ih` and `bias_hh`, which add up to one bias in effect, so it reports 128 more. Sentence length does not enter the count at all: the same weights are reused at every step.
 
 :::::
@@ -2202,7 +2202,7 @@ To translate, summarise or answer, the model has to **read all of the input befo
 - ***Encoder**.* $h_t = f(x_t, h_{t-1})$, and the context is any function of the states, $c = q(h_1, \ldots, h_T)$
   - Classic choice is final hidden state: $c = h_T$
   - Mean over the $h_t$ also works
-- ***Decoder**.* A language model for the target, conditioned on $c$: it models $P(y_{t'+1} \mid y_1, \ldots, y_{t'}, c)$ with state $s_{t'} = f_{\mathrm{dec}}(y_{t'-1}, c, s_{t'-1})$ and output $P(y_{t'} \mid \cdot) = \mathrm{softmax}(s_{t'} W_o + b_o)$ over the target vocabulary.
+- ***Decoder**.* A language model for the target, conditioned on $c$: it models $P(y_{t'} \mid y_1, \ldots, y_{t'-1}, c)$ with state $s_{t'} = f_{\mathrm{dec}}(y_{t'-1}, c, s_{t'-1})$ and output $P(y_{t'} \mid \cdot) = \mathrm{softmax}(s_{t'} W_o + b_o)$ over the target vocabulary.
   - Usually, encoder's final state initialises $s_0$, and $c$ is concatenated with the decoder's input at every step.
   - Output starts from a beginning of sentence `<bos>` token → stops when the model emits end of sentence `<eos>` token.
 
@@ -2292,7 +2292,7 @@ One sampled, less likely pick (*Gesetz*, $p = 0.14$) is fed forward, and every l
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-tight-3.png){.hb-nofit style="height:285px" fig-alt="Plus a schematic plot after Bahdanau et al. 2015: translation quality against source sentence length, falling for one fixed c from about 30 words"}
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-tight-3.png){.hb-nofit style="height:285px" fig-alt="Plus a schematic plot after Bahdanau et al. 2015: translation quality against source sentence length, falling for one fixed c as sentences get longer"}
 
 :::
 
@@ -2357,7 +2357,7 @@ for T in (5, 50):
 **Workarounds that eased the bottleneck without removing it**
 
 - **Reversing the source** (Sutskever, Vinyals & Le, 2014): feed *ban the overturned court the* instead. The first source words then sit right next to the first output words, so the start of the translation is easy to get right. On English to French it raised the test BLEU score from 25.9 to 30.6.
-- **Measuring the decline** (Cho et al., 2014): encoder-decoder translation quality dropped steadily as sentences got longer, which pointed at the fixed-size $c$.
+- **Measuring the decline** (Cho, van Merriënboer, Bahdanau & Bengio, 2014, *On the properties of neural machine translation*): encoder-decoder translation quality fell rapidly as sentences got longer, which pointed at the fixed-size $c$.
 - **Feeding $c$ at every decoder step**, not just as $s_0$, so the decoder cannot drift away from it.
 - All three keep one fixed-size $c$; the fix that removes it gives the decoder a fresh look at every source state, which is attention.
 
@@ -2666,7 +2666,7 @@ Just take the unrolled graph and apply the chain rule backwards through it, from
 
 - The backward pass itself is the backprop recipe run right-to-left in time with the accumulator $\delta_t = \partial \mathcal{L}_t / \partial h_t + \delta_{t+1}\, \partial h_{t+1} / \partial h_t$.
 - It is $O(T)$ sequential steps and stores every $h_t$.
-- *Truncated BPTT* cuts the backward pass at $k$ steps, which saves memory, and therefore cannot learn anything longer.
+- *Truncated BPTT* cuts the backward pass at $k$ steps, which saves memory, but no gradient reaches further back than $k$, so longer dependencies are rarely learned.
 
 :::::
 
@@ -2706,7 +2706,7 @@ An MLP: 3 layers, 3 different matrices. An RNN over 5 tokens: 5 layers, **one** 
 
 - **Consequence**: unrolled over a 100-token sentence, the network is 100 copies of $f_\theta$ in a chain, which is a 100-layer-deep network. As we've seen before, in deep networks, gradients passed back through many layers tend to shrink towards zero or blow up.
 - **Depth equals length.** A 1,000-token document makes a network deeper than ResNet-152, and nobody chose that depth: the data did.
-- **The same factor, again and again.** In an MLP each layer has its own matrix, and their effects on the gradient partly cancel. Here every layer is the same $W_{hh}$, so whatever it does to the gradient it does $T$ times over.
+- **The same factor, again and again.** In an MLP each layer has its own matrix. Here every layer is the same $W_{hh}$, so whatever it does to the gradient it does $T$ times over, in the same directions.
 
 :::::
 
@@ -2742,7 +2742,7 @@ $$
 
 ::: {.fragment .hb-li fragment-index=4}
 
-- **In a real $\tanh$ RNN**, scale $W_{hh}$ by 1.1 or 1.5 and the gradient still vanishes; growth starts near 2. **Vanishing is the normal case; exploding needs large weights.**
+- **In our simulation of a $\tanh$ RNN** (unit-size inputs), scale $W_{hh}$ by 1.1 or 1.5 and the gradient still vanishes; growth starts near 2. **Vanishing is the usual case; exploding needs large weights.**
 
 :::
 
@@ -2799,7 +2799,7 @@ $$
 - **Multiplying many similar factors is exponential growth or decay.**
   - If the factors are slightly smaller than 1 in size, the product shrinks towards zero (it **vanishes**): at 0.9, the signal from 40 steps back is about $0.015$ of its original size, and from 60 steps back about $0.002$.
   - If they are slightly larger, the arithmetic says it blows up ($1.1^{60} \approx 300$).
-- **In a real network, vanishing wins.** Each Jacobian is $W_{hh}$ times the $\tanh$ slopes, and those slopes are at most 1 and usually well below it. So a $W_{hh}$ that stretches every direction by 1.1, or even 1.5, still gives a gradient that vanishes; only around 2 do the stretches outrun the squash. Exploding is possible, but it needs large weights.
+- **In a real network, vanishing wins.** Each Jacobian is $W_{hh}$ times the $\tanh$ slopes, and those slopes are at most 1 and usually well below it. So a $W_{hh}$ that stretches every direction by 1.1, or even 1.5, still gives a gradient that vanishes; only around 2 do the stretches outrun the squash (with weaker inputs the $\tanh$ saturates less and growth starts lower). Exploding is possible, but it needs large weights.
 - In the vanishing case the model receives almost no learning signal about the link between a word and something 40 tokens earlier, even when that link is the one that matters.
 - **Measuring it** in PyTorch: how much does the final state of a 100-step sequence depend on each input?
 
@@ -2892,7 +2892,7 @@ print(x.grad.abs().squeeze()[[99, 90, 60, 0]])   # ~0.28, 0.0056, 1.6e-09, 1.9e-
 
 ::::: {.explanation}
 
-- The **LSTM** (long short-term memory, 1997) and its simpler cousin the **GRU** (gated recurrent unit, 2014) kept RNNs in use for ~20 years!
+- The **LSTM** (long short-term memory, 1997; the forget gate was added in 2000) and its simpler cousin the **GRU** (gated recurrent unit, 2014) kept RNNs in use for ~20 years!
 - They add **gates**: small learned switches, each a number between 0 and 1 per dimension of the state, that decide how much of the old state to keep and how much new information to write.
 - The important word is *additively*.
   - In a plain RNN the whole state is pushed through a squashing nonlinearity at every step, which is where the shrinking factors come from.

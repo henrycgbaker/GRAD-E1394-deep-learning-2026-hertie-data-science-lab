@@ -148,7 +148,7 @@ All three have a fixed label set and hand-coded data - the conditions under whic
 
 ::::: {.explanation}
 
-- **Party manifestos.** The Manifesto Project hand-codes party manifestos sentence by sentence into 56 detailed categories, grouped into seven policy domains. The task is to assign each sentence to a domain. This is the task the notebook uses.
+- **Party manifestos.** The Manifesto Project hand-codes party manifestos quasi-sentence by quasi-sentence (a sentence, or part of one, making one policy statement) into 56 detailed categories, grouped into seven policy domains. The task is to assign each sentence to a domain. This is the task the notebook uses.
 - **National climate targets.** For sentences from countries' climate plans: does the sentence state a quantified emissions target, a *conditional* target (one that depends, say, on international financial support), or none?
 - **TCFD disclosures.** The TCFD (Task Force on Climate-related Financial Disclosures) framework sets out how companies should report climate-related financial risk. The task is to decide whether a paragraph of an annual report is such a disclosure.
 - **Published precedents.** Friederich and colleagues (2021) hand-labelled about 120 annual reports, trained a RoBERTa classifier for climate-risk paragraphs, and applied it to 4,498 reports from 337 firms. Bilbao-Jayo and Almeida (2018) used CNNs on manifestos in seven languages, both for the seven domains and for the 56 categories. The label set is a research decision, and coarser labels are easier to get right.
@@ -701,7 +701,7 @@ The model has written `{"label": "` and must now pick a token.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s9-constrained-decoding-3.png){fig-alt="Renormalise over the rest: welfare 0.59, economy 0.26, social 0.15"}
+![](../../assets/figures/doc/figs/d2-s9-constrained-decoding-3.png){fig-alt="Renormalise over the rest: welfare 0.60, economy 0.26, social 0.14"}
 
 :::
 
@@ -1035,8 +1035,7 @@ out = model.generate(**enc, max_new_tokens=5, do_sample=False)         # greedy:
 | --- | --- | --- |
 | MLflow | open source, runs locally (`file:./mlruns`), no account | fewer collaboration features |
 | Weights & Biases | best interface, easy sharing | cloud-hosted: your data and outputs leave your machine - check before logging thesis data |
-| TensorBoard | built into PyTorch | curves and histograms only, no artefact store |
-| Neptune | team features | paid beyond the free tier |
+| TensorBoard | PyTorch logs to it (`torch.utils.tensorboard`) | curves, histograms and images; no artefact store |
 
 - **The minimal MLflow pattern** is `with mlflow.start_run(): mlflow.log_param(…); mlflow.log_metric(…, step=…); mlflow.log_artifact(path)`, and `mlflow ui` browses the runs. For a thesis, MLflow with a local store is enough, and it keeps your data on your own machine. Model registries and production monitoring are in `extras/mlops-deployment/`.
 
@@ -1340,7 +1339,7 @@ $$
   - $p_o$ is the observed share of items on which the two coders agree: here $(6 + 88)/100 = 0.94$.
   - $p_{A,k}$, $p_{B,k}$ are the shares of items each coder put in class $k$: coder A says environment 10 times, the model 8 times.
   - $p_e$ is the agreement two independent coders with those shares would reach by chance: $0.10 \times 0.08 + 0.90 \times 0.92 = 0.836$.
-- **Reading it** (Landis and Koch's conventional bands): below 0 worse than chance; 0.00-0.20 slight; 0.21-0.40 fair; 0.41-0.60 moderate; 0.61-0.80 substantial; 0.81-1.00 almost perfect. The authors themselves call the divisions arbitrary.
+- **Reading it** (Landis and Koch's conventional bands): below 0 poor (worse than chance); 0.00-0.20 slight; 0.21-0.40 fair; 0.41-0.60 moderate; 0.61-0.80 substantial; 0.81-1.00 almost perfect. The authors themselves call the divisions arbitrary.
 - **$\kappa$ falls when one class is rare**, even if agreement is high, so report raw agreement and the class shares beside it.
 
 :::::
@@ -1711,7 +1710,7 @@ Use automatic metrics to iterate; validate the judge against humans on a sample 
 ::::: {.explanation}
 
 - **What it is.** LLM-as-judge asks another language model to score an output against a rubric. It reads for meaning, which overlap metrics do not, but it is a measuring instrument with its own errors.
-- **Known biases.** Judges tend to prefer longer, confident answers (verbosity bias), the first of two answers shown (position bias), and text written by a model like themselves (self-enhancement). Zheng et al. (2023) document all three. The judge also shares blind spots with the model being judged, so a thesis that reports only judge scores has partly measured the judge.
+- **Known biases.** Judges tend to prefer longer, confident answers (verbosity bias), the first of two answers shown (position bias), and text written by a model like themselves (self-enhancement). Zheng et al. (2023) document the first two and found signs of the third, which they could not confirm. The judge also shares blind spots with the model being judged, so a thesis that reports only judge scores has partly measured the judge.
 - **Simple defences.** Show each pair in both orders and keep only consistent verdicts; use a judge from a different model family; and, above all, score a sample by hand and report the judge's agreement with the humans, exactly as for any coder.
 
 :::::
@@ -2251,7 +2250,7 @@ $W = W_0 + AB, \quad A \in \mathbb{R}^{d \times r},\; B \in \mathbb{R}^{r \times
 - **Only $A$ and $B$ are trained:** $8 \times (768 + 768) = 12{,}288$ numbers instead of $589{,}824$, about 48 times fewer. Gradients and Adam states exist only for these, which is where the memory saving comes from.
 - **$B$ starts at zero**, so $AB = 0$ and the adapted model is exactly the pretrained model at the first step.
 - **A matrix that is not square.** For a $k \times d$ matrix, $A$ is $k \times r$ and the count is $r(k + d)$.
-- **Mapping to the paper and libraries.** The LoRA paper (Hu et al., 2021) and the PEFT library write the same update with column vectors: $h = W_0 x + BAx$, with $B \in \mathbb{R}^{d \times r}$ (zero-initialised) and $A \in \mathbb{R}^{r \times k}$ (Gaussian-initialised). Our row form $\mathbf{x}W_0 + \mathbf{x}AB$ is the same computation transposed, so our $A$ is their $A^\top$ (the down-projection) and our $B$ is their $B^\top$ (the up-projection, zero-initialised). In PyTorch, `nn.Linear` stores its weight as (out × in), so PEFT's `lora_A.weight` is $r \times k$ and `lora_B.weight` is $d \times r$.
+- **Mapping to the paper and libraries.** The LoRA paper (Hu et al., 2021) and the PEFT library write the same update with column vectors: $h = W_0 x + BAx$, with $B \in \mathbb{R}^{d \times r}$ (zero-initialised) and $A \in \mathbb{R}^{r \times k}$ (random: Gaussian in the paper, Kaiming-uniform by default in PEFT). Our row form $\mathbf{x}W_0 + \mathbf{x}AB$ is the same computation transposed, so our $A$ is their $A^\top$ (the down-projection) and our $B$ is their $B^\top$ (the up-projection, zero-initialised). In PyTorch, `nn.Linear` stores its weight as (out × in), so PEFT's `lora_A.weight` is $r \times k$ and `lora_B.weight` is $d \times r$.
 
 **Try it:** LoRA starts $B$ at zero but $A$ at small random values. Why not start both at zero, which would also give $AB = 0$?
 
@@ -2421,7 +2420,7 @@ The `Trainer` call that trains it is in the notebook.
 | `learning_rate` | step size of AdamW (Adam with decoupled weight decay) | `2e-5` full fine-tune of an encoder; `1e-4`-`3e-4` for LoRA |
 | `per_device_train_batch_size` | examples per forward pass | 8-32; lower it on out-of-memory |
 | `gradient_accumulation_steps` | sum gradients over $k$ batches before one update, so the effective batch is $k\times$ larger in the same memory | raise it when you lower the batch size |
-| `warmup_ratio` | fraction of steps over which the learning rate rises linearly from 0 before it decays | 0.06; higher (0.1-0.25) to protect what the model already knows from large early updates |
+| `warmup_steps` | steps over which the learning rate rises linearly from 0 before it decays; a value below 1 is read as a fraction of all steps | 0.06; higher (0.1-0.25) to protect what the model already knows from large early updates |
 | `weight_decay` | AdamW's decoupled L2 shrinkage | 0.01-0.1 |
 | `num_train_epochs` | passes over the data | 2-5 for a classifier; watch the dev curve |
 | `fp16` / `bf16` | mixed precision | `bf16=True` on recent GPUs |
@@ -2732,7 +2731,7 @@ If you find yourself proposing an agent to classify sentences, go back to the de
 
 - **Zero-shot.** Pair each text with every hypothesis and predict the label whose hypothesis gets the highest entailment score - $K$ forward passes for $K$ labels. In code it is one line: `pipeline("zero-shot-classification", model=…)(texts, candidate_labels=…, hypothesis_template="The quote is {}.")`, with `multi_label=True` when labels are not exclusive.
 - **Few-label fine-tuning.** To train on your own labels, write each labelled text once with its true hypothesis (label *entailment*) and once with a randomly drawn wrong one (*not entailment*) - at most doubling the data; NLI can be posed with 2 classes (entailment / not) or 3 (entailment / neutral / contradiction). At test time pair every text with every hypothesis and take the argmax.
-- **Why it needs less data.** A plain BERT classifier is like a research assistant handed 1,000 numbered sentences and no codebook: it has to infer the task from the pattern alone. An NLI model is handed the codebook - the label definitions are part of the input - so it starts from the task, not from nothing. Laurer, van Atteveldt, Casas and Welbers ("Less Annotating, More Classifying", *Political Analysis*, 2024) show that on policy-text tasks it needs far fewer labels than a plain BERT classifier to reach the same performance.
+- **Why it needs less data.** A plain BERT classifier is like a research assistant handed 1,000 numbered sentences and no codebook: it has to infer the task from the pattern alone. An NLI model is handed the codebook - the label definitions are part of the input - so it starts from the task, not from nothing. Laurer, van Atteveldt, Casas and Welbers ("Less Annotating, More Classifying", *Political Analysis*, 2024) show that on policy-text tasks 500 labels get it as far as a classical model trained on about 5,000, and that it beats a plain BERT classifier when labels are scarce (up to about 1,000); with 2,000 or more, plain BERT catches up.
 - **In practice.** A base-size DeBERTa-v3 NLI model for English, a multilingual mDeBERTa NLI model for manifestos in several languages; a few hundred MB, runs on a laptop, deterministic, and pinnable like any Hub model - a strong, reproducible zero-shot baseline for the first rung. Read its errors exactly as you would an LLM's.
 
 :::::

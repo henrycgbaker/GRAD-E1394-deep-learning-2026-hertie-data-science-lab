@@ -148,7 +148,7 @@ By the end of this session you understand:
 
 ::: {.fragment fragment-index=2}
 
-- **Same contract**: $n$ vectors in, $n$ vectors out ($n \times d \to n \times d$), so layers can be stacked.
+- **Same contract**: $n$ vectors in, $n$ vectors out ($n \times d \to n \times d$, once S7 projects back to width $d$), so layers can be stacked.
 - **Greyed for now**: the position box $P$ (it returns at the end of this session) and the stack $\times N$.
 
 :::
@@ -158,7 +158,7 @@ By the end of this session you understand:
 ::::: {.explanation}
 
 - **One box changes.** Text is split into tokens, each token becomes an id and each id a vector: $n$ tokens give an $n \times d$ matrix $X$. A layer then turns $X$ into $n$ new vectors, one per position, and a head reads off the prediction. A recurrent layer did this by reading left to right; attention does it by letting every position look at every other.
-- **Same shapes in and out.** Attention takes $n \times d$ and returns $n \times d$, so its output can be fed to another attention layer: this is what makes a deep stack possible.
+- **Same shapes in and out.** Attention takes $n \times d$ and returns $n$ rows (width $d$ again once S7 adds the output projection), so its output can be fed to another attention layer: this is what makes a deep stack possible.
 - **Two boxes are greyed.** The position box $P$ is there because attention, unlike recurrence, does not know the order of its inputs (part E). The MLP and the stack of $N$ blocks are what turn the layer into a transformer.
 
 ![The destination: the whole forward pass with the shape at each stage (GPT-2 small: 4 tokens, $d = 768$, a vocabulary of 50,257).](../../assets/figures/doc/figs/d2-s6-pipeline-shapes.png){fig-alt="The full pipeline with shapes: 1 text, n token ids, n x d vectors X, n x d to n x d through the transformer blocks, n x |V| from the linear softmax head, 1 x |V| for the next token from the last row"}
@@ -169,7 +169,7 @@ By the end of this session you understand:
 
 ## A summary made for you, or one you make
 
-### "You shall know a word by the company it keeps"
+### "You shall know a word by the company it keeps!"
 
 *J. R. Firth (1957)*
 
@@ -821,7 +821,7 @@ Z = A @ V                         # (n, d_v): one new row per token
 
 - **Four words, same vectors.** The figure keeps four words of the sentence (*court*, *ban*, *it*, *unlawful*) with the walk-through's vectors, so row *it* has the same scores (2.86, 4.30, 0.75, 2.05). With four words sharing the weight instead of nine, its weights are 0.22, 0.61, 0.05, 0.12.
 - **Rows stay tokens all the way through.** $QK^\top$ re-describes each token by how well it matches every token: its row now has $n$ entries, one per token, instead of $d_k$ features. $AV$ re-describes it again, as a mix of the other tokens' values: back to $d_v$ features, but now built from context. Row $i$ is token $i$ at every stage.
-- **The same operation in PyTorch.** `F.scaled_dot_product_attention` computes the three lines in one fused, memory-efficient call:
+- **The same operation in PyTorch.** `F.scaled_dot_product_attention` computes the three lines in one call, with a fused, memory-efficient kernel on GPU:
 
   ```python
   import torch, torch.nn.functional as F
@@ -1046,7 +1046,7 @@ To write the next word, a position may use only itself and the words before it.
 ::: {.fragment fragment-index=3}
 
 ::::{.callout-note title="Attention weights are a picture of what the model used ...not an explanation of why"}
-Many heads and layers, values matter too, and different weights can give the same output (Jain & Wallace 2019; Wiegreffe & Pinter 2019).
+Many heads and layers, values matter too, and different weights can give the same output (Jain & Wallace 2019; contested by Wiegreffe & Pinter 2019).
 ::::
 
 :::
@@ -1068,17 +1068,17 @@ Many heads and layers, values matter too, and different weights can give the sam
 
 ![Scaled dot-product attention with $n = 3$ queries and $m = 4$ keys: the weights are $3 \times 4$, the output $3 \times 2$.](../../assets/figures/doc/figs/d2-s5-attention-matmul.png){fig-alt="Q 3 x 2, K transposed 2 x 4, V 4 x 2; scores 3 x 4, scaled, softmaxed row by row into weights A, each row summing to 1; output O = AV, 3 x 2"}
 
-- **Attention is not explanation.** A weight map shows which positions a head drew on, not why the model predicted what it did. A model has many heads in many layers; what is passed on depends on the values as well as the weights; and different weight patterns can produce the same output (Jain & Wallace 2019, "Attention is not Explanation"; Wiegreffe & Pinter 2019, "Attention is not not Explanation"). In a thesis, use attention maps as a sanity check, not as evidence of mechanism.
+- **Attention is not explanation.** A weight map shows which positions a head drew on, not why the model predicted what it did. A model has many heads in many layers; what is passed on depends on the values as well as the weights; and different weight patterns can produce the same output (Jain & Wallace 2019, "Attention is not Explanation"; Wiegreffe & Pinter 2019, "Attention is not not Explanation", argue this does not rule attention out as an explanation). In a thesis, use attention maps as a sanity check, not as evidence of mechanism.
 
 :::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the historical route to attention"}
 
-![2014 to 2017: one fixed context; attention added to the RNN translator; attention within one sequence; the RNN removed.](../../assets/figures/doc/figs/d2-s6-history-timeline.png){fig-alt="A timeline 2014, 2015, 2016, 2017 with one card each: one fixed context (an encoder RNN reads the source into one vector c; Sutskever et al., Cho et al. 2014); attention added to the translator (each output word looks back at every encoder state, additive score; Bahdanau et al. 2015, Luong et al. 2015 dot product); attention within one sequence, still beside an RNN (Cheng et al. 2016, Parikh et al. 2016); the RNN removed (self-attention throughout, scaled dot product; Vaswani et al. 2017)"}
+![2014 to 2017: one fixed context; attention added to the RNN translator; attention within one sequence; the RNN removed.](../../assets/figures/doc/figs/d2-s6-history-timeline.png){fig-alt="A timeline 2014, 2015, 2016, 2017 with one card each: one fixed context (an encoder RNN reads the source into one vector c; Sutskever et al., Cho et al. 2014); attention added to the translator (each output word looks back at every encoder state, additive score; Bahdanau et al. 2015, Luong et al. 2015 dot product); attention within one sequence (Cheng et al. 2016, inside an LSTM; Parikh et al. 2016, no RNN at all); the RNN removed (self-attention throughout, scaled dot product; Vaswani et al. 2017)"}
 
 **2014: one fixed context**
 
-- Encoder-decoder RNNs (Sutskever, Vinyals & Le; Cho et al.) read the source into one vector $c$ and wrote the translation from it. Quality fell as sentences got longer.
+- Encoder-decoder RNNs (Sutskever, Vinyals & Le; Cho et al.) read the source into one vector $c$ and wrote the translation from it. Cho et al. (2014, *On the properties of neural machine translation*) found quality fell as sentences got longer.
 
 ![The same four numbers, whatever the length; with attention, quality holds up for long sentences (schematic, after Bahdanau et al. 2015).](../../assets/figures/doc/figs/d2-s5-context-bottleneck-4.png){fig-alt="A 5-token and a 50-token sentence each squeezed into the same four-number context c; a plot of translation quality against sentence length, falling for one fixed c and staying high with attention"}
 
@@ -1094,17 +1094,17 @@ Many heads and layers, values matter too, and different weights can give the sam
 
 ![Encoder-decoder with attention: source word 3 reaches output word 10 directly.](../../assets/figures/doc/figs/d2-s5-path-length-encdec.png){fig-alt="An encoder RNN and a decoder RNN; without attention the path from source word 3 to output word 10 runs through both chains; with attention one arc joins them"}
 
-- Luong, Pham & Manning (2015) compared scores: the plain dot product $q \cdot k$ and the *general* (multiplicative) score $q W k^\top$, a dot product through one learned matrix.
+- Luong, Pham & Manning (2015) compared Bahdanau-style scores with simpler ones: the plain dot product $q \cdot k$ and the *general* (multiplicative) score $q W k^\top$, a dot product through one learned matrix.
 - But the encoder states were still built by an RNN, so the encoder kept two limits: it was sequential, and information still moved one hop per step.
 
 **2016: intra-attention**
 
-- Attention within one sequence: a sequence attends to its own earlier positions inside an LSTM (Cheng, Dong & Lapata 2016), or the words of a sentence attend to each other (Parikh et al. 2016).
+- Attention within one sequence: a sequence attends to its own earlier positions inside an LSTM (Cheng, Dong & Lapata 2016). Parikh et al. (2016) dropped the RNN altogether: two sentences attend to each other, with optional attention among a sentence's own words.
 
 **2017: the RNN removed**
 
 - Vaswani et al., "Attention Is All You Need": self-attention throughout, no recurrence, with the scaled dot-product score.
-- The dot product beat Bahdanau's small-network score because a matrix multiply is what GPUs do fastest.
+- The dot product replaced Bahdanau's small-network score for speed: it is one matrix multiply, what GPUs do fastest. Unscaled, it did worse at large $d_k$; hence the $\sqrt{d_k}$.
 
 :::::
 
@@ -1285,7 +1285,7 @@ This is the greyed $P$ box of the pipeline; how $P$ is built is S7.
   ```
 
 - **The fix** is to add a vector $P$ that depends only on the position to each token's vector before the first layer, so the same word at a different position becomes a different input.
-- **Is attention only for sequences?** No. It treats its input as a set of vectors, so it works on anything that can be cut into vectors: image patches (the Vision Transformer), the rows and columns of a table, the nodes of a graph. Position is added only where order matters. (On small tabular data, gradient-boosted trees still usually win.)
+- **Is attention only for sequences?** No. It treats its input as a set of vectors, so it works on anything that can be cut into vectors: image patches (the Vision Transformer), the rows and columns of a table, the nodes of a graph. Position is added only where order matters. (On tabular data, gradient-boosted trees long dominated; TabPFN, a transformer, now beats them on small tables: Hollmann et al. 2025.)
 - **Try it:** feed plain self-attention, with no position added, "the court overturned the ban" and then "the ban overturned the court". What do you get for each token? *Answer:* exactly the same output both times, in a different order.
 
 :::::
