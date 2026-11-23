@@ -122,7 +122,7 @@ Only two things are new: **how big** (next), and **what happens after pretrainin
 - **Next token.** The objective of S5 and S7: the label is the next word of the text itself, so any text is training data.
 - **Scale.** Billions of parameters, trillions of training tokens. "Large" has no threshold.
 - **Post-training.** Two further, much cheaper training stages turn a model that continues text into one that answers (Part B).
-- **Who builds them.** From S7: the frontier LLMs dominating the news: GPT, Claude, Gemini (proprietary); LLaMa, Qwen, DeepSeek (open weights). The open-weights ones publish their architecture, and it is this one; the proprietary labs publish much less.
+- **Who builds them.** From S7: the frontier LLMs dominating the news: GPT, Claude, Gemini (proprietary); Llama, Qwen, DeepSeek (open weights). The open-weights ones publish their architecture, and it is this one; the proprietary labs publish much less.
 
 :::::
 
@@ -244,7 +244,7 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-scale-3.png){.hb-nofit style="height:430px" fig-alt="The same plot with the dashed line of 20 tokens per parameter (2022); almost every model sits far above it"}
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-3.png){.hb-nofit style="height:430px" fig-alt="The same plot with the dashed line of 20 tokens per parameter (2022); most models sit far above it; the three largest sit near it"}
 
 :::
 
@@ -270,7 +270,7 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.fragment .replace-in fragment-index=2}
 ::: {.fragment .fade-out .replaced fragment-index=3}
-**The dashed line, 20 tokens per parameter,** was compute-optimal in 2022. Almost every model since sits far above it.
+**The dashed line, 20 tokens per parameter,** was compute-optimal in 2022. Most models since sit far above it.
 :::
 :::
 
@@ -614,7 +614,7 @@ print(torch.exp(out.loss).item())           # perplexity
 * **Most of the cost, little of the behaviour.**
   - Pretraining takes the vast majority of the compute, but very little of what makes a model pleasant to use.
   - Helpfulness, the habit of stopping when done and the tone all come from the much cheaper stages that follow.
-  - DeepSeek-V3's report gives the split: 2,664K GPU hours of pretraining, 119K of context extension, 5K of post-training. Reasoning models (Part E) spend much more on post-training: xAI and OpenAI describe recent reinforcement-learning stages as approaching pretraining scale, without giving a share.
+  - DeepSeek-V3's report gives the split: 2,664K GPU hours of pretraining, 119K of context extension, 5K of post-training. Reasoning models (Part E) spend much more on post-training: xAI describes Grok 4's reinforcement-learning stage as run "at pretraining scale"; OpenAI reports "an additional order of magnitude" of training compute for o3. Neither gives a share.
 - Sources: OLMo 2 report, "2 OLMo 2 Furious" (arXiv 2501.00656), Table 4; DeepSeek-V3 technical report (arXiv 2412.19437), Table 1.
 
 :::::
@@ -676,7 +676,7 @@ print(torch.exp(out.loss).item())           # perplexity
   - `<|start_header_id|>` … `<|end_header_id|>` (128006, 128007) wrap the role name (`system`, `user`, `assistant`), followed by a blank line;
   - `<|eot_id|>` (128009) ends a turn.
 - **The template ends with an open assistant header.** Everything the model writes after it is its reply; when it writes `<|eot_id|>`, the turn is over.
-- **It is built for you.** `tok.apply_chat_template(messages, add_generation_prompt=True)` turns a list of `{"role": ..., "content": ...}` messages into this string for the model you loaded; `add_generation_prompt=True` adds the open assistant header.
+- **It is built for you.** `tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)` turns a list of `{"role": ..., "content": ...}` messages into this string for the model you loaded (without `tokenize=False` you get its token ids); `add_generation_prompt=True` adds the open assistant header.
 - **The wrong template quietly degrades the model.** It was fine-tuned on its own family's tokens; plain text, or another family's tokens, is input it has not been trained on, and nothing raises an error.
 - Source for the ids and the blank line: Meta's Llama 3 tokenizer (`github.com/meta-llama/llama3`, `llama/tokenizer.py`).
 
@@ -761,7 +761,7 @@ Humans write ideal (prompt, response) pairs - thousands to millions of them - an
 
 ::: {.fragment fragment-index=4}
 
-[LIMA: 1,000 carefully written examples were enough to make a 65B base model answer well (Zhou et al., 2023).]{.hb-footnote}
+[LIMA: 1,000 carefully curated examples were enough to make a 65B base model answer well (Zhou et al., 2023).]{.hb-footnote}
 
 :::
 
@@ -883,7 +883,7 @@ The numbered steps are the procedure.
 1. **Collect comparisons.** The SFT model produces two responses to the same prompt, and a person marks the better one. This is repeated many thousands of times.
 2. **Learn from them.** There are two families of method.
    - **RLHF** (reinforcement learning from human feedback) first trains a separate *reward model* that predicts which answer a person would prefer. The chat model is then trained with reinforcement learning to produce answers that score highly on it.
-   - **DPO** (direct preference optimisation) skips the reward model and adjusts the chat model directly on the preference pairs, raising the probability of the preferred answer relative to the rejected one. It is simpler to run, and most open-weights releases now use it or a variant, often followed by a further round of reinforcement learning. Note that "RLHF" in papers is often used loosely for any preference tuning.
+   - **DPO** (direct preference optimisation) skips the reward model and adjusts the chat model directly on the preference pairs, raising the probability of the preferred answer relative to the rejected one. It is simpler to run, and several open-weights releases now use it or a variant (Llama 3.1, Qwen2.5, OLMo 2), often followed by a further round of reinforcement learning. Note that "RLHF" in papers is often used loosely for any preference tuning.
 3. **Stay close to the SFT model.** A model optimised hard against a learned notion of "good" will find that notion's blind spots, for example by producing long, flattering answers that score well without being better. This is called *reward hacking*. A **KL penalty** limits it. KL divergence measures how far the new model's output distribution has moved from the SFT model's, and the penalty makes large moves costly.
 
 - **The evidence it works.** InstructGPT (Ouyang et al., 2022) ran SFT, a reward model and PPO with a per-token KL penalty; its labellers were about 40 contractors. Outputs of the 1.3B InstructGPT model were preferred to those of the 175B GPT-3.
@@ -995,7 +995,7 @@ $$
 \mathcal{L}_{\text{DPO}} = -\mathbb{E}\left[\log \sigma\!\left(\beta \log \tfrac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \tfrac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]
 $$
 
-Here $\pi_{\text{ref}}$ is the frozen SFT model the training starts from, and $\beta$ plays the same role as in the RLHF objective: it sets the strength of the implicit KL constraint, so a larger $\beta$ keeps $\pi_\theta$ closer to $\pi_{\text{ref}}$. Simpler pipeline, no RL, and the method most open-weights releases now use, often followed by online RL. Related variants: Constitutional AI and RLAIF replace some human feedback with model feedback. The human feedback itself has a labour cost that is rarely visible: annotators paid very little to read toxic content for hours.
+Here $\pi_{\text{ref}}$ is the frozen SFT model the training starts from, and $\beta$ plays the same role as in the RLHF objective: it sets the strength of the implicit KL constraint, so a larger $\beta$ keeps $\pi_\theta$ closer to $\pi_{\text{ref}}$. Simpler pipeline, no RL, and the method several open-weights releases now use (Llama 3.1, Qwen2.5, OLMo 2), often followed by online RL. Related variants: Constitutional AI and RLAIF replace some human feedback with model feedback. The human feedback itself has a labour cost that is rarely visible: annotators paid very little to read toxic content for hours.
 
 In code, DPO needs four numbers per preference pair: the summed log-probability of the preferred and of the rejected answer, under the model being trained and under the frozen reference.
 
@@ -1071,7 +1071,7 @@ The same prompt, three models:
 
 :::::: {.hb-mds}
 ::::{.callout-note appearance="simple"}
-**On the Hub:** a plain or `-Base` name is the base model; `-Instruct` (older: `-Chat`) is post-trained, today usually with both later stages. OLMo 2 publishes every stage: `OLMo-2-1124-7B`, `-SFT`, `-DPO`, `-Instruct`.
+**On the Hub:** a `-Base` (and often a plain) name is the base model; `-Instruct` (older: `-Chat`) is post-trained, today usually with both later stages. OLMo 2 publishes every stage: `OLMo-2-1124-7B`, `-SFT`, `-DPO`, `-Instruct`.
 ::::
 ::::::
 
@@ -1089,7 +1089,7 @@ All three start from the same pretrained model; each is what one more training s
 
 #### What the names on the Hub mean
 
-- The name on the Hugging Face Hub usually tells you which one you have. A name ending in `-Instruct` or `-Chat` is post-trained, and a plain or `-base` name is usually the raw base model.
+- The name on the Hugging Face Hub usually tells you which one you have. A name ending in `-Instruct` or `-Chat` is post-trained; a `-Base` name is the raw base model, and a plain name usually is too (not always: plain `Qwen/Qwen3-0.6B` is the post-trained model). Check the card.
 - **Today's `-Instruct` releases have usually had both later stages**, often more (Llama 3: SFT, rejection sampling, PPO and DPO; Qwen2.5: SFT, DPO, then online RL). In practice the split you meet is base versus post-trained; `-Chat` is mostly an older suffix (Llama 2).
 - **OLMo 2 publishes every stage** as its own repository: `allenai/OLMo-2-1124-7B` (base), `-SFT`, `-DPO` and `-Instruct`, the last after a further round of reinforcement learning with verifiable rewards (Part E).
 
@@ -1287,7 +1287,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-2.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 1, the plain softmax: ban 0.43, decision 0.17, ruling 0.13, law 0.10"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-2.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 1, the plain softmax: ban 0.43, decision 0.17, ruling 0.13, law 0.10"}
 
 :::
 
@@ -1297,7 +1297,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-3.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 0.7, sharper: ban 0.58"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-3.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 0.7, sharper: ban 0.58"}
 
 :::
 
@@ -1307,7 +1307,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-4.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 0.2, nearly greedy: ban 0.99"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-4.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 0.2, nearly greedy: ban 0.99"}
 
 :::
 
@@ -1315,7 +1315,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .replace-in fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 1.5, flatter: ban 0.31, decision 0.17, ruling 0.14, law 0.11, down to appeal 0.04"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 1.5, flatter: ban 0.31, decision 0.17, ruling 0.14, law 0.11, down to appeal 0.04"}
 
 :::
 
@@ -1325,31 +1325,31 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.hb-li}
 
-- **The model gives a score (logit) per token; temperature $T$ divides them before the softmax.**
+- **The model gives a score (logit) per token; temperature $\tau$ divides them before the softmax.**
 
 :::
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- **$T = 1$:** the model's own distribution.
+- **$\tau = 1$:** the model's own distribution.
 
 :::
 
 ::: {.fragment .hb-li fragment-index=2}
 
-- **$T < 1$ sharpens** towards the top token; at $T = 0.2$ it is nearly greedy.
+- **$\tau < 1$ sharpens** towards the top token; at $\tau = 0.2$ it is nearly greedy.
 
 :::
 
 ::: {.fragment .hb-li fragment-index=4}
 
-- **$T > 1$ flattens:** unlikely tokens get a real chance. **The ranking never changes.**
+- **$\tau > 1$ flattens:** unlikely tokens get a real chance. **The ranking never changes.**
 
 :::
 
 ::: {.fragment .hb-li fragment-index=5}
 
-- **Greedy** (always the top token, `do_sample=False`) is the limit $T \to 0$: the default for annotation.
+- **Greedy** (always the top token, `do_sample=False`) is the limit $\tau \to 0$: the default for annotation.
 
 :::
 
@@ -1366,10 +1366,10 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 * **Greedy**: always take the most likely token (the limit $\tau \to 0$; `do_sample=False` in HF). Deterministic, and the right default for annotation, but prone to repeating itself in long text.
 * **Sampling**: draw at random from $p$ at the chosen $\tau$.
 
-**Formally**, $p_i = e^{z_i / T} / \sum_j e^{z_j / T}$:
+**Formally**, $p_i = e^{z_i / \tau} / \sum_j e^{z_j / \tau}$:
 
-- $z_i$ is the logit of token $i$, $T$ the temperature, and the sum runs over the whole vocabulary;
-- dividing every logit by the same $T$ keeps their order, so the most likely token stays the most likely.
+- $z_i$ is the logit of token $i$, $\tau$ the temperature, and the sum runs over the whole vocabulary;
+- dividing every logit by the same $\tau$ keeps their order, so the most likely token stays the most likely.
 
 *Worked numbers.* Logits $(2, 1, 0)$ give $p = (0.67, 0.24, 0.09)$ at $\tau = 1$, $(0.87, 0.12, 0.02)$ at $\tau = 0.5$ and $(0.51, 0.31, 0.19)$ at $\tau = 2$. Lower $\tau$ pushes probability towards the top token, higher $\tau$ spreads it out, and the ranking never changes.
 
@@ -1396,7 +1396,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px" fig-alt="The temperature row from the last slide: logits and the softmax at T = 0.2, 0.7, 1 and 1.5"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px" fig-alt="The temperature row from the last slide: logits and the softmax at τ = 0.2, 0.7, 1 and 1.5"}
 
 :::
 
@@ -1422,7 +1422,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-8.png){.hb-nofit style="height:420px" fig-alt="Three samples each from the same logits and prompt: at T = 0.2, ban three times; at T = 1.5, ban, verdict, policy"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-8.png){.hb-nofit style="height:420px" fig-alt="Three samples each from the same logits and prompt: at τ = 0.2, ban three times; at τ = 1.5, ban, verdict, policy"}
 
 :::
 
@@ -1456,7 +1456,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 * **Nucleus (top-$p$)**: sample among the smallest set of most likely tokens whose probabilities add up to a threshold, e.g. 0.9. The set shrinks when the model is confident and grows when it is not.
 * **Beam search**: keep the $b$ highest-scoring partial outputs (sum of log-probabilities) and extend each - the standard for translation and summarisation, rare for chat.
 
-- **Worked numbers (the figure).** At $T = 1$ the cumulative probabilities are 0.43, 0.60, 0.73, 0.83: top-$p$ with $p = 0.8$ stops after four tokens, and ban's share becomes $0.43 / 0.83 = 0.52$.
+- **Worked numbers (the figure).** At $\tau = 1$ the cumulative probabilities are 0.43, 0.60, 0.73, 0.83: top-$p$ with $p = 0.8$ stops after four tokens, and ban's share becomes $0.43 / 0.83 = 0.52$.
 - **Settings combine.** A typical sampling call sets a temperature and a top-$p$ together (`temperature=0.7, top_p=0.9`); the tail is cut first, then a token is drawn.
 - **Same model, same prompt, different text.** With sampling on, two runs give different outputs by design. For annotation, use greedy decoding; how to make a whole LLM pipeline reproducible is S9's.
 
@@ -1468,7 +1468,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-chat-template-3.png){.hb-nofit style="height:420px" fig-alt="The template string as tokens, about 30 in all, ending in the open assistant header; the model reads them and gives P(next): economy 0.64, Economy 0.12, welfare 0.07"}
+![](../../assets/figures/doc/figs/d2-s7-llm-chat-template-3.png){.hb-nofit style="height:420px" fig-alt="The template string as tokens, ending in the open assistant header; the model reads them and gives P(next): economy 0.64, Economy 0.12, welfare 0.07"}
 
 :::
 
@@ -1822,7 +1822,7 @@ $$
 
 - A *previous-token head* in an early layer writes into each position which token came just before it.
 - An *induction head* in a later layer then uses the current token as its query and finds positions whose "previous token" matches: the position right after the earlier occurrence. It attends there and copies that token forward.
-- Olsson et al. (2022) find these heads form in a "phase change" early in training, for models of every size, and give several lines of evidence that they account for much of in-context learning in small models; for large models the evidence is correlational.
+- Olsson et al. (2022) find these heads form in a "phase change" early in training, for models of every size with more than one layer, and give several lines of evidence that they account for much of in-context learning in small models; for large models the evidence is correlational.
 
 **What random labels show, and do not.**
 
@@ -1899,7 +1899,7 @@ $$
 ::::: {.explanation}
 
 - A **reasoning model** is a chat model given further post-training so that it writes out a long chain of intermediate steps before giving its answer. Spending this extra computation at answer time pays off on problems that genuinely need several steps: maths, code, planning. It costs much more per query, because every intermediate step is generated text. On a simple labelling question such as "is this sentence about welfare?" there are no steps to work through, so the extra cost buys little.
-  - "Buys little" is an expectation, not a law: the evidence on labelling tasks is mixed. Check on your dev set before paying for it.
+  - "Buys little" is an expectation, not a law. Check on your dev set before paying for it.
 - **Nothing new in the architecture.** `<think>` and `</think>` are special tokens like the chat template's; the working is written by the same generation loop, one forward pass per token. Apps often hide it.
 - **Test-time compute.** More tokens written at answer time is more computation spent on the question. Real traces run to thousands of tokens.
 - **The figure's numbers.** Parliament has 630 seats, so a majority is 316; A (221) + B (94) = 315, one short. Counted with the GPT-2 tokenizer: the quick answer is 12 tokens; the reasoning model writes 43 thinking tokens and a 10-token answer, 53 in all. The working is illustrative, written for the figure.
@@ -1954,7 +1954,7 @@ $$
 
 ::: {.fragment .hb-li fragment-index=3}
 
-- **Longer working emerges on its own:** DeepSeek-R1's answers grew longer over training without being told to.
+- **Longer working emerges on its own:** DeepSeek-R1-Zero's answers grew longer over training, unprompted.
 
 :::
 
@@ -1975,7 +1975,7 @@ $$
 - **DeepSeek-R1** (DeepSeek-AI, 2025, arXiv 2501.12948): R1-Zero was trained with RL (GRPO) straight from the base model, with "a rule-based reward system" of accuracy rewards and format rewards (the thinking must sit between `<think>` and `</think>`). Its average response length grew over training: it "naturally learns to solve reasoning tasks with more thinking time".
 - **OpenAI o1** (September 2024): "the performance of o1 consistently improves with more reinforcement learning (train-time compute) and with more time spent thinking (test-time compute)".
 - **The caveat: faithfulness.**
-  - Turpin et al. (2023, NeurIPS): when few-shot answers were reordered so the right one was always "(A)", models followed the pattern and their written reasoning never mentioned it; accuracy fell by up to 36%.
+  - Turpin et al. (2023, NeurIPS): when the prompt hinted at an answer (few-shot answers all "(A)", or an answer suggested by the user), models followed the hint and their written reasoning did not mention it; accuracy fell by up to 36%.
   - Chen et al. (2025, Anthropic): given a hint that changed their answer, reasoning models said so in their working only a minority of the time (faithfulness scores of 25% for Claude 3.7 Sonnet, 39% for DeepSeek R1).
   - So read the working as more output, useful to inspect, not as an account of how the answer was reached.
 
@@ -2211,7 +2211,7 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 ::: {.fragment .hb-li fragment-index=3}
 
-- **Knowledge near the cut-off is thin:** less had been written about it yet.
+- **Knowledge near the cut-off is thin:** less may have been written about it yet.
 
 :::
 
@@ -2221,6 +2221,7 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 - **The cut-off is on the model card.** Llama 3.1's says "The pretraining data has a cutoff of December 2023"; the model was released on 23 July 2024. Check it for any model you use, and note it in your thesis.
 - **Later events.** A model asked about something after its cut-off either says it does not know or produces a plausible answer (hallucination). Apps that seem to know the news are adding search results to the prompt.
+- Thin near the cut-off: Cheng et al. (2024, "Dated Data") find a model's effective cut-off is often earlier than the reported one.
 - **Retrieval** (S9) is the fix: it puts later text into the window, where the model can read it.
 
 :::::
@@ -2261,7 +2262,7 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- **Text seen once comes back as the gist:** that is ordinary knowledge.
+- **Text seen once usually comes back as the gist:** ordinary knowledge.
 
 :::
 
@@ -2378,7 +2379,7 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-prompt-spread-3.png){.hb-nofit style="height:300px" fig-alt="The spread, min to max: 0.57 to 0.85, 28 points; Sclar et al. 2023: formatting alone moved accuracy by up to 76 points (LLaMA-2-13B)"}
+![](../../assets/figures/doc/figs/d2-s8-prompt-spread-3.png){.hb-nofit style="height:300px" fig-alt="The spread, min to max: 0.57 to 0.85, 28 points; Sclar et al. 2024: formatting alone moved accuracy by up to 76 points (LLaMA-2-13B)"}
 
 :::
 
