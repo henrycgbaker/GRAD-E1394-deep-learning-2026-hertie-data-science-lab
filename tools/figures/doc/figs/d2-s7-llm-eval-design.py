@@ -9,14 +9,16 @@ every grid.
 
 Frames: 1 held-out set, coder A  2 the model's labels  3 confusion matrix and metrics  4 coder B
 5 the comparison: model-human kappa against the human-human ceiling.
-Outputs: d2-s7-llm-eval-design-1.png ... -5.png, .gif, and the static .png/.svg (= last frame)."""
+Focus stills of frame 3 (same canvas, not in the GIF): 6 precision (the model's env. column, 6 of 8)
+7 recall (coder A's env. row, 6 of 10)  8 accuracy against F1 (env.) and macro-F1.
+Outputs: d2-s7-llm-eval-design-1.png ... -8.png, .gif (1-5), and the static .png/.svg (= frame 5)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from sklearn.metrics import (confusion_matrix, accuracy_score, precision_score, recall_score, f1_score,
                              cohen_kappa_score)
-from d2_s7_llm_common import Canvas, SAGE, INK, MUTED, GHOST, txt, progress, render, tint
+from d2_s7_llm_common import Canvas, OUT, SAGE, INK, MUTED, GHOST, txt, progress, render, tint
 
 NAME = "d2-s7-llm-eval-design"
 ENV, OTH = 1, 0
@@ -74,9 +76,11 @@ def legend(c):
     txt(c, x + 586, y, "disagrees with coder A", fs=22, ha="left", color=MUTED)
 
 
-def confusion(c, x0, y0, cm, muted=False):
+def confusion(c, x0, y0, cm, muted=False, focus=None):
     C = 150
     col = lambda s: GHOST if muted else s                  # noqa: E731
+    # focus "p": the model's env. column (precision = TP / all flagged); "r": coder A's env. row (recall)
+    lit = {"p": {(0, 0), (1, 0)}, "r": {(0, 0), (0, 1)}}.get(focus)
     txt(c, x0 + C, y0 - 85, "model", fs=24, color=col(MUTED))
     txt(c, x0 + C / 2, y0 - 35, "env.", fs=22, color=col(MUTED))
     txt(c, x0 + 1.5 * C, y0 - 35, "other", fs=22, color=col(MUTED))
@@ -87,25 +91,35 @@ def confusion(c, x0, y0, cm, muted=False):
     for i in range(2):
         for j in range(2):
             fc = tint(SAGE, 0.35) if i == j else "#f3f3f3"
-            if muted:
+            dim = muted or (lit is not None and (i, j) not in lit)
+            if dim:
                 fc = "#f7f7f7"
             c.ax.add_patch(Rectangle((x0 + j * C, y0 + i * C), C, C, fc=fc, ec="white", lw=4, zorder=3))
-            txt(c, x0 + j * C + C / 2, y0 + i * C + C / 2 - 8, f"{cm[i, j]}", fs=38, color=col(INK))
-            txt(c, x0 + j * C + C / 2, y0 + i * C + C - 26, names[i][j], fs=18, color=col(MUTED))
+            txt(c, x0 + j * C + C / 2, y0 + i * C + C / 2 - 8, f"{cm[i, j]}", fs=38, color=GHOST if dim else INK)
+            txt(c, x0 + j * C + C / 2, y0 + i * C + C - 26, names[i][j], fs=18, color=GHOST if dim else MUTED)
+    if lit:                                                 # outline the highlighted column / row
+        (i0, j0), (i1, j1) = min(lit), max(lit)
+        c.ax.add_patch(Rectangle((x0 + j0 * C - 6, y0 + i0 * C - 6), (j1 - j0 + 1) * C + 12, (i1 - i0 + 1) * C + 12,
+                                 fc="none", ec=INK, lw=5, zorder=6))
 
 
-def metrics(c, x0, y0, muted=False):
+def metrics(c, x0, y0, muted=False, focus=None):
     rows = [("accuracy", MET["acc"], r"$(6 + 88)/100$"), ("precision", MET["p"], r"$6/8$"),
             ("recall", MET["r"], r"$6/10$"), (r"F$_1$ (env.)", MET["f1"], ""),
             (r"macro-F$_1$", MET["mf1"], ""), (r"Cohen's $\kappa$", MET["k"], "")]
+    hots = {None: (3, 5), "p": (1,), "r": (2,), "f": (0, 3, 4)}[focus]
     for n, (lab, v, how) in enumerate(rows):
         y = y0 + n * 56
-        hot = n in (3, 5) and not muted
-        col = GHOST if muted else (INK if hot else "#555555")
-        txt(c, x0, y, lab, fs=24, ha="left", color=col)
+        hot = n in hots and not muted
+        dim = muted or (focus is not None and not hot)
+        col = GHOST if dim else (INK if hot else "#555555")
+        txt(c, x0, y, lab, fs=24, ha="left", color=col, fam="cmb10" if hot and focus else "cmr10")
         txt(c, x0 + 330, y, f"{v:.2f}", fs=24, ha="right", color=col)
         if how:
-            txt(c, x0 + 360, y, how, fs=21, ha="left", color=GHOST if muted else MUTED)
+            txt(c, x0 + 360, y, how, fs=21, ha="left", color=GHOST if dim else (INK if hot and focus else MUTED))
+    if focus == "f":
+        txt(c, x0 + 360, y0 + 3 * 56, "the rare class", fs=21, ha="left", color=INK)
+        txt(c, x0 + 360, y0 + 4 * 56, "every class counts equally", fs=21, ha="left", color=INK)
 
 
 def kappa_axis(c, x0, x1, y):
@@ -126,7 +140,7 @@ def kappa_axis(c, x0, x1, y):
                              hatch="///", zorder=2))
 
 
-def draw(k):
+def draw(k, focus=None):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
     txt(c, 60, 80, "evaluate an LLM like any classifier", fs=34, ha="left")
@@ -146,8 +160,8 @@ def draw(k):
     XC, YC = 1890, 330
     if k >= 2:
         muted = k == 3
-        confusion(c, XC, YC, CM, muted=muted)
-        metrics(c, XC - 210, YC + 370, muted=muted)
+        confusion(c, XC, YC, CM, muted=muted, focus=focus)
+        metrics(c, XC - 210, YC + 370, muted=muted, focus=focus)
     if k >= 3:
         txt(c, 2530, YC + 60, "coder B vs A", fs=22, color=MUTED)
         for i in range(2):
@@ -167,4 +181,6 @@ def draw(k):
 
 if __name__ == "__main__":
     render(NAME, draw, list(range(5)), [2600] * 5)
+    for i, fo in enumerate(("p", "r", "f"), start=6):   # focus stills of frame 3 for C2-C3 (not in the GIF)
+        draw(2, focus=fo).fig.savefig(f"{OUT}/{NAME}-{i}.png", dpi=250, facecolor="white")
     print({n: round(v, 3) for n, v in MET.items()}, "| kappa A-B", round(K_H, 3), CMB.tolist())
