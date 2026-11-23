@@ -1,93 +1,394 @@
 # S5 · Sequence Data: RNNs {#sec-06}
 
-## Where we are on the map
+## Location on the map
 
-S1 The engine I · S2 The engine II · S3 Making it work · S4 Seeing: CNNs · **S5 Reading: Sequeces → attention** · S6 Transformers & LLMs · S7 Your thesis
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
 
-Day 2 is about models that read. This session is the **inductive-bias story for sequences**: what recurrence assumed, why it lost, and what attention assumes instead.
+[Day 2]{.hb-day} [S5 Sequence data: RNNs]{.hb-badge .hb-here} [S6 Transformers I]{.hb-badge} [S7 Transformers II]{.hb-badge} [S8 LLMs: the model]{.hb-badge} [S9 LLMs: in use]{.hb-badge}
+:::
 
-## Where we are on the map
-
-### Notation used throughout
-
-- Row vectors: an observation $\mathbf{x}$ is $1 \times d$ (a batch $\mathbf{X}$ is $n \times d$); a layer computes $\mathbf{z} = \mathbf{x}\mathbf{W} + \mathbf{b}$ with $\mathbf{W}$ of shape inputs × units (as in PyTorch).
-- Layer $\ell$: $\mathbf{z}^{(\ell)} = \mathbf{h}^{(\ell-1)}\mathbf{W}^{(\ell)} + \mathbf{b}^{(\ell)}$, $\mathbf{h}^{(\ell)} = g(\mathbf{z}^{(\ell)})$, $\mathbf{h}^{(0)} = \mathbf{x}$.
-- $g$ is the activation function; output $\hat{\mathbf{y}} = f(\mathbf{x})$, where $f$ is the whole network; loss $\mathcal{L}$.
-- Other sources differ: Goodfellow et al. and Bishop write $a$ for the pre-activation (our $z$); Ng and Nielsen write $a$ for the activation (our $h$); some use $W^{[\ell]}$.
-
-::::: {.explanation}
-
-- Day 1 built the training loop and the first **inductive bias**, convolution.
-- Remember: an inductive bias is the assumption an architecture makes about the data before it has seen any: a convolution assumes that useful patterns are local and look the same wherever they appear.
-- Day 2 is about models that read text and other sequences, and this session tells the matching story for sequences.
-- Recurrent networks assumed that the past is best summarised in a running state, read left to right. That assumption made them slow and forgetful, and attention replaced it with a different one.
-
-:::::
+![](../../assets/figures/doc/figs/s5-map-sequence.png){fig-alt="Map: the 'sequences & text' column (RNN, attention, transformer; large language models) highlighted, RNN in bold; the rest greyed out"}
 
 ## Learning objectives
 
-By the end of this session you can:
+By the end of this session you understand:
 
-- say what makes sequence data different and why a fixed-size model cannot take it as-is
-- explain the recurrent idea, and the reasons it struggled
-- write down attention as a **weighted average of values, weights from query–key similarity** - and recognise it as kernel regression
-- say what self-attention assumes about the data (its inductive bias) and what it costs
-
-(workshop) the arc from recurrence to attention · (notebook) `06_sequences-to-attention.ipynb` · (depth) BPTT, Bahdanau and the QKV algebra, folded below
-
-## Location on the map
-
-![This session lives in the 'sequences & text' column of row 2: recurrence (now mostly history) and the attention that replaced it. The loop in row 1 is unchanged; only the model inside it is new.](../../assets/figures/d2-s5-workshop-map-the-training-loop-row.png){fig-alt="Workshop map: the training loop (row 1), architectures by data type (row 2) and the practice layer (row 3), with the sequences & text column highlighted"}
+- **What makes data sequential:** any length, order matters, far-apart dependencies; why an MLP on a raw sequence is a bad idea
+- **The recurrent layer:** one dense layer applied at every step to the new token *and* the previous state; its weights $W_{xh}, W_{hh}, b_h$ and their shapes
+- **One body, many heads:** one output per sequence, per position, or a new sequence (next-token training, the generation loop, encoder-decoder)
+- **The limits of recurrence:** long path, fixed-size state, sequential compute; what gating patches and what attention removes
 
 ## Contents
 
-1. Sequence data and what to ask of it: [what makes a sequence different](#md420wqe3g7.2183), [the limits of fixed-length tricks](#md420wqe3g7.3779), [what you can ask of a sequence](#m9gj0njqk8m.6584)
-2. Recurrence and why it struggled: [the recurrent idea](#m9gj0njqk8m.12669), [backprop through time](#m9gj0njqk8m.17314), [gating and its limits](#m9gj0njqk8m.21545)
-3. The bottleneck and the first attention: [one vector to rule them all](#m9gj0njqk8m.26642), [letting the decoder look back](#m9gj0njqk8m.30955), [attention weights as a picture](#m9gj0njqk8m.35628)
-4. Attention in general: [query, key, value](#m9gj0njqk8m.40860), [kernel regression](#m9gj0njqk8m.43731), [scaled dot-product attention](#m9gj0njqk8m.47860), [cross-attention](#m9gj0njqk8m.51693)
-5. Self-attention: [the sequence attends to itself](#m6833ay91b7.6707), [what it assumes, buys and costs](#m9gj0njqk8m.54754), [the same story told three times](#m9gj0njqk8m.57121), [the hand-off to transformers](#m9gj0njqk8m.61428)
-6. Practice: [live demo](#m9gj0njqk8m.63444), [Try it](#m9gj0njqk8m.66335), [where this sits](#m9gj0njqk8m.68710)
+- **A · The Problem: Sequences Break Our Engine**
+  - Sequence data; how a computer sees text: tokens, ids, vectors
+  - What makes a sequence different
+  - Problem #1: an MLP fixes the length; Problem #2: every position needs its own weights
+  - The limits of fixed-length tricks; the solution: read in order, reuse, remember
+- **B · The Big Picture: Where Day 2 Is Going**
+  - Day 2 in one figure; the words of Day 2; why start with recurrence?
+  - The recurrent idea; why this beats the MLP
+- **C · The Recurrent Layer**
+  - Still a neuron; one step, in numbers; shapes & PyTorch
+- **D · The Whole Model**
+  - Outputs by shape; next-token prediction; generating a new sequence
+  - Read, then write: the encoder-decoder; teacher forcing; the bottleneck; the body without a head
+- **E · The Limits of Recurrence**
+  - Three limits; backprop through time; vanishing and exploding gradients
+  - Gating; where recurrence is still the right tool; where next
 
-## Sequence data is thesis data
+# A · The Problem: Sequences Break Our Engine
 
-| Kind | Examples relevant to MDS theses | Definition |
-| --- | --- | --- |
-| time series | electricity load, emissions, prices, mobility counts, polling | Values measured repeatedly over time, sequential data indexed by time usually at equal intervals. |
-| event sequences | legislative histories, protest events, case trajectories, system/sensor logs | An ordered list of discrete events, often irregularly spaced. |
-| audio, video, images over time | parliamentary debates, campaign ads, hearings, satellite image series | A sequence of sound samples or image frames.  |
-| text | manifestos, parliamentary speeches, climate-risk disclosures, court ruling | Text is a sequence of words, and the order of the words carries meaning. (A sequence indexed by position, not time) |
+- Feed a sentence straight into a dense layer and things go wrong; enter the RNN.
 
-## What makes a sequence different
+::: {.content-visible when-format="revealjs"}
 
-An observation is not a vector $x \in  \mathbb{R}^d$, rather it is an ordered list $(x_1, x_2, \ldots, x_T)$.
+![](../../assets/figures/doc/figs/d2-s6-pipeline-badge-tokenise.png){.hb-nofit style="height:90px" fig-alt="Small pipeline badge: text and token ids lit, the rest greyed"}
 
-- **variable length** - $T$ differs
-- **order matters** - "the court overturned the ban" ≠ "the ban overturned the court"
-- **long-range dependencies** - the word that resolves "it" may be forty tokens back; the demand spike may depend on last winter
+:::
 
-= the three requirements a sequence model must meet; we can score recurrence and attention against them.
+## Sequence data
 
-```python
-import torch
-from torch.nn.utils.rnn import pad_sequence
+Sequences are everywhere in thesis data:
 
-# three speeches of different length T, each token a d = 16 vector
-speeches = [torch.randn(300, 16), torch.randn(3000, 16), torch.randn(42, 16)]
-X = pad_sequence(speeches, batch_first=True)          # (3, 3000, 16): short ones padded with zeros
-mask = pad_sequence([torch.ones(len(s)) for s in speeches], batch_first=True)  # 1 = real, 0 = pad
-print(X.shape, mask.sum(dim=1))                       # torch.Size([3, 3000, 16]) tensor([ 300., 3000.,   42.])
+```{=html}
+<table class="hb-seq-kinds">
+<colgroup><col style="width:17%"><col style="width:43%"><col style="width:40%"></colgroup>
+<thead><tr><th>Kind</th><th>Definition</th><th>Examples relevant to MDS theses</th></tr></thead>
+<tbody>
+<tr><td>Time series</td><td>Values measured repeatedly over time, sequential data indexed by time usually at equal intervals.</td><td>electricity load, emissions, prices, mobility counts, polling</td></tr>
+<tr><td>Event sequences</td><td>An ordered list of discrete events, often irregularly spaced.</td><td>legislative histories, protest events, case trajectories, system/sensor logs</td></tr>
+<tr><td>Audio, video, images over time</td><td>A sequence of sound samples or image frames, indexed by time</td><td>parliamentary debates, campaign ads, hearings, satellite image series</td></tr>
+<tr class="fragment highlight-red" data-fragment-index="1"><td><strong>Text</strong></td><td>Text is a sequence of words, and the order of the words carries meaning. (A sequence indexed by position, not time)</td><td>manifestos, parliamentary speeches, climate-risk disclosures, court ruling</td></tr>
+</tbody>
+</table>
 ```
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+**Our running example:** *the court overturned the ban*
+
+:::
 
 ::::: {.explanation}
 
-- Every model so far took an observation as a fixed-length vector $x \in  \mathbb{R}^d$: one row of a table, with the same $d$ columns for every observation.
+- **One form for all four.** The models in this session read every kind as the same thing: an ordered list of vectors $(x_1, \ldots, x_T)$, one per element.
+- **Text is indexed by position, not time.** "Step $t$" in this session means "position $t$" for a sentence and "time $t$" for a series.
+- **Why text as the running example.** Day 2 ends at language models; every idea here carries over to a series unchanged.
+
+:::::
+
+## How a computer sees text
+
+### *You* read who overturned what. The model gets a list of integers.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-1.png){fig-alt="The input is a string: The Bundestag overturned the ban; the model cannot read letters"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-2.png){fig-alt="Lower-cased and split at the spaces: the, bundestag, overturned, the, ban"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-5.png){fig-alt="Each piece replaced by its row number in BERT's vocabulary of 30,522: 101, 1996, 21122, 6155, 15900, 17068, 1996, 7221, 102; n = 9"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+The input is a string of letters, which no network can read
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Tokenise**: split the text into tokens (here, mostly words)
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+**Each token becomes an id**: its row number in a fixed vocabulary. Token ids are the raw **input** to the model
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **A token** is a word or a piece of a word. Modern tokenisers keep common words whole and split rare ones into frequent pieces (*Bundestag* in the figure becomes *bun* + *##des* + *##tag*), so no word is ever unknown.
+- **The tokeniser is fixed before training** and ships with the model: its ids are row numbers of that model's embedding matrix $E$, so always load the tokeniser published with the checkpoint.
+- **Special tokens** such as `[CLS]` and `[SEP]` mark the start and end; how a tokeniser is built (byte-pair encoding) comes with the transformer.
+- **Formally**, the tokeniser maps a string to a list of ids
+  $$
+  \text{text} \;\longmapsto\; (\text{id}_1, \ldots, \text{id}_T), \qquad \text{id}_t \in \{0, \ldots, V - 1\}
+  $$
+  - $T$: the number of tokens, which differs from text to text;
+  - $V$: the vocabulary size, roughly 30k to 150k for current models.
+
+:::::
+
+## How a computer sees text
+
+### Ids become vectors: the embedding is a learned lookup
+
+![](../../assets/figures/doc/figs/d2-s6-embedding-lookup-table.png){.hb-nofit style="height:290px" fig-alt="Embedding lookup: the ids of the, court, overturned, the, ban (0, 1, 2, 0, 3) each pick one row of E (8 x 4); the picked rows stacked give X = E[ids], 5 x 4; both 'the' get the same row"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- Each token id selects one row of a learned **embedding matrix** $E$ → a vector of $d$ numbers that stands for that token
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Stacked: a sentence of $T$ tokens becomes a matrix $X = E[\text{ids}] \in \mathbb{R}^{T \times d}$
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **$E$ is a weight matrix**, learned by backprop like any $W$
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+::::{.callout-note title="Notation"}
+Row $t$ of $X$ is $x_t \in \mathbb{R}^{1 \times d}$, one token; $t = 1, \ldots, T$ indexes position (time, for a series). The sequence is $X = (x_1, \ldots, x_T) \in \mathbb{R}^{T \times d}$.
+::::
+
+:::
+
+::::: {.explanation}
+
+- **The lookup.** $E$ has one row per vocabulary entry ($V$ rows) and $d$ columns; token id $i$ gets row $i$. Stacking the rows of a sentence's $T$ tokens gives $X$.
+- **Learned, not hand-made.** $E$ starts random and is updated by the same training loop as every other weight, so it ends up holding whatever about each token helps the task.
+- **The lookup ignores context.** Both *the*s in the figure get the same row: the vector for a token is the same wherever it sits. Giving each position a vector that depends on its neighbours is the job of the layers that follow (here, the recurrent layer).
+- **Dimensions.** $d$ is fixed by the model (4 in the toy, 768 in BERT-base); $T$ comes from the text.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the lookup is a matrix product"}
+
+**Lookup = one-hot row times $E$**
+
+- Write token id $i$ as a one-hot row $o \in \{0, 1\}^{1 \times V}$: all zeros except a 1 at position $i$.
+- Then $oE$ is exactly row $i$ of $E$, and stacking the one-hot rows of a sentence into $O \in \{0,1\}^{T \times V}$ gives
+  $$
+  X = O\,E
+  $$
+- So the embedding is an ordinary linear layer with a one-hot input: its gradient is non-zero only in the rows of tokens that appeared in the batch. In code, `E[ids]` skips the multiplication and gives the same result.
+
+![The lookup as a one-hot multiply, one token per frame.](../../assets/figures/doc/figs/d2-s6-embedding-lookup.gif){fig-alt="Animation: for each token, a one-hot row vector o selects one row of E, which is copied into that token's row of X"}
+
+:::::
+
+## What makes a sequence different
+
+An observation is not a vector $x \in \mathbb{R}^{1 \times d}$, rather it is an **ordered list** $(x_1, x_2, \ldots, x_T)$.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-different-1.png){.hb-nofit style="height:370px" fig-alt="A table row (age, income, district, household), '=', the same row with its columns reordered: nothing lost"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-different-2.png){.hb-nofit style="height:370px" fig-alt="Beside the table: 1, any length: the court overturned the ban, T = 5, and a strip of T = 50"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-different-3.png){.hb-nofit style="height:370px" fig-alt="2, order matters: the court overturned the ban is not equal to the ban overturned the court"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-different-4.png){.hb-nofit style="height:370px" fig-alt="3, far-apart dependencies: an arrow from 'it' at position 45 back 40 tokens to 'ban' at position 5"}
+
+:::
+
+<div class="hb-space"></div>
+
+:::: {.columns}
+
+::: {.column width="33%"}
+
+::: {.fragment fragment-index=1}
+
+**Variable length** - $T$ differs
+
+:::
+
+:::
+
+::: {.column width="33%"}
+
+::: {.fragment fragment-index=2}
+
+**Order matters** - "the court overturned the ban" ≠ "the ban overturned the court"
+
+:::
+
+:::
+
+::: {.column width="34%"}
+
+::: {.fragment fragment-index=3}
+
+**Long-range dependencies** - the word that resolves "it" may be forty tokens back; the demand spike may depend on last winter
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+= the three requirements a sequence model must meet; we can score recurrence and attention against them.
+
+:::
+
+::::: {.explanation}
+
+- Every model so far took an observation as a fixed-length vector $x \in \mathbb{R}^{1 \times d}$: one row of a table, with the same $d$ columns for every observation. Reorder the columns and nothing is lost.
 - A sequence is instead an ordered list $(x_1, x_2, \ldots, x_T)$, where each $x_t$ is one element (a word, a reading, a frame) and $T$ is the length.
-  - **`1. $T$` differs** between observations, because one speech has 300 words and the next has 3,000.
-    - Every model so far was a function $f: \mathbb{R}^d \to \mathbb{R}^k$: it takes exactly $d$ numbers in and returns $k$ numbers out.
-    - Its weight matrices have $d$ built into their shapes, so it cannot take a 300-word speech one day and a 3,000-word speech the next.
+  - **1. $T$ differs** between observations, because one speech has 300 words and the next has 3,000.
   - **2. Order also matters**, and neighbouring elements depend on each other, so the tabular assumption that observations are independent and the same size no longer holds.
     - "The court overturned the ban" ≠ "the ban overturned the court"
   - **3. Long range dependencies**: fixed-length tricks (pad, truncate, $n$-grams, hand-made lags) work until the dependency is further away than the window. Then you need a model built for sequences.
+
+:::::
+
+## Problem #1 · An MLP fixes the length 📏
+
+Can you even feed a sentence to an MLP? **Yes: flatten it** into one row of $T \cdot d$ numbers
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-1.png){.hb-nofit style="height:370px" fig-alt="X (T x d = 5 x 3) flattened into one row x (1 x 15) and wired into one dense unit g(xw + b): the 15 weights w sit in five blocks, one per position"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-2.png){.hb-nofit style="height:370px" fig-alt="A sixth token, yesterday: x is now 1 x 18 but the unit has only 15 weights; no weights for the new block; shape error: 18 numbers in, 15 weights per unit"}
+
+:::
+
+::: {style="min-height:5.2em"}
+
+::: {.fragment fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+```python
+X = torch.randn(5, 3)                # one sentence: T = 5 tokens, d = 3
+x = X.flatten()                      # (15,): one row of T * d numbers
+layer = nn.Linear(5 * 3, 1)          # one unit: 15 weights, T is in its shape
+```
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+```python
+X = torch.randn(5, 3)                # one sentence: T = 5 tokens, d = 3
+x = X.flatten()                      # (15,): one row of T * d numbers
+layer = nn.Linear(5 * 3, 1)          # one unit: 15 weights, T is in its shape
+layer(torch.randn(6, 3).flatten())   # RuntimeError: shapes (1x18) and (15x1)
+```
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Every MLP so far was a function $f: \mathbb{R}^d \to \mathbb{R}^k$**: it takes exactly $d$ numbers in and returns $k$ numbers out. Its weight matrices have $d$ built into their shapes, so it cannot take a 300-word speech one day and a 3,000-word speech the next.
+- **Flattening a sentence** makes $d$ depend on the sentence. Formally:
+  $$
+  X \in \mathbb{R}^{T \times d} \quad\longrightarrow\quad x \in \mathbb{R}^{1 \times Td}, \qquad W^{(1)} \in \mathbb{R}^{Td \times H}
+  $$
+  - $T$: the number of tokens; $d$: the length of each token's vector;
+  - $H$: the number of hidden units, so $W^{(1)}$ has one row per (position, feature) pair.
+- **As with images**, flattening keeps every number and loses the structure. A CNN's convolutional layers take any image size; it is the flatten and dense head at its end that fixes the size. A sentence fed to an MLP hits the same wall at the first layer.
+
+:::::
+
+## Problem #2 · Every position needs its own weights 💰
+
+Even at a fixed $T$, the weights belong to **positions**, not to words
+
+![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-3.png){.hb-nofit style="height:370px" fig-alt="court at position 2 in one sentence and at position 4 in another (today the high court ruled) meets two different weight blocks: the same word, learned twice"}
+
+::: {style="min-height:5.2em"}
+
+::: {.fragment fragment-index=1}
+
+$\#\,$weights in $W^{(1)}$ $= T \cdot d \cdot H$: a 3,000-token speech, $d = 300$, $H = 1{,}000$ → $9 \times 10^8$
+
+:::
+
+::: {.fragment fragment-index=2}
+
+**No sharing across positions:** the structure must be *relearned* from data, word by word and position by position.
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Weights belong to positions.** After flattening, the weights that read position 2 and those that read position 4 are different blocks of $W^{(1)}$. A word seen at position 2 teaches the model nothing about the same word at position 4.
+- **Counting.** A dense layer has one weight per input-unit pair and one bias per unit. Formally:
+  $$
+  \#\,\text{params} \;=\; \underbrace{T\,d}_{\text{inputs: grows with } T} \times\, H \;+\; H
+  $$
+  - With $T = 3{,}000$ tokens, $d = 300$ and $H = 1{,}000$ hidden units: $9 \times 10^8$ weights in the first layer alone.
+- **More weights need more data.** Every (word, position) pair must be learned from examples where that word appeared at that position, so the data needed grows with $T$ as well.
 
 :::::
 
@@ -95,13 +396,51 @@ print(X.shape, mask.sum(dim=1))                       # torch.Size([3, 3000, 16]
 
 Standard ways of forcing a sequence into a fixed-size vector:
 
-- **padding**
-- **$n$-grams**
-- **hand-made lags**
+::: {.hb-li}
 
-<em>Thesis caveat: for many problems, the simplest model (bag-of-words with logistic regression, or lagged features with gradient boosting), is the right baseline (always)</em> <strong><em>and is  the right final model (sometimes)</em></strong><em>.</em>
+- **Padding** (and truncating) every sequence to one $T$: fixes Problem #1
 
-## Explanation
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **$n$-grams** (bag of words, word pairs): counts, wherever they sit; fixes Problem #2 and loses order beyond $n$
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Hand-made lags** (e.g. \"load 24 hours ago\"), as extra columns in a table
+
+:::
+
+::: {.fragment fragment-index=2}
+
+![](../../assets/figures/d2-s5-hourly-load-on-a-time-axis.png){.hb-nofit style="height:230px" fig-alt="Hourly load on a time axis: lag features at 1 h, 24 h and 168 h inside a window chosen in advance capture a recent dependency but miss one from last winter"}
+
+:::
+
+::: {.fragment fragment-index=3}
+
+→ look through a window whose size you choose in advance. **A model built for sequences is supposed to discover for itself how far back to look.**
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+:::::: {.hb-mds .hb-small}
+
+::::{.callout-note appearance="simple"}
+*Thesis caveat: for many problems, the simplest model (bag-of-words with logistic regression, or lagged features with gradient boosting), is the right baseline (always)* ***and is the right final model (sometimes)****.*
+::::
+
+::::::
+
+:::
+
+::::: {.explanation}
 
 Standard ways of forcing a sequence into a fixed-size vector:
 
@@ -109,22 +448,24 @@ Standard ways of forcing a sequence into a fixed-size vector:
 - **$n$-grams**, which count pairs or triples of adjacent words and so restore some local order;
 - **hand-made lags** (e.g. "load 24 hours ago"), as extra columns in a table.
 
-→ look through window whose size you choose in advance.
+→ look through a window whose size you choose in advance.
 
 - works well as long as the dependency that matters fits inside the window → fail as soon as it does not.
 - A model built for sequences is supposed to discover for itself how far back to look.
 
-![Hand-made lags (1 h, 24 h, 168 h) only see the window you chose in advance. A dependency inside it is captured; one from last winter is missed. A model built for sequences should discover for itself how far back to look.](../../assets/figures/d2-s5-hourly-load-on-a-time-axis.png){fig-alt="Hourly load on a time axis: lag features at 1 h, 24 h and 168 h inside a window chosen in advance capture a recent dependency but miss one from last winter"}
+:::::
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: hand-made features versus learned representations"}
 
-There are three ways to feed a sequence to a model:
+**Three ways to feed a sequence to a model**
 
 1. **raw sequence** into a model built for sequences
 2. **hand-made features** that turn it into a fixed-length vector for any tabular model
 3. **learned features**, where a network computes the representation and the classifier on top of it, trained end to end
 
-*Text, by hand: bag of words.* Count each vocabulary word per document. Three documents - "the cat sat", "the cat sat on the cat", "the mat sat on the cat" - over the vocabulary (the, cat, sat, on, mat) become
+**Text, by hand: bag of words**
+
+- Count each vocabulary word per document. Three documents - "the cat sat", "the cat sat on the cat", "the mat sat on the cat" - over the vocabulary (the, cat, sat, on, mat) become
 
 |  | the | cat | sat | on | mat |
 | --- | --- | --- | --- | --- | --- |
@@ -132,17 +473,15 @@ There are three ways to feed a sequence to a model:
 | doc 2 | 2 | 2 | 1 | 1 | 0 |
 | doc 3 | 2 | 1 | 1 | 1 | 1 |
 
-Word order is gone: "the cat sat on the mat" and "the mat sat on the cat" get the same row.
-
+- Word order is gone: "the cat sat on the mat" and "the mat sat on the cat" get the same row.
 - Adding $n$-grams (pairs, triples of adjacent words) puts some order back,
   - but the number of possible features grows like $V^n$ - with $V = 20{,}000$ words there are $4 \times 10^8$ possible bigrams - so the vectors become huge and sparse.
   - tf-idf reweights the counts
 
-*Time series, by hand: load forecasting.*
+**Time series, by hand: load forecasting**
 
-The classic feature set is weather (temperature, irradiance), calendar and seasonality (hour of day, day of week, holidays, month), lagged values (load 1 hour, 24 hours and 168 hours ago) and socioeconomic covariates - then any regression model or gradient boosting.
-
-Hand-made features need domain knowledge and fix the window in advance; learned representations find the features themselves, at the price of data and compute.
+- The classic feature set is weather (temperature, irradiance), calendar and seasonality (hour of day, day of week, holidays, month), lagged values (load 1 hour, 24 hours and 168 hours ago) and socioeconomic covariates - then any regression model or gradient boosting.
+- Hand-made features need domain knowledge and fix the window in advance; learned representations find the features themselves, at the price of data and compute.
 
 **Try it:** with the vocabulary (the, court, overturned, ban), write the bag-of-words vectors for "the court overturned the ban" and "the ban overturned the court". What does a classifier trained on these vectors know about who overturned what?
 
@@ -150,49 +489,1008 @@ Hand-made features need domain knowledge and fix the window in advance; learned 
 
 :::::
 
-## What you can ask of a sequence
+## The Solution? Read in order, reuse, remember
 
-*[need to design slide]*
+<div class="hb-gap"></div>
 
-![The research question decides what the model must output: one label for the sequence, one value per step, or the next value. Deep Learning is mostly used for the two highlighted tasks; the four without a target run on learned representations or classical distances.](../../assets/figures/d2-s5-three-supervised-outputs-classification-and-forecasting.png){fig-alt="Three supervised outputs (classification and forecasting highlighted, one value per step in grey) above a panel of four tasks with no target"}
+::: {.hb-open}
+
+**Read in order**
+
+- **One element at a time, left to right**, for as many steps as the sequence has
+  - Any $T$: a longer sentence is just more steps (fixes Problem #1)
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=1}
+
+**Reuse**
+
+- **The same update at every step** (*weight sharing*), as one kernel is reused at every position of an image
+  - "court" is learned once, wherever it sits (fixes Problem #2)
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=2}
+
+**Remember**
+
+- **A running *state* carries what has been read so far**
+  - Far-apart words can meet, in principle: the state is the only bridge between them
+
+:::
+
+<div class="hb-gap"></div>
+
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
-Consider this slide when developing thesis research questions, because a thesis question usually maps onto exactly one of these tasks. That choice decides what the model has to output: one label for the whole sequence, one value per step, or the next value.
+- **Each principle answers one requirement.**
+  - *Read in order* answers variable length and order: the model takes one element per step, so $T$ never enters its weights, and the order of the steps is the order of the words.
+  - *Reuse* answers Problem #2: one set of weights for every position, so the parameter count does not grow with $T$ and every example trains the same weights.
+  - *Remember* answers far-apart dependencies: whatever the model knows about the past travels in the state.
+- **What is specific to recurrence** is reading in order and remembering in a running state. Weight sharing is not: a convolution shares its kernel across positions, and the transformer shares its weights across positions too.
+- **"In principle"** is doing work in the last bullet: how well the state actually carries information over long distances is exactly where recurrence runs into its limits.
 
-| Task | What it returns | Policy example |
-| --- | --- | --- |
-| **forecasting** / next-step prediction | the next value(s) | tomorrow's electricity load; the next word in a search query |
-| **classification** | one label for the whole sequence | the topic of a speech |
-| **clustering**\*\* | groups of similar sequences | k-means on daily load profiles of industrial customers |
-| **pattern matching** / querying\*\* | where a given shape occurs | find every week whose consumption looks like a known heatwave week |
-| **anomaly detection**\*\* | the subsequence least like the rest (a *discord*) | a meter-tampering episode; an unusual spike in procurement spending |
-| **motif detection**\*\* | subsequences that recur | the recurring daily commuting pattern in mobility counts |
+:::::
 
-- Deep Learning is most often used for the first two;
-- Clustering, matching and anomaly detection are usually done on learned representations (for example, the encoder states of this session) or with classical time-series methods.
-  - Why? because these tasks have no target to train on, so no loss to minimise.
-  - So deep learning enters indirectly: train an encoder on a task that does have a target (forecasting, or reconstructing the input), then run k-means, nearest-neighbour search or a distance threshold on the vectors it produces.
-  - Whereas Classical methods (DTW, matrix profile) skip the training step by defining a distance on the raw sequences - cheap, well understood, and no labelled data needed.
+# B · The Big Picture: Where Day 2 Is Going
+
+- Tokens in, next token out: today the body is recurrent; in the transformer sessions it is attention.
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-badge.png){.hb-nofit style="height:90px" fig-alt="Small pipeline badge: text, ids, vectors, blocks, head and next token all lit"}
+
+:::
+
+## The destination
+
+### Day 2 in one figure
+
+<div class="hb-gap"></div>
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline.png){fig-alt="The Day 2 pipeline: text, tokenise, token ids, embed, vectors X, plus position P, transformer blocks (attention, MLP) times N, head (linear, softmax), next-token probabilities"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-tokenise-embed.png){fig-alt="The pipeline with text, token ids and vectors X lit, the rest greyed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-body.png){fig-alt="The pipeline with the transformer blocks lit, the rest greyed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-head.png){fig-alt="The pipeline with the head and the next-token probabilities lit, the rest greyed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline.png){fig-alt="The full Day 2 pipeline in colour"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:3.2em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**Every model in Day 2 is this pipeline**: text in, a probability for every possible next token out
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Tokenise, embed**: text → ids → vectors $X$. Part A: done
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+**The body** turns $X$ into vectors that carry context. Today: a recurrent layer. In the transformer sessions: transformer blocks
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+**The head** reads the body's output and scores every token in the vocabulary: Part D
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+**Only the body changes** from model to model (and how position gets in)
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **One pipeline for the day.** Text is tokenised into ids, the ids are embedded as vectors, a body turns those vectors into context-aware vectors, and a head turns the last of them into a probability for every token in the vocabulary.
+- **The body is the only box that changes.** In this session it is a recurrent layer; from the next session on it is a stack of transformer blocks. Tokenising, embedding and the head stay as they are.
+- **The small badge** on each part divider shows which box of this figure the part is about.
+
+:::::
+
+## The destination
+
+### The words of Day 2
+
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:33%"><col style="width:21%"><col style="width:46%"></colgroup>
+<thead><tr><th>Term</th><th>Kind</th><th>In one line</th></tr></thead>
+<tbody>
+<tr><td><strong>sequence data</strong></td><td>data</td><td>ordered elements, any length</td></tr>
+<tr><td><strong>language modelling</strong>, next-token prediction</td><td>task</td><td>predict each token from the ones before it</td></tr>
+<tr class="fragment" data-fragment-index="1"><td><strong>RNN</strong>, <strong>transformer</strong></td><td>architecture</td><td>what fills the <em>blocks</em> box</td></tr>
+<tr class="fragment" data-fragment-index="1"><td><strong>attention</strong></td><td>layer</td><td>the transformer's layer, as recurrence is the RNN's</td></tr>
+<tr class="fragment" data-fragment-index="2"><td><strong>self</strong>, <strong>causal</strong>, <strong>cross</strong> (attention)</td><td>who attends to whom</td><td>within one sequence; only to earlier positions; from one sequence to another</td></tr>
+<tr class="fragment" data-fragment-index="2"><td><strong>encoder</strong>, <strong>decoder</strong>, <strong>encoder-decoder</strong></td><td>wiring</td><td>who may see what: the whole input; only the past; a reader handing over to a writer</td></tr>
+<tr class="fragment" data-fragment-index="3"><td><strong>LLM</strong></td><td>a trained model</td><td>decoder wiring + next-token objective + scale + post-training</td></tr>
+</tbody>
+</table>
+```
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+**Between today's sessions only the *blocks* box changes** (and how position enters).
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Each term has a kind.** When two terms blur, ask which kind each one is. "Is GPT a transformer or an LLM?" Both: an LLM (a trained model) whose architecture is a transformer, wired as a decoder.
+- **Recurrence and attention are layers; RNN and transformer are architectures built from them.** The same wiring words (encoder, decoder) apply to both: this session builds an RNN encoder-decoder.
+
+:::::
+
+## Why start with recurrence?
+
+<div class="hb-gap"></div>
+
+::: {.hb-li}
+
+1. **The smallest model that meets all three requirements**: any length, order, far-apart dependencies (in principle)
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+2. **The vocabulary of language models starts here**: state, encoder, decoder, next-token training, the generation loop
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment .hb-li fragment-index=2}
+
+3. **Its three limits are the specification attention was built to meet**
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment .hb-li fragment-index=3}
+
+4. **Still the right tool** for small series and streaming data
+
+:::
+
+<div class="hb-gap"></div>
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Day 1 and Day 2 tell the same story.** Day 1 S4 was *spatial data : images : CNNs*; Day 2 is *sequences : text : language models*.
+- **The order of the day.** Recurrence → encoder-decoder → its limits (this session); attention → self-attention → the transformer (the next two); then language models built from it.
+- **Not a history lesson.** Recurrence is here because it is the shortest path to the ideas a transformer keeps (a body that reads a sequence, a head that predicts the next token, a loop that writes) and to the problems a transformer solves.
 
 :::::
 
 ## The recurrent idea
 
-Carry a **hidden state**  along the sequence and update it with the same function at every step.
+### Carry a state, update it with the same function
+
+Carry a **hidden state** along the sequence and update it with the same function at every step.
 
 $$
 h_t = f_\theta(h_{t-1}, x_t), \qquad t = 1, \ldots, T
 $$
 
-![Left: the cell drawn once, with its loop. Right: the same cell unrolled over four steps. The same $W_x$, $W_h$ and $W_y$ are reused at every step, and the hidden state $h_t$ carries the past forward.](../../assets/figures/d2-s5-a-recurrent-cell-drawn-once-with.png){fig-alt="A recurrent cell drawn once with its loop, then unrolled over four steps with the same W_x, W_h and W_y at every step"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-At every step:
+![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-v2-1.png){.hb-nofit style="height:330px" fig-alt="A recurrent cell drawn once: x_t in through W_xh, the state h_t looping back to itself through W_hh, output y-hat_t through W_hy"}
 
-- the hidden state $h$ passed from left to right
-- one input $x_t$ in and one output $o_t$ out
+:::
 
-**Inductive bias.** A convolution shares weights across *space* (same filter everywhere in the image). A recurrent network shares weights across *time* (same update everywhere in the sequence) → a 100-token sequence is a 100-layer network.
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-v2-2.png){.hb-nofit style="height:330px" fig-alt="The cell drawn once, then unrolled over four steps from h_0: x_1 to x_4 in, h_1 to h_4 passed along, y-hat_1 to y-hat_4 out, the same W_xh, W_hh, W_hy at every step"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+At every step: the hidden state $h$ passed from left to right; one input $x_t$ in and one output $o_t$ out
+
+:::
+
+::: {.fragment fragment-index=2}
+
+**The same $W_{xh}, W_{hh}, W_{hy}$ at every step**: a kernel is shared across space, this update across time. What is new is the **state**.
+
+:::
+
+::::: {.explanation}
+
+A recurrent network reads a sequence the way you read a sentence. It takes one element at a time and keeps a running summary of what it has read so far. That summary is the **hidden state**: a vector of fixed size, say 128 numbers, that is updated at every step.
+
+- **Reading the equation**, $h_t = f_\theta(h_{t-1}, x_t)$ for $t = 1, \ldots, T$:
+  - $x_t$ is the element arriving at step $t$, for example the vector for one word;
+  - $h_{t-1}$ is the summary of everything before it, $x_1$ to $x_{t-1}$, and the sequence starts from an initial state $h_0$, usually all zeros;
+  - $f_\theta$ is a small neural network with parameters $\theta$ that combines the old summary with the new input;
+  - $h_t$ is the updated summary, which now also reflects $x_t$.
+- **Same $\theta$ at every step.**
+  - The network does not need separate weights for position 1, position 2 and so on. It applies one learned update rule again and again, as many times as the sequence is long.
+  - This is what solves the variable-length problem: a 10-word and a 1,000-word sentence go through the same model, which simply runs for more steps.
+- **Rolled and unrolled are one network.** The loop on the left is shorthand; the chain on the right is what actually runs, one copy of the cell per step, all copies sharing one set of weights.
+
+:::::
+
+## Why this beats the MLP
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+<div class="hb-space"></div>
+
+::: {.hb-open}
+
+**Dense layers had 2 points of failure** when applied to sequences:
+
+1. The length is fixed 📏
+2. Every position needs its own weights 💰
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+**RNNs assume**
+
+- These assumptions about sequences are an *inductive bias*: built into the architecture, not learned.
+- The *trade*: less flexibility, far less data needed (as long as the assumptions hold)
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:26%"><col style="width:34%"><col style="width:40%"></colgroup>
+<thead><tr><th>Assumption</th><th>Built in as</th><th>What it buys</th></tr></thead>
+<tbody>
+<tr><td><strong>Order</strong>: <em>the sequence is read left to right</em></td><td>• <strong>one step per element</strong>, in order</td><td>• <strong>any length</strong>: a longer input is more steps<br>• <strong>order kept</strong>: swap two words and the states change</td></tr>
+<tr class="fragment" data-fragment-index="3"><td><strong>Stationarity in time</strong>: <em>the same update works at every position</em></td><td>• <strong>weight sharing</strong>: one \(W_{xh}, W_{hh}, b_h\) at every step (as a CNN shares its kernel)</td><td>• <strong>fixed parameter count</strong>, whatever \(T\)<br>• <strong>data efficiency</strong>: every position trains the same weights</td></tr>
+<tr class="fragment" data-fragment-index="4"><td><strong>The past compresses into a state</strong>: <em>a fixed-size summary is enough</em></td><td>• <strong>the hidden state</strong> \(h_t\): \(d_h\) numbers carried forward</td><td>• <strong>far-apart dependencies</strong>, in principle<br>• <strong>cheap steps</strong>: each step sees one token and one state</td></tr>
+</tbody>
+</table>
+```
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {style="display:flex; justify-content:space-between; align-items:flex-end; gap:1.5em"}
+
+::: {.fragment fragment-index=5 style="flex:0 0 46%"}
+
+As a result
+
+```{=html}
+<table class="hb-assume">
+<thead><tr><th></th><th>Dense first layer</th><th>Recurrent layer</th></tr></thead>
+<tbody>
+<tr><td>Different lengths</td><td>shape error</td><td>more steps</td></tr>
+<tr><td>Parameters</td><td>\(9 \times 10^8\), grows with \(T\)</td><td>\(1.3 \times 10^6\), any \(T\) *</td></tr>
+</tbody>
+</table>
+```
+
+:::
+
+::: {.fragment fragment-index=5 style="flex:0 1 46%"}
+
+:::::: {.hb-starbox style="font-size:.887em"}
+
+::::{.callout-note appearance="simple" icon=false}
+
+::: {style="display:flex; gap:.7em; align-items:flex-start"}
+
+[\*]{style="font-size:2.4em; line-height:.9; font-weight:700; color:#5f86a8"}
+
+:::{}
+
+- A 3,000-token speech, $d = 300$, and 1,000 hidden units: $3{,}000 \times 300 \times 1{,}000$ weights for the dense layer; $300 \times 1{,}000 + 1{,}000^2 + 1{,}000$ for the recurrent one.
+
+:::
+
+:::
+
+::::
+
+::::::
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **The first two assumptions fix the MLP's two problems.** Reading in order removes $T$ from the weights' shapes; sharing one update across steps stops the parameter count growing with $T$ and lets every position train the same weights.
+- **The third is the RNN's own.** Weight sharing is common to convolutions and transformers; what is specific to recurrence is that everything the model knows about the past sits in one fixed-size state, read strictly left to right.
+- **Counting.** A recurrent layer with inputs of length $d$ and a state of length $d_h$ has
+  $$
+  \#\,\text{params} \;=\; \underbrace{d\, d_h}_{W_{xh}} + \underbrace{d_h^2}_{W_{hh}} + \underbrace{d_h}_{b_h}
+  $$
+  - no $T$ anywhere: $300 \times 1{,}000 + 1{,}000^2 + 1{,}000 = 1{,}301{,}000$ for any length.
+- **Inductive bias as a trade.** An MLP could in principle learn everything recurrence builds in; the RNN gives up that flexibility and in return needs far less data, as long as the assumptions hold. The third one is where recurrence breaks down.
+
+:::::
+# C · The Recurrent Layer
+
+- Still a neuron
+- One step, in numbers
+- Shapes & PyTorch
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-badge-body.png){.hb-nofit style="height:90px" fig-alt="Small pipeline badge: the body lit, the rest greyed"}
+
+:::
+
+## Still a neuron {.hb-card}
+
+## A recurrent unit is still a neuron
+
+### Dense, convolutional, recurrent
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="36%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **(a) Dense unit**: every input, each with its own weight
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **(b) Convolutional unit**: one window, its weights shared over positions
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **(c) Recurrent unit**: the new token *and* the old state, its weights shared over time
+
+:::
+
+<div class="hb-space"></div>
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+**Only what feeds the weighted sum changes.** The bias and the activation are the same in all three.
+
+:::
+
+:::
+
+::: {.column width="64%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unit-parallel-1.png){.hb-nofit style="height:470px; max-height:none" fig-alt="(a) dense unit: all of x, each input with its own weight, into Sigma, + b, g, h; z = xw + b, h = g(z)"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unit-parallel-2.png){.hb-nofit style="height:470px; max-height:none" fig-alt="(b) convolutional unit added below: one 3 x 3 window of X, weights W shared over positions, Sigma, + b, g = ReLU, one map cell"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unit-parallel-3.png){.hb-nofit style="height:470px; max-height:none" fig-alt="(c) recurrent unit added: x_t through w_xh and h_t-1 through w_hh, shared over time, into Sigma, + b, g = tanh, one entry of h_t"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unit-parallel-4.png){.hb-nofit style="height:470px; max-height:none" fig-alt="All three units, banded: left 'differs: the inputs, how weights are shared'; right 'the same in all three: Sigma, + b, then g'"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Three units, one recipe.** Each computes a weighted sum, adds a bias and squashes. Only step 1, what feeds the weighted sum, differs:
+
+| Step | Dense unit | Conv unit | Recurrent unit |
+| --- | --- | --- | --- |
+| **Weighted sum** *[changes]* | over *all* inputs, own weights | over *one window*, weights shared over positions | over the new token *and* the old state, weights shared over time |
+| **Add bias** *[same]* | one per unit | one per unit (kernel) | one per unit |
+| **Squash** *[same]* | $g$, e.g. ReLU | $g$, e.g. ReLU | $g = \tanh$ by convention |
+
+- **Formally**, one recurrent unit $j$ at step $t$:
+  $$
+  z_{t,j} \;=\; x_t\, w_{xh,j} \;+\; h_{t-1}\, w_{hh,j} \;+\; b_j, \qquad h_{t,j} = \tanh(z_{t,j})
+  $$
+  - $x_t \in \mathbb{R}^{1 \times d}$: the new token; $h_{t-1} \in \mathbb{R}^{1 \times d_h}$: the state after the previous step;
+  - $w_{xh,j}$, $w_{hh,j}$: the unit's two weight columns, one for each input; $b_j$: its bias;
+  - $h_{t,j}$: one entry of the new state. The layer has $d_h$ such units, one per entry.
+
+:::::
+
+## A recurrent layer
+
+### Units side by side, unrolled through time
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="30%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **One step alone**: a dense layer $x_t \to h_t$, and an output layer $h_t \to o_t$
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **+ the previous state** through $W_{hh}$: a dense layer with two sets of inputs
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Unrolled** over three steps
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **The same $W_{xh}, W_{hh}, W_{hy}$** at every step
+
+:::
+
+:::
+
+::: {.column width="70%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-1.png){.hb-nofit style="height:440px" fig-alt="One step alone, a dense layer: inputs x_t (3 nodes) wired by W_xh to four tanh units h_t, wired by W_hy to two outputs o_t"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-2.png){.hb-nofit style="height:440px" fig-alt="Plus the previous state: the four units of h_t-1 wired by W_hh to the four units of h_t, alongside x_t through W_xh"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-3.png){.hb-nofit style="height:440px" fig-alt="Unrolled over three steps: x_t-1, x_t, x_t+1 each into their h, the h's chained by W_hh, each h to its o by W_hy"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-4.png){.hb-nofit style="height:440px" fig-alt="The same W_xh, W_hh, W_hy (and biases) at every step: small matrix icons beside every copy are identical"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **A layer is units side by side.** Stack $d_h$ recurrent units and their weight columns become matrices; the layer computes the whole new state at once. Formally:
+  $$
+  h_t = \tanh\!\left(x_t W_{xh} + h_{t-1} W_{hh} + b_h\right), \qquad o_t = h_t W_{hy} + b_y
+  $$
+  - $W_{xh} \in \mathbb{R}^{d \times d_h}$: token to state (blue); $W_{hh} \in \mathbb{R}^{d_h \times d_h}$: state to state (red); $W_{hy} \in \mathbb{R}^{d_h \times d_y}$: state to output (gold);
+  - $b_h \in \mathbb{R}^{1 \times d_h}$, $b_y \in \mathbb{R}^{1 \times d_y}$: one bias per unit, not drawn;
+  - every $W_{hh}$ edge runs from all of $h_{t-1}$ to all of $h_t$: each new entry can depend on every old one.
+- **Unrolled, it is a deep network** with one layer per token, all layers sharing the same three matrices.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why tanh, not ReLU or the sigmoid"}
+
+**The squash keeps the state bounded and centred**
+
+- $\tanh$ maps every entry into $(-1, 1)$, so the state cannot grow without limit however many steps it runs. A ReLU state can: with $W_{hh}$ applied again and again, positive entries are free to keep growing.
+- $\tanh'$ peaks at 1 where $\sigma'$ peaks at $0.25$, so each step shrinks the gradient less than a sigmoid would.
+- $\tanh$ is zero-centred, so the state can move up or down without drifting to one side.
+
+:::::
+
+## One step, in numbers {.hb-card}
+
+## One step as matrix multiplication
+
+### $h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-1.png){.hb-nofit style="height:450px" fig-alt="The inputs: x_t, the embedding of court (1 x 3), next to W_xh (3 x 4); h_t-1, the state after the (1 x 4), next to W_hh (4 x 4); the bias b_h (1 x 4); z_t and h_t still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-2.png){.hb-nofit style="height:450px" fig-alt="x_t W_xh = (1.31, -0.78, -0.41, 1.24): x_t and W_xh outlined"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-3.png){.hb-nofit style="height:450px" fig-alt="h_t-1 W_hh = (-0.27, 0.19, 0.24, 0.00): h_t-1 and W_hh outlined"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-4.png){.hb-nofit style="height:450px" fig-alt="Plus b_h: z_t = (1.14, -0.79, -0.17, 1.34)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-5.png){.hb-nofit style="height:450px" fig-alt="tanh of each entry: h_t = (0.81, -0.66, -0.17, 0.87)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-concat.png){.hb-nofit style="height:410px" fig-alt="The same step as one dense layer: [x_t, h_t-1] (1 x 7) times W (7 x 4, W_xh stacked on W_hh) plus b_h gives z_t; tanh gives h_t"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**Inputs**: $x_t$ = the embedding of *court* ($1 \times 3$); $h_{t-1}$ = the state after *the* ($1 \times 4$)
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+$x_t W_{xh}$: the new token, mapped into the state's 4 dimensions
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+$h_{t-1} W_{hh}$: the old state, mapped the same way
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+$+\, b_h$: one bias per unit. The sum is $z_t$, the pre-activation
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced fragment-index=5}
+
+$\tanh$ squashes each entry into $(-1, 1)$: $h_t$, the new state
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+**One dense layer** on $[x_t, h_{t-1}]$ ($1 \times 7$): one weight matrix, $(d + d_h) \times d_h$
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Read it as in the matrix form of the forward pass.** Rows are observations: $x_t$ and $h_{t-1}$ are row vectors, and each product's inner dimensions match ($1 \times 3$ times $3 \times 4$; $1 \times 4$ times $4 \times 4$), so both land in the state's 4 dimensions and can be added.
+- **Two products, a bias and a squash.** Formally:
+  $$
+  z_t = x_t W_{xh} + h_{t-1} W_{hh} + b_h, \qquad h_t = \tanh(z_t)
+  $$
+  - $z_t \in \mathbb{R}^{1 \times d_h}$: the pre-activation, one number per unit;
+  - $h_t \in \mathbb{R}^{1 \times d_h}$: the new state, each entry in $(-1, 1)$.
+- **How many weight matrices, and what shape?** One. Stack $W_{xh}$ on top of $W_{hh}$ and the step is a single dense layer on the concatenated input:
+  $$
+  h_t = \tanh\!\left([x_t,\, h_{t-1}]\, W + b_h\right), \qquad W = \begin{bmatrix} W_{xh} \\ W_{hh} \end{bmatrix} \in \mathbb{R}^{(d + d_h) \times d_h}
+  $$
+
+![The step, built up one product at a time.](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul.gif){fig-alt="Animation: x_t W_xh, then h_t-1 W_hh, then + b_h gives z_t, then tanh gives h_t"}
+
+:::::
+
+## The hidden state
+
+### Run over a sentence
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-1.png){.hb-nofit style="height:440px" fig-alt="h_0 = (0, 0, 0, 0), nothing read yet; the five token vectors of the court overturned the ban below, states h_1 to h_5 empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-2.png){.hb-nofit style="height:440px" fig-alt="Reading the: h_1 = (-0.06, -0.02, 0.47, -0.23), from h_0 through W_hh and x_1 through W_xh"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-3.png){.hb-nofit style="height:440px" fig-alt="Reading court: h_2 = (0.81, -0.66, -0.17, 0.87)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-4.png){.hb-nofit style="height:440px" fig-alt="Reading overturned: h_3 = (0.15, 0.17, 0.01, 0.36)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-5.png){.hb-nofit style="height:440px" fig-alt="Reading the again, the same vector as x_1: h_4 = (0.13, -0.10, 0.57, -0.07), different from h_1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-6.png){.hb-nofit style="height:440px" fig-alt="Reading ban: h_5 = (-0.28, -0.38, 0.91, -0.02)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-7.png){.hb-nofit style="height:440px" fig-alt="A bracket under all five words: everything read so far goes into h_5, 4 numbers"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-long.png){.hb-nofit style="height:440px" fig-alt="5 tokens go into h_5, 1 x 4; 50 tokens (schematic) go into h_50, also 1 x 4: any length in, always 4 numbers out"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+$h_0 = 0$: nothing read yet
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+*the*: $h_1$ holds what the first word told it
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+*court*: $h_2$ mixes the old state with the new word, through the same weights
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+*overturned*: and again
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced fragment-index=5}
+
+*the*, again: the same vector as at step 1, a different state. **The state carries the context**
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced fragment-index=6}
+
+*ban*: $h_5$, the whole sentence in 4 numbers
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced fragment-index=7}
+
+**A running summary**: everything read so far, in a vector of fixed size
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+5 tokens or 50: **always 4 numbers**
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Intuitively**, the hidden state is the model's notes on what it has read so far: a fixed number of slots, rewritten at every word.
+- **Formally**, $h_t \in \mathbb{R}^{1 \times d_h}$ is a function of every token up to $t$:
+  $$
+  h_t = f_\theta(h_{t-1}, x_t) = f_\theta\big(f_\theta(h_{t-2}, x_{t-1}), x_t\big) = \cdots
+  $$
+  - unrolled, $h_t$ depends on $x_1, \ldots, x_t$ and on nothing after;
+  - $d_h$ (here 4, in practice 128 to 1,024) is fixed by the layer, whatever $t$.
+- **Its entries are not human labels.** No slot means "subject" or "negation". The weights are trained so that the state keeps whatever the loss needs: for a topic classifier, the topic; for a next-word model, what helps guess the next word.
+- **Same word, different state.** Both *the*s enter with the same vector; the states after them differ because the state before them did. This is how a recurrent layer gives a token a context, which the embedding lookup cannot.
+- **Fixed size.** Five tokens or fifty, the summary is $d_h$ numbers. That is what makes the layer work for any length, and it is also its weak point.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: reading a hidden state"}
+
+**What is in the state can be measured, not read off**
+
+- **Probing classifiers**: freeze the network, collect its states, and train a small classifier to predict some property from them (the part of speech of the current word, the tense of the sentence). If a linear probe succeeds, the information is in the state in an easily usable form (Alain & Bengio, 2016).
+- **Single interpretable units are the exception.** A few have been found: units in character-level LSTMs that track the position in a line or whether the text is inside quotes (Karpathy et al., 2015), and a "sentiment unit" in an LSTM trained only to predict the next character of product reviews (Radford et al., 2017). Most units mix many properties.
+
+:::::
+
+## Shapes & PyTorch {.hb-card}
+
+## Shapes & PyTorch
+
+### A batch of sequences: $(N, T, d)$
+
+Stack $N$ sentences: $X$ is $(N, T, d)$; at step $t$ take the slice $X_t$, one row per sentence ($N \times d$)
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-batch.png){.hb-nofit style="height:250px" fig-alt="The step for a batch: X_t (n x 3) times W_xh (3 x 4) plus H_t-1 (n x 4) times W_hh (4 x 4) plus b_h (1 x 4), tanh, gives H_t (n x 4); row i is sentence i at step t"}
+
+::: {.fragment fragment-index=1}
+
+**The whole batch advances one step at once**; rows never mix.
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+Lengths differ, so short sequences are padded:
+
+```python
+# three speeches of different length T, each token a d = 16 vector
+speeches = [torch.randn(300, 16), torch.randn(3000, 16), torch.randn(42, 16)]
+X = pad_sequence(speeches, batch_first=True)    # (3, 3000, 16): short ones padded with zeros
+mask = pad_sequence([torch.ones(len(s)) for s in speeches], batch_first=True)  # 1 = real, 0 = pad
+print(X.shape, mask.sum(dim=1))  # torch.Size([3, 3000, 16]) tensor([ 300., 3000.,   42.])
+```
+
+:::
+
+::::: {.explanation}
+
+- **The batch form.** Formally:
+  $$
+  H_t = \tanh\!\left(X_t W_{xh} + H_{t-1} W_{hh} + b_h\right) \in \mathbb{R}^{N \times d_h}
+  $$
+  - $X_t \in \mathbb{R}^{N \times d}$: token $t$ of every sentence, one row each; $H_{t-1} \in \mathbb{R}^{N \times d_h}$: their states;
+  - $b_h$ is added to every row (broadcast).
+- **$N$ never mixes**, as in the matrix form of the forward pass: row $i$ of $H_t$ depends only on row $i$ of $X_t$ and of $H_{t-1}$. The batch only lets the GPU do $N$ sentences' worth of work per step.
+- **Padding** makes sentences of different lengths into one tensor. The padded positions are masked: their outputs are left out of the loss, and `pack_padded_sequence` stops each sentence's state at its true last token.
+- The code needs `import torch` and `from torch.nn.utils.rnn import pad_sequence`.
+
+:::::
+
+## Shapes & PyTorch
+
+### `nn.RNN` is the loop you just drew
+
+::: {style="min-height:12.4em"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+```python
+import torch, torch.nn as nn
+
+d_x, d_h, T = 16, 32, 5
+W_xh, W_hh, b = torch.randn(d_x, d_h) * 0.1, torch.randn(d_h, d_h) * 0.1, torch.zeros(d_h)
+x = torch.randn(T, d_x)                  # one sequence, one row per step
+h = torch.zeros(d_h)                     # h_0
+for t in range(T):                       # the same weights at every step
+    h = torch.tanh(x[t] @ W_xh + h @ W_hh + b)
+```
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
 
 ```python
 import torch, torch.nn as nn
@@ -209,216 +1507,680 @@ out, h_T = rnn(torch.randn(8, T, d_x))   # a batch of 8 sequences
 print(out.shape, h_T.shape)              # (8, 5, 32): h_t at every step; (1, 8, 32): the final h_T
 ```
 
-::::: {.explanation}
+:::
 
-A recurrent network reads a sequence the way you read a sentence. It takes one element at a time and keeps a running summary of what it has read so far. That summary is the **hidden state**: a vector of fixed size, say 128 numbers, that is updated at every step.
+:::
 
-The equation says this precisely. $h_t = f_\theta(h_{t-1}, x_t)$ for $t = 1, \ldots, T$:
+<div class="hb-gap"></div>
 
-- $x_t$ is the element arriving at step $t$, for example the vector for one word;
-- $h_{t-1}$ is the summary of everything before it, $x_1$ to $x_{t-1}$, and the sequence starts from an initial state $h_0$, usually all zeros;
-- $f_\theta$ is a small neural network with parameters $\theta$ that combines the old summary with the new input;
-- $h_t$ is the updated summary, which now also reflects $x_t$.
+::: {.fragment fragment-index=2}
 
-<strong>Same $\theta$ at every step</strong>.
+::::{.callout-tip .try-it title="Try it"}
+A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. How many parameters does the recurrent layer have, and how does that number change if the sentences get ten times longer?
 
-- The network does not need separate weights for position 1, position 2 and so on. It applies one learned update rule again and again, as many times as the sequence is long.
-- This is what solves the variable-length problem: a 10-word and a 1,000-word sentence go through the same model, which simply runs for more steps.
+[**→** $50 \times 128 + 128 \times 128 + 128 = 22{,}912$ (`nn.RNN` reports 23,040: two bias vectors). **Length does not enter the count.**]{.fragment .try-answer fragment-index=3}
+::::
 
-**Predictions**
-
-- If you want one label for the whole sequence (the topic of a speech), you read it from the final state $h_T$, which has seen everything.
-- If you want one output per step (the next word, tomorrow's load), you read one from every $h_t$.
-
-**Inductive bias**
-
-- CNNs' convoluion shares one filter across all positions in an image, which encodes the assumption that a pattern means the same thing wherever it appears.
-- RNN's recurrence: shares one update across all steps in time, which encodes a different assumption: the past can be compressed into a fixed-size state, read strictly left to right.
-- That assumption makes the model compact and data-efficient. The following shows where it breaks.
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the vanilla (Elman) RNN and its shapes"}
-
-The simplest $f_\theta$ is one affine map and a $\tanh$:
-
-$$
-h_t = \tanh\!\left(h_{t-1} W_{hh} + x_t W_{xh} + b_h\right), \qquad o_t = h_t W_{hy} + b_y
-$$
-
-with $W_{hh} \in \mathbb{R}^{d_h \times d_h}$, $W_{xh} \in \mathbb{R}^{d_x \times d_h}$, $W_{hy} \in \mathbb{R}^{d_h \times d_y}$; stacking $[h_{t-1}; x_t]$ gives the single-matrix form $h_t = \tanh([h_{t-1}; x_t]\, W + b_h)$ with $W \in \mathbb{R}^{(d_h + d_x) \times d_h}$ — so the classic question "how many weight matrices, and what shape?" has the answer *one, $**(d_h + d_x) \times d_h$*. For a batch of $n$ sequences stored as rows, $X_t \in \mathbb{R}^{n \times d_x}$ and $H_{t-1} \in \mathbb{R}^{n \times d_h}$, the same update reads ` $H_t = \tanh(X_t  W_{xh}` ` + H_{t-1}  W_{hh}` ` +  b_h) \in \mathbb{R}^{n \times d_h}$`. Why $\tanh$ rather than the sigmoid: $\tanh'$ peaks at 1 where $\sigma'$ peaks at $0.25$ (S3), so each step shrinks the gradient less, and $\tanh$ is zero-centred, so the state can move up or down without drifting to one side. Architectures differ only in where outputs are read: many-to-one (classification), aligned many-to-many (tagging, one output per input), and unaligned many-to-many via an encoder–decoder (translation, below).
-
-**Try it:** a vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. How many parameters does the recurrent layer have, and how does that number change if the sentences get ten times longer?
-
-*Answer:* $W_{xh}$ is 50 × 128 = 6,400, $W_{hh}$ is 128 × 128 = 16,384, and $b_h$ adds 128: 22,912 in all (`nn.RNN` reports 23,040 because it keeps two bias vectors). Sentence length does not enter the count at all: the same weights are reused at every step.
-
-:::::
-
-## Backprop through time (BPTT)... and its problems
-
-Vanishing / exploding gradients
-
-$$
-\frac{\partial h_T}{\partial h_k} = \prod_{j=k+1}^{T} \frac{\partial h_j}{\partial h_{j-1}}
-$$
-
-![The gradient from step $T$ back to step $k$ scales like $\|J\|^{T-k}$. At 0.9 it is about 0.015 of its size after 40 steps; at 1.1 it is about 300 times larger after 60. On a log scale both are straight lines: exponential decay and growth.](../../assets/figures/d2-s5-gradient-scale-against-distance-in-time.png){fig-alt="Gradient scale against distance in time T minus k on a log scale: 0.9 to the power T minus k falls to about 0.015 at 40 steps, 1.1 to the power T minus k grows to about 300 at 60 steps"}
-
-```python
-import torch, torch.nn as nn
-torch.manual_seed(0)
-rnn = nn.RNN(1, 32, batch_first=True)
-x = torch.randn(1, 100, 1, requires_grad=True)   # one sequence of 100 steps
-out, h_T = rnn(x)
-h_T.sum().backward()                             # how much does the final state depend on each input?
-print(x.grad.abs().squeeze()[[99, 90, 60, 0]])  # ~0.28, 0.0056, 1.6e-09, 1.9e-22: steps 0, 9, 39 and 99 back
-```
+:::
 
 ::::: {.explanation}
 
-- To train a recurrent network you use the same backprop algorithm as for any feedforward network - **backprop through time** (BPTT).
-- Just take the unrolled graph from the previous slide and apply the chain rule backwards through it.
-- **Consequence**: unrolled over a 100-token sentence, the network is 100 copies of $f_\theta$ in a chain, which is a 100-layer-deep network. As we've seen before, in deep networks, gradients passed back through many layers tend to shrink towards zero or blow up.
-- The gradient from step $T$ back to step $k$ multiplies the same Jacobian, over and over.
-
-$$
-\frac{\partial h_T}{\partial h_k} = \prod_{j=k+1}^{T} \frac{\partial h_j}{\partial h_{j-1}}
-$$
-
-- The product of Jacobians here measures how much the final state $h_T$ depends on an earlier state $h_k$.
-  - By the chain rule, that sensitivity is the product of the step-by-step sensitivities between the two
-  - Each factor $\partial h_j / \partial h_{j-1}$ is a **Jacobian**, the matrix of how each entry of $h_j$ changes when each entry of $h_{j-1}$ is nudged, and it describes one step of the update $f_\theta$
-  - There are $T - k$ factors, one for each step separating the two positions
-- Multiplying many similar factors is **exponential growth or decay**.
-  - If the factors are slightly smaller than 1 in size, the product shrinks towards zero (it **vanishes**).
-  - If they are slightly larger, it blows up (it **explodes**).
-
-![The same two cases as on the slide: slightly below 1 per step vanishes, slightly above 1 explodes.](../../assets/figures/d2-s5-gradient-scale-against-distance-in-time.png){fig-alt="Gradient scale against distance in time on a log scale for norm 0.9 (vanishing) and 1.1 (exploding)"}
-
-- At $\|J\| = 0.9$, the signal from 40 steps back is about $0.015$ of its original size, and from 60 steps back about $0.002$.
-- At $\|J\| = 1.1$, it is about 300 times larger after 60 steps.
-- In the vanishing case the model receives almost no learning signal about the link between a word and something 40 tokens earlier, even when that link is the one that matters.
-- **That fails the long-range-dependency requirement for a sequence model!**
-
-**Try it:** a plain RNN has $\|J\| = 0.9$ per step. Why does it barely learn that a word depends on something 40 tokens earlier? And with $\|J\| = 0.95$, roughly how far back does the signal fall below 1% of its size?
-
-*Answer:* the gradient multiplies 40 factors of about 0.9, so it shrinks to $0.9^{40} \approx 0.015$ of its size: the learning signal decays exponentially with distance (not because position 40 has its own untrained weights: every step shares the same $\theta$). At 0.95 it takes $\ln 0.01 / \ln 0.95 \approx 90$ steps. A slightly better Jacobian buys distance, but the decay is still exponential.
+- **`out` and `h_T`.** `out` holds every state $h_1, \ldots, h_T$ for every sequence, $(N, T, d_h)$; `h_T` holds only the last one, $(1, N, d_h)$, where the leading 1 counts stacked layers.
+- **Same computation.** With `nn.RNN`'s own weights copied into the loop (`W_xh = rnn.weight_ih_l0.T`, `W_hh = rnn.weight_hh_l0.T`), the loop's final `h` equals `h_T`.
+- **Why 23,040, not 22,912.** $W_{xh}$ is $50 \times 128 = 6{,}400$, $W_{hh}$ is $128 \times 128 = 16{,}384$, and $b_h$ adds 128: 22,912. PyTorch keeps two bias vectors, `bias_ih` and `bias_hh`, which add up to one bias in effect, so it reports 128 more. Sentence length does not enter the count at all: the same weights are reused at every step.
 
 :::::
+# D · The Whole Model
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: BPTT and the bound on the Jacobian product"}
+- The layer gives $h_1, \ldots, h_T$; what you read from them decides the task.
 
-Total loss $\mathcal{L} = \sum_t \mathcal{L}_t$. For the shared matrix $W_{hh}$ the gradient sums over every step it was used and, inside each, over every earlier step it influenced:
+::: {.content-visible when-format="revealjs"}
 
-$$
-\frac{\partial \mathcal{L}}{\partial W_{hh}} = \sum_{t=1}^{T} \sum_{k=1}^{t} \frac{\partial \mathcal{L}_t}{\partial h_t} \left( \prod_{j=k+1}^{t} \frac{\partial h_j}{\partial h_{j-1}} \right) \frac{\partial^{+} h_k}{\partial W_{hh}}
-$$
+![](../../assets/figures/doc/figs/d2-s6-pipeline-badge-head.png){.hb-nofit style="height:90px" fig-alt="Small pipeline badge: the head and the next-token bars lit, the rest greyed"}
 
-For the $\tanh$ cell, $\partial h_j / \partial h_{j-1} =  \mathrm{diag}(1 - h_j^2)\, W_{hh}$, so with $\sigma_{\max}$ the largest singular value of $W_{hh}$ and $|\tanh'| \le 1$,
+:::
 
-$$
-\left\| \frac{\partial h_t}{\partial h_k} \right\| \le \sigma_{\max}^{\,t-k}.
-$$
+## What you can ask of a sequence
 
-$\sigma_{\max} < 1$ guarantees vanishing; $\sigma_{\max} > 1$ is necessary for exploding, not sufficient (the $\tanh$ factors can still shrink the product); at $0.9$ the signal from 50 steps back is scaled by $0.005$. The backward pass itself is the S2 recipe run right-to-left in time with the accumulator $\delta_t = \partial \mathcal{L}_t / \partial h_t + \delta_{t+1}\, \partial h_{t+1} / \partial h_t$. It is $O(T)$ sequential steps and stores every $h_t$. *Truncated BPTT* cuts the backward pass at $k$ steps and therefore cannot learn anything longer.
+### Outputs by shape
 
-:::::
+::: {.content-visible when-format="revealjs"}
 
-## 20 years of fixes... and why they were not enough
 
-- **Gating (LSTM 1997, GRU 2014):**
-  - learned gates let the state pass through *additively* - a residual path through time
-  - plus lipping for explosions, truncation for memory
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-::: {.fragment .fade-out .replaced fragment-index=1}
-
-![The LSTM keeps two vectors. The cell state $c$ runs along the top and is changed only by a multiply (the forget gate) and an add (the input gate times the candidate); the output $h$ is read out of $c$ through the output gate. Each gate $\sigma$ is a vector of numbers between 0 and 1 computed from $[h_{t-1}; x_t]$.](../../assets/figures/d2-s5-lstm-cell-the-cell-state-c.png){fig-alt="LSTM cell: the cell state c runs along the top, touched only by one elementwise multiply (forget gate) and one add (input gate times candidate); h is read out through tanh and the output gate"}
+![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-1.png){.hb-nofit style="height:330px" fig-alt="Many-to-one, sequence to label: x_1 to x_3 read by a chain of cells, one output y-hat from the last state; speech to topic"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![The GRU drops the separate cell state: one vector $h$ is both memory and output. The update gate $z$ blends the old $h$ with a candidate, and the reset gate $r$ decides how much of the old $h$ the candidate gets to see.](../../assets/figures/d2-s5-gru-cell-one-state-h-along.png){fig-alt="GRU cell: one state h along the top, blended by the update gate z between its old value and a candidate; the reset gate r decides how much of the old h the candidate sees"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-2.png){.hb-nofit style="height:330px" fig-alt="Many-to-many, one output per step: an output from every state; tag each word"}
 
 :::
 
-What gating does **not** fix:
+:::
 
-- **Sequential computation**: step $t$ waits for step $t-1$; a GPU with 10 000 cores waits too
-- **The bottleneck**: 40 tokens apart is 40 steps, and the whole input must fit in one state vector
+::: {.fragment .replace-in fragment-index=2}
 
-```python
-import torch.nn as nn
+![](../../assets/figures/doc/figs/d2-s5-seq-task-shapes-5.png){.hb-nofit style="height:330px" fig-alt="Next-step, predict the next value: the output at step t is x_t+1; load to next hour, words to next word; the other shapes greyed"}
 
-count = lambda m: sum(p.numel() for p in m.parameters())
-for cell in (nn.RNN, nn.GRU, nn.LSTM):             # same call, same shapes in and out
-    m = cell(input_size=50, hidden_size=128, batch_first=True)
-    print(cell.__name__, count(m))                 # RNN 23040, GRU 69120 (3x), LSTM 92160 (4x)
-```
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- If you want **one label for the whole sequence** (the topic of a speech), you read it from the final state $h_T$, which has seen everything.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- If you want **one output per step** (the next word, tomorrow's load), you read one from every $h_t$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Next-step prediction** is the second with the targets shifted by one: the target at step $t$ is the input at step $t + 1$
+
+:::
 
 ::::: {.explanation}
 
-- The **LSTM** (long short-term memory, 1997) and its simpler cousin the **GRU** (gated recurrent unit, 2014) kept RNNs in use for ~20 years!
-- They add **gates**: small learned switches, each a number between 0 and 1 per dimension of the state, that decide how much of the old state to keep and how much new information to write.
-- The important word is *additively*.
-  - In a plain RNN the whole state is pushed through a squashing nonlinearity at every step, which is where the shrinking factors on the previous slide come from.
-  - In a gated cell the kept part of the state is carried forward by *addition*, so the gradient has a path backwards through time that does not shrink at every step.
-  - This is the same idea as the **residual connection** from day 1!
-  - Adds a layer's input to its output so the gradient has a direct path around the layer (here each time step is a layer).
+- **The research question decides the output.** A thesis question usually maps onto one of these shapes, and the shape decides what the head reads from the states:
 
-* **Gradient clipping** rescales the gradient when its size passes a threshold, which handles explosions.
-* **Truncation** (truncated BPTT) backpropagates only a fixed number of steps, which saves memory but means the model cannot learn dependencies longer than that.
+| Task | What it returns | Read from | Policy example |
+| --- | --- | --- | --- |
+| **classification** | one label for the whole sequence | $h_T$ | the topic of a speech |
+| **tagging** | one label per element | every $h_t$ | the party of each speaker turn |
+| **forecasting** / next-step prediction | the next value(s) | every $h_t$, targets shifted | tomorrow's electricity load; the next word in a search query |
 
-#### What gating still cannot change
+- **Two more shapes** complete the picture: one input to a sequence (a photo to a caption, not covered here) and a sequence to a new sequence of its own length (translation).
 
-**Sequential computation.**
-
-- $h_t$ needs $h_{t-1}$, which needs $h_{t-2}$, and so on.
-- You cannot compute step 50 before step 49.
-- GPUs are fast because they do thousands of parallel operations at once, so this chain leaves most of it idle. Training on long sequences is therefore slow however much hardware you have.
-
-**The bottleneck.**
-
-- **Every step is** $n-k$ **hops.** Information from 40 tokens back reaches the current position only by being passed through 40 updates, and it can be overwritten at each one.
-- **Fixed context**. Everything the model knows about the past must also fit into one fixed-size state vector.
-- See next slide!
-
-**Try it:** in the notebook you swap `nn.RNN` for `nn.GRU` on 128-character windows. What happens to the loss, and what happens to the time per epoch?
-
-*Answer:* the loss improves but each epoch stays just as slow. Gating gives the gradient an additive path back through time (like a residual connection), but step $t$ still waits for step $t-1$, so the computation stays sequential.
+![All five shapes; the two Day 2 is heading for are boxed.](../../assets/figures/doc/figs/d2-s5-seq-task-shapes.png){fig-alt="Many-to-one, many-to-many, one-to-many, seq2seq (encoder then decoder: the court overturned the ban to das Gericht hob das Verbot auf) and next-step; seq2seq and next-step boxed as where Day 2 is heading"}
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: recurrent internals, bi-directional RNNs,"}
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: tasks with no target"}
 
-This used to be a large part of the DL course, however as most of it relates to architectures & concepts that have largely been superseded by attention, I have removed most of it from the workshop which now covers RNNs' failure mode as, motivation for attention.
+**Clustering, matching, anomaly and motif detection**
 
-**You may still want this if:** your thesis is a small time-series forecasting problem - a few thousand observations of one or a few series - where a one-layer GRU is still a sensible (cheap & well-understood) baseline.
+| Task | What it returns | Policy example |
+| --- | --- | --- |
+| **clustering** | groups of similar sequences | k-means on daily load profiles of industrial customers |
+| **pattern matching** / querying | where a given shape occurs | find every week whose consumption looks like a known heatwave week |
+| **anomaly detection** | the subsequence least like the rest (a *discord*) | a meter-tampering episode; an unusual spike in procurement spending |
+| **motif detection** | subsequences that recur | the recurring daily commuting pattern in mobility counts |
 
-**Full handouts:**
+- Deep Learning is most often used for the supervised tasks on the slide;
+- Clustering, matching and anomaly detection are usually done on learned representations (for example, the encoder states of this session) or with classical time-series methods.
+  - Why? because these tasks have no target to train on, so no loss to minimise.
+  - So deep learning enters indirectly: train an encoder on a task that does have a target (forecasting, or reconstructing the input), then run k-means, nearest-neighbour search or a distance threshold on the vectors it produces.
+  - Whereas Classical methods (DTW, matrix profile) skip the training step by defining a distance on the raw sequences - cheap, well understood, and no labelled data needed.
 
-- `extras/rnn-lstm-gru/index.html`
-- `extras/time-series-forecasting/index.html`
-- `lab-series/lab-06_rnn-foundations.ipynb`
-- `lab-series/lab-07_lstm-gru.ipynb`
+:::::
+
+## Next-token prediction
+
+### The data is its own label
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-next-token-train-1.png){.hb-nofit style="height:340px" fig-alt="Training, next token, the text is its own label: inputs <bos> the court overturned the ban"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-next-token-train-2.png){.hb-nofit style="height:340px" fig-alt="Targets: the same words shifted by one, the court overturned the ban <eos>; dashed arrows from each target to the next input"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-next-token-train-3.png){.hb-nofit style="height:340px" fig-alt="One chain from h_0 = 0: at each of the 6 steps a prediction p_t over a toy vocabulary of 8 words; p_t of the target: 0.46, 0.41, 0.38, 0.55, 0.47, 0.82; all 6 steps in one forward pass"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-next-token-train-4.png){.hb-nofit style="height:340px" fig-alt="Loss -log p_t(y_t) per step: 0.78, 0.89, 0.97, 0.60, 0.76, 0.20; L = mean = 0.70"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**Inputs**: a start token `<bos>`, then the sentence
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Targets**: the same text, shifted by one. Every position has a label, and nobody had to write it
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+**A prediction at every step**: a softmax over the vocabulary, all 6 steps in one forward pass (the true previous word is the input)
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+**Loss**: $-\log p_t(y_t)$ at each step, averaged: $\mathcal{L} = 0.70$
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+**This is how every language model is trained.**
+
+:::
+
+::::: {.explanation}
+
+- **No labelling needed.** Any text is training data: the target at each position is simply the next token, so a corpus of speeches or rulings labels itself.
+- **Formally**, with inputs $x_1, \ldots, x_T$ and targets $y_t = x_{t+1}$:
+  $$
+  \mathcal{L} \;=\; -\frac{1}{T} \sum_{t=1}^{T} \log p_t(y_t), \qquad p_t = \mathrm{softmax}(h_t W_{hy} + b_y)
+  $$
+  - $p_t$: the model's distribution over the vocabulary after reading $x_1, \ldots, x_t$;
+  - $p_t(y_t)$: the probability it gave the true next token; $-\log$ of it is the cross-entropy of Day 1, one classification per position.
+- **All steps at once.** In training the true previous word is always available, so every position's prediction and loss come out of one forward pass.
+- **The state does the work.** Steps 2 and 5 both read *the*, yet predict differently: after `<bos> the` the model expects a noun such as *court*; after *court overturned the* it expects what was overturned.
+- **At scale**, this one objective on a very large corpus is the pretraining of a language model.
+
+:::::
+
+## Generating a new sequence
+
+### Feed each prediction back
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-1.png){.hb-nofit style="height:300px" fig-alt="One RNN: given the and court, it predicts overturned, which is fed back as the next input; then the, then ban, then <eos>; given versus its own predictions, fed back"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **At generation there is no true word**, so the model is fed its **own** previous prediction
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Given *the court*: predict, pick a word, feed it back in as the next input, repeat
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **It stops when `<eos>` wins**: the end-of-sentence token is just one more word in the vocabulary
+
+:::
+
+::::: {.explanation}
+
+- **Training and generation differ in one place**: the input at each step. Training feeds the true previous word; generation feeds the word the model just picked, so it must run one step at a time.
+- **`<eos>` is an ordinary token.** It has its own row in the output layer and its own probability at every step; the model learned when to stop because every training sentence ended with it. Generation stops the first time it is picked (or at a length limit).
+- **Picking a word** from $p_t$: take the most probable one (*greedy*, arg max) or draw one at random in proportion to its probability (*sampling*).
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: greedy, sampling and beam search"}
+
+**Three ways to turn $p_t$ into a word**
+
+- **Greedy**: the arg max at every step. Fast and deterministic, but a locally best word can lead into a poor sentence.
+- **Sampling**: draw from $p_t$, often reshaped by a *temperature* or cut to the most likely few words. Varied output; how language models write today.
+- **Beam search**: keep the $k$ most probable partial outputs at every step and extend each; return the best complete one. The standard for translation with encoder-decoders.
+
+:::::
+
+## Read, then write
+
+### From one chain to encoder-decoder
+
+To translate, summarise or answer, the model has to **read all of the input before writing any output**.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-2.png){.hb-nofit style="height:310px" fig-alt="Attempt 1, one output per input word: the court overturned the ban in, das Gericht hob das Verbot out, and a sixth output auf with no input, marked ?"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-3.png){.hb-nofit style="height:310px" fig-alt="Attempt 1 crossed out, fails: hob and auf both come from overturned, so the writer needs the whole sentence first; and 5 words in, 6 out"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-4.png){.hb-nofit style="height:310px" fig-alt="Attempt 2, read everything first, then write: one chain reads the five words with no outputs, then a <sep> token, then writes das Gericht hob das Verbot auf <eos>, each word fed back; h_5 is everything the writer knows about the source; one set of weights at every step"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-5.png){.hb-nofit style="height:310px" fig-alt="One model, two phases, trained together with one loss: encoder band (teal, reads, own weights W_xh, W_hh) gives c = h_5 to the decoder band (sage, writes from <bos>, own weights W_ys, W_ss, W_o)"}
+
+:::
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="62%"}
+
+::: {style="min-height:5.4em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**Attempt 1**: one output per input word, as in tagging
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Fails**: at step $k$ it has read only $k$ words, but the writer needs the whole sentence first; and 5 words in, 6 out
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+**Attempt 2**: one chain reads everything, a `<sep>` token, then it writes, feeding each word back. This works: it is how GPT-style models translate
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+**Give each phase its own weights** (a choice): the **encoder** reads, the **decoder** writes, $c = h_5$ is the hand-over. One model, one loss
+
+:::
+
+:::
+
+:::
+
+::: {.column width="38%"}
+
+::: {.fragment fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-body-head.png){.hb-nofit style="height:150px" fig-alt="Day 1, big body, small head: x to body to h to head to y-hat, one label; below, source to encoder to c to decoder to target: the head is an RNN, the answer is a sequence"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Seq2seq tasks** turn one sequence into another (translating a sentence, summarising a document, answering a question about a passage).
+  - The output has its own length $T'$, which differs from the input length $T$.
+  - The first output word may depend on the last input word, so the model has to **read all of the input before writing any output**.
+- **The encoder-decoder** splits the one chain into two phases with their own weights: an **encoder** that reads the source and a **decoder** that writes the target, joined by the encoder's last state $c$. Both are trained together, end to end, on one loss.
+  $$
+  (x_1, \ldots, x_T) \xrightarrow{\ \text{encoder}\ } c = h_T \xrightarrow{\ \text{decoder}\ } (y_1, \ldots, y_{T'})
+  $$
+- **Separate weights are a choice, not a necessity.** The single chain with a separator already works, and decoder-only language models translate exactly that way. Separate weights let each phase specialise.
+- **The same body, a bigger head.** As in Day 1's body and head, the encoder is a body that turns the input into a vector; the difference is that the head is itself an RNN and its answer is a sequence.
+- **Where this goes.** Encoder-decoder is one of the three transformer families, with encoder-only and decoder-only.
+- **What is skipped here**: stacked RNNs (several recurrent layers, each reading the states of the one below) and bidirectional encoders (a second RNN reading right to left).
+- This derivation is a teaching path, not the history: the 2014 encoder-decoder papers started from two RNNs.
+
+:::::
+
+## The encoder-decoder, run
+
+### Encode, hand over, decode, stop
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-1.png){.hb-nofit style="height:450px" fig-alt="Step 1 of encoding, read the: h_1 = tanh(x_1 W_xh + h_0 W_hh + b_h) shown as a small matrix product; the equations panel lists encoder, context, decoder, output"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-2.png){.hb-nofit style="height:450px" fig-alt="Step 2, read court: h_2 from x_2 and h_1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-5.png){.hb-nofit style="height:450px" fig-alt="Step 5, read ban: h_5; all five encoder states filled"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-6.png){.hb-nofit style="height:450px" fig-alt="The context c = h_5 = (-0.72, -0.48, 0.42, 0.49): 1 x 4, the whole sentence as four numbers, all the decoder will ever see of the source"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-7.png){.hb-nofit style="height:450px" fig-alt="Decode step 1: s_1 from c and <bos>; p_1 puts 0.52 on das; das written"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-8.png){.hb-nofit style="height:450px" fig-alt="Decode step 2: das fed back; p_2 puts 0.61 on Gericht"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-9.png){.hb-nofit style="height:450px" fig-alt="Decode step 3: p_3 puts 0.48 on hob"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-10.png){.hb-nofit style="height:450px" fig-alt="Decode step 4: p_4 puts 0.57 on das"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-11.png){.hb-nofit style="height:450px" fig-alt="Decode step 5: p_5 puts 0.58 on Verbot"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-12.png){.hb-nofit style="height:450px" fig-alt="Decode step 6: p_6 puts 0.71 on auf"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s5-seq2seq-run-13.png){.hb-nofit style="height:450px" fig-alt="Decode step 7: p_7 puts 0.83 on <eos>: stop"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+**encoder**: a recurrent network over the source; its final state $c$ is the *context*
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+**context** $c = h_5$: the whole source sentence as four numbers
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced fragment-index=10}
+
+**decoder**: a second recurrent network that starts from $c$ and emits one token at a time
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+**stop** when `<eos>` wins the softmax
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Encoder** = RNN that reads the source $(x_1, \ldots, x_T)$ one element at a time, updating its hidden state. Its final state $h_T$ is taken as the **context** $c$, a single vector meant to summarise the whole source.
+- **Decoder** = RNN that starts from $c$ (its initial state is $s_0 = c$) and writes the output $(y_1, \ldots, y_{T'})$ one token at a time. Each word it writes is fed back in as the input for the next step, until it produces an end-of-sentence (often `EOS`) token. A common variant also feeds $c$ in again at every step.
+- **How `<eos>` happens.** At every step the decoder's softmax gives a probability to every target word, `<eos>` included; here it wins at step 7 with 0.83, because every training translation ended with it.
+- **Formally**, with $s_0 = c$:
+  $$
+  s_{t'} = \tanh\!\left(y_{t'-1} W_{ys} + s_{t'-1} W_{ss} + b_s\right), \qquad p_{t'} = \mathrm{softmax}\!\left(s_{t'} W_o + b_o\right)
+  $$
+  - $y_{t'-1}$: the embedding of the previous output word (`<bos>` at the start); $s_{t'}$: the decoder's state;
+  - $p_{t'}$: the distribution over the target vocabulary from which the next word is picked.
+
+![The whole run, encode to stop.](../../assets/figures/doc/figs/d2-s5-seq2seq-run.gif){fig-alt="Animation: the encoder reads the court overturned the ban, the context c is handed over, the decoder writes das Gericht hob das Verbot auf and stops at <eos>"}
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the decoder as a conditional language model"}
+
+**A language model for the target, given the source**
+
+- ***Encoder**.* $h_t = f(x_t, h_{t-1})$, and the context is any function of the states, $c = q(h_1, \ldots, h_T)$
+  - Classic choice is final hidden state: $c = h_T$
+  - Mean over the $h_t$ also works
+- ***Decoder**.* A language model for the target, conditioned on $c$: it models $P(y_{t'+1} \mid y_1, \ldots, y_{t'}, c)$ with state $s_{t'} = f_{\mathrm{dec}}(y_{t'-1}, c, s_{t'-1})$ and output $P(y_{t'} \mid \cdot) = \mathrm{softmax}(s_{t'} W_o + b_o)$ over the target vocabulary.
+  - Usually, encoder's final state initialises $s_0$, and $c$ is concatenated with the decoder's input at every step.
+  - Output starts from a beginning of sentence `<bos>` token → stops when the model emits end of sentence `<eos>` token.
+
+:::::
+
+## Training vs generating
+
+### Teacher forcing
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-teacher-forcing-3.png){.hb-nofit style="height:440px" fig-alt="Training, teacher forcing: from c, the decoder reads <bos> das Gericht hob das Verbot auf (the true previous words) and predicts das Gericht hob das Verbot auf <eos>; losses 0.65, 0.49, 0.73, 0.56, 0.54, 0.34, 0.19; L = mean = 0.50; generation row empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-teacher-forcing-10.png){.hb-nofit style="height:440px" fig-alt="Generation, free running, below: from c, each output fed back as the next input; das Gericht hob das Verbot auf <eos>; one step at a time, step t waits for y-hat t-1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-teacher-forcing-11.png){.hb-nofit style="height:440px" fig-alt="Generation with one unlucky pick at step 2: Gesetz (p = 0.14) instead of Gericht is fed back; every later step is conditioned on it: das Gesetz hob das Gericht auf, the law overturned the court"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**Training**: the decoder is fed the **true** previous word at every step (*teacher forcing*): all 7 steps in one pass
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Generation**: there is no true word, so it is fed its **own** previous prediction, one step at a time
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+One sampled, less likely pick (*Gesetz*, $p = 0.14$) is fed forward, and every later step builds on it: *the law overturned the court*
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **The same two modes as one chain, now from $c$.** Training gives the decoder the true previous word, which is fast and stable, and all steps of the loss are available at once. Generation gives it its own previous word and so runs one step at a time.
+- **Why one bad pick matters.** In training the decoder never saw its own mistakes, only true prefixes. At generation a word it picked is fed back, the state moves somewhere training never took it, and the error carries forward. This mismatch is called *exposure bias*.
+- **Here the slip is a sampled word**: *Gesetz* had probability 0.14, far from the top, but sampling picks less likely words some of the time.
+
+![The whole build: training, then generation step by step, then the derailed run.](../../assets/figures/doc/figs/d2-s5-teacher-forcing.gif){fig-alt="Animation: the training row fills in with its losses, then the generation row fills one word at a time, then the run with Gesetz fed back"}
 
 :::::
 
 ## The Bottleneck: one vector to rule them all
 
-Introducing: encode-decoder architectures for seq-2-seq tasks.
+**bottleneck**: everything the decoder knows about the source is one fixed-size $c$
 
-To translate, summarise or answer, the model has to **read all of the input before writing any output**.
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-$$
-(x_1, \ldots, x_T) \xrightarrow{\ \text{encoder}\ } c = h_T \xrightarrow{\ \text{decoder}\ } (y_1, \ldots, y_{T'})
-$$
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-1.png){.hb-nofit style="height:330px" fig-alt="5 tokens, the court overturned the ban, through the encoder RNN into c = (-0.72, -0.48, 0.42, 0.49), 1 x 4; the decoder sees only c"}
 
-- **encoder**: a recurrent network over the source; its final state $c$ is the *context*
-- **decoder**: a second recurrent network that starts from $c$ and emits one token at a time
-- **bottleneck**: everything the decoder knows about the source is one fixed-size $c$, reused for every output word
+:::
 
-![The encoder's final state is the context $c = h_4$. The decoder sees the source only through it, the same $c$ at every output step, and a five-word and a fifty-word sentence get the same-size $c$.](../../assets/figures/d2-s5-encoder-rnn-reads-x1-to-x4.png){fig-alt="Encoder RNN reads x1 to x4; its final state is the context c = h4, which the decoder RNN reuses at every output step"}
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-2.png){.hb-nofit style="height:330px" fig-alt="Beside it, 50 tokens through the encoder into c = (-0.99, 0.18, 0.37, -0.80), also 1 x 4: the same four numbers, whatever the length"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-3.png){.hb-nofit style="height:330px" fig-alt="Plus a schematic plot after Bahdanau et al. 2015: translation quality against source sentence length, falling for one fixed c from about 30 words"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+A five-word sentence: $c$ is four numbers
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+A fifty-word sentence: **the same four numbers**
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+Quality falls as sentences get longer (schematic)
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+*A (possibly unhelpful) analogy: like a translator who must read a paragraph once, close their eyes, and write the translation from memory, with no way to look back at a particular word.*
+
+:::
+
+::::: {.explanation}
+
+- **What $c$ is**: the hidden state after the last source word, the same running summary as before, taken at the end of the source. Its $d_h$ entries are whatever the encoder learned to keep for the decoder.
+- **Bottleneck.** The decoder sees the source only through $c$.
+  - That one fixed-size vector must carry a five-word sentence and a fifty-word sentence alike.
+  - It is all the decoder starts from, whether it is writing the first output word or the twentieth.
+  - Early encoder–decoder translators did lose quality as sentences got longer.
+- **In code**, the size of $c$ does not depend on $T$:
 
 ```python
 import torch, torch.nn as nn
@@ -429,801 +2191,715 @@ for T in (5, 50):
     print(T, h_T.shape)                    # (1, 1, 64) either way: c = h_T has a fixed size
 ```
 
-::::: {.explanation}
+:::::
 
-**Seq2seq tasks**: some tasks turn one sequence into another (translating a sentence, summarising a document, answering a question about a passage).
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: reversing the source and other workarounds"}
 
-- The output has its own length $T'$, which differs from the input length $T$
-- The first output word may depend on the last input word, so the model has to **read all of the input before writing any output**.
+**Workarounds that eased the bottleneck without removing it**
 
-The **encoder–decoder** (or sequence-to-sequence) design does this with two recurrent networks, as the arrow diagram shows:
-
-- **Encoder =** RNN that reads the source $(x_1, \ldots, x_T)$ one element at a time, updating its hidden state. Its final state $h_T$ is taken as the **context** $c$, a single vector meant to summarise the whole source.
-- **Decoder** = RNN that starts from $c$ and writes the output $(y_1, \ldots, y_{T'})$ one token at a time. Each word it writes is fed back in as the input for the next step, until it produces an end-of-sentence (often `EOS`) token.
-- **Bottleneck.** The decoder sees the source only through $c$.
-  - That one fixed-size vector must carry a five-word sentence and a fifty-word sentence alike.
-  - The same $c$ is used whether the decoder is writing the first output word or the twentieth.
-  - Early encoder–decoder translators did lose quality as sentences got longer. Reversing the order of the source sentence helped, because it moved the first source words closer to the first output words, but this was a workaround rather than a fix.
-
-<strong><em>A (possibly unhelpful) analogy</em></strong><em>: like a translator who must read a paragraph once, close their eyes, and write the translation from memory, with no way to look back at a particular word.</em>
+- **Reversing the source** (Sutskever, Vinyals & Le, 2014): feed *ban the overturned court the* instead. The first source words then sit right next to the first output words, so the start of the translation is easy to get right. On English to French it raised the test BLEU score from 25.9 to 30.6.
+- **Measuring the decline** (Cho et al., 2014): encoder-decoder translation quality dropped steadily as sentences got longer, which pointed at the fixed-size $c$.
+- **Feeding $c$ at every decoder step**, not just as $s_0$, so the decoder cannot drift away from it.
+- All three keep one fixed-size $c$; the fix that removes it gives the decoder a fresh look at every source state, which is attention.
 
 :::::
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the decoder as a conditional language model, teacher forcing, and the autoencoder"}
+## The representation
 
-***Encoder**.* $h_t = f(x_t, h_{t-1})$, and the context is any function of the states, $c = q(h_1, \ldots, h_T)$
+### The body without a head
 
-- Classic choice is final hidden state: $c = h_T$
-- Mean over the $h_t$ also works
+The encoder alone is a **body**: train it with any target and its state is a reusable representation.
 
-***Decoder**.* A language model for the target, conditioned on $c$: it models $P(y_{t'+1} \mid y_1, \ldots, y_{t'}, c)$ with state $s_{t'} =  g(y_{t'-1}, c, s_{t'-1})$ and output $P(y_{t'} \mid \cdot) = \mathrm{softmax}(s_{t'} W_o + b_o)$ over the target vocabulary.
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-- Usually, encoder's final state initialises $s_0$, and $c$ is concatenated with the decoder's input at every step.
-- Output starts from a beginning of sentence `<bos>` token → stops when the model emits end of sentence `<eos>` token.
-
-<strong><em>Training vs  inference</em></strong><em>.</em>
-
-- **Training:** decoder is fed the **true** previous word $y_{t'-1}$ at every step (*teacher forcing*): fast and stable, and all steps of the loss are available at once.
-- **Inference:** there is no true word, so it is fed its **own** previous prediction (greedily the arg-max token, or the best few partial outputs kept in parallel (*beam search*)).
-
-<strong><em>Autoencoder</em></strong> <em>is the special case:</em> <strong><em>source = target</em></strong>,
-
-- encoder compresses $x$ to a code $z$
-- decoder reconstructs $\hat{x}$, and the loss is $\lVert x - \hat{x} \rVert^2$.
-
-:::::
-
-## Our first look at attention! Let the decoder look back
-
-**Intuition**: at each output step $t'$, build a **different context -**> **removes the bottleneck!**
-
-1. score every encoder state against what the decoder needs now
-2. turn the scores into weights
-3. average
-
-**Formally**: as introduced by Bahdanau, Cho and Bengio in 2015: *(computation follows right to left)*
-
-$$
-c_{t'} = \sum_{t=1}^{T} \alpha_{t't}\, h_t, \qquad \alpha_{t't} = \frac{\exp(e_{t't})}{\sum_{s} \exp(e_{t's})}, \qquad e_{t't} = \mathrm{score}(s_{t'-1}, h_t)
-$$
-
-- **score** $e_{t't}$: how well source state $h_t$ matches decoder's current state $s_{t'-1}$
-- **softmax** $\alpha_{t't}$: scores become weights, positive and summing to one
-- **weighted sum** $c_{t'}$: an average of encoder states - a different one per output word
-
-![The decoder state $s_0$ is scored against every encoder state, softmax turns the scores into weights, and the context $c_1$ is the weighted average of the encoder states, here mostly the state for “love”.](../../assets/figures/d2-s5-bahdanau-attention-at-the-first-output.png){fig-alt="Bahdanau attention at the first output step: s0 is scored against h_I, h_love and h_cats (1.2, 2.8, 0.5), softmax gives weights 0.15, 0.77, 0.08, and the context c1 is their weighted sum, mostly h_love"}
-
-```python
-import torch, torch.nn as nn
-
-d_h, d_s, d_a, T = 64, 64, 32, 3
-H = torch.randn(T, d_h)                  # encoder states h_1..h_T, one per row
-s = torch.randn(d_s)                     # decoder state s_{t'-1}: "what I need now"
-W_s, W_h = nn.Linear(d_s, d_a, bias=False), nn.Linear(d_h, d_a, bias=False)
-v = nn.Linear(d_a, 1, bias=False)
-e = v(torch.tanh(W_s(s) + W_h(H))).squeeze(-1)   # (T,) additive scores
-alpha = e.softmax(dim=0)                          # (T,) weights, sum to 1
-c = alpha @ H                                     # (d_h,) context for this output step
-```
-
-::::: {.explanation}
-
-- The fix, introduced by Bahdanau, Cho and Bengio in 2015, **removes the single context vector** (was the bottleneck)
-- Instead of giving the decoder one summary $c$ for the whole output, the model builds a **fresh context for each output word**, made from all the encoder states.
-- In our (potentially unhelpful) analogy: our translator may now look back at the source while writing → now looks most at the words that matter for the word being written.
-
-**Equation** (read from right to left):
-
-- **Score.** $e_{t't} = \mathrm{score}(s_{t'-1}, h_t)$.
-  - $t'$ indexes output positions and $t$ indexes source positions.
-  - $s_{t'-1}$ is the decoder's state just before it writes output word $t'$, so it represents "what I need now".
-  - $h_t$ is the encoder state at source position $t$, i.e. a representation of that source word in its context.
-  - The score is one number saying how relevant source position $t$ is to the current output step.
-  - It is computed for every $t$, by a small learned function (in Bahdanau et al's initial formulation; later in the 2017 'Attention Is All You Need\` paper it is replaced by the more computationally efficient dotproduct).
-- **Softmax.** $\alpha_{t't} = \exp(e_{t't}) / \sum_s \exp(e_{t's})$.
-  - Exponentiating makes every score positive
-  - Then dividing by the total makes them sum to one.
-  - The scores become **attention weights**: a distribution over source positions.
-- **Weighted sum.** $c_{t'} = \sum_t \alpha_{t't}\, h_t$.
-  - The context for this output step is an average of all the encoder states, weighted by relevance.
-  - If one weight is 0.9, the context is mostly that one source word's state.
-
-Because $s_{t'-1}$ changes as the decoder moves along the output, the weights and the context change too, giving a different context for every output word.
-
-Nothing in the training data says which source word goes with which output word. The weights are learned from the translation loss alone, through ordinary backprop, because every step above is differentiable.
-
-#### Why this matters structurally
-
-- Before, information from source word 3 reached output word 10 only by passing through the rest of the encoder and then through the decoder's chain of updates.
-- Now it reaches it in **one hop**, through a single weight $\alpha$.
-- This removes the bottleneck from the previous slide and addresses the 'one hop per step' limit of recurrence, where information from 40 tokens back had to pass through 40 updates
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: Bahdanau's score fn, and the weights on a three-word example"}
-
-Bahdanau, Cho and Bengio (2015) used an *additive* score, a one-hidden-layer MLP on the pair: $e_{t't} =  \tanh(s_{t'-1} W_s + h_t W_h)\, v$ with $W_s, W_h, v$ learned jointly with everything else. Because $W_s$ and $W_h$ project both vectors into a common space, the additive score also works when query and key have **different dimensions**, which a plain dot product cannot handle. The decoder update then takes the context in, $s_{t'} = f_{\text{dec}}(y_{t'-1}, c_{t'}, s_{t'-1})$, and the next-word distribution is read from both, $P(y_{t'} \mid \cdot) = \mathrm{softmax}([s_{t'}; c_{t'}]\, W_o)$. A useful sanity check: if all weights were uniform, $\alpha_{t't} = 1/T$, then $c_{t'}$ would be the plain average of the encoder states, the same for every output word — a fixed context again, i.e. no attention at all.
-
-- Translating "I love cats" → "J'aime les chats":
-  - **at the first output step**
-    - the scores against $h_{\text{I}}, h_{\text{love}}, h_{\text{cats}}$ come out around $1.2, 2.8, 0.5$
-    - → $\alpha \approx (0.15, 0.77, 0.08)$
-    - → $c_1$ is mostly $h_{\text{love}}$
-    - → "J'aime" is the verb!
-  - **By the third output step,** generating "cats", the weights have moved to $\approx (0.05, 0.10, 0.85)$.
-- No alignment was ever labelled; the weights are learned from translation loss alone.
-- Encoders are usually bidirectional so each $h_t$ already sees the whole sentence.
-
-**Try it:** at the first output step the scores are $1.2, 2.8, 0.5$ and the weights $0.15, 0.77, 0.08$. Add 10 to every score. What happens to the weights, and to $c_1$? What if instead you double every score?
-
-*Answer:* adding 10 changes nothing: every $e^{e_t}$ is multiplied by $e^{10}$, which cancels in the softmax, so only the differences between scores matter. Doubling the scores doubles those differences and sharpens the weights to about $(0.04, 0.95, 0.01)$, so $c_1$ moves even closer to $h_{\text{love}}$. The same effect, run in reverse, is why scaled dot-product attention divides by $\sqrt{d_k}$.
-
-:::::
-
-## Attention weights are a picture of what the model used
-
-::: {.content-visible when-format="revealjs"}
-
-:::: {.columns}
-
-::: {.column width="45%"}
-
-![Each row is an English output word, each column a German source word, and each row sums to 1. Near-diagonal where word order matches, a jump at the verb (German puts 'lernen' at the end), and 'möchte' serving both 'would' and 'like'. Constructed example; the notebook draws a real one.](../../assets/figures/d2-s5-attention-weights-heatmap-english-output-words.png){fig-alt="Attention weights heatmap: English output words as rows, German source words as columns, each row summing to 1 (constructed example)"}
+![](../../assets/figures/doc/figs/d2-s5-autoencoder-special-case-1.png){.hb-nofit style="height:350px" fig-alt="seq2seq, translate: x the court overturned the ban through an encoder RNN to the context c, through a decoder RNN to y-hat das Gericht hob das Verbot auf; loss: match the translation"}
 
 :::
 
-::: {.column width="55%"}
+::: {.fragment .replace-in fragment-index=1}
 
-- near-diagonal for similar word order; **jumps** where order differs
-- many-to-one and one-to-many cells where languages do not align word for word
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-autoencoder-special-case-2.png){.hb-nofit style="height:350px" fig-alt="Beside it, autoencoder, reconstruct: the same machine, code z, output x-hat = the court overturned the ban; loss: match the input itself; the only difference is what the decoder must produce"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-autoencoder-special-case-3.png){.hb-nofit style="height:350px" fig-alt="Plus what z is for: codes plotted in two of four dimensions form clusters; one point far off with a large reconstruction error: codes cluster, a bad reconstruction flags an anomaly"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**seq2seq**: the target is the translation
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**autoencoder**: the target is the input itself. Same machine; only what the decoder must produce changes
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+The codes $z$ cluster similar sequences, and a sequence the model reconstructs badly is unusual: **an anomaly**
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Autoencoder is the special case: source = target.**
+  - The encoder compresses $x$ to a code $z$ (the same kind of vector as $c$);
+  - the decoder reconstructs $\hat{x}$ from $z$ alone, so $z$ has to keep what the sequence is made of.
+- **No labels needed.** The input is its own target, so any collection of sequences can train it.
+- **What $z$ is for.** Once trained, the decoder can be dropped: the encoder turns each sequence into a fixed-size vector, and the tasks with no target run on those vectors (k-means on the codes, nearest neighbours, a threshold on the reconstruction error).
+- **One body, many heads**, as on Day 1: the same encoder can feed a classifier, a decoder, or a clustering step.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: autoencoders for numeric series"}
+
+**Reconstruction error as an anomaly score**
+
+- For a numeric series (hourly load, sensor readings) the output is a number per step, so the loss is the squared error
+  $$
+  \mathcal{L} = \lVert x - \hat{x} \rVert^2 = \sum_{t=1}^{T} (x_t - \hat{x}_t)^2
+  $$
+- Train on normal periods only. A week the model reconstructs badly is unlike anything it was trained on: flag it when its error passes a threshold chosen on held-out normal data.
+
+:::::
+# E · The Limits of Recurrence
+
+- Three limits, each with a cause, a patch, and what removes it.
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-badge-body.png){.hb-nofit style="height:90px" fig-alt="Small pipeline badge: the body lit, the rest greyed"}
+
+:::
+
+## Three limits
+
+### Long path, fixed-size state, sequential compute
+
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:17%"><col style="width:27%"><col style="width:22%"><col style="width:17%"><col style="width:17%"></colgroup>
+<thead><tr><th>Limit</th><th>Cause</th><th>What fails</th><th>Patch</th><th>Removed by</th></tr></thead>
+<tbody>
+<tr><td><strong>Long path</strong></td><td>words \(k\) steps apart are linked only through \(k\) updates</td><td><em>learning</em>: the gradient fades along the path</td><td></td><td></td></tr>
+<tr class="fragment" data-fragment-index="1"><td><strong>Fixed-size state</strong></td><td>the whole past must fit in \(d_h\) numbers</td><td><em>capacity</em>: long inputs are squeezed</td><td></td><td></td></tr>
+<tr class="fragment" data-fragment-index="2"><td><strong>Sequential compute</strong></td><td>\(h_t\) needs \(h_{t-1}\)</td><td><em>speed</em>: no parallelism along the sequence</td><td></td><td></td></tr>
+</tbody>
+</table>
+```
+
+<div class="hb-gap"></div>
+
+::: {.content-visible when-format="revealjs"}
+
+::: {style="height:240px; overflow:hidden; text-align:center"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-path-length-8.png){.hb-nofit style="height:540px; max-height:none" fig-alt="Recurrence, 7 hops: ten cells in a chain; from position 3 to position 10 the signal is scaled by 0.6 at every hop: 1, 0.6, 0.36, 0.22, 0.13, 0.08, 0.05, 0.03"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-2.png){.hb-nofit style="height:240px" fig-alt="5 tokens and 50 tokens each squeezed by the encoder RNN into a c of the same four numbers"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-sequential-parallel-rnn.png){.hb-nofit style="height:240px" fig-alt="RNN, 10 ticks: ten cells computed one after another, tick 1 to tick 10"}
+
+:::
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Three limits, three different kinds of failure.** They are easy to blur, and they have different fixes.
+  - **Long path: a learning failure.** Information from a word $k$ steps back reaches the current position only through $k$ updates of the state. Nothing forbids it from getting through, but the training signal that would teach the model to carry it fades at every step, so it is rarely learned. This is the vanishing gradient.
+  - **Fixed-size state: a capacity limit.** Even a perfectly trained model must fit everything it knows about the past into $d_h$ numbers. Five words or five hundred, the state has the same size, so long inputs are squeezed: the bottleneck of the encoder-decoder.
+  - **Sequential compute: a speed limit.** $h_t$ cannot be computed before $h_{t-1}$, so a sequence of length $T$ takes $T$ steps one after another however many processors there are. This costs time, not accuracy.
+- **The figures use ten positions** so the path from position 3 to position 10 is long enough to see the signal fade, and the chain long enough to see the waiting.
+
+:::::
+
+## Backprop through time (BPTT)... and its problems
+
+### The gradient walks back one step at a time
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-6.png){.hb-nofit style="height:420px" fig-alt="Forward pass: h_0 to h_5, x_1 to x_5 in, y-hat_1 to y-hat_5 out, through W_xh, W_hh, W_hy"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-7.png){.hb-nofit style="height:420px" fig-alt="A loss at every step: L_1 to L_5, summed: L = L_1 + ... + L_5"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-8.png){.hb-nofit style="height:420px" fig-alt="Backward from L_5: the gradient dL_5/dh_5 = 1 at the last state; everything else greyed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-9.png){.hb-nofit style="height:420px" fig-alt="One step back: times 0.6, dL_5/dh_4 = 0.6"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-10.png){.hb-nofit style="height:420px" fig-alt="Two steps back: 0.36"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-11.png){.hb-nofit style="height:420px" fig-alt="Three steps back: 0.22"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-12.png){.hb-nofit style="height:420px" fig-alt="Four steps back: 0.13"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-bptt-13.png){.hb-nofit style="height:420px" fig-alt="One W_hh used 5 times: every W_hh edge circled; dL/dW_hh = the sum of five terms, one per step"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+To train a recurrent network you use the same backprop as for any feedforward network: **backprop through time** (BPTT)
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+A loss at every step: $\mathcal{L} = \mathcal{L}_1 + \cdots + \mathcal{L}_5$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+Just take the unrolled graph and apply the chain rule backwards through it, from $\mathcal{L}_5$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=7}
+
+**Each step back multiplies the gradient by a factor** (here 0.6): 1, 0.6, 0.36, 0.22, 0.13
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+**One $W_{hh}$, used 5 times**: its gradient is a sum of 5 terms, one per step
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- To train a recurrent network you use the same backprop algorithm as for any feedforward network - **backprop through time** (BPTT).
+- Just take the unrolled graph and apply the chain rule backwards through it.
+- **A loss at every step.** With one prediction per position, the total loss is the sum $\mathcal{L} = \sum_t \mathcal{L}_t$, and each $\mathcal{L}_t$ sends its own gradient back through every earlier state.
+- **The gradient shrinks as it walks back.** Each step back multiplies it by the step's Jacobian; in the figure that is 0.6 every time, so four steps back only 0.13 of the signal is left.
+- **One matrix, many uses.** $W_{hh}$ is the same at every step, so its gradient adds up a contribution from every step at which it was used; the far-back contributions are the faded ones.
+
+![The whole build: forward, the losses, the walk back from L_5, the sum for W_hh.](../../assets/figures/doc/figs/d2-s5-bptt.gif){fig-alt="Animation: the forward pass step by step, a loss at every step, the gradient from L_5 walking back multiplied by 0.6 per step, then all five uses of W_hh summed"}
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: BPTT and the bound on the Jacobian product"}
+
+**The full gradient for $W_{hh}$**
+
+- Total loss $\mathcal{L} = \sum_t \mathcal{L}_t$. For the shared matrix $W_{hh}$ the gradient sums over every step it was used and, inside each, over every earlier step it influenced:
+  $$
+  \frac{\partial \mathcal{L}}{\partial W_{hh}} = \sum_{t=1}^{T} \sum_{k=1}^{t} \frac{\partial \mathcal{L}_t}{\partial h_t} \left( \prod_{j=k+1}^{t} \frac{\partial h_j}{\partial h_{j-1}} \right) \frac{\partial^{+} h_k}{\partial W_{hh}}
+  $$
+
+**The bound**
+
+- For the $\tanh$ cell, $\partial h_j / \partial h_{j-1} = W_{hh}\, \mathrm{diag}(1 - h_j^2)$, so with $\sigma_{\max}$ the largest singular value of $W_{hh}$ and $|\tanh'| \le 1$,
+  $$
+  \left\| \frac{\partial h_t}{\partial h_k} \right\| \le \sigma_{\max}^{\,t-k}.
+  $$
+- $\sigma_{\max} < 1$ guarantees vanishing; $\sigma_{\max} > 1$ is necessary for exploding, not sufficient (the $\tanh$ factors can still shrink the product); at $0.9$ the signal from 50 steps back is scaled by $0.005$.
+
+**The algorithm**
+
+- The backward pass itself is the backprop recipe run right-to-left in time with the accumulator $\delta_t = \partial \mathcal{L}_t / \partial h_t + \delta_{t+1}\, \partial h_{t+1} / \partial h_t$.
+- It is $O(T)$ sequential steps and stores every $h_t$.
+- *Truncated BPTT* cuts the backward pass at $k$ steps, which saves memory, and therefore cannot learn anything longer.
+
+:::::
+
+## Vanishing and exploding gradients
+
+### A 100-token sentence is a 100-layer network
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-depth-1.png){.hb-nofit style="height:440px" fig-alt="Top: an MLP from Day 1, 3 layers, 3 different weight matrices W_1, W_2, W_3. Bottom: an RNN unrolled over T = 5 tokens, one layer per token, the same W_hh every time: 5 layers deep"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-depth-2.png){.hb-nofit style="height:440px" fig-alt="The RNN chain continued to h_100: a 100-token sentence = a 100-layer network whose every layer shares one W_hh"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+An MLP: 3 layers, 3 different matrices. An RNN over 5 tokens: 5 layers, **one** matrix
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+**100 tokens = 100 layers**, every one the same $W_{hh}$
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Consequence**: unrolled over a 100-token sentence, the network is 100 copies of $f_\theta$ in a chain, which is a 100-layer-deep network. As we've seen before, in deep networks, gradients passed back through many layers tend to shrink towards zero or blow up.
+- **Depth equals length.** A 1,000-token document makes a network deeper than ResNet-152, and nobody chose that depth: the data did.
+- **The same factor, again and again.** In an MLP each layer has its own matrix, and their effects on the gradient partly cancel. Here every layer is the same $W_{hh}$, so whatever it does to the gradient it does $T$ times over.
+
+:::::
+
+## Vanishing and exploding gradients
+
+### The same factor, $T - k$ times
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="44%"}
+
+$$
+\frac{\partial h_T}{\partial h_k} = \prod_{j=k+1}^{T} \frac{\partial h_j}{\partial h_{j-1}}
+$$
+
+::: {.hb-li}
+
+- **One Jacobian per step** between $k$ and $T$: $T - k$ factors
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Jacobian**: for one number, the slope $\partial h_j / \partial h_{j-1}$; for a state, the matrix of slopes
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **If every factor were the same number**, the product is factor$^{T-k}$: exponential decay or growth
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **In a real $\tanh$ RNN**, scale $W_{hh}$ by 1.1 or 1.5 and the gradient still vanishes; growth starts near 2. **Vanishing is the normal case; exploding needs large weights.**
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=5}
+
+**That fails the long-range-dependency requirement for a sequence model!**
+
+:::
+
+:::
+
+::: {.column width="56%"}
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-gradient-scale-factors-1.png){.hb-nofit style="height:330px" fig-alt="factor to the power T - k on a log scale against steps back, 0 to 100: x1.1 climbs to about 10^4, x0.9 falls to about 10^-5; a grey usable band around 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-gradient-scale-factors-2.png){.hb-nofit style="height:330px" fig-alt="The same plot with more factors: x2 and x1.25 climb fast, x1 flat, x0.8 and x0.5 fall fast; only near 1 stays in the usable band"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-gradient-scale-factors-sim.png){.hb-nofit style="height:330px" fig-alt="Measured in random tanh RNNs (d_h = 32, 50 seeds): size of dh_T/dh_k against steps back for W_hh scales 0.5, 0.9, 1, 1.1, 1.5, 2, 4; everything up to 1.5 falls, 2 stays about level, 4 climbs"}
+
+:::
 
 :::
 
 ::::
 
-:::
-
-::: {.content-hidden when-format="revealjs"}
-
-![Each row is an English output word, each column a German source word, and each row sums to 1. Near-diagonal where word order matches, a jump at the verb (German puts 'lernen' at the end), and 'möchte' serving both 'would' and 'like'. Constructed example; the notebook draws a real one.](../../assets/figures/d2-s5-attention-weights-heatmap-english-output-words.png){fig-alt="Attention weights heatmap: English output words as rows, German source words as columns, each row summing to 1 (constructed example)"}
-
-- near-diagonal for similar word order; **jumps** where order differs
-- many-to-one and one-to-many cells where languages do not align word for word
-
-:::
-
 ::::: {.explanation}
 
-- Each **row** is one output word
-- Each **column** is one input word
-- Each **cell** is the weight $\alpha_{t't}$
-- Each row sums to one, because it is the softmax
-
-The figure is a constructed example, built to show the typical patterns clearly. The notebook draws a real one from a small French–English translator. The bullets list what to look for:
-
-- **Near-diagonal / jumps** - German places verb at end
-- **Many-to-one and one-to-many -** "möchte" corresponds to two English words, "would like"
-
-:::::
-
-## Attention, generalised: query, key, value
-
-Strip our translation story away and three objects remain:
-
-| Name | In the translator | Role |
-| --- | --- | --- |
-| **query** $q$ | the decoder state $s_{t'-1}$ | *what am I looking for?* |
-| **keys** $k_1, \ldots, k_n$ | the encoder states $h_t$ | *what is available to match against?* |
-| **values** $v_1, \ldots, v_n$ | the same encoder states $h_t$ | *what do I retrieve if it matches?* |
-
-$$
-\mathrm{Attn}(q, \{(k_i, v_i)\}) = \sum_{i=1}^{n} \alpha_i\, v_i, \qquad \alpha = \mathrm{softmax}\big(\mathrm{score}(q, k_1), \ldots, \mathrm{score}(q, k_n)\big)
-$$
-
-1. Score each **key** against the **query**
-2. Softmax (prop/prob)
-3. Blend the **values** (weighted avg)
-
-***Analogy #1:* * a soft dictionary lookup** - like `d[q]`, but every value comes back, weighted by how well its key matches.*
-
-```python
-import torch
-
-keys   = torch.tensor([[1., 0.], [0., 1.], [1., 1.]])
-values = torch.tensor([10., 20., 30.])
-q = torch.tensor([3., -1.])                # a query that matches key 0 best
-alpha = (keys @ q).softmax(dim=0)          # score every key against q, then softmax
-print(alpha, alpha @ values)               # [0.72, 0.01, 0.27] -> 15.4: a blend, never a KeyError
-```
-
-#### Analogy #2: human attention
-
-::::: {.explanation}
-
-- **Query** $q$: what the current position is looking for.
-  - In translator, the decoder state $s_{t'-1}$.
-- **Keys** $k_1, \ldots, k_n$: one per available item, used to decide how well that item matches the query.
-  - In translator, the encoder states $h_t$.
-- **Values** $v_1, \ldots, v_n$: one per item, the content that is returned if the item matches.
-  - In translator, also the encoder states $h_t$.
-
-1. <em>Score the query against each key</em>
-2. *Turn the $n$ scores into weights $\alpha_i$ with a softmax*
-3. *Return $\sum_i \alpha_i v_i$, a weighted average of the values*
-
-#### Analogy #1: the soft dictionary
-
-- A Python dictionary `d` stores key–value pairs
-- `d[q]` returns the one value whose key exactly equals `q`, or fails if there is none.
-- Attention is a **soft** version of this lookup.
-  - Every key is compared with the query, every value comes back, and each is weighted by how well its key matched.
-  - A near-perfect match returns almost only that value. Several partial matches return a blend.
-  - Nothing fails, and because the blend changes smoothly with the query and keys, the whole operation can be trained by gradient descent.
-
-**Analogy #2: human attention**
-
-- You take in more than you can process → what you attend to is drawn both by what you are looking for (the query) and by what stands out in front of you (the keys).
-
-**Why separate keys from values?** when the translator used the same vectors for both?
-
-- What makes an item a good *match* need not be the same as what is useful to *retrieve*.
-- A word might be found because it is a noun that fits a verb, while what you want from it is its meaning.
-- From self-attention onwards, queries, keys and values are *separate learned transformations*.
-
-:::::
-
-## You already know this: it is kernel regression!
-
-Predict at a new point $x$ by averaging observed outcomes $y_i$, weighted by a kernel (giving most weight to the ones whose $x_i$ is close to $x$).
-
-$$
-\hat{y}(x) = \sum_i \frac{K(x, x_i)}{\sum_j K(x, x_j)}\, y_i
-$$
-
-query $x$ · keys $x_i$ · values $y_i$ · similarity $K$
-
-**Attention.** Same formula, relabelled ingredients:
-
-$$
-\mathrm{Attn}(q) = \sum_i \frac{\phi(q, k_i)}{\sum_j \phi(q, k_j)}\, v_i
-$$
-
-query $q$ · keys $k_i$ · values $v_i$ · similarity $\phi$
-
-What is new in 2017 is only this:
-
-1. the similarity $\phi$ and the things being compared are **learned**
-2. the operation is **stacked**
-
-```python
-import torch
-
-x_i = torch.rand(50) * 5                                      # training inputs = keys
-y_i = 2 * torch.sin(x_i) + x_i ** 0.8 + 0.5 * torch.randn(50)  # observed outcomes = values
-x = torch.linspace(0, 5, 100)                                 # new points = queries
-w = 5.0                                                       # bandwidth: the only thing to learn
-alpha = (-0.5 * ((x[:, None] - x_i[None, :]) * w) ** 2).softmax(dim=1)  # (100, 50), rows sum to 1
-y_hat = alpha @ y_i                                           # Nadaraya-Watson = attention
-```
-
-::::: {.explanation}
-
-This slide connects attention to the **Nadaraya–Watson** estimator, a form of kernel regression from 1964.
-
-#### Nadaraya–Watson
-
-- You have training pairs $(x_i, y_i)$ and want to predict $y$ at a new point $x$.
-- **Linear regression** predicts with a weighted *sum of the features* of $x$; the weights are coefficients learned from the data.
-- **Nadaraya–Watson** flips this: it predicts with a weighted *average of the observed outcomes* $y_i$, where each weight says how similar training point $x_i$ is to $x$. Nothing is learned except the kernel's width.
-  - Closeness is measured by a **kernel** $K(x, x_i)$, a similarity function that is large when $x_i$ is near $x$ and small when it is far, for example a Gaussian bump centred on $x$.
-  - $K(x, x_i)$ is the raw similarity of training point $i$, and dividing by $\sum_j K(x, x_j)$ turns the similarities into weights that sum to one.
-  - For example, to predict turnout in a district you might average the turnout of districts with similar demographics, weighting the most similar ones most.
-
-#### The relabelling
-
-- the new point $x$ becomes the **query** $q$;
-- the training inputs $x_i$ become the **keys** $k_i$;
-- the training targets $y_i$ become the **values** $v_i$;
-- the kernel $K$ becomes the similarity $\phi$.
-
-#### What is new
-
-- In a transformer, the similarity and the vectors being compared are **learned**: the model learns what "close" should mean for the task.
-- The operation is also **stacked**, so the output of one attention layer becomes the input to the next, and the model can build up more abstract representations layer by layer.
-
-**Try it:** you predict a district's turnout by averaging the turnout of districts with similar demographics. Read as attention: what is the query, what are the keys, what are the values, and what is the similarity?
-
-*Answer:* the query is the new district's demographics $x$; the keys are the other districts' demographics $x_i$; the values are their observed turnouts $y_i$; the similarity is the kernel $K$. The prediction is a weighted average of outcomes, just as attention returns a weighted average of values. What a transformer adds is that the similarity is learned.
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: from average pooling to a learnable bandwidth"}
-
-Three estimators of $y$ at a query point $x$, from training pairs $(x_i, y_i)$, each a weighted average of the values $y_i$:
-
-1. **Average pooling** - no query at all: $\hat{y}(x) = \frac{1}{n}\sum_i y_i$, the same prediction everywhere.
-2. **Nadaraya–Watson** with a Gaussian kernel - *non-parametric attention*: $\alpha_i(x) = \mathrm{softmax}_i\!\left(-\tfrac{1}{2}(x - x_i)^2\right)$. The weights depend on the query, but nothing is learned.
-3. **Parametric attention pooling** - one learnable bandwidth $w$: $\alpha_i(x) = \mathrm{softmax}_i\!\left(-\tfrac{1}{2}\big((x - x_i)\,w\big)^2\right)$. Large $w$ makes the attention sharp (only the nearest points count), small $w$ makes it flat.
-
-On 50 noisy points from $y = 2\sin x + x^{0.8}$, fitting $w$ by gradient descent on the training points themselves sends $w \to \infty$: each point attends only to itself and the fit interpolates the noise. Leaving each point out of its own average (leave-one-out) fixes this; the best value is $w \approx 5$, with a leave-one-out error of $0.32$ against $0.68$ at $w = 1$ and $1.31$ for the plain average.
-
-![Three weighted averages of the same 50 points. The plain mean ignores the query; with $w = 1$ the weights depend on the query but the fit is too smooth; with $w$ fitted by leave-one-out ($w \approx 5$) it follows the curve.](../../assets/figures/d2-s5-fifty-noisy-points-with-three-weighted.png){fig-alt="Fifty noisy points with three weighted averages: the plain mean, Nadaraya-Watson with bandwidth 1, and with a learned bandwidth of about 5"}
-
-A transformer makes the same move with more parameters: instead of one bandwidth it learns the projections $W_Q, W_K$ that decide what is "close".
-
-:::::
-
-## Scaled dot-product attention: the matrix form
-
-[Attention Is All You Need](https://arxiv.org/abs/1706.03762) (Vaswani et al., Google, 2017):
-
-1. **dot product** $QK^\top$ as the query–key similarity
-2. batch $n$ queries against $m$ key–value pairs
-
-$$
-\mathrm{Attn}(Q, K, V) = \mathrm{softmax}\!\left(\frac{Q K^{\top}}{\sqrt{d_k}}\right) V, \qquad Q \in \mathbb{R}^{n \times d_k},\ K \in \mathbb{R}^{m \times d_k},\ V \in \mathbb{R}^{m \times d_v}
-$$
-
-**Process**
-
-1. **multiply: $QK^\top$** → gives the similarity scores
-2. **scale: divide by $\sqrt{d_k}$** → stops dot products growing with dimension and saturating the softmax
-3. **softmax**, row-wise: → scores become weights
-4. **multiply**: weights $\cdot\, V$ → give the outputs
-
-![Follow one query $i$: its row of scores against every key is scaled and softmaxed into weights; those weights then blend the rows of $\mathbf{V}$ into output row $\mathbf{o}_i$. Two matrix multiplies do this for every query at once.](../../assets/figures/d2-s5-scaled-dot-product-attention-as-matrices.png){fig-alt="Scaled dot-product attention as matrices: Q times K transpose gives scores, scaled and softmaxed into weights A; weights row i times V gives one output entry, and every column gives output row o_i"}
-
-::::: {.explanation}
-
-This is the formula from [Attention Is All You Need](https://arxiv.org/abs/1706.03762) (Vaswani et al., 2017), used in every transformer since. It is the previous slide's attention with two choices made: the score is the **dot product** of query and key, and all queries are handled at once as matrices.
-
-**The shapes**
-
-| Matrix | Shape | Holds |
-| --- | --- | --- |
-| $Q$ | $n \times d_k$ | $n$ queries, one per row |
-| $K$ | $m \times d_k$ | $m$ keys, one per row ($m$ = positions being attended to) |
-| $V$ | $m \times d_v$ | $m$ values, one per key |
-
-- Queries and keys share the length $d_k$ so that $q \cdot k$ is defined
-- Values can have their own length $d_v$.
-- Key $j$ and value $j$ come from the same position: the key decides how much weight that position gets, the value what it passes on.
-- Nothing in this formula is learned; $Q$, $K$ and $V$ themselves come from learned projections of the token vectors.
-
-**Computation, left to right**
-
-- **$QK^\top$** ($n \times m$). Entry $(i, j)$ is $q_i \cdot k_j$, large when query $i$ and key $j$ point the same way. One matrix multiplication operation scores every pair at once, so the whole sequence is processed in parallel.
-- **Divide by $\sqrt{d_k}$.** A dot product sums $d_k$ terms, so its spread grows like $\sqrt{d_k}$: 8 times wider at $d_k = 64$, the paper's value. Scores that large make the softmax put almost all the weight on one key and its gradients vanish; the division restores a moderate scale.
-- **Softmax, row by row.** Each query's row becomes weights over the $m$ keys that sum to one, so each query gets its own distribution.
-
-* **Multiply by $V$** ($n \times d_v$).
-  - Each row of weights multiplies the value matrix, so each output row is a weighted average of the value rows.
-  - The result is $n \times d_v$: one output vector per query.
-
-The dot product beat Bahdanau's small-network score because a matrix multiply is what GPUs do fastest.
-
-**Try it:** 10 queries attend over 20 key–value pairs, with $d_k = 64$ and $d_v = 32$. Give the shapes of $\mathbf{Q}$, $\mathbf{K}$, $\mathbf{V}$, the score matrix, the weights and the output. Which of them has rows that sum to 1?
-
-*Answer:* $\mathbf{Q}$ is 10 × 64, $\mathbf{K}$ 20 × 64, $\mathbf{V}$ 20 × 32; the scores $\mathbf{Q}\mathbf{K}^\top$ and the weights are both 10 × 20, and the output is 10 × 32, one row per query. Only the weights have rows summing to 1, because the softmax runs along each row.
-
-:::::
-
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why √d, and the operation in three lines of PyTorch"}
-
-If the entries of $q$ and $k$ are independent with unit variance, $q k^\top$ has variance $d_k$; its scale grows with $\sqrt{d_k}$, and a softmax over inputs of scale 10 or 20 is almost one-hot with vanishing gradients everywhere else. Dividing by $\sqrt{d_k}$ restores unit variance. Additive (Bahdanau) scoring avoids the issue with a small MLP, at the price of being slower; dot-product scoring won because it is one `matmul`. Between the two sits Luong's *general* (multiplicative) score $q W k^\top$, a dot product through one learned matrix, which also allows $q$ and $k$ of different sizes.
-
-![Random unit-variance queries and keys, 16 keys per query. Without the scaling, the largest weight climbs towards 1 as $d_k$ grows (about 0.84 at $d_k = 64$): the softmax becomes nearly one-hot and its gradients vanish. Divided by $\sqrt{d_k}$, it stays near 0.25 whatever $d_k$.](../../assets/figures/d2-s5-average-largest-attention-weight-over-16.png){fig-alt="Average largest attention weight over 16 random keys as the key dimension grows: unscaled scores approach one-hot, scaled scores stay near 0.25"}
-
-```python
-scores = Q @ K.transpose(-2, -1) / math.sqrt(d_k)   # (n, m): every query vs every key
-alpha  = scores.softmax(dim=-1)                       # row-wise: weights sum to 1 per query
-out    = alpha @ V                                    # (n, d_v): weighted average of values
-```
-
-PyTorch ships the same operation, fused and memory-efficient, as `F.scaled_dot_product_attention`; the three lines above match it:
-
-```python
-import math, torch, torch.nn.functional as F
-
-n, m, d_k, d_v = 4, 6, 8, 5
-Q, K, V = torch.randn(n, d_k), torch.randn(m, d_k), torch.randn(m, d_v)
-out = (Q @ K.T / math.sqrt(d_k)).softmax(dim=-1) @ V
-print(out.shape, torch.allclose(out, F.scaled_dot_product_attention(Q, K, V), atol=1e-6))  # (4, 5) True
-```
-
-Hard attention ($\alpha_i \in \{0, 1\}$, pick one) is not differentiable; soft attention is, which is why it trains by the ordinary loop.
-
-:::::
-
-## Cross-attention
-
-- **So far it’s been cross-attention**!
-- The decoder (generating the output sequence) looks at the encoder states (generated from the source sequence).
-  - At each output step, its state s\_{t’−1} is the query (“what I need now”).
-  - The encoder states h\_t are what gets looked at: they are scored against that query and then averaged into the dynamic context c\_{t’}.
-- Those encoder states were still built by an RNN, so the encoder still has both RNN limits from earlier:
-
-1. it is sequential
-2. Infromation moves one hop per step
+- **The product of Jacobians** measures how much the final state $h_T$ depends on an earlier state $h_k$.
+  - By the chain rule, that sensitivity is the product of the step-by-step sensitivities between the two.
+  - Each factor $\partial h_j / \partial h_{j-1}$ is a **Jacobian**, the matrix of how each entry of $h_j$ changes when each entry of $h_{j-1}$ is nudged, and it describes one step of the update $f_\theta$. For a state of one number it is just the slope of the update.
+  - There are $T - k$ factors, one for each step separating the two positions.
+- **Multiplying many similar factors is exponential growth or decay.**
+  - If the factors are slightly smaller than 1 in size, the product shrinks towards zero (it **vanishes**): at 0.9, the signal from 40 steps back is about $0.015$ of its original size, and from 60 steps back about $0.002$.
+  - If they are slightly larger, the arithmetic says it blows up ($1.1^{60} \approx 300$).
+- **In a real network, vanishing wins.** Each Jacobian is $W_{hh}$ times the $\tanh$ slopes, and those slopes are at most 1 and usually well below it. So a $W_{hh}$ that stretches every direction by 1.1, or even 1.5, still gives a gradient that vanishes; only around 2 do the stretches outrun the squash. Exploding is possible, but it needs large weights.
+- In the vanishing case the model receives almost no learning signal about the link between a word and something 40 tokens earlier, even when that link is the one that matters.
+- **Measuring it** in PyTorch: how much does the final state of a 100-step sequence depend on each input?
 
 ```python
 import torch, torch.nn as nn
-
-attn = nn.MultiheadAttention(embed_dim=64, num_heads=1, batch_first=True)
-enc_states = torch.randn(1, 7, 64)          # 7 source tokens: keys and values
-dec_states = torch.randn(1, 3, 64)          # 3 output steps so far: queries
-ctx, alpha = attn(dec_states, enc_states, enc_states)   # (query, key, value)
-print(ctx.shape, alpha.shape)               # (1, 3, 64) one context per output step; (1, 3, 7) weights
+torch.manual_seed(0)
+rnn = nn.RNN(1, 32, batch_first=True)
+x = torch.randn(1, 100, 1, requires_grad=True)   # one sequence of 100 steps
+out, h_T = rnn(x)
+h_T.sum().backward()                             # how much does the final state depend on each input?
+print(x.grad.abs().squeeze()[[99, 90, 60, 0]])   # ~0.28, 0.0056, 1.6e-09, 1.9e-22: steps 0, 9, 39 and 99 back
 ```
 
-## Self-attention: the sequence attends to itself
+**Try it:** a plain RNN has $\|J\| = 0.9$ per step. Why does it barely learn that a word depends on something 40 tokens earlier? And with $\|J\| = 0.95$, roughly how far back does the signal fall below 1% of its size?
 
-- **Self-attention asks why an RNN should give each word its context at all.** It uses attention for that too.
-- This is possible from linguistics' insight **"You shall know a word by the company it keeps"  J. R. Firth** (1957) → generalised to any tokens in a sequenxe
-- Each word looks at every other word in the same sentence to work out what it means here (“bank” next to “river” vs “loan”; which noun “it” refers to).
-- **The payoff:**
-  1. any two words are now one hop apart
-  2.  all positions are computed at once. That removes both RNN limits, which is why the transformer could drop recurrence entirely.
+*Answer:* the gradient multiplies 40 factors of about 0.9, so it shrinks to $0.9^{40} \approx 0.015$ of its size: the learning signal decays exponentially with distance (not because position 40 has its own untrained weights: every step shares the same $\theta$). At 0.95 it takes $\ln 0.01 / \ln 0.95 \approx 90$ steps. A slightly better Jacobian buys distance, but the decay is still exponential.
 
-## Self-attention: the sequence attends to itself
+:::::
 
-So far, attention linked two sequences (cross-attention), but each sequence was still read by an RNN. Self-attention uses the same operation *within* one sequence, so each token builds its context from every other token in one step, in parallel. Each output row is a **contextual embedding** of its token. Stacked and pretrained, these layers become the reusable body that language models share across tasks.
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: how the simulation was run"}
 
-Drop the encoder–decoder split. Take **one** sequence $X \in \mathbb{R}^{n \times d}$ and let every position act as query, key and value, through learned projections.
+**Random $\tanh$ RNNs, measured**
 
-$$
-Q = X W_Q, \qquad K = X W_K, \qquad V = X W_V, \qquad \mathrm{SelfAttn}(X) = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) V
-$$
+- 50 random networks with a 32-number state, $h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh})$, random inputs.
+- $W_{hh}$ is a random rotation scaled by $s$, so it stretches every direction by exactly $s$: a linear RNN would give exactly $s^{T-k}$, the straight lines of the first plot.
+- The plot shows the size (largest singular value) of $\partial h_T / \partial h_k$, the median over the 50 networks, with the middle half shaded.
+- Below $s = 1$ the gradient falls faster than $s^{T-k}$, because the $\tanh$ slopes add their own shrinking. Above 1, saturation keeps it down until $s$ is near 2.
 
-- $W_Q, W_K, W_V$: learn *which aspect* of a token to ask with, match on, and pass on
-- every position looks at every position (itself included) in **one step**
-- each output row: a new representation of that token, a learned blend of the whole sequence
+:::::
 
-![Self-attention for one query. The new representation of "overturned" is a blend of the value vectors of all four tokens, itself included!](../../assets/figures/d2-s5-self-attention-for-the-query-overturned.png){fig-alt="Self-attention for the query overturned: the value vectors of court, overturned, the and ban flow into the new representation with weights 0.40, 0.25, 0.05 and 0.30"}
+## 20 years of fixes... and why they were not enough
+
+### Gating: keep the state, add to it
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="42%"}
+
+::: {.hb-li}
+
+- **A plain RNN rewrites its state** at every step: $\times 0.6$ per step back
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+- **Gating (LSTM 1997, GRU 2014):**
+  - learned gates let the state pass through *additively* - a residual path through time
+
+:::
+
+::: {.fragment fragment-index=2}
+
+- plus clipping for explosions, truncation for memory
+
+:::
+
+:::
+
+::: {.column width="58%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-lstm-gate-intuition-1.png){.hb-nofit style="height:330px" fig-alt="Plain RNN, rewrites the state every step: h_0 to h_4 through W_hh and tanh; the gradient back from h_4: 1, 0.6, 0.36, 0.22, 0.13"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-lstm-gate-intuition-2.png){.hb-nofit style="height:330px" fig-alt="Below, gated (LSTM), keeps the state, adds to it: the cell state c runs along the top through a keep gate (times f) and a write (plus) at each step; the gradient back from c_4: 1, 0.97, 0.94, 0.91, 0.89"}
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+::::{.callout-note title="What gating does not fix"}
+- **Sequential computation**: step $t$ waits for step $t-1$; a GPU with 10 000 cores waits too
+- **The fixed-size state**: the whole input must still fit in one state vector
+::::
+
+:::
+
+::::: {.explanation}
+
+- The **LSTM** (long short-term memory, 1997) and its simpler cousin the **GRU** (gated recurrent unit, 2014) kept RNNs in use for ~20 years!
+- They add **gates**: small learned switches, each a number between 0 and 1 per dimension of the state, that decide how much of the old state to keep and how much new information to write.
+- The important word is *additively*.
+  - In a plain RNN the whole state is pushed through a squashing nonlinearity at every step, which is where the shrinking factors come from.
+  - In a gated cell the kept part of the state is carried forward by *addition*, so the gradient has a path backwards through time that does not shrink at every step (0.97 per step in the figure, against 0.6).
+  - This is the same idea as the **residual connection** from day 1!
+  - Adds a layer's input to its output so the gradient has a direct path around the layer (here each time step is a layer).
+- **Gradient clipping** rescales the gradient when its size passes a threshold, which handles explosions.
+- **Truncation** (truncated BPTT) backpropagates only a fixed number of steps, which saves memory but means the model cannot learn dependencies longer than that.
+- **What gating still cannot change.**
+  - **Sequential computation.** $h_t$ needs $h_{t-1}$, which needs $h_{t-2}$, and so on. You cannot compute step 50 before step 49. GPUs are fast because they do thousands of parallel operations at once, so this chain leaves most of it idle. Training on long sequences is therefore slow however much hardware you have.
+  - **Fixed context.** Everything the model knows about the past must also fit into one fixed-size state vector.
+  - **The long path is shorter in effect, not in length.** Information from 40 tokens back still passes through 40 updates; gating only makes it far more likely to survive them.
+
+**Try it:** in the notebook you swap `nn.RNN` for `nn.GRU` on 128-character windows. What happens to the loss, and what happens to the time per epoch?
+
+*Answer:* the loss improves but each epoch stays just as slow. Gating gives the gradient an additive path back through time (like a residual connection), but step $t$ still waits for step $t-1$, so the computation stays sequential.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: inside the LSTM and the GRU"}
+
+**LSTM: two vectors**
+
+- The cell state $c$ runs along the top and is changed only by a multiply (the forget gate) and an add (the input gate times the candidate); the output $h$ is read out of $c$ through the output gate.
+- Each gate $\sigma$ is a vector of numbers between 0 and 1 computed from $[h_{t-1}; x_t]$.
+
+![The LSTM cell.](../../assets/figures/d2-s5-lstm-cell-the-cell-state-c.png){fig-alt="LSTM cell: the cell state c runs along the top, touched only by one elementwise multiply (forget gate) and one add (input gate times candidate); h is read out through tanh and the output gate"}
+
+**GRU: one vector**
+
+- The GRU drops the separate cell state: one vector $h$ is both memory and output.
+- The update gate $z$ blends the old $h$ with a candidate, and the reset gate $r$ decides how much of the old $h$ the candidate gets to see.
+
+![The GRU cell.](../../assets/figures/d2-s5-gru-cell-one-state-h-along.png){fig-alt="GRU cell: one state h along the top, blended by the update gate z between its old value and a candidate; the reset gate r decides how much of the old h the candidate sees"}
+
+**Same call, more weights**
 
 ```python
-import math, torch, torch.nn as nn
+import torch.nn as nn
 
-class SelfAttention(nn.Module):
-    def __init__(self, d, d_k):
-        super().__init__()
-        self.W_Q, self.W_K, self.W_V = (nn.Linear(d, d_k, bias=False) for _ in range(3))
-    def forward(self, X):                                       # X: (n, d), one token per row
-        Q, K, V = self.W_Q(X), self.W_K(X), self.W_V(X)         # each (n, d_k): X W, row vectors
-        A = (Q @ K.T / math.sqrt(K.shape[-1])).softmax(dim=-1)  # (n, n): every token vs every token
-        return A @ V                                            # (n, d_k): one new row per token
-
-sa = SelfAttention(d=16, d_k=8)
-X = torch.randn(5, 16)                                  # 5 tokens
-print(sa(X).shape)                                      # torch.Size([5, 8])
-perm = torch.tensor([4, 2, 0, 3, 1])
-print(torch.allclose(sa(X)[perm], sa(X[perm]), atol=1e-6))  # True: shuffle in, shuffled out
+count = lambda m: sum(p.numel() for p in m.parameters())
+for cell in (nn.RNN, nn.GRU, nn.LSTM):             # same call, same shapes in and out
+    m = cell(input_size=50, hidden_size=128, batch_first=True)
+    print(cell.__name__, count(m))                 # RNN 23040, GRU 69120 (3x), LSTM 92160 (4x)
 ```
 
-::::: {.explanation}
-
-- Up to now the queries came from one place (the decoder) and the keys and values from another (the encoder). **Self-attention** drops that split.
-- A single sequence supplies all three, so every position looks at every other position in the same sequence.
-
-The input is $X \in \mathbb{R}^{n \times d}$: $n$ tokens, each a row vector of length $d$. Three learned weight matrices turn each token into three different vectors:
-
-- $Q = X W_Q$: each token's **query**, what it is looking for in the other tokens;
-- $K = X W_K$: each token's **key**, what it offers to be matched on;
-- $V = X W_V$: each token's **value**, what it hands over if it is attended to.
-
-These are then plugged into the scaled dot-product formula from the previous slide.
-
-why there are three matrices rather than one → let the model learn *which aspect* of a token to use in each role; what makes a token a good match need not be what is useful to retrieve.
-
-- A verb might query for its subject,
-- a noun might advertise that it can be one (???),
-- and what each passes on can be different again.
-
-Every position attends to every position, itself included, in a **single step**. There is no left-to-right reading and no state passed along the chain, so the distance between two words no longer matters for how easily information flows between them.
-
-**Output**: one new vector per token, so the output has one row for each row of $X$. Each is a learned blend of the whole sequence, a representation of that token *in its context*.
-
-#### The figure
-
-- The figure follows one query.
-- To build the new representation of "overturned" in "court overturned the ban", the model:
-  - score the query of "overturned" against the keys of all four tokens,
-  - takes a softmax,
-  -  blends the four value vectors with the resulting weights:
-- The new vector for "overturned" now carries information about who did the overturning and what was overturned!
-- Compare a recurrent network: there, "overturned" knew about "court" only through a state that had been squashed and updated in between. Here it reads "court" directly.
-
 :::::
 
-## A worked example
+## Where recurrence is still the right tool
 
-## 1. Query — what am I looking for?
+<div class="hb-gap"></div>
 
-Imagine the sentence:
+::: {.hb-li}
 
-> The cat sat on the mat because it was tired.
+- **Small time-series forecasting**: a few thousand observations of one or a few series, where a one-layer GRU is still a sensible (cheap & well-understood) baseline
 
-Consider the token "it".
+:::
 
-Its query vector represents what information it is looking for from the other tokens.
+<div class="hb-gap"></div>
 
-For example, it might encode something like:
+::: {.fragment .hb-li fragment-index=1}
 
-"I need to identify what 'it' refers to."
+- **Streaming and on-device**: data arrives one step at a time, and each step costs the same small update, whatever came before
 
-Mathematically:
+:::
 
-$$
-Q = XW_Q
-$$
+<div class="hb-gap"></div>
 
-The query matrix transforms each token representation into a vector describing what it is looking for.
+::: {.fragment .hb-li fragment-index=2}
 
-## 2. Key — what information do I offer?
+- **Recurrence returns** in state-space models (Mamba): a state carried forward, trained in parallel
 
-Every other token has a key vector.
+:::
 
-The key essentially describes what kind of information that token can provide, so other tokens can determine whether it is relevant to their query.
+<div class="hb-gap"></div>
 
-For example:
-
-- "cat" might have a key associated with an entity that could be referred to by a pronoun.
-- "mat" might have a key associated with a physical object.
-- "tired" might have a key associated with a state or condition.
-
-Mathematically:
-
-$$
-K = XW_K
-$$
-
-The model compares the query of "it" against the keys of all the other tokens.
-
-This produces attention scores:
-
-$$
-\text{Scores} = QK^T
-$$
-
-A high score means that a token's key is particularly relevant to the current token's query.
-
-## 3. Value — what information do I actually contribute?
-
-Once the model has worked out which tokens are relevant, it needs to determine what information to take from them.
-
-That's the job of the value vectors.
-
-$$
-V = XW_V
-$$
-
-For example, if "it" attends strongly to "cat", the value vector associated with "cat" contributes information to the updated representation of "it".
-
-The attention mechanism combines these values using the attention scores as weights:
-
-$$
-\boxed{\text{Attention}(Q,K,V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V}
-$$
-
-## 4. Putting it all together
-
-## How Q, K and V work together
-
-1\. Query
-
-"it" asks: What does this pronoun refer to?
-
-2\. Key comparison
-
-Compare the query against every token's key.
-
-"cat"
-
-High relevance
-
-"mat"
-
-Lower relevance
-
-"because"
-
-Lower relevance
-
-3\. Value aggregation
-
-Take a weighted combination of the value vectors, with more contribution from relevant tokens.
-
-Updated representation of "it"
-
-Now incorporates contextual information from other tokens.
-
-## 5. The important distinction
-
-One subtlety: Q, K and V aren't literally storing human-readable questions, labels or information.
-
-They are learned vector representations. The analogy is just a way to understand their respective functions.
-
-| Matrix | Intuitive function | Role |
-| --- | --- | --- |
-| $W_Q$ | What am I looking for? | Creates queries |
-| $W_K$ | What makes me relevant? | Creates keys |
-| $W_V$ | What information do I contribute? | Creates values |
-
-The central idea: Q and K determine where to pay attention; V determines what information gets passed along.
-
-This distinction is worth understanding well because it is the foundation of how Transformers dynamically contextualise token representations.
-
-## What self-attention assumes, buys and costs
-
-|  | Recurrence | Self-attention |
-| --- | --- | --- |
-| path between positions $i$ and $j$ | $\lvert i - j \rvert$ steps | **1 step**, for any pair |
-| computation over the sequence | sequential in $T$ | **fully parallel** |
-| what it assumes about order | left-to-right, built in | **nothing** — a set, not a sequence |
-| cost in sequence length | $O(T)$ | $O(T^2)$ |
-
-Attention replaced recurrence because it makes **every position one hop from every other** and **every position computable at once**. The price is that it is blind to order and quadratic in length → Transformers will deal with both of these costs!
-
-![Self-attention buys one hop between any two positions and computes all positions at once. It pays with a $T \times T$ table of scores (twice the length, four times the work) and with word order, which has to be added back.](../../assets/figures/d2-s5-recurrence-versus-self-attention-on-four.png){fig-alt="Recurrence versus self-attention on four rows: path between positions, computation, cost in sequence length, and order"}
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
-The table compares the two architectures row by row.
-
-- **Path between positions $i$ and $j$.** In a recurrent network, information from position $i$ reaches position $j$ only through $|i - j|$ updates, and it can fade or be overwritten at each one (the vanishing gradient). In self-attention, any two positions are connected directly by one weight.
-- **Computation over the sequence.** A recurrent network must compute its states one after another. Self-attention computes all positions at once with matrix multiplies, which is exactly the work GPUs are built for.
-- **What it assumes about order.** Recurrence builds order in: it reads left to right. Self-attention assumes nothing about order. Nothing in the formula on the previous slide refers to where a token sits. If you shuffle the input tokens, each token's output is unchanged and the outputs come out shuffled the same way, so "the court overturned the ban" and "the ban overturned the court" look like the same set of words, much as with bag-of-words. Order has to be added back explicitly, which the transformer does with positional encodings.
-- **Cost in sequence length.** A recurrent network does one update per position, so its work grows in proportion to $T$. Self-attention computes a score for every pair of positions, a $T \times T$ table, so doubling the length quadruples the work and the memory. This is why language models have a maximum context window.
-
-**Try it:** you feed plain self-attention, with no positional encodings, "the court overturned the ban" and then "the ban overturned the court". What do you get for each token?
-
-*Answer:* each token gets exactly the same output both times, only in a different order (the permutation check in the code above). Nothing in the formula refers to position, so the model sees a set of words, much like bag-of-words, until positional encodings add order back (S6).
-
-**Try it:** a model scores every pair of tokens in an 8,192-token context. How many scores is that per head and per layer, and what happens when the context grows to 16,384 tokens?
-
-*Answer:* $8{,}192^2 \approx 67$ million scores. Doubling the context gives $16{,}384^2 \approx 268$ million: four times the work and memory for twice the text. This is why context windows have a limit, and why long-context models use tricks to avoid storing the full table.
+- **Small series.** With a few thousand observations, a transformer has too much capacity for the data; a one-layer GRU, or a temporal convolution, is cheap to train and easy to reason about. Compare it with gradient boosting on lagged features before trusting either.
+- **Streaming.** A recurrent model keeps one state and updates it per new reading, so memory and time per step stay constant however long the stream runs.
+- **Full handouts**: `extras/rnn-lstm-gru/index.html`, `extras/time-series-forecasting/index.html`; labs `lab-series/lab-06_rnn-foundations.ipynb`, `lab-series/lab-07_lstm-gru.ipynb`.
 
 :::::
 
-## The same story, told three times
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: convolutions over time"}
 
-| Architecture | Weights shared across | The bet | Breaks when |
-| --- | --- | --- | --- |
-| MLP | nothing | any feature can matter to any other | inputs have structure it must relearn |
-| CNN  | **space** | what matters is local and position-independent | the relevant pattern is global |
-| RNN | **time** | the past is a state updated left to right | the dependency is far away; you want parallelism |
-| self-attention | **pairs of positions** | relevance is a learned similarity, anywhere to anywhere | sequences are long; order must be added back |
+**A 1-D kernel slides along time**
 
-::::: {.explanation}
+- The same idea as an image kernel, along one axis instead of two. With a kernel of size $k = 2p + 1$, implemented as cross-correlation like its 2-D cousin,
+  $$
+  h_j = \sum_{m=-p}^{p} w_m\, x_{j+m}.
+  $$
+- *Worked example* ($k = 3$; weights $2, 0, 1$ on $x_{j-1}, x_j, x_{j+1}$). Input $x = (1, 3, 3, 0, 1, 2)$: $h_2 = 2 \cdot 1 + 0 \cdot 3 + 1 \cdot 3 = 5$, $h_3 = 2 \cdot 3 + 0 + 0 = 6$, $h_4 = 2 \cdot 3 + 0 + 1 \cdot 1 = 7$, $h_5 = 0 + 0 + 1 \cdot 2 = 2$. Output $(5, 6, 7, 2)$: length $n - k + 1 = 4$ without padding.
 
-The table puts the four architectures you now know into one frame. Each row is a decision about which weights to **share**, and that decision is the model's inductive bias (the assumption it makes about the data before seeing any). Sharing weights means the model has fewer parameters to learn and needs less data, but only when the assumption fits.
+**Causal convolution**
 
-- **MLP.** Nothing is shared: every input connects to every unit with its own weight. It assumes nothing, so it must learn every structure from scratch, and it struggles when inputs have structure, such as pixels in an image, that it has to relearn at every position.
-- **CNN.** One filter is shared across **space**. It assumes useful patterns are local and mean the same wherever they appear, and it struggles when the relevant pattern is spread across the whole input.
-- **RNN.** One update is shared across **time**. It assumes the past can be summarised in a state updated left to right, and it struggles with distant dependencies and cannot be parallelised (this session's first half).
-- **Self-attention.** The same projections $W_Q, W_K, W_V$ are applied at every position, and every pair of positions is scored with the same learned similarity. It assumes relevance can be computed between any two positions, regardless of distance, and it struggles on long sequences (quadratic cost) and needs order added back (previous slide).
+- The kernel above uses $x_{j+1}$, a **future** value. For forecasting that is leakage: the model looks ahead and the validation scores are unrealistically good.
+- A causal kernel uses only the present and the past, $h_t = \sum_{m=0}^{k-1} w_m\, x_{t-m}$, implemented by left-padding with $k - 1$ zeros.
+- Non-causal kernels are fine when the whole sequence is available (classifying a finished document).
 
-When you meet a new architecture in a paper, place it in this table by asking three questions. What does it share? What does it therefore assume? When would that assumption be wrong for your data?
+**Dilation**
 
-The CNN row is not only about images. A one-dimensional convolution slides along time or along a sentence and gives a fast, parallel sequence model. The fold shows how it works, and the one trap it sets for forecasting: a kernel that can see future values.
+- A stack of ordinary size-$k$ kernels sees only $L(k-1) + 1$ steps after $L$ layers.
+- A dilated kernel skips $d - 1$ inputs, $h_t = \sum_m w_m\, x_{t - d m}$; doubling $d$ each layer ($1, 2, 4, \ldots$) gives a receptive field $R = 1 + (k-1)(2^L - 1)$ - with $k = 2$ and $L = 10$, $R = 1024$ steps from ten small layers.
 
-:::::
+![Ordinary, causal and dilated causal kernels on the same input.](../../assets/figures/doc/figs/d2-s5-conv1d-over-time.png){fig-alt="Top: an ordinary k = 3 kernel on x = (1, 3, 3, 0, 1, 2) whose window reaches the future value at position 5. Middle: the causal version, left-padded with two zeros, whose window ends at the current position. Bottom: a dilated causal stack, k = 2, dilations 1, 2, 4: the top output sees 8 steps"}
 
-::::: {.callout-note .go-deeper collapse="true" title="Go deeper: convolutions over time — 1-D kernels, causality, dilation"}
+**Against recurrence**
 
-The CNN row also applies to sequences: slide a 1-D kernel along time (or along a sentence) instead of across an image. With a kernel of size $k = 2p + 1$, implemented as cross-correlation like its 2-D cousin in S4,
-
-$$
-h_j = \sum_{m=-p}^{p} w_m\, x_{j+m}.
-$$
-
-*Worked example* ($k = 3$; weights $2, 0, 1$ on $x_{j-1}, x_j, x_{j+1}$). Input $x = (1, 3, 3, 0, 1, 2)$: $h_2 = 2 \cdot 1 + 0 \cdot 3 + 1 \cdot 3 = 5$, $h_3 = 2 \cdot 3 + 0 + 0 = 6$, $h_4 = 2 \cdot 3 + 0 + 1 \cdot 1 = 7$, $h_5 = 0 + 0 + 1 \cdot 2 = 2$. Output $(5, 6, 7, 2)$: length $n - k + 1 = 4$ without padding.
-
-*Causal convolution.* The kernel above uses $x_{j+1}$, a **future** value. For forecasting that is leakage: the model looks ahead and the validation scores are unrealistically good. A causal kernel uses only the present and the past, $h_t = \sum_{m=0}^{k-1} w_m\, x_{t-m}$, implemented by left-padding with $k - 1$ zeros. Non-causal kernels are fine when the whole sequence is available (classifying a finished document).
-
-*Dilation.* A stack of ordinary size-$k$ kernels sees only $L(k-1) + 1$ steps after $L$ layers. A dilated kernel skips $d - 1$ inputs, $h_t = \sum_m w_m\, x_{t - d m}$; doubling $d$ each layer ($1, 2, 4, \ldots$) gives a receptive field $R = 1 + (k-1)(2^L - 1)$ — with $k = 2$ and $L = 10$, $R = 1024$ steps from ten small layers. This is the $O(\log_k n)$ path length in S6's complexity table.
-
-*Against recurrence.* Every position is computed in parallel and the graph has fixed depth, so gradients are stable and training is fast; but the receptive field is fixed in advance, variable lengths need padding, and order is only local. **WaveNet** (2016, raw audio at 16 kHz) stacks dilated causal convolutions; **temporal convolutional networks** (TCNs) add residual connections, normalisation and dropout and are a strong, cheap forecasting baseline — see `extras/time-series-forecasting/index.html`.
+- Every position is computed in parallel and the graph has fixed depth, so gradients are stable and training is fast; but the receptive field is fixed in advance, variable lengths need padding, and order is only local.
+- **WaveNet** (2016, raw audio at 16 kHz) stacks dilated causal convolutions; **temporal convolutional networks** (TCNs) add residual connections, normalisation and dropout and are a strong, cheap forecasting baseline - see `extras/time-series-forecasting/index.html`.
 
 :::::
 
-## The hand-off: a transformer is self-attention plus an MLP, stacked
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: recurrence returns: state-space models"}
 
-- one **block** = self-attention (tokens exchange information) → position-wise MLP (each token alone), with residuals and normalisation
-- stack $N$ blocks: each layer is a kernel regression on top of the last
-- that is the body of every Transformers model - BERT, GPT, ViT
+**A state again, without the slow training**
 
-![One block: self-attention, where tokens exchange information, then an MLP that processes each token on its own. Each part is wrapped in a residual connection and a layer norm, and the block is stacked $N$ times. Drawn in the original post-norm layout; S6 compares it with the pre-norm layout used in most current models.](../../assets/figures/d2-s5-one-transformer-block-self-attention-then.png){fig-alt="One transformer block: self-attention then a per-token MLP, each followed by a residual add and a layer norm, stacked N times"}
+- State-space models such as **Mamba** (Gu & Dao, 2023) carry a fixed-size state forward through the sequence, as an RNN does, so generating each new token costs the same small update however long the text is.
+- Unlike an RNN, the state update is built so that training can still run over all positions in parallel, and Mamba lets the update depend on the current token, so the model chooses what to keep.
+- They are a live alternative to attention for very long sequences, and several recent models mix the two.
 
-Transformers build in self-attention as its foundation:
+:::::
 
-- multiple heads
-- positional encodings
-- the causal mask
+## Where next
 
-```python
-import torch, torch.nn as nn
+### The table, completed
 
-block = nn.TransformerEncoderLayer(d_model=64, nhead=1, dim_feedforward=256, batch_first=True)
-X = torch.randn(2, 10, 64)                       # 2 sequences of 10 tokens, d = 64
-print(block(X).shape)                            # (2, 10, 64): same shape out, so blocks stack
-encoder = nn.TransformerEncoder(block, num_layers=6, enable_nested_tensor=False)  # N = 6
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:17%"><col style="width:27%"><col style="width:22%"><col style="width:17%"><col style="width:17%"></colgroup>
+<thead><tr><th>Limit</th><th>Cause</th><th>What fails</th><th>Patch</th><th>Removed by</th></tr></thead>
+<tbody>
+<tr><td><strong>Long path</strong></td><td>words \(k\) steps apart are linked only through \(k\) updates</td><td><em>learning</em>: the gradient fades along the path</td><td>gating (LSTM, GRU); clipping</td><td class="fragment" data-fragment-index="1"><strong>one hop</strong>: every position looks at every other directly</td></tr>
+<tr><td><strong>Fixed-size state</strong></td><td>the whole past must fit in \(d_h\) numbers</td><td><em>capacity</em>: long inputs are squeezed</td><td>reversing the source; feeding \(c\) at every step</td><td class="fragment" data-fragment-index="1"><strong>a fresh context per step</strong>, built from all positions</td></tr>
+<tr><td><strong>Sequential compute</strong></td><td>\(h_t\) needs \(h_{t-1}\)</td><td><em>speed</em>: no parallelism along the sequence</td><td>none: batches parallelise across sequences, not along one</td><td class="fragment" data-fragment-index="1"><strong>all positions at once</strong></td></tr>
+</tbody>
+</table>
 ```
 
-::::: {.explanation}
+<div class="hb-gap"></div>
 
-This slide names the two ingredients of a transformer, so that the next session, which gives the full treatment, starts from familiar ground.
+::: {.fragment fragment-index=2}
 
-- **One block** has two parts. First, self-attention (previous slides), in which tokens exchange information with each other. Then a **position-wise MLP**, a small feedforward network applied to each token separately, with the same weights for every token, which processes what each token has just gathered. Both parts are wrapped in **residual connections** and **normalisation** (a residual connection adds each part's input to its output; normalisation rescales each token's activations to a stable range), which keep a deep stack trainable.
-- **Stacking $N$ blocks.** The output of one block is the input of the next. Viewed as kernel regression, each layer is a kernel regression whose inputs are the outputs of the layer below, so later layers can relate tokens through increasingly abstract features.
+::: {.hb-centre}
 
-One limitation motivates the first item on the slide's last line. A single attention operation produces one set of weights per query, so it can only follow one pattern of relevance at a time. The fix is to run several attention operations in parallel, which is multi-head attention. That line lists what the next session adds: multiple heads, positional encodings, the causal mask, and what "pretrained" means.
+**Next, S6 · Transformers I: Attention**: every position looks at every other, directly, all at once.
 
-:::::
+:::
 
-## Live demo — `06_sequences-to-attention.ipynb` (notebook)
+:::
 
-What the notebook shows:
-
-1. a character-level RNN on a small text corpus: the four-line loop from S2, unchanged; train for about two minutes, sample text from the prompt `"the "` at epoch 1 and at the end — gibberish becomes almost-words; `print` the shapes in and out of `nn.RNN` — `(batch, steps, features)` → one hidden state per step
-2. lengthen the training window from 16 to 128 characters: time per epoch grows in step, and the loss curve goes nowhere — sequential cost and vanishing gradient in one cell; swap in `nn.GRU`: the loss moves again, the epochs stay slow
-3. the attention translator (trained and cached on the notebook's first run) on a probe sentence pair; print the $\alpha$ matrix and plot it as a heatmap — near-diagonal with a jump at the verb
-4. the three-line scaled dot-product function from the fold, applied to the try-it vectors
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
-The notebook runs the session's argument in code, in four steps.
-
-1. **A character-level RNN.** The network reads text one character at a time (the notebook uses H. G. Wells's *The Time Machine*) and learns to predict the next character. The training loop is the same four-line loop as before (forward pass, loss, backward pass, update), which is the first point: only the model inside is new. Samples generated from the prompt `"the "` after the first epoch are gibberish with roughly the right letter frequencies, and by the end they contain real short words. Printing the shapes shows how PyTorch represents a sequence: a `(batch, steps, features)` tensor goes in, and one hidden state per step comes out.
-2. **Longer windows, then a GRU.** The training window is how many characters the model reads per example. Raising it from 16 to 128 while keeping the same number of windows per epoch means each epoch processes eight times as many characters, and the 128 steps of each window cannot run in parallel across time, so the epoch takes several times longer (close to eight times on a CPU, less on a GPU, which parallelises across the batch but not across time). Per second of training the longer window is no better, because the gradient from far-back characters vanishes. Both failures of recurrence, sequential cost and the vanishing gradient, appear in one experiment. Swapping `nn.RNN` for `nn.GRU` is a one-word change. The loss improves again because gating rescues the gradient, but each epoch is as slow as before, because gating does not remove the sequential chain.
-3. **The attention translator.** A small French–English encoder–decoder with attention. Its weight matrix $\alpha$ for a test sentence is printed and drawn as a heatmap, which is the real counterpart of the constructed German–English heatmap earlier in the session.
-4. **Attention in three lines.** The three-line scaled dot-product function, applied to the vectors from the try-it below, so that you can check your hand calculation.
+- **Patches kept recurrence going** for twenty years, but none of them changes its shape: the path is still one step per token, the state still one fixed-size vector, the steps still one after another.
+- **Attention removes all three at once** by letting each position build its own summary of every other position, directly and in parallel.
+- **What the transformer sessions keep from this one**: tokens and embeddings, a body and a head, next-token training with shifted targets, the generation loop that feeds each word back, and the encoder, decoder and encoder-decoder wiring.
 
 :::::
 
-## Try it (workshop)
+## {.hb-deck-only}
 
-**Try it — 8 minutes, in pairs** Four tokens: **the · bill · passed · narrowly**. We compute the attention of the query word **passed** over the *other three* tokens (we leave out its own key to keep it to three numbers, and ignore the $\sqrt{d}$ scaling). Toy two-dimensional vectors:
+![](../../assets/figures/doc/figs/s5-map-sequence.png){.hb-nofit .hb-fill style="height:590px; max-height:none" fig-alt="Map: the 'sequences & text' column (RNN, attention, transformer; large language models) highlighted, RNN in bold; the rest greyed out"}
 
-$$
-q_{\text{passed}} = (2, 1), \qquad k_{\text{the}} = (0, 1), \quad k_{\text{bill}} = (2, 0), \quad k_{\text{narrowly}} = (1, -1)
-$$
-
-1. Compute the three scores $q k_i^\top$.
-2. Softmax them: $\alpha_i = e^{s_i} / \sum_j e^{s_j}$ (you will need $e^1 \approx 2.72$ and $e^4 \approx 54.6$).
-3. Which word does "passed" attend to, and what would the output row be in terms of the $v_i$?
-
-*Answer:* scores $1, 4, 1$. Softmax: $\alpha \approx (0.045, 0.909, 0.045)$. "passed" attends to **bill** — its subject — and its new representation is $\approx 0.05\, v_{\text{the}} + 0.91\, v_{\text{bill}} + 0.05\, v_{\text{narrowly}}$. Note that nothing is exactly zero: attention is a weighted average, not a selection.
-
-::::: {.explanation}
-
-The exercise is deliberately just arithmetic, three dot products and a softmax, so that the formula becomes something you have computed rather than notation. The query is the vector for "passed", and the keys belong to the other three tokens. The slide leaves out its own key and the $\sqrt{d}$ scaling to keep the numbers small, and real self-attention includes both.
-
-How the answer comes about: the dot product $q k^\top$ multiplies matching entries and adds them, so $q k_{\text{bill}}^\top = 2 \cdot 2 + 1 \cdot 0 = 4$, and the other two scores are 1. The softmax exponentiates each score and divides by the total, $54.6 + 2.72 + 2.72 \approx 60$, which gives weights of about $0.91$ for "bill" and $0.045$ for each of the others.
-
-Two things are worth noticing in the answer:
-
-- **Softmax is sharp.** A score difference of 3 already gives a weight ratio of $e^3 \approx 20$ to 1. Modest differences in scores become strong preferences in the weights, which is also why the $\sqrt{d_k}$ scaling matters at realistic dimensions.
-- **Nothing is exactly zero.** "the" and "narrowly" still contribute a little. Attention is a weighted average, not a selection.
-
-In a real model you would not write the vectors by hand. The projections $W_Q$ and $W_K$ would have learned, from data, to place a verb's query close to its subject's key, which is the pattern these toy vectors were built to show.
-
-:::::
-
-## Where this sits
-
-- **S6 expands this session's last three slides:** multi-head attention, positional encodings to restore the order we just discarded, the causal mask that turns self-attention into a language model, and the encoder/decoder split (BERT vs GPT) that is the encoder–decoder idea with the recurrence removed.
-- **S6 and S7 inherit the costs:** quadratic length is why context windows and chunking exist (RAG, S6); "attention is not explanation" is an S7 argument; and the small-time-series case where a GRU is still the right tool is on S7's *when not to use DL* list.
-
-**Go deeper** (depth): the fold-outs in this session (sequence tasks; hand-made features; the Elman RNN; BPTT; the decoder and teacher forcing; Bahdanau; learnable bandwidth; √d; 1-D, causal and dilated convolutions); notebook `labs/02_day-2/06_sequences-to-attention.ipynb` (char-RNN, sequence shapes, RNN vs GRU, the attention heatmap, the three-line attention function); self-study labs `lab-series/lab-06_rnn-foundations.ipynb`, `lab-07_lstm-gru.ipynb`, `lab-08_seq2seq-attention.ipynb`; companion notes W6 §1–§5 (sequence tasks, features, RNNs, BPTT), §8–§10 (CNNs for sequences, TCNs, attention introduced) and W8 §1, §3–§4 (encoder–decoder, QKV and kernel-regression view, Bahdanau); handouts `extras/rnn-lstm-gru/`, `extras/seq2seq-attention/`, `extras/time-series-forecasting/`, `extras/text-as-data/`. Further reading: `readings/02_day-2/READINGS.md#06`.
-
-::::: {.explanation}
-
-Two sequence architectures are now on the map. Recurrence is the one that lost, and attention, a formula you can write from memory, is the one that won.
-
-- **S6** takes the last few slides of this session and builds the full model: multi-head attention, positional encodings to restore the order self-attention ignores, the causal mask that turns self-attention into a language model, and the encoder/decoder split behind BERT and GPT.
-- **S6 and S7** deal with the costs identified here. Quadratic cost in length is why context windows and retrieval (RAG, S6) exist. Reading attention weights as explanations is the trap S7 addresses. Small time-series problems where a GRU is still the right tool appear on S7's list of when not to use Deep Learning.
-
-The *Go deeper* paragraph collects everything in this session for self-study: the folds, the notebook, the self-study labs, the companion notes and the handouts.
-
-:::::
+## The End {.hb-card}
