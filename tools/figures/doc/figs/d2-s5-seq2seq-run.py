@@ -173,7 +173,7 @@ def enc_panel(c, t):
     c.text(x + 30, yc, r"$\times$", fs=26, color=op); x += 60
     x += mat(c, x, yc, W_hh, S, wfc(TERRA, W_hh), r"$W_{hh}$", TERRA, r"$4\times 4$")
     c.text(x + 32, yc, r"$+$", fs=26, color=op); x += 64
-    x += mat(c, x, yc, b_h[None, :], S, wfc(BLUE, W_xh), r"$b_h$", BLUE, r"$1\times 4$")
+    x += mat(c, x, yc, b_h[None, :], S, lambda v: tint(MUTED, 0.2), r"$b_h$", MUTED, r"$1\times 4$")   # bias: neutral grey
     c.text(x + 50, yc, r"$\longrightarrow$", fs=26, color=op)
     c.text(x + 50, yc - 38, r"$\tanh$", fs=22, color=ACT); x += 100
     mat(c, x, yc, H[t + 1][None, :], S, afc, rf"$h_{t + 1}$", shape=r"$1\times 4$", hl=True)

@@ -121,7 +121,7 @@ def draw(k):
     column(c, X5, X5 - 400, X5 + 400, r"$5\ \mathrm{tokens}$", C5, words=SRC)
     if k >= 2:
         column(c, X50, X50 - 540, X50 + 540, r"$50\ \mathrm{tokens}$", C50, n=50)
-        c.text((X5 + X50) / 2, YCAP, r"$\mathrm{the\ same\ four\ numbers,\ whatever\ the\ length,\ reused\ for\ every\ output\ word}$",
+        c.text((X5 + X50) / 2, YCAP, r"$\mathrm{the\ same\ four\ numbers,\ whatever\ the\ length{:}\ all\ the\ decoder\ ever\ gets\ of\ the\ source}$",
                fs=24, color=INK)
     if k >= 3:
         plot(c, attention=k >= 4)
