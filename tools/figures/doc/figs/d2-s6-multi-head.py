@@ -3,8 +3,10 @@ Toy model (d2_s6_common.py): X = E[ids] + P, n x d = 5 x 4; each head has its ow
 its own weights A_i = softmax(Q_i K_i^T / sqrt(2)) (5 x 5), and its own output head_i = A_i V_i (5 x 2);
 [head_1, head_2] (5 x 4) times W^O (4 x 4) gives MHA(X) (5 x 4), the same shape as X.
 The W^Q_i, W^K_i were fitted once (scipy, L-BFGS on a cross-entropy to a target pattern), rounded to 1 decimal and
-written below, so that head 1 attends to the previous token and head 2 links verb and object
-(court -> overturned, overturned -> ban, ban -> overturned). Every number shown is computed here from those values.
+written below, so that head 1 attends to the previous token and head 2 follows the grammar: each word attends to
+the word it attaches to (the -> court, the -> ban: determiner to its noun; court -> overturned: subject to verb;
+overturned -> ban, ban -> overturned: verb and object). Head 2 was first labelled "verb and object"; relabelled
+"grammatical links" because two of its five rows are determiner -> noun. Every number shown is computed here.
 Frames -1..-5: X | + head 1 | + head 2 | concatenate | x W^O = MHA(X).
 Colours: W^Q blue, W^K ochre, W^V and V teal, weights A and W^O plum (attention), data grey."""
 import sys
@@ -27,7 +29,7 @@ V = [r2(X @ WV[i]) for i in range(2)]
 HD = [r2(A[i] @ V[i]) for i in range(2)]
 CAT = np.hstack(HD)
 OUTM = r2(CAT @ WO)
-NAMES = ["previous token", "verb and object"]
+NAMES = ["previous token", "grammatical links"]
 
 S = 46
 CW, CH = 2720, 1330
@@ -41,7 +43,7 @@ XWO = XC + 4 * S + 90
 XOUT = XWO + 160 + 90
 TITLES = ["$X$: one row per token, $n \\times d = 5 \\times 4$",
           "head 1: its own $W^Q_1, W^K_1, W^V_1$, its own weights $A_1$: it tracks the previous token",
-          "head 2: same $X$, other weights, another pattern: it links verb and object",
+          "head 2: same $X$, other weights, another pattern: it links the words of the clause",
           "concatenate the heads side by side: $5 \\times (2 + 2) = 5 \\times 4$",
           "mix the heads with $W^O$: $\\mathrm{MHA}(X)$ is $n \\times d$ again, like $X$"]
 GREYS = lambda i, j, v: "#%02x%02x%02x" % ((int(235 - 70 * min(1, abs(v) / 1.6)),) * 3)   # noqa: E731

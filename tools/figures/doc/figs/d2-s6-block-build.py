@@ -3,6 +3,8 @@ The residual stream is a straight line carrying n x d from X to X'; each sub-lay
 normalised copy, and adds its result back:   Z = X + MHA(LN(X)),   X' = Z + MLP(LN(Z)).
 Frames (one piece each): 1 stream | 2 norm | 3 self-attention | 4 add | 5 norm | 6 MLP (per token, d -> 4d -> d)
 | 7 add | 8 the whole block, x N.  -9 / -postnorm: the 2017 post-norm arrangement (norm on the stream, after each add).
+-cross: the decoder block of an encoder-decoder (masked self-attention, cross-attention with K, V from the encoder
+output, MLP), same canvas and stream.
 Shapes are written at every stage: everything on the stream is n x d; only inside the MLP is a row 4d wide.
 Colours (S6 grammar): attention plum, MLP sage, layer norm grey, data grey; the newest piece is drawn in full colour,
 earlier pieces in a lighter tint; the final frame has everything in full colour."""
@@ -10,7 +12,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
-from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_ATT, C_MLP, tint, W, rbox, arr, line, plus, cells,
+from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_ATT, C_MLP, C_Q, C_V, tint, W, rbox, arr, line, plus, cells,
                           snap, write_gif, progress, T)
 
 CW, CH = 2440, 1220     # 2:1, so boxes and labels stay large at slide width
@@ -144,7 +146,91 @@ def draw(k, post=False):
     return c
 
 
+def draw_cross():
+    """-cross: the decoder block of an encoder-decoder, on the same canvas and stream: masked self-attention, add;
+    cross-attention (queries from the decoder's own stream, keys and values from the encoder output, which enters
+    from below), add; MLP, add. Pre-norm, like frame 8. Three sub-layers do not fit side by side with the norms
+    beside them, so here each norm sits on its riser (still on the copy, off the stream)."""
+    c = Canvas(CW, CH)
+    x_in, x_out = 90, 2350
+    lw_s = 8
+    line(c, (x_in + 65, YS), (x_out - 80, YS), color="#3a3a3a", lw=lw_s, z=2)
+    arr(c, (x_out - 100, YS), (x_out - 60, YS), color="#3a3a3a", lw=lw_s, head=36, z=2)
+    glyph(c, x_in, YS, name=r"$X$")
+    glyph(c, x_out, YS, name=r"$X'$")
+    sw, bh = 455, 280                                # sub-layer width and height
+    taps = [225, 930, 1635]
+    yn = (YS + YB + bh / 2) / 2 - 10                 # the norm box, on the riser
+    yk = 1060                                        # the encoder output glyph (below the stream)
+
+    def sub(xt, title, base, inner):
+        xs = xt + 62 + sw / 2
+        xp = xs + sw / 2 + 62
+        c.ax.plot([xt], [YS], "o", ms=16, color="#3a3a3a", zorder=5)
+        line(c, (xt, YS), (xt, YB), color="#6a6a6a", lw=4, z=1)
+        rbox(c, xt, yn, 152, 80, W("norm"), ec=GREYN, fc="white", lw=3.8, fs=27, z=4)
+        arr(c, (xt, YB), (xs - sw / 2, YB), color="#6a6a6a", lw=4, head=24)
+        rbox(c, xs, YB, sw, bh, ec=base, fc=tint(base, 0.14), lw=4.4, r=20)
+        c.text(xs, YB - 92, W(title), fs=30)
+        inner(xs)
+        line(c, (xs + sw / 2, YB), (xp, YB), color="#6a6a6a", lw=4)
+        arr(c, (xp, YB), (xp, YS - 42), color="#6a6a6a", lw=4, head=26)
+        plus(c, xp, YS, r=40, lw=4.6, z=7)
+        return xs, xp
+
+    def mini(x0, y0, rows, cols, ok, s=22):
+        for i in range(rows):
+            for j in range(cols):
+                c.ax.add_patch(Rectangle((x0 + j * s, y0 + i * s), s, s,
+                                         fc=tint(C_ATT, .55) if ok(i, j) else "#eeeeee", ec="white", lw=1, zorder=7))
+
+    def masked_inner(x):
+        mini(x - 190, YB - 35, 5, 5, lambda i, j: j <= i)
+        c.text(x - 50, YB + 2, W("masked"), fs=26, color=MUTED, ha="left")
+        c.text(x - 50, YB + 46, W("past only"), fs=26, color=MUTED, ha="left")
+
+    def cross_inner(x):
+        mini(x - 200, YB - 35, 5, 7, lambda i, j: True)
+        c.text(x - 30, YB + 2, r"$n \times m$", fs=26, color=MUTED, ha="left")
+        c.text(x - 30, YB + 46, W("no mask"), fs=26, color=MUTED, ha="left")
+
+    def mlp_inner(x):
+        s, yy = 22, YB + 10
+        for x0, n, w_ in ((x - 191, 3, s), (x - 79, 12, s * .6), (x + 125, 3, s)):
+            for j in range(n):
+                c.ax.add_patch(Rectangle((x0 + j * w_, yy - s / 2), w_, s, fc=tint(C_MLP, .55), ec="white", lw=.8,
+                                         zorder=7))
+        arr(c, (x - 119, yy), (x - 87, yy), color=DARK, lw=2.6, head=16, z=8)
+        arr(c, (x + 85, yy), (x + 117, yy), color=DARK, lw=2.6, head=16, z=8)
+        c.text(x - 158, yy + 48, r"$d$", fs=26, color=MUTED)
+        c.text(x, yy + 48, r"$4d$", fs=26, color=MUTED)
+        c.text(x + 158, yy + 48, r"$d$", fs=26, color=MUTED)
+
+    sub(taps[0], "self-attention", C_ATT, masked_inner)
+    xs2, _ = sub(taps[1], "cross-attention", C_ATT, cross_inner)
+    sub(taps[2], "MLP, per token", C_MLP, mlp_inner)
+    c.text((taps[0] + taps[1]) / 2 - 20, YS + 52, W("residual stream"), fs=29, color=MUTED)
+    # queries come in from the left (the decoder's normalised copy); keys and values from the encoder, below
+    c.text(xs2 - sw / 2 - 16, YB - 34, r"$Q$", fs=30, color=C_Q, ha="right")
+    xk = xs2 + 120
+    yb = YB + bh / 2
+    line(c, (xk, yk - 72), (xk, yb + 34), color=C_V, lw=4.4, z=1)      # passes under the stream (drawn on top)
+    arr(c, (xk, yb + 40), (xk, yb), color=C_V, lw=4.4, head=26)
+    c.text(xk - 22, (yb + YS) / 2 + 6, r"$K,\ V$", fs=30, color=C_V, ha="right")
+    glyph(c, xk, yk, cols=4, S=22, name=None, shape=None, fc=DATA)
+    c.text(xk + 75, yk - 20, W("encoder output"), fs=28, ha="left")
+    c.text(xk + 75, yk + 26, r"$m \times d$" + W(", the source text"), fs=26, color=MUTED, ha="left")
+    # bracket (open where the encoder output comes in) and caption
+    x0, x1 = taps[0] - 90, 2260
+    c.ax.plot([x0, x0, xk - 40], [YS + 125, YS + 148, YS + 148], color="#555555", lw=4.4, zorder=1)
+    c.ax.plot([xk + 40, x1, x1], [YS + 148, YS + 148, YS + 125], color="#555555", lw=4.4, zorder=1)
+    c.text((x0 + xk) / 2, YS + 198, W("one decoder block") + r"$,\ \times N$", fs=32, color="#333333")
+    c.text(CW / 2, 85, T("decoder block of an encoder-decoder: cross-attention between the two"), fs=32, color=INK)
+    return c
+
+
 if __name__ == "__main__":
+    snap(draw_cross(), "d2-s6-block-build-cross")
     name = "d2-s6-block-build"
     frames, durs = [], []
     for i, k in enumerate([0, 1, 2, 3, 4, 5, 6, 8]):

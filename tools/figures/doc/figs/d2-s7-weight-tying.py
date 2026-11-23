@@ -1,0 +1,120 @@
+"""d2-s7-weight-tying: the embedding matrix E (V x d) reused, transposed, as a decoder's output head.
+Toy model of d2_s6_common: V = 8 tokens, d = 4, E_TOY (the S6 embedding table). Laid out like s1-matmul: the last row
+h of X_N on the left, the head matrix above the result, the V scores under its columns.
+  -1  input side: E turns the last token id ("the") into its row; the body hands back h, the last row of X_N
+  -2  an untied head: a second, separate table W_U (d x V, ochre) gives one score per vocabulary token
+  -3  tied: W_U = E^T, the same numbers as E (column "ban" of E^T = row "ban" of E): score_v = h . E[v];
+      softmax over the 8 tokens; "ban" wins
+Numbers: E is E_TOY; h = [1.2, -1.0, 0.6, 1.2] is hand-picked (it stands for the body's last output row for
+"the court overturned the"); scores h E^T and the softmax are computed here (scores shown to 1 decimal,
+probabilities rounded to sum to 1). GPT-2 small: V = 50,257, d = 768, so E has 50,257 x 768 = 38,597,376 numbers
+(38.6M): tying saves that many. Colours: E blue, an untied head ochre, data grey."""
+import sys
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import numpy as np
+from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_E, C_HEAD, tint, W, T, arr, cells,
+                          outline, snap, write_gif, softmax, rows1, num, VOCAB, E_TOY)
+
+V, D = E_TOY.shape
+H = np.array([1.2, -1.0, 0.6, 1.2])
+SCORES = H @ E_TOY.T
+PROBS = rows1(softmax(SCORES[None]))[0]
+LAST = VOCAB.index("the")
+BEST = int(np.argmax(SCORES))
+GPT2 = 50_257 * 768
+
+CW, CH = 2660, 1260
+FS_MIN = 24
+XE, YE, SE, SYE = 300, 300, 112, 74            # E: left edge, top, cell w, cell h
+XH, SH = 900, 110                             # h: left edge, cell width
+XU, SU, SYU = 1430, 110, 74                   # head matrix (d x V): left edge, cell w, cell h
+YU = 330                                      # head matrix top
+YS = YU + D * SYU + 40                        # the score row (also h's row)
+YP = YS + SYU + 110                           # probabilities
+CAPS = ["input: $E$ turns the last token into its row; the body hands back $h$",
+        "an untied head: a second table $W_U$, $d \\times V$, one score per token",
+        "tied: the head is $E^{\\top}$, the same numbers: score = $h$ dotted with each token's row"]
+
+
+def tok(w):
+    return rf"$\mathit{{{w}}}$"
+
+
+def efill(i, j, v):
+    return tint(C_E, .12 + .6 * min(1, abs(v) / .9))
+
+
+def draw(k):
+    c = Canvas(CW, CH)
+    c.text(CW / 2, 60, T(CAPS[k]), fs=32)
+    # ---- E with its vocabulary
+    cells(c, XE, YE, E_TOY, SE, efill, fs=FS_MIN, ec="white", lw=2.5, Sy=SYE, fmt=lambda v: num(v, 1))
+    outline(c, XE, YE, V, D, SE, color=C_E, lw=3, Sy=SYE)
+    for i, w in enumerate(VOCAB):
+        c.text(XE - 16, YE + (i + .5) * SYE, tok(w), fs=26, ha="right")
+    c.text(XE + D * SE / 2, YE - 40, r"$E$", fs=32, color=C_E)
+    c.text(XE + D * SE / 2, YE + V * SYE + 40, r"$V \times d = 8 \times 4$", fs=FS_MIN, color=MUTED)
+    outline(c, XE, YE + LAST * SYE, 1, D, SE, color=INK, lw=4, Sy=SYE)
+    # ---- the body and h
+    arr(c, (XE + D * SE + 14, YE + (LAST + .5) * SYE), (XH - 14, YS + SYU / 2), color="#6a6a6a", lw=3.2, head=22,
+        ls=(0, (6, 4)))
+    c.text(XE + D * SE + 110, YE + 1.6 * SYE, W("body"), fs=27, ha="left")
+    c.text(XE + D * SE + 110, YE + 1.6 * SYE + 52, r"$N$" + W(" blocks"), fs=FS_MIN, ha="left", color=MUTED)
+    cells(c, XH, YS, H[None], SH, DATA, fs=FS_MIN, ec="white", lw=2.5, Sy=SYU, fmt=lambda v: num(v, 1))
+    c.text(XH + D * SH / 2, YS - 34, r"$h$" + W(", last row of ") + r"$X_N$", fs=26)
+    c.text(XH + D * SH / 2, YS + SYU + 36, r"$1 \times d$", fs=FS_MIN, color=MUTED)
+    if k == 0:
+        return c
+    # ---- the head matrix (d x V) above the score row
+    tied = k >= 2
+    for j, w in enumerate(VOCAB):
+        c.ax.text(XU + (j + .5) * SU - 10, YU - 14, tok(w), fontsize=24, ha="left", va="bottom", rotation=40,
+                  rotation_mode="anchor", color=INK if j == BEST and tied else MUTED, zorder=7)
+    if tied:
+        cells(c, XU, YU, E_TOY.T, SU, efill, fs=FS_MIN, ec="white", lw=2.5, Sy=SYU, fmt=lambda v: num(v, 1))
+        outline(c, XU, YU, D, V, SU, color=C_E, lw=3, Sy=SYU)
+        outline(c, XU + BEST * SU, YU, D, 1, SU, color=C_E, lw=4.4, Sy=SYU)
+        outline(c, XE, YE + BEST * SYE, 1, D, SE, color=C_E, lw=4.4, Sy=SYE)
+        c.text(XU - 30, YU + D * SYU / 2, r"$E^{\top}$", fs=32, color=C_E, ha="right")
+        c.text(XU - 30, YU + D * SYU / 2 + 46, r"$d \times V$", fs=FS_MIN, color=MUTED, ha="right")
+    else:
+        rng = np.random.default_rng(5)
+        cells(c, XU, YU, rng.uniform(-1, 1, (D, V)), SU, lambda i, j, v: tint(C_HEAD, .15 + .55 * abs(v)),
+              ec="white", lw=2.5, Sy=SYU, numbers=False)
+        outline(c, XU, YU, D, V, SU, color=C_HEAD, lw=3, Sy=SYU)
+        c.text(XU - 30, YU + D * SYU / 2, r"$W_U$", fs=32, color=C_HEAD, ha="right")
+        c.text(XU - 30, YU + D * SYU / 2 + 46, r"$d \times V$", fs=FS_MIN, color=MUTED, ha="right")
+    # the score row, under the columns
+    c.text(XH + D * SH + 22, YS + SYU / 2, r"$\times$", fs=30, color=DARK)
+    if tied:
+        cells(c, XU, YS, SCORES[None], SU, DATA, fs=FS_MIN, ec="white", lw=2.5, Sy=SYU, fmt=lambda v: num(v, 1))
+        arr(c, (XU + V * SU / 2, YS + SYU + 14), (XU + V * SU / 2, YP - 14), color="#6a6a6a", lw=3.2, head=22)
+        c.text(XU + V * SU / 2 + 20, (YS + SYU + YP) / 2, W("softmax"), fs=FS_MIN, color=DARK, ha="left")
+        cells(c, XU, YP, PROBS[None], SU, lambda i, j, v: tint(C_HEAD, .1 + .8 * v), fs=FS_MIN, ec="white", lw=2.5,
+              Sy=SYU, fmt=lambda v: num(v, 2))
+        outline(c, XU + BEST * SU, YP, 1, 1, SU, color=INK, lw=4, Sy=SYU)
+        c.text(XU + (BEST + .5) * SU, YP + SYU + 40, tok(VOCAB[BEST]), fs=28)
+        c.text(XU + V * SU + 18, YP + SYU / 2, W("probabilities"), fs=FS_MIN, color=MUTED, ha="left")
+    else:
+        cells(c, XU, YS, (1, V), SU, "#f4f4f4", ec="#d0d0d0", lw=2, Sy=SYU)
+    c.text(XU + V * SU + 18, YS + SYU / 2, W("scores"), fs=FS_MIN, color=MUTED, ha="left")
+    if not tied:
+        c.text(XU + V * SU / 2, YS + SYU + 36, r"$1 \times V$", fs=FS_MIN, color=MUTED)
+    # GPT-2 numbers
+    yb2 = 1150
+    gp = f"{GPT2:,}".replace(",", "{,}")
+    if tied:
+        c.text(CW / 2, yb2, T(f"GPT-2: $E$ is $50{{,}}257 \\times 768 = {gp}$ numbers; tied, the head reuses them: "
+                              "38.6M fewer to learn"), fs=26, color=DARK)
+    else:
+        c.text(CW / 2, yb2, T(f"GPT-2: $W_U$ alone is $768 \\times 50{{,}}257 = {gp}$ numbers (38.6M), as many as $E$"),
+               fs=26, color=DARK)
+    return c
+
+
+if __name__ == "__main__":
+    name = "d2-s7-weight-tying"
+    frames = [snap(draw(k), f"{name}-{k + 1}") for k in range(3)]
+    draw(2).save(name, OUT)
+    write_gif(frames, [2800, 2800, 5000], f"{name}.gif")
+    print(name, "3 frames; scores", np.round(SCORES, 2), "probs", PROBS)
