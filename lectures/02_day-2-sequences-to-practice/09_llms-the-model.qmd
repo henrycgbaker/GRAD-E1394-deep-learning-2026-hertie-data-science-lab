@@ -1,9 +1,2456 @@
 # S8 · LLMs: The Model {#sec-09}
 
-## Placeholder
+## Location on the map
 
-S8 is being written.
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
 
-::: {.explanation}
-S8 is being written.
+[Day 2]{.hb-day} [S5 Sequence data: RNNs]{.hb-badge} [S6 Attention]{.hb-badge} [S7 Transformers]{.hb-badge} [S8 LLMs: the model]{.hb-badge .hb-here} [S9 LLMs: in use]{.hb-badge}
 :::
+
+![](../../assets/figures/doc/figs/s8-map-llm.png){fig-alt="Workshop map: the 'sequences & text' column highlighted with 'large language models' in bold, and the 'pretrained models on top of all of these' band lit"}
+
+## Learning objectives
+
+By the end of this session you can:
+
+- **Say what an LLM is:** Day 2's parts assembled (decoder, next-token objective) at scale, then post-trained; read the scale numbers on a model card
+- **Describe how one is made:** pretraining, supervised fine-tuning, preference tuning; what each loss scores; what a base, an instruction-tuned and a chat model each do with the same prompt
+- **Trace how it writes:** the generation loop; temperature, top-$k$ and top-$p$; the context window
+- **Explain in-context learning:** why examples in the prompt change the answer without changing a weight
+- **Place two recent directions:** reasoning models; images as tokens
+- **Name the ways it fails**, and the mechanism behind each: hallucination, cut-off, memorisation, bias, sensitivity to wording
+
+## Contents
+
+- **A · From Transformer to LLM**
+  - Every part is one you have met; read, then write, in one sequence
+  - The numbers on a model card; why bigger keeps working
+- **B · How an LLM Is Made**
+  - Three stages, one model
+  - Pretraining; supervised fine-tuning and the chat template; preference tuning
+  - Base, instruction-tuned and chat models; what "aligned" means
+- **C · How It Writes**
+  - The generation loop; temperature, top-$k$, top-$p$
+  - A chat is one long sequence; the context window
+- **D · Learning from the Prompt**
+  - Zero-shot and few-shot; no weights change; why it works at all
+- **E · Recent Directions**
+  - Reasoning models; images as tokens
+- **F · Where It Fails**
+  - Hallucination; cut-off and memorisation; bias; sensitivity to wording; what S9 does about it
+
+# A · From Transformer to LLM
+
+- **You have already built every part.** An LLM is what you get when you scale them.
+
+## What an LLM is
+
+### Every part is one you have met
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-llm-assembly-1.png){.hb-nofit style="height:390px" fig-alt="The Day 2 pipeline: text, token ids, vectors X plus position P, N transformer blocks of attention and MLP, a linear-softmax head, next-token probabilities"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-llm-assembly-2.png){.hb-nofit style="height:390px" fig-alt="S5 lands: an arrow from the next-token output back to the input, 'append the next token, run again', and a miniature of S5's read-then-write chain: next token, fed back"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-llm-assembly-3.png){.hb-nofit style="height:390px" fig-alt="S6 lands on the attention box: a miniature lower-triangular attention matrix, attention with a causal mask, each position sees only itself and the past"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s8-llm-assembly-4.png){.hb-nofit style="height:390px" fig-alt="S7 lands on the tokeniser, the blocks stacked N deep and the head: a miniature of the block stack, decoder only, next-token head"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s8-llm-assembly-5.png){.hb-nofit style="height:390px" fig-alt="Two tags outside the pipeline: 'times scale' above the blocks and 'plus post-training' above the head"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Large language model** = a decoder-only transformer, trained to predict the next token, at scale. Every part is one you have built.
+
+:::
+
+::: {.fragment fragment-index=4}
+
+::: {.hb-centre}
+**LLM = decoder + next token + [scale + post-training]{.hb-red}**
+:::
+
+:::
+
+::: {.fragment fragment-index=5}
+
+::: {.hb-centre}
+Only two things are new: **how big** (next), and **what happens after pretraining** (Part B).
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Decoder.** S7's transformer, with the causal mask in every attention layer; the mask is the only architectural difference from an encoder.
+- **Next token.** The objective of S5 and S7: the label is the next word of the text itself, so any text is training data.
+- **Scale.** Billions of parameters, trillions of training tokens. "Large" has no threshold.
+- **Post-training.** Two further, much cheaper training stages turn a model that continues text into one that answers (Part B).
+- **Who builds them.** From S7: the frontier LLMs dominating the news: GPT, Claude, Gemini (proprietary); LLaMa, Qwen, DeepSeek (open weights). The open-weights ones publish their architecture, and it is this one; the proprietary labs publish much less.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: mixture of experts, one change common at the frontier"}
+
+**More parameters without more compute per token.**
+
+- In a mixture-of-experts transformer, the MLP in each block is replaced by many expert MLPs and a small learned router; the router sends each token to its top-$k$ experts (Shazeer et al., 2017; $k = 1$ in the Switch Transformer, Fedus, Zoph & Shazeer, 2022).
+- Each token passes through a few experts only, so the *total* parameter count (what must be stored) and the *active* count (what each token costs to compute) come apart.
+- **DeepSeek-V3:** 671B parameters in total, 37B activated for each token (DeepSeek-AI, 2024, arXiv 2412.19437).
+- Attention, the residual stream and the head are unchanged: it is still the pipeline above.
+
+:::::
+
+## What an LLM is
+
+### Read, then write - in one sequence
+
+::: {style="height:320px"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-read-then-write-4.png){.hb-nofit style="height:217px; margin-top:86px" fig-alt="S5's attempt 2: one RNN chain reads 'the court overturned the ban', then a separator, then writes 'das Gericht hob das Verbot auf', each prediction fed back"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-prompt-completion-1.png){.hb-nofit style="height:320px" fig-alt="The RNN chain replaced by one decoder box over the same tokens: 'the court overturned the ban', the separator marking the end of the prompt, then 'das Gericht hob das Verbot auf' written and fed back; brackets: prompt = read, completion = write"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-prompt-completion-2.png){.hb-nofit style="height:320px" fig-alt="The causal mask over the whole sequence: each row sees itself and everything before it, prompt cells teal, completion cells plum, the future masked"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-prompt-completion-3.png){.hb-nofit style="height:320px" fig-alt="The block of completion rows by prompt columns outlined: every token written sees the whole prompt, the job cross-attention did"}
+
+:::
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **S5: one chain reads, a separator, then it writes.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **An LLM does the same with one decoder:** the prompt is the reading, the completion is the writing.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **One causal mask over the whole sequence:** each token sees itself and everything before it.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **No encoder, no cross-attention:** every token written sees the whole prompt.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **Every task becomes "continue this text":** translate, summarise, classify (the label is the continuation).
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+S5's read-then-write chain maps onto a decoder-only LLM part by part.
+
+- **The reading half → the prompt positions.** The decoder reads all prompt tokens in one parallel pass, with the causal mask on as in training.
+- **The hand-over state → gone.** In S5, everything the writer knew about the source was one vector, the state after the last source word. Here every new token attends to every prompt token directly: no bottleneck.
+- **The separator → the end of the prompt.** In a chat model it is a short run of special tokens, the assistant header (Part B).
+- **One set of weights for both phases**, as in S5's single chain; self-attention over one sequence does the job cross-attention did in the encoder-decoder.
+- **Why the encoder-decoder family became the minority (S7):** decoder-only models do most of its jobs by concatenating input and output into one sequence.
+- From here on, the **prompt** is everything the model is given before it starts writing; the **completion** is what it writes.
+
+:::::
+
+## How large is large?
+
+### The numbers on a model card
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-1.png){.hb-nofit style="height:430px" fig-alt="Llama 3 8B's model card read out: 8B parameters (16 GB in 16 bit), 15T+ training tokens (about 1,900 per parameter), context length 8k; one point on a log-log plot of training tokens against parameters"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-2.png){.hb-nofit style="height:430px" fig-alt="The field: open models from 2023 to 2025 on training tokens against parameters, from LLaMA 7B at 1T tokens to Qwen3 at 36T"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-3.png){.hb-nofit style="height:430px" fig-alt="The same plot with the dashed line of 20 tokens per parameter (2022); almost every model sits far above it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-4.png){.hb-nofit style="height:430px" fig-alt="The same plot with a bar chart of context lengths: 4k for Llama 2, 8k for Llama 3, up to 128k for Llama 3.1 405B and DeepSeek-V3"}
+
+:::
+
+::: {style="min-height:1.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+**Three numbers describe an LLM's scale:** its size, how much it read, how much it reads at once.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+**The field:** from 1T training tokens (LLaMA 7B, 2023) to 36T (Qwen3, 2025).
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+**The dashed line, 20 tokens per parameter,** was compute-optimal in 2022. Almost every model since sits far above it.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+**Context grew** from 4k tokens (Llama 2, 2023) to 128k (Llama 3.1, DeepSeek-V3).
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Parameters** (8B for Llama 3 8B): the numbers in the weight matrices. Stored in 16 bit, each takes 2 bytes, so $8 \times 10^9 \times 2$ bytes = 16 GB just to hold the weights.
+- **Training tokens** (15T+): how much text pretraining read, about 1,900 tokens per parameter.
+  - At about 0.75 English words per token, 15T tokens is some 11 trillion words. Read at 300 words a minute, 8 hours a day, that is roughly 200,000 years of reading.
+- **Context length** (8k): how many tokens the model reads at once, the prompt and the answer together. Llama 2 had 4k (2023); Llama 3.1 and DeepSeek-V3 have 128k.
+- **Total and active parameters.** A mixture-of-experts model such as DeepSeek-V3 lists two numbers: 671B stored, 37B used per token (Go deeper under "What an LLM is").
+- The rest of a model card (licence, revision, intended use, data statement) is S9's.
+- Sources: the Llama 2, Llama 3 and Llama 3.1 model cards (huggingface.co/meta-llama); DeepSeek-V3 technical report (arXiv 2412.19437); Qwen3 technical report (arXiv 2505.09388); tokens per word: OpenAI's tokenizer help page ("1 token is approximately three-quarters of a word").
+
+:::::
+
+## How large is large?
+
+### Why bigger keeps working: scaling laws
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="36%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Loss falls smoothly as models and data grow:** a power law, with some trends spanning seven orders of magnitude (Kaplan et al., 2020).
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **More data lowers every curve.** At fixed data, a bigger model soon stops paying.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **For a fixed compute budget, grow both together:** about 20 tokens per parameter. Chinchilla, 70B on 1.4T tokens, beat the 280B Gopher (Hoffmann et al., 2022).
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Today's models are trained far past that on purpose:** a smaller model is cheaper to run.
+
+:::
+
+:::
+
+::: {.column width="64%"}
+
+<div class="hb-space"></div>
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-1.png){.hb-nofit style="height:360px" fig-alt="Chinchilla's fitted loss against parameters N from 0.1B to 1000B (log scale) at D = 0.1T tokens, falling towards the dashed floor E = 1.69, the text's own unpredictability"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-2.png){.hb-nofit style="height:360px" fig-alt="Curves added for D = 1T and 15T tokens: more data moves the whole curve down"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-3.png){.hb-nofit style="height:360px" fig-alt="The points D = 20 N marked on each curve and joined: about 20 tokens per parameter, the best size for a fixed budget"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-4.png){.hb-nofit style="height:360px" fig-alt="An 8B model on 15T tokens marked, far left of its 20-tokens point: about 1,900 tokens per parameter, trained longer, cheaper to run"}
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+**Formally**, Hoffmann et al. (2022) fitted the final loss of hundreds of training runs with
+
+$$
+L(N, D) = E + \frac{A}{N^{\alpha}} + \frac{B}{D^{\beta}}
+$$
+
+- $N$ is the number of parameters and $D$ the number of training tokens.
+- $E = 1.69$ is the **irreducible** loss: the text's own unpredictability, which no model removes.
+- $A / N^{\alpha}$ ($A = 406.4$, $\alpha = 0.34$) is the **model-limited** term: it shrinks as the model grows.
+- $B / D^{\beta}$ ($B = 410.7$, $\beta = 0.28$) is the **data-limited** term: it shrinks as the model reads more.
+- Training compute is about $6ND$ floating-point operations. For a fixed budget the paper concludes that "for every doubling of model size the number of training tokens should also be doubled". The familiar **20 tokens per parameter** is read off its Table 3 (1B parameters → 20.2B tokens, 10B → 205.1B); the paper's three estimation methods disagree, and the formula above on its own puts the best ratio higher. Treat 20 as a rule of thumb.
+- **Worked numbers.** Chinchilla (70B, 1.4T) gives $L \approx 1.94$; Gopher (280B, 300B tokens) $L \approx 1.99$: four times the parameters, worse loss. By the same formula, an 8B model on 15T tokens comes out at about Chinchilla's loss with a model nine times smaller, which is why such models are trained "too long".
+- The fit used models up to 16B parameters; the right half of the figure is the formula extrapolated.
+- **Loss is not ability.** Lower next-token loss has gone with better results on downstream tasks, but not one for one.
+- Sources: Kaplan et al. (2020), "Scaling Laws for Neural Language Models", arXiv 2001.08361; Hoffmann et al. (2022), "Training Compute-Optimal Large Language Models", arXiv 2203.15556, eq. 10.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: emergent abilities, and the bitter lesson"}
+
+**Smooth loss, abrupt skills?**
+
+- Wei et al. (2022, TMLR) call an ability *emergent* "if it is not present in smaller models but is present in larger models", and list tasks where accuracy jumps from chance at some scale.
+- Schaeffer, Miranda & Koyejo (2023, NeurIPS) argue the jumps come from the metric: "nonlinear or discontinuous metrics produce apparent emergent abilities, whereas linear or continuous metrics produce smooth, continuous predictable changes". Exact-match accuracy on a five-step answer is zero until every step is right.
+- The question is open; both are worth knowing before you read a claim that a model "suddenly" can do something.
+
+**The bitter lesson** (Sutton, 2019): over seventy years, general methods that scale with compute have beaten methods built on human-designed structure - which is why the field keeps choosing bigger models and more data over cleverer features.
+
+- The **bitter lesson** is the title of a short 2019 essay by Rich Sutton. His argument is historical. Across decades of AI research, general methods that improve as more compute is added (search and learning) have eventually beaten methods that build in human knowledge about the problem. "Bitter" because researchers' carefully designed structure kept being overtaken. It explains why the field keeps choosing bigger models and more data over cleverer hand-built features.
+
+:::::
+
+# B · How an LLM Is Made
+
+- **How the sausage is made:** one pretraining run, then two much cheaper stages that turn a text-continuer into an assistant.
+
+## Three stages, one model
+
+### Each stage starts from the last one's model
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-1.png){.hb-nofit style="height:440px" fig-alt="Stage 1, pretraining: raw text from the web, books and code; loss: predict every next token; the base model; asked 'Is the 2021 coalition agreement binding?', it continues the page like a forum thread"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-2.png){.hb-nofit style="height:440px" fig-alt="Stage 2 added, supervised fine-tuning: (prompt, response) pairs written by people; same loss on the response tokens only; the instruction model answers 'Yes. It is legally binding.': short, and too sure"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-3.png){.hb-nofit style="height:440px" fig-alt="Stage 3 added, preference tuning: two answers, a person picks the better; raise the preferred, lower the rejected, stay close to model 2; the chat model answers helpfully, says what it is unsure of and declines to invent a ruling to cite"}
+
+:::
+
+::: {.fragment fragment-index=2}
+
+[A chat model is a base model plus two much cheaper post-training stages. Each stage starts from the model the previous one produced.]{.hb-caption}
+
+:::
+
+::::: {.explanation}
+
+- Each stage changes two things: the **data** and what the **loss** scores. The architecture never changes.
+
+| Stage | Data | The loss scores | Size | Result |
+| --- | --- | --- | --- | --- |
+| Pretraining | raw text: web, books, code, papers | every next token | ~$10^{13}$ tokens | **base model**: continues text |
+| Supervised fine-tuning (SFT) | (prompt, response) pairs written by people | the next token, on the response only | thousands to millions of pairs | **instruction-tuned model**: answers |
+| Preference tuning | two answers to one prompt, a person picks the better | preferred up, rejected down, stay close to the SFT model | thousands to millions of comparisons | **chat model**: answers the way people preferred |
+
+- **Intuition: wide reading, then a short course.** Pretraining is like years of wide reading; downstream training is a short course for one job. The reading is what makes the course short.
+- The figure's three answers are illustrative, written to show what each stage typically adds; they are not one model's real output.
+
+:::::
+
+## Stage 1 · Pretraining {.hb-card}
+
+## Pretraining
+
+### Predict every next token, trillions of times
+
+The base model is exactly the transformer decoder  we saw, pre-trained to make each next token as probable as possible given everything before it.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-1.png){.hb-nofit style="height:360px" fig-alt="One sentence from the corpus, 'the court overturned the ban', tokenised; nobody labelled it"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-2.png){.hb-nofit style="height:360px" fig-alt="Shift by one: the target at position t is the input at position t + 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-3.png){.hb-nofit style="height:360px" fig-alt="Predict: one forward pass gives a next-token distribution at every position, each position seeing only its left"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-4.png){.hb-nofit style="height:360px" fig-alt="Score the target: the probability each position gave to the true next token, 0.33, 0.23, 0.67, 0.32, 0.59"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-5.png){.hb-nofit style="height:360px" fig-alt="Minus log p at each position: 1.11, 1.47, 0.40, 1.14, 0.53"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-6.png){.hb-nofit style="height:360px" fig-alt="The loss is the mean, L = 0.93, perplexity e to the L = 2.5; training lowers L by raising the probabilities of the true next tokens, for trillions of tokens"}
+
+:::
+
+::: {.fragment fragment-index=5}
+
+$$
+\max_\theta \sum_t \log P_\theta(x_t \mid x_{<t})
+$$
+
+[this sum runs over trillions of tokens of web, books, code and papers]{.hb-caption}
+
+:::
+
+::::: {.explanation}
+
+- The base model is a transformer decoder (as before: generates text one token at a time and attends only to earlier tokens).
+- It is trained on one task: given the text so far, predict the next token.
+- Self-supervision → training data can be enormous → pre-training is (log) probability maxxing over the sum of every position $t$ in a corpus of trillions of tokens.
+- Remember: Maximising the log-likelihood is the same as minimising the cross-entropy loss, and is reported as a perplexity score.
+
+**Formally**, $\max_\theta \sum_t \log P_\theta(x_t \mid x_{<t})$:
+
+- $x_t$ is the token at position $t$, $x_{<t}$ everything before it;
+- $P_\theta$ is the model with parameters $\theta$, so $P_\theta(x_t \mid x_{<t})$ is the probability it gives to the token that actually came next;
+- the sum runs over every position of every text in the corpus; maximising it is minimising the mean of $-\log p$, the loss $L$ in the figure.
+
+In code, the pretraining objective is one call: pass the text as its own labels, and the model returns the mean next-token cross-entropy. Its exponential is the perplexity.
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+name  = "Qwen/Qwen3-0.6B-Base"              # a small base model; pin revision= in real work
+tok   = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name)
+
+ids = tok("The Bundestag passed the budget on Friday.", return_tensors="pt").input_ids
+with torch.no_grad():
+    out = model(ids, labels=ids)            # labels = the input; shifted by one inside
+print(out.loss.item())                      # mean next-token cross-entropy (nats)
+print(torch.exp(out.loss).item())           # perplexity
+```
+
+:::::
+
+## Pretraining
+
+### What goes in, and what comes out
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-pretraining-mix-1.png){.hb-nofit style="height:300px" fig-alt="OLMo 2's pretraining data by tokens: of 3.90T tokens, web pages are 3.71T (95%); the other 190.1B zoomed: code 83.0B, academic papers 58.6B, maths 24.0B, arXiv 20.8B, Wikipedia 3.7B"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-pretraining-mix-2.png){.hb-nofit style="height:300px" fig-alt="The same bars with the steps that made them: crawl (web pages, code, papers, books), filter (quality classifiers, language ID), deduplicate (remove repeated documents), mix (choose the share of each source)"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Mostly web pages**, mixed with code, papers, maths and encyclopaedia. OLMo 2 publishes its mix in full; most labs do not.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **The web is cleaned first:** crawl, filter, deduplicate, mix.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- result: a model that can **continue any text** fluently, with broad knowledge... and no idea that you want an answer
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- this stage is most of the compute (DeepSeek-V3: 96%) and almost none of the "personality"
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Where it comes from.** Web text dominates: in OLMo 2's mix, 3.71T of 3.90T tokens are filtered web pages (DCLM); code, papers, arXiv, maths and Wikipedia make up the other 5%. OLMo (from the Allen Institute for AI) is the example because it publishes the data, code and every checkpoint.
+- **Cleaning.** Language identification keeps the languages wanted; quality classifiers drop spam and boilerplate; deduplication removes repeated pages, because text seen many times is memorised (Part F).
+- **What the model knows is what the corpus contains**, up to the date it was collected: the knowledge cut-off is set here, and so is the corpus's slant (mostly English, mostly web). Both return in Part F.
+
+* **A continuation engine.**
+  - A model trained only this way can continue any text fluently and has absorbed a lot of knowledge from its corpus.
+  - But nothing in the objective tells it that you want an *answer*.
+  - E.g. if your prompt looks like the start of a list of exam questions, the most probable continuation is more exam questions.
+* **Most of the cost, little of the behaviour.**
+  - Pretraining takes the vast majority of the compute, but very little of what makes a model pleasant to use.
+  - Helpfulness, the habit of stopping when done and the tone all come from the much cheaper stages that follow.
+  - DeepSeek-V3's report gives the split: 2,664K GPU hours of pretraining, 119K of context extension, 5K of post-training. Reasoning models (Part E) spend much more on post-training: xAI and OpenAI describe recent reinforcement-learning stages as approaching pretraining scale, without giving a share.
+- Sources: OLMo 2 report, "2 OLMo 2 Furious" (arXiv 2501.00656), Table 4; DeepSeek-V3 technical report (arXiv 2412.19437), Table 1.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why the mix matters for your thesis"}
+
+**You rarely know what the model has read.**
+
+- Most labs publish a description of their pretraining data, not the data. If a public labelled dataset (a coded manifesto corpus, a benchmark) was on the web before the cut-off, the model may have read it, labels included.
+- Accuracy on such a set can then be inflated: *contamination*. Part F returns to it under memorisation; S9's evaluation is built to avoid it.
+- A model with open data (OLMo) lets you check: its training documents can be searched.
+
+:::::
+
+## Stage 2 · Supervised fine-tuning {.hb-card}
+
+## Supervised fine-tuning
+
+### The chat template: roles become tokens
+
+::: {style="height:285px; overflow:hidden"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-chat-template-1.png){.hb-nofit style="height:540px; max-height:none" fig-alt="What you see in a chat app: a system message 'Classify the policy domain of the sentence', your message 'We will cut income tax for families.', and an empty assistant reply"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-chat-template-2.png){.hb-nofit style="height:540px; max-height:none" fig-alt="What the model receives: one string built by apply_chat_template in the Llama 3 format, with special tokens begin_of_text (id 128000), start_header_id (128006), end_header_id (128007) and eot_id (128009) around the system and user turns, ending in an open assistant header: the model writes from here"}
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **You see a list of turns;** the model reads one token sequence.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Special tokens mark who is speaking**, each with its own id (Llama 3 here). The string ends in an open assistant header: the model writes from there.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- These tokens mean nothing to a base model; **SFT teaches them.** Each family uses its own.
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **What each special token marks** (Llama 3):
+  - `<|begin_of_text|>` (id 128000) starts the sequence;
+  - `<|start_header_id|>` … `<|end_header_id|>` (128006, 128007) wrap the role name (`system`, `user`, `assistant`), followed by a blank line;
+  - `<|eot_id|>` (128009) ends a turn.
+- **The template ends with an open assistant header.** Everything the model writes after it is its reply; when it writes `<|eot_id|>`, the turn is over.
+- **It is built for you.** `tok.apply_chat_template(messages, add_generation_prompt=True)` turns a list of `{"role": ..., "content": ...}` messages into this string for the model you loaded; `add_generation_prompt=True` adds the open assistant header.
+- **The wrong template quietly degrades the model.** It was fine-tuned on its own family's tokens; plain text, or another family's tokens, is input it has not been trained on, and nothing raises an error.
+- Source for the ids and the blank line: Meta's Llama 3 tokenizer (`github.com/meta-llama/llama3`, `llama/tokenizer.py`).
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: what the chat template actually sends"}
+
+A chat model was trained on text wrapped in special tokens that mark roles - in a Llama-style format:
+
+```text
+<|begin_of_text|><|start_header_id|>system<|end_header_id|>
+
+You are …<|eot_id|><|start_header_id|>user<|end_header_id|>
+
+What is …<|eot_id|><|start_header_id|>assistant<|end_header_id|>
+
+```
+
+The model generates after the final `assistant` header until it emits an end-of-turn token. `apply_chat_template` builds this string for the model you loaded; every family's tokens differ, and sending the wrong format silently degrades a model.
+
+:::::
+
+## Supervised fine-tuning
+
+### Same loss, on the response only
+
+Humans write ideal (prompt, response) pairs - thousands to millions of them - and the model is trained to reproduce them.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-1.png){.hb-nofit style="height:320px" fig-alt="the grammar of d2-s7-llm-next-token-training on one SFT example in the template: <user> Classify: We will cut income tax for families. <assistant> economy <eot>"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-2.png){.hb-nofit style="height:320px" fig-alt="input row and target row shifted by one, as in pretraining"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-3.png){.hb-nofit style="height:320px" fig-alt="prompt targets pale, labelled −100 'no loss'; only 'economy' and <eot> scored"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-4.png){.hb-nofit style="height:320px" fig-alt="p and -\log p on the two scored positions; the SFT loss is their mean"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=3}
+
+- same loss as pretraining, **computed only on the assistant's tokens**
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- teaches the *format* of helpfulness: answer the question, stop when done, follow the instruction
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+- ceiling: the model can only be as good as its demonstrations, and it learns to **imitate**, not to judge
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+[LIMA: 1,000 carefully written examples were enough to make a 65B base model answer well (Zhou et al., 2023).]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+The second stage, **supervised fine-tuning (SFT)**, turns the base model into an instruction-tuned model. People write examples of ideal behaviour as (prompt, response) pairs, and the model is trained to reproduce the responses.
+
+The bullets unpack how this works and where it stops.
+
+- **Same loss, masked.** The loss is the next-token loss from pretraining, but it is counted only on the response tokens. The prompt is still fed in as context, but the model is not trained to predict it. The goal is to learn how to *respond* to instructions, not how to write them.
+- **It teaches format.** What SFT mostly changes is behaviour, not knowledge: answer the question asked, follow the instruction, stop when done. The facts were already in the base model.
+  - LIMA (Zhou et al., 2023) fine-tuned a 65B LLaMA on 1,000 curated prompts and responses, with no preference tuning, and people judged its answers equivalent to or better than GPT-4's in 43% of cases. Its authors' reading: knowledge comes almost entirely from pretraining, and alignment teaches "which subdistribution of formats should be used".
+- **The ceiling is imitation.** A model trained to copy demonstrations can at best be as good as the people who wrote them. It never sees two answers side by side, so it never learns which is better. That gap is what the third stage fills.
+
+SFT is worth understanding because it is exactly what you will do if you fine-tune a model on your own labelled data in S9. Ordinary supervised learning on (input, desired output) pairs, run through the same training loop as any network, is all SFT is.
+
+SFT has two side-effects, and neither comes from the mask. **Exposure bias** arises because training always conditions on the true previous tokens (teacher forcing), so the model never practises recovering from its own mistakes (the same issue as in the sequence-to-sequence models that preceded transformers). **Forgetting** happens when fine-tuning on a narrow dataset erodes some of what the model knew before.
+
+The mask is one line of code. Labels at prompt positions are set to −100, the value PyTorch's `cross_entropy` ignores, and each position predicts the token after it:
+
+```python
+import torch
+import torch.nn.functional as F
+
+prompt_ids   = torch.tensor([5, 17, 42, 9, 31])   # system + user + <assistant> header
+response_ids = torch.tensor([88, 2])              # "economy", <end>
+input_ids = torch.cat([prompt_ids, response_ids])
+
+labels = input_ids.clone()
+labels[:len(prompt_ids)] = -100                   # -100 = "no loss here"
+
+V = 100                                           # vocabulary size
+logits = torch.randn(len(input_ids), V)           # stand-in for model(input_ids).logits
+# position t predicts token t+1, so shift by one; -100 targets are skipped
+loss = F.cross_entropy(logits[:-1], labels[1:], ignore_index=-100)
+print((labels[1:] != -100).sum().item(), "tokens scored")   # 2
+```
+
+**Try it:** A training example has 40 prompt tokens and 5 response tokens, the last being the end-of-turn token. How many positions add to the SFT loss? How many would add to the pretraining loss on the same 45 tokens?
+
+*Answer:* SFT: 5, one prediction for each response token, made from the position just before it. Pretraining: 44, because every token except the first is predicted from the ones before it. SFT spends its whole training signal on how to answer, none on how to write prompts.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the SFT objective, and why it is masked"}
+
+$$
+\mathcal{L}_{\text{SFT}} = -\sum_{t \in \text{response}} \log P_\theta(w_t \mid w_{<t}, \text{prompt})
+$$
+
+The sum excludes the prompt and system tokens: we want the model to learn to generate good responses, not to reproduce prompts. Training uses teacher forcing (condition on the true previous tokens), which is cheap and stable but means the model never sees its own errors during training - exposure bias, the same issue as in seq2seq (S5). SFT on a narrow dataset also causes forgetting; both motivate the next stage.
+
+:::::
+
+## Stage 3 · Preference tuning {.hb-card}
+
+## Preference tuning
+
+### Judging is easier than writing
+
+It is easier to say *which of two answers is better* than to write the best one. So:
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-pair-1.png){.hb-nofit style="height:300px" fig-alt="Prompt 'Explain to a voter what the ruling means.' and two answers from the SFT model: A 'The court struck down the ban, so it no longer applies.'; B 'The ruling renders the prohibition void ab initio.'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-pair-2.png){.hb-nofit style="height:300px" fig-alt="A person picks A: A marked preferred, B rejected; one comparison is one training example, and no one had to write the best answer"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-pair-3.png){.hb-nofit style="height:300px" fig-alt="Two routes from thousands of comparisons: a reward model that learns to score any answer, then RL (PPO) with a KL penalty to stay close to the SFT model (RLHF); or DPO, updating on the pairs directly, with no reward model"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+1. sample two responses, have a human pick the better one - thousands of times
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+2. learn from the comparisons: either train a **reward model** and optimise against it with RL (**RLHF**), or optimise the policy on the preference pairs directly (**DPO**)
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+3. keep the result close to the SFT model (a KL penalty) so it does not drift into gaming the reward
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+[**It works:** people preferred the answers of a 1.3B preference-tuned model to those of the 175B GPT-3, "despite having 100x fewer parameters" (Ouyang et al., 2022).]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+The third stage rests on one observation, the slide's first line: it is easier to judge which of two answers is better than to write the best answer yourself. Someone who could not write a perfect summary can still reliably say which of two summaries is clearer. Thousands of such comparisons give a training signal that goes beyond imitation.
+
+The numbered steps are the procedure.
+
+1. **Collect comparisons.** The SFT model produces two responses to the same prompt, and a person marks the better one. This is repeated many thousands of times.
+2. **Learn from them.** There are two families of method.
+   - **RLHF** (reinforcement learning from human feedback) first trains a separate *reward model* that predicts which answer a person would prefer. The chat model is then trained with reinforcement learning to produce answers that score highly on it.
+   - **DPO** (direct preference optimisation) skips the reward model and adjusts the chat model directly on the preference pairs, raising the probability of the preferred answer relative to the rejected one. It is simpler to run, and most open-weights releases now use it or a variant, often followed by a further round of reinforcement learning. Note that "RLHF" in papers is often used loosely for any preference tuning.
+3. **Stay close to the SFT model.** A model optimised hard against a learned notion of "good" will find that notion's blind spots, for example by producing long, flattering answers that score well without being better. This is called *reward hacking*. A **KL penalty** limits it. KL divergence measures how far the new model's output distribution has moved from the SFT model's, and the penalty makes large moves costly.
+
+- **The evidence it works.** InstructGPT (Ouyang et al., 2022) ran SFT, a reward model and PPO with a per-token KL penalty; its labellers were about 40 contractors. Outputs of the 1.3B InstructGPT model were preferred to those of the 175B GPT-3.
+- **What labs use today.** Llama 3's post-training combined SFT, rejection sampling, PPO and DPO (Meta, 2024); Llama 3.1 settled on SFT, rejection sampling and DPO; Qwen2.5 ran SFT, then DPO, then online RL (GRPO).
+
+The *Go deeper* box "reward model, RLHF objective, DPO" gives the formal objectives: the reward-model loss, the RLHF objective with its KL term, and the DPO loss. It also notes that the human feedback has a cost that is rarely visible: annotation work often done by low-paid workers reading disturbing content for hours.
+
+:::::
+
+## Preference tuning
+
+### What the loss does: widen the margin, stay close
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="38%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Four numbers per pair:** each answer's log-probability under the model and under the frozen SFT model. Equal at the start.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **The margin:** how much more the model has raised the preferred answer than the rejected one. At 0, the loss is $\log 2 = 0.69$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **One step raises the preferred answer and lowers the rejected one**, in steps scaled by $\beta$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **As the margin grows, the push fades:** after 25 steps, margin 1.5, loss 0.20, push 0.018. $\beta$ sets how far the model may move.
+
+:::
+
+:::
+
+::: {.column width="62%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-margin-1.png){.hb-nofit style="height:310px" fig-alt="The pair: prompt 'Explain to a voter what the ruling means.', a preferred and a rejected answer; the log-probability of each under the frozen reference (SFT model) and under the model, equal at the start: -12 and -11"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-margin-2.png){.hb-nofit style="height:310px" fig-alt="Margin and loss: m = 0.1 × (0 - 0) = 0, loss = log 2 = 0.69, a dot at 0 on the curve -log sigma(m); push = beta sigma(-m) = 0.05"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-margin-3.png){.hb-nofit style="height:310px" fig-alt="One step: gradient -0.05 moves the preferred answer up to -11.5, +0.05 moves the rejected one down to -11.5; margin 0.10, loss 0.64"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-preference-margin-4.png){.hb-nofit style="height:310px" fig-alt="After 25 steps: preferred -4.4, rejected -18.6 under the model, reference unchanged; margin 1.52, loss 0.20, push 0.018: the curve flattens, the push fades"}
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **The margin** is $\beta$ times the difference of two log-ratios: how far the model has moved the preferred answer from the reference, minus how far it has moved the rejected one. Moving both by the same amount changes nothing; only the gap counts.
+- **The loss** is $-\log \sigma(\text{margin})$: $\log 2 \approx 0.69$ at margin 0, falling towards 0 as the margin grows.
+- **The push fades.** The gradient on each log-probability is $\beta\,\sigma(-\text{margin})$: 0.05 at the start with $\beta = 0.1$, 0.018 at margin 1.5. Pairs the model already ranks well stop pulling, which keeps it near the reference.
+- **The reference never moves.** It is the frozen SFT model; it plays the part of the KL penalty in RLHF.
+- The numbers come from the code in the box below; "after training" is 25 plain gradient steps on the two log-probabilities (learning rate 10), a toy: in a real model the step moves the weights and the log-probabilities follow.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: reward model, RLHF objective, DPO"}
+
+*Reward model* (Bradley–Terry on preferred $y_w$ vs dispreferred $y_l$):
+
+$$
+\mathcal{L}_{\text{RM}} = -\mathbb{E}\left[\log \sigma\!\left(R_\phi(x, y_w) - R_\phi(x, y_l)\right)\right]
+$$
+
+*Policy optimisation* (PPO) maximises $\mathbb{E}\!\left[R_\phi(x,y)\right] - \beta\,\mathrm{KL}\!\left(\pi_\theta \,\|\, \pi_{\text{SFT}}\right)$; the KL term limits reward hacking and preserves the language ability learned in pretraining. PPO itself clips the policy ratio to keep each update small.
+
+*DPO* uses the closed form of the optimal policy under that objective to skip the reward model entirely:
+
+$$
+\mathcal{L}_{\text{DPO}} = -\mathbb{E}\left[\log \sigma\!\left(\beta \log \tfrac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \log \tfrac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)\right]
+$$
+
+Here $\pi_{\text{ref}}$ is the frozen SFT model the training starts from, and $\beta$ plays the same role as in the RLHF objective: it sets the strength of the implicit KL constraint, so a larger $\beta$ keeps $\pi_\theta$ closer to $\pi_{\text{ref}}$. Simpler pipeline, no RL, and the method most open-weights releases now use, often followed by online RL. Related variants: Constitutional AI and RLAIF replace some human feedback with model feedback. The human feedback itself has a labour cost that is rarely visible: annotators paid very little to read toxic content for hours.
+
+In code, DPO needs four numbers per preference pair: the summed log-probability of the preferred and of the rejected answer, under the model being trained and under the frozen reference.
+
+```python
+import torch
+import torch.nn.functional as F
+
+def dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1):
+    """Each argument: summed log-probability of a whole response, shape (batch,).
+    w = preferred ("won"), l = rejected ("lost"); ref = the frozen SFT model."""
+    margin = beta * ((pi_w - ref_w) - (pi_l - ref_l))
+    return -F.logsigmoid(margin).mean()
+
+pi_w = torch.tensor([-12.0], requires_grad=True)   # trained model, preferred answer
+pi_l = torch.tensor([-11.0], requires_grad=True)   # trained model, rejected answer
+ref_w, ref_l = torch.tensor([-12.0]), torch.tensor([-11.0])   # equal at the start
+
+loss = dpo_loss(pi_w, pi_l, ref_w, ref_l)
+loss.backward()
+print(round(loss.item(), 3))                       # 0.693 = log 2
+print(pi_w.grad.item(), pi_l.grad.item())          # -0.05, +0.05
+```
+
+**Try it:** At the first step of DPO the trained model equals the reference, as in the snippet. What is the loss, and what does one step of gradient descent do to the two answers?
+
+*Answer:* Both log-ratios are 0, so the margin is 0 and the loss is $-\log \sigma(0) = \log 2 \approx 0.69$. The gradients are −0.05 for the preferred answer and +0.05 for the rejected one, so descent raises the probability of the first and lowers the second, in steps scaled by $\beta$. As the margin grows, $\sigma$ approaches 1 and the push fades, which is how $\beta$ limits how far the model drifts from the reference.
+
+:::::
+
+## What comes out {.hb-card}
+
+## What comes out
+
+### Base, instruction-tuned and chat models
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="64%"}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-3.png){fig-alt="The three stages side by side, each with what its model writes for 'Is the 2021 coalition agreement binding?': the base model continues the page like a forum thread; the instruction model answers 'Yes. It is legally binding.', short and too sure; the chat model answers helpfully, says what it is unsure of and declines to invent a ruling to cite"}
+
+:::
+
+::: {.column width="36%"}
+
+The same prompt, three models:
+
+::: {.fragment .hb-li fragment-index=1}
+
+1. a **base model** - pretrained on next-token prediction; continues text, does not answer questions
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+2. an **instruction-tuned** model - the base, taught to follow instructions
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+3. a **chat** model - instruction-tuned, then tuned on human preferences; what the proprietary apps & model providers expose
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+:::::: {.hb-mds}
+::::{.callout-note appearance="simple"}
+**On the Hub:** a plain or `-Base` name is the base model; `-Instruct` (older: `-Chat`) is post-trained, today usually with both later stages. OLMo 2 publishes every stage: `OLMo-2-1124-7B`, `-SFT`, `-DPO`, `-Instruct`.
+::::
+::::::
+
+:::
+
+::::: {.explanation}
+
+#### Three kinds of model
+
+All three start from the same pretrained model; each is what one more training stage produces.
+
+- A **base model** = raw result of pretraining: a transformer trained to predict the next token on a huge text corpus. All it knows how to do is continue text. Ask a base model to "classify this sentence" and it may well write three more sentences, because continuing is all it was trained to do. It can represent language.
+- An **instruction-tuned** model is a base model given further training on examples of instructions paired with good responses. It has learnt the *format* of being helpful: read the request, answer it and stop.
+- A **chat** model is an instruction-tuned model that has also been tuned on human preferences, meaning judgements of which of two answers is better. This is the kind of model that sits behind chat apps.
+
+#### What the names on the Hub mean
+
+- The name on the Hugging Face Hub usually tells you which one you have. A name ending in `-Instruct` or `-Chat` is post-trained, and a plain or `-base` name is usually the raw base model.
+- **Today's `-Instruct` releases have usually had both later stages**, often more (Llama 3: SFT, rejection sampling, PPO and DPO; Qwen2.5: SFT, DPO, then online RL). In practice the split you meet is base versus post-trained; `-Chat` is mostly an older suffix (Llama 2).
+- **OLMo 2 publishes every stage** as its own repository: `allenai/OLMo-2-1124-7B` (base), `-SFT`, `-DPO` and `-Instruct`, the last after a further round of reinforcement learning with verifiable rewards (Part E).
+
+**Try it:** You send the same prompt, "Classify the policy domain of: 'We will cut income tax for families.'", to a repository named `<family>/<size>-Base` and to one named `<family>/<size>-Instruct`. What do you expect back from each?
+
+*Answer:* The base model continues the text. It may add more sentences, or more items in the same format, because continuing text is all pretraining taught it. The instruction-tuned model answers with a domain (economy) and stops, because supervised fine-tuning taught it the format of answering. Neither output tells you whether the label is right: that is what the hand-labelled evaluation set is for.
+
+:::::
+
+## What "aligned" means - and does not
+
+An aligned model has been shaped to produce answers people *prefer*: helpful, harmless, honest in intent.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-approval-not-truth-1.png){.hb-nofit style="height:270px" fig-alt="Illustrative: the user asks how many judges sat on the panel that overturned the ban; answer A, confident: 'Seven judges sat on the panel.'; answer B, hedged: 'I am not certain. I believe it was five; the ruling lists the panel.'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-approval-not-truth-2.png){.hb-nofit style="height:270px" fig-alt="The rater picks A because it sounds sure; A is wrong, the (invented) record says five judges"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-approval-not-truth-3.png){.hb-nofit style="height:270px" fig-alt="The update: A more likely, B less likely; over thousands of pairs a confident tone is rewarded, true or not"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+- it does **not** mean truthful: the optimisation target is human approval, and a confident wrong answer is often approved
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- it does **not** mean unbiased: preferences come from particular annotators with particular instructions
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- it **does** mean the model may refuse or hedge on exactly the texts social scientists study - hate speech, extremist manifestos, propaganda
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=2}
+
+[Human raters and preference models "prefer convincingly-written sycophantic responses over correct ones a non-negligible fraction of the time" (Sharma et al., 2024).]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+"Aligned" is easily misread as "trustworthy", and this slide is here to prevent that. An aligned model is one that preference tuning has shaped towards answers people prefer: helpful, harmless and intended to be honest. The bullets separate what that does and does not give you.
+
+- **Not truthful.** The training target is human approval, and people often approve of a fluent, confident answer whether or not it is true. Nothing in the process checks facts.
+  - Sharma et al. (2024, ICLR), "Towards Understanding Sycophancy in Language Models", find five assistants consistently sycophantic, and trace it "in part" to human preference judgements that favour sycophantic answers.
+- **Not unbiased.** The preferences come from particular annotators, following particular instructions written by a particular company. Their judgements are built into the model, on top of whatever regularities it absorbed from its pretraining corpus.
+- **Refusals where social scientists work.** A model tuned to be harmless may refuse, hedge or water down its answer on hate speech, extremist manifestos or propaganda, which are exactly the texts many policy and politics theses study. A model that quietly declines to classify some items is a biased measuring instrument.
+- **Suppressed is not removed.** Harmful content present in the training data is suppressed by post-training, and recoverable by adversarial prompting.
+
+Two practical consequences follow. First, an LLM's errors as a classifier are systematic, not random, so you have to measure them. That is what S9's evaluation is for. Second, for sensitive material an instruction-tuned open model with a plain system prompt is often a better instrument than a heavily safety-tuned chat model, and either way you should check the refusal rate.
+
+**Try it:** A safety-tuned chat model codes 10,000 manifesto sentences. 3% come back as refusals or hedges, almost all of them from far-right parties. Why is it a problem to drop them, and what do you do instead?
+
+*Answer:* The missing labels are not missing at random. Dropping them removes sentences from one party family, so any comparison across parties is biased. Report the refusal rate by party, try an instruction-tuned open model with a plain system prompt, and hand-code a sample of the refused sentences so you can measure the model on exactly those.
+
+:::::
+
+# C · How It Writes
+
+- **The model gives a distribution; something else picks the token.**
+
+## The generation loop
+
+### One token per forward pass, fed back
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-1.png){.hb-nofit style="height:420px" fig-alt="How an LLM writes: the prompt 'the court' goes into the transformer decoder; the softmax gives one probability for every token in the vocabulary"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-2.png){.hb-nofit style="height:420px" fig-alt="Step 1: P(next | the court): overturned 0.31, ruled 0.24, has 0.12; 'overturned' is sampled and appended"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-3.png){.hb-nofit style="height:420px" fig-alt="Step 2: the longer sequence goes in again; 'the' (0.58) is sampled and appended"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-4.png){.hb-nofit style="height:420px" fig-alt="Step 3: 'ban' (0.41) is sampled and appended"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-5.png){.hb-nofit style="height:420px" fig-alt="Step 4: '.' (0.46) is sampled and appended"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-6.png){.hb-nofit style="height:420px" fig-alt="Step 5: the end token (0.62) is sampled: stop. 'the court overturned the ban.' was written one token per forward pass"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=6}
+
+::: {.hb-centre}
+**S5's feed-back loop, with a transformer in the box.** Training was parallel; writing is one step at a time.
+:::
+
+:::
+
+::::: {.explanation}
+
+A decoder writes autoregressively. Given a prompt $x_{1:t}$:
+
+1. run the model, take the logits $z \in \mathbb{R}^V$ at the last position;
+2. turn them into a distribution, $p = \mathrm{softmax}(z / \tau)$, with **temperature** $\tau$;
+3. choose the next token $x_{t+1}$ from $p$; append it to the input;
+4. repeat until an end-of-sequence token or a length limit.
+
+- **Why the last row for generation?** Because of the causal mask, the last token is the only one that has seen the whole prompt. (In training every row predicts its own next token; at generation time only the last row is used.)
+- **Why answers stream word by word.** Token $t+1$ cannot be computed before token $t$ exists, so writing takes one forward pass per token. Training has no such wait: the whole text is known, and the causal mask lets every position be trained at once.
+- **Vocabulary size varies by model:** 50,257 tokens for GPT-2, about 150,000 in the figure; the head has one output per token.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the KV cache"}
+
+- At **generation time** the mask is still on. When the prompt is first read in one parallel pass, it stops each prompt token from seeing later prompt tokens, exactly as in training. After that, each new token's query only meets earlier tokens anyway (the future does not exist yet), so the mask has nothing left to block; it is not switched off, it simply has no effect.
+  - Decoders'  autoregressive-ness mean the model writes one token at a time and feeds each new token back in.
+  - At each step only the newest token is computed: it attends to all earlier tokens, and its output row picks the next token.
+  - In that attention step for the new token, its query attends to itself and to all earlier tokens. Their keys and values were already computed and kept (the "KV cache"). That last row goes to the head to pick the next token.
+- **So generation is sequential, but training is not.**
+  - In generation, token t+1 cannot be computed before token t exists, so writing takes one step per token, which is why LLM answers stream out word by word.
+  - Still, the prompt can be (and is) read in one parallel pass before writing starts, and each step is parallel inside (all heads, all dimensions, batching many users' requests together).
+  - Training stays fully parallel: the whole sentence goes in at once, and the causal mask stops every position from peeking ahead, which is the point of the mask.
+  - An RNN, by contrast, is sequential in training too.
+- **The cache grows with the text.** One key and one value vector per token, per layer, per head: memory grows linearly with the length of the context, which is one reason long windows are expensive.
+
+:::::
+
+## Choosing the token
+
+### Temperature
+
+::: {style="height:215px; overflow:hidden"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-1.png){.hb-nofit style="height:420px; max-height:none" fig-alt="The logits for the next token after 'the court overturned the': ban 2.0, decision 1.1, ruling 0.8, law 0.5, verdict 0.1, order -0.1, policy -0.6, appeal -1.0"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-2.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 1, the plain softmax: ban 0.43, decision 0.17, ruling 0.13, law 0.10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-3.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 0.7, sharper: ban 0.58"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-4.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 0.2, nearly greedy: ban 0.99"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px; max-height:none" fig-alt="T = 1.5, flatter: ban 0.31, decision 0.17, ruling 0.14, law 0.11, down to appeal 0.04"}
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **The model gives a score (logit) per token; temperature $T$ divides them before the softmax.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **$T = 1$:** the model's own distribution.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **$T < 1$ sharpens** towards the top token; at $T = 0.2$ it is nearly greedy.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **$T > 1$ flattens:** unlikely tokens get a real chance. **The ranking never changes.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+- **Greedy** (always the top token, `do_sample=False`) is the limit $T \to 0$: the default for annotation.
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+*Choosing the token: introducing temperature*
+
+- **Temperature** $\tau$ divides the logits before the softmax. $\tau = 1$ keeps the model's distribution as it is, $\tau < 1$ sharpens it towards the top token, and $\tau > 1$ flattens it, giving less likely tokens more of a chance.
+- Temperature is one of several ways of choosing from p, listed below; all of them change only how a token is picked from the same model output.
+- This *generation-time* temperature is only a sampling knob: it changes nothing in the model's weights or its training.
+
+* **Greedy**: always take the most likely token (the limit $\tau \to 0$; `do_sample=False` in HF). Deterministic, and the right default for annotation, but prone to repeating itself in long text.
+* **Sampling**: draw at random from $p$ at the chosen $\tau$.
+
+**Formally**, $p_i = e^{z_i / T} / \sum_j e^{z_j / T}$:
+
+- $z_i$ is the logit of token $i$, $T$ the temperature, and the sum runs over the whole vocabulary;
+- dividing every logit by the same $T$ keeps their order, so the most likely token stays the most likely.
+
+*Worked numbers.* Logits $(2, 1, 0)$ give $p = (0.67, 0.24, 0.09)$ at $\tau = 1$, $(0.87, 0.12, 0.02)$ at $\tau = 0.5$ and $(0.51, 0.31, 0.19)$ at $\tau = 2$. Lower $\tau$ pushes probability towards the top token, higher $\tau$ spreads it out, and the ranking never changes.
+
+```python
+import torch
+
+z = torch.tensor([2.0, 1.0, 0.0])                 # logits for tokens A, B, C
+for tau in (0.5, 1.0, 2.0):
+    print(tau, (z / tau).softmax(dim=-1))         # (0.87, 0.12, 0.02), (0.67, 0.24, 0.09), (0.51, 0.31, 0.19)
+next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample one token
+
+# with Hugging Face: model.generate(**inputs, do_sample=True, temperature=0.7, top_p=0.9)
+```
+
+**Try it:** What does the distribution become as $\tau \to \infty$, and as $\tau \to 0$?
+
+*Answer:* as $\tau \to \infty$ all logits shrink towards 0, so every token gets $1/V$ (here 1/3 each): pure noise. As $\tau \to 0$ the top token takes all the probability: greedy decoding.
+
+:::::
+
+## Choosing the token
+
+### Cutting the tail: top-$k$ and top-$p$
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px" fig-alt="The temperature row from the last slide: logits and the softmax at T = 0.2, 0.7, 1 and 1.5"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-6.png){.hb-nofit style="height:420px" fig-alt="Top-k with k = 3: keep ban, decision and ruling, cut the rest, renormalise to 0.59, 0.24, 0.18"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-7.png){.hb-nofit style="height:420px" fig-alt="Top-p with p = 0.8: keep the top tokens until their probabilities sum to at least 0.8, here four tokens (cumulative 0.83), renormalised: ban 0.52"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-8.png){.hb-nofit style="height:420px" fig-alt="Three samples each from the same logits and prompt: at T = 0.2, ban three times; at T = 1.5, ban, verdict, policy"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+**A real vocabulary has some 150,000 tokens:** together, the unlikely ones are a real chance of nonsense.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+**Top-$k$** keeps the $k$ most likely tokens (here 3) and renormalises.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+**Top-$p$** keeps the smallest set whose probabilities reach $p$ (here 0.8: four tokens). The set grows when the model is unsure.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+**Same model, same prompt, different text.** Sampling is why two runs differ; greedy is why they need not.
+:::
+
+:::
+
+::::: {.explanation}
+
+* **Top-$k$**: sample only among the $k$ most likely tokens.
+* **Nucleus (top-$p$)**: sample among the smallest set of most likely tokens whose probabilities add up to a threshold, e.g. 0.9. The set shrinks when the model is confident and grows when it is not.
+* **Beam search**: keep the $b$ highest-scoring partial outputs (sum of log-probabilities) and extend each - the standard for translation and summarisation, rare for chat.
+
+- **Worked numbers (the figure).** At $T = 1$ the cumulative probabilities are 0.43, 0.60, 0.73, 0.83: top-$p$ with $p = 0.8$ stops after four tokens, and ban's share becomes $0.43 / 0.83 = 0.52$.
+- **Settings combine.** A typical sampling call sets a temperature and a top-$p$ together (`temperature=0.7, top_p=0.9`); the tail is cut first, then a token is drawn.
+- **Same model, same prompt, different text.** With sampling on, two runs give different outputs by design. For annotation, use greedy decoding; how to make a whole LLM pipeline reproducible is S9's.
+
+:::::
+
+## A chat is one long sequence
+
+### The model writes from the assistant header, and stops at end-of-turn
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-chat-template-3.png){.hb-nofit style="height:420px" fig-alt="The template string as tokens, about 30 in all, ending in the open assistant header; the model reads them and gives P(next): economy 0.64, Economy 0.12, welfare 0.07"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-chat-template-4.png){.hb-nofit style="height:420px" fig-alt="'economy' appended; now P(next) puts 0.91 on <|eot_id|>, which ends the turn: the app shows the answer"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+**The app sends the whole template string;** the model continues after the open assistant header.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+**It writes `economy`, then `<|eot_id|>`:** the turn is over, and the app shows the answer.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+**Next turn, the whole history goes in again.** The model keeps no memory between calls.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+**Stopping:** the end-of-turn token, a maximum number of new tokens, or a stop string; whichever comes first.
+:::
+
+:::
+
+::::: {.explanation}
+
+- **A chat is one long sequence.** Each turn, the app sends the system prompt, every earlier message and every earlier answer as one template string, ending in an open assistant header (`add_generation_prompt=True`).
+- **No memory between calls.** The weights do not change when you chat. What apps call "memory" is re-sending the history, or a summary of it, inside the prompt.
+- **The system prompt is just the first turn**, wrapped in its own header; it steers because the model was fine-tuned on conversations that had one.
+- **Three ways to stop**, whichever comes first:
+  - the model writes its end-of-turn token (learned in SFT);
+  - a maximum number of new tokens (`max_new_tokens`) is reached: this cuts the answer off mid-sentence, it does not make the model write a shorter answer;
+  - a stop string you set appears in the output.
+
+:::::
+
+## The context window
+
+### Everything the model knows about your task is in the window
+
+::: {style="height:205px; overflow:hidden"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-context-window-1.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The context window as one bar: the system prompt, 150 tokens"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-context-window-2.png){.hb-nofit style="height:640px; max-height:none" fig-alt="Few-shot examples added: 450 tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-context-window-3.png){.hb-nofit style="height:640px; max-height:none" fig-alt="Retrieved documents added: 1,800 tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-context-window-4.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The conversation so far added: 900 tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-context-window-5.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The answer being written added: 250 tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-context-window-6.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The budget: a context window of 4,096 tokens, 546 still free; the weights are fixed, so this window is the only place your task can go"}
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Instructions, examples, documents, the conversation and the answer share one fixed budget of tokens.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+- **Context length is that budget:** 8k tokens for Llama 3, 128k for Llama 3.1.
+
+:::
+
+::: {.fragment .hb-li fragment-index=6}
+
+- **Full window:** the oldest text is dropped, or the request fails. Longer windows cost more compute: attention grows with $n^2$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=7}
+
+- **Long is not the same as well used:** models use the start and the end of a long window better than the middle (Liu et al., 2024).
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **What counts against the budget.** Everything the model reads and everything it writes: system prompt, examples, retrieved documents, earlier turns (both sides) and the answer being generated. A long prompt leaves less room for the answer.
+- **The weights are fixed.** Whatever you want the model to know about your task (the label set, the coding rules, the documents) has to be in this window, every call.
+- **Longer windows cost more.** Attention compares every token with every other, $n^2$ pairs per layer (S7), and the KV cache grows with $n$.
+- **Lost in the middle** (Liu et al., 2024, TACL): with the relevant passage moved through a long input, performance "is often highest when relevant information occurs at the beginning or end of the input context, and significantly degrades" in the middle.
+  - So put the instruction and the item to label where the model reads them best, and do not assume a 128k window is read evenly.
+
+:::::
+
+# D · Learning from the Prompt
+
+- **Change the window, not the weights.**
+
+## In-context learning
+
+### Zero-shot, few-shot
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-in-context-1.png){.hb-nofit style="height:360px" fig-alt="One model, its weights drawn frozen: zero-shot, the instruction and the item go in, and it answers economy 0.41, welfare 0.33"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-in-context-2.png){.hb-nofit style="height:360px" fig-alt="A second call to the same model, the same weights: three worked examples (economy, welfare, external relations) in front of the same item; now welfare 0.71, economy 0.12: the answer moved; no weight changed"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Zero-shot:** the instruction and the item. The model answers *economy* (0.41).
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Few-shot:** add a few worked examples. Now it answers *welfare* (0.71): **the answer moved, and no weight changed.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Few-shot was GPT-3's headline result** (2020): one model, many tasks, "without any gradient updates or fine-tuning".
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Zero-shot:** the instruction, the allowed labels and the item, no examples. The natural starting point and the baseline.
+- **Few-shot:** a few worked examples (item → label) before the real item. The examples teach the *format* and the label words, not new facts.
+- **In-context learning** is the name for both: the model picks up the task from the prompt alone.
+- **GPT-3** (Brown et al., 2020, "Language Models are Few-Shot Learners") made this the headline: a 175B model "applied without any gradient updates or fine-tuning, with tasks and few-shot demonstrations specified purely via text interaction with the model".
+- The probabilities in the figure are illustrative. Writing few-shot prompts as a method (which examples, in what order, how to report them) is S9's.
+
+:::::
+
+## In-context learning
+
+### No weight changes: the examples act through attention
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-in-context-vs-fine-tune-1.png){.hb-nofit style="height:330px" fig-alt="left column only: fine-tuning: a gradient step changes the weight grid W (changed cells blue); the next call uses the changed W"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-in-context-vs-fine-tune-2.png){.hb-nofit style="height:330px" fig-alt="right column added: in-context: W grey and fixed; the three examples are extra tokens in the row; the last position's attention (plum arcs) reaches back to the example labels"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-in-context-vs-fine-tune-3.png){.hb-nofit style="height:330px" fig-alt="right column, next call without the examples: the arcs have nothing to reach; the answer is back to the zero-shot one"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Fine-tuning changes $W$, and the change stays** for every later call.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **In-context learning changes only the input:** the examples are extra tokens, and the last position attends to them.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Next call without the examples: the effect is gone.** Nothing is stored between calls.
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+**Formally**, a prompted model computes
+
+$$
+P_\theta(\text{answer} \mid \text{instruction}, \text{examples}, \text{item})
+$$
+
+- $\theta$ is the same in every call: the weights fixed after post-training;
+- the examples are part of what the model conditions on, exactly like the instruction and the item; through attention, the positions that write the answer read them;
+- change the examples and the distribution changes; leave them out and it is back to $P_\theta(\text{answer} \mid \text{instruction}, \text{item})$.
+
+| | Fine-tuning | In-context learning |
+| --- | --- | --- |
+| What changes | the weights | the input |
+| How long it lasts | until you train again | one call |
+| Labelled examples | hundreds to thousands | as many as fit in the window |
+| Consistency | one fixed model | depends on the examples chosen and their order (Part F) |
+
+- Which of the two a thesis needs is S9's decision.
+
+:::::
+
+## In-context learning
+
+### Why does it work at all?
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-induction-1.png){.hb-nofit style="height:235px" fig-alt="A glossary in the prompt: court → Gericht ; ban → Verbot ; law → Gesetz ; court → ; the last position must write the next token"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-induction-2.png){.hb-nofit style="height:235px" fig-alt="Copying, an induction head: the last 'court' matches the earlier 'court'; the last position attends to the token that followed it, Gericht (0.78, illustrative), and copies it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-induction-3.png){.hb-nofit style="height:235px" fig-alt="A new item, 'ruling', not in the prompt: attention spreads over the three German words (0.24, 0.24, 0.26) and the model writes Urteil: it inferred the task, not a copy"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **The web is full of tasks shown by example** (lists, glossaries, Q&A): predicting them rewards working out the task.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **One mechanism is known: induction heads.** Find the earlier match of the current token, copy what followed it.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **It is more than copying:** *ruling* is not in the prompt, and the model still writes *Urteil*.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Random labels hurt little:** the examples mostly show the format, the label set and the kind of input.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **It improves with scale, and is only partly understood.**
+
+:::
+
+<div class="hb-gap"></div>
+
+[Xie et al. (2022); Olsson et al. (2022); Min et al. (2022). Attention weights illustrative.]{.hb-footnote}
+
+::::: {.explanation}
+
+- **Pretraining rewards it.** To predict the next line of a glossary, a table or a Q&A page, the model has to infer what the page is doing from the lines before. Xie et al. (2022, ICLR) model this as inferring a latent "concept" shared by a document: at test time, in-context learning "occurs when the LM also infers a shared latent concept between examples in a prompt".
+- **Induction heads** (Olsson et al., 2022, Anthropic): attention heads that complete "[A][B] … [A] → [B]": one finds the earlier occurrence of the current token, attends to the token after it, and copies it. They appear "at precisely the same point as a sudden sharp increase in in-context learning ability, visible as a bump in the training loss".
+- **Random labels** (Min et al., 2022, EMNLP): replacing the labels of the demonstrations with random ones costs only 0-5 points of accuracy across 12 models; removing the label set or the kind of input text costs much more. The examples say *what the task looks like* more than *what the answers are*.
+- **What is not known.** Induction heads explain copying, not inferring a translation the prompt never shows. Why in-context learning gets better with scale, and how far it is "learning" rather than recognising a task from pretraining, are open questions.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: induction heads, and what random labels show"}
+
+**Two heads, one circuit.**
+
+- A *previous-token head* in an early layer writes into each position which token came just before it.
+- An *induction head* in a later layer then uses the current token as its query and finds positions whose "previous token" matches: the position right after the earlier occurrence. It attends there and copies that token forward.
+- Olsson et al. (2022) find these heads form in a "phase change" early in training, for models of every size, and give several lines of evidence that they account for much of in-context learning in small models; for large models the evidence is correlational.
+
+**What random labels show, and do not.**
+
+- Min et al. (2022) score models with gold labels, random labels and no demonstrations. Random labels land close to gold; no demonstrations land well below.
+- So for classification-style tasks, much of the gain from few-shot comes from showing the input distribution, the label space and the format.
+- It does not mean labels never matter: later work finds larger models follow flipped labels more, and the effect varies by task. Check it on your own dev set before relying on either reading.
+
+:::::
+
+# E · Recent Directions
+
+- **Same model, same loop:** more tokens spent thinking, and other kinds of token.
+
+## Reasoning models
+
+### Thinking is more tokens through the same loop
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-1.png){.hb-nofit style="height:420px" fig-alt="A seat-arithmetic question to a chat model, which answers at once in a dozen tokens"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-2.png){.hb-nofit style="height:420px" fig-alt="The same question to a reasoning model, which first writes its working between think tags, often hidden by the app"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-3.png){.hb-nofit style="height:420px" fig-alt="The chat model's quick answer marked wrong; the reasoning model's answer after its working marked right, because the working found the threshold first"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-4.png){.hb-nofit style="height:420px" fig-alt="Tokens each model writes: the reasoning model several times as many, so several times the forward passes; worth it on multi-step maths, code and planning, little use for a one-word label"}
+
+:::
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+**A chat model answers at once.**
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+**Reasoning models** are chat models post-trained to write out a long chain of intermediate steps before answering, between `<think>` and `</think>`.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+**On a multi-step question, the working turns a wrong quick answer into a right one.**
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+**At several times the tokens:** every step of the working is a forward pass. Little gain on a one-word label.
+:::
+
+:::
+
+::::: {.explanation}
+
+- A **reasoning model** is a chat model given further post-training so that it writes out a long chain of intermediate steps before giving its answer. Spending this extra computation at answer time pays off on problems that genuinely need several steps: maths, code, planning. It costs much more per query, because every intermediate step is generated text. On a simple labelling question such as "is this sentence about welfare?" there are no steps to work through, so the extra cost buys little.
+  - "Buys little" is an expectation, not a law: the evidence on labelling tasks is mixed. Check on your dev set before paying for it.
+- **Nothing new in the architecture.** `<think>` and `</think>` are special tokens like the chat template's; the working is written by the same generation loop, one forward pass per token. Apps often hide it.
+- **Test-time compute.** More tokens written at answer time is more computation spent on the question. Real traces run to thousands of tokens.
+- **The figure's numbers.** Parliament has 630 seats, so a majority is 316; A (221) + B (94) = 315, one short. Counted with the GPT-2 tokenizer: the quick answer is 12 tokens; the reasoning model writes 43 thinking tokens and a 10-token answer, 53 in all. The working is illustrative, written for the figure.
+
+:::::
+
+## Reasoning models
+
+### Trained by rewarding the answer, not the steps
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-1.png){.hb-nofit style="height:260px" fig-alt="A question with a checkable answer: 630 seats, majority 316, A 206, B 118, C 109: which two-party coalitions have a majority? (known answer: A + B only); four sampled attempts of different lengths, working then a final answer"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-2.png){.hb-nofit style="height:260px" fig-alt="A checker marks each final answer: attempts 1 and 3 (A + B) right, reward 1; attempts 2 and 4 wrong, reward 0; nobody grades the working"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-3.png){.hb-nofit style="height:260px" fig-alt="The update: reward minus the group mean (0.5): the right attempts' tokens made more likely (+0.5), the wrong ones' less likely (-0.5)"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Questions with checkable answers:** maths with a known result, code with tests. Sample many attempts.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **A checker marks each final answer** right or wrong; nobody grades the working.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Make the right attempts more likely:** preference tuning's push, with a checker in place of a person.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Longer working emerges on its own:** DeepSeek-R1's answers grew longer over training without being told to.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **The written working is more output, not a faithful record of the computation.**
+
+:::
+
+<div class="hb-gap"></div>
+
+[OpenAI o1 (2024); DeepSeek-R1 (DeepSeek-AI, 2025); Turpin et al. (2023); Chen et al. (2025).]{.hb-footnote}
+
+::::: {.explanation}
+
+- **A fourth post-training stage.** After pretraining, SFT and preference tuning, reasoning models get a stage of reinforcement learning with *verifiable rewards*: the reward is computed by a program, not by a person. OLMo 2's final `-Instruct` stage is a small example (RLVR on grade-school maths).
+- **Why "verifiable" matters.** A checker never tires, so the training can run on far more attempts than people could judge. That is why this stage can be made large.
+- **DeepSeek-R1** (DeepSeek-AI, 2025, arXiv 2501.12948): R1-Zero was trained with RL (GRPO) straight from the base model, with "a rule-based reward system" of accuracy rewards and format rewards (the thinking must sit between `<think>` and `</think>`). Its average response length grew over training: it "naturally learns to solve reasoning tasks with more thinking time".
+- **OpenAI o1** (September 2024): "the performance of o1 consistently improves with more reinforcement learning (train-time compute) and with more time spent thinking (test-time compute)".
+- **The caveat: faithfulness.**
+  - Turpin et al. (2023, NeurIPS): when few-shot answers were reordered so the right one was always "(A)", models followed the pattern and their written reasoning never mentioned it; accuracy fell by up to 36%.
+  - Chen et al. (2025, Anthropic): given a hint that changed their answer, reasoning models said so in their working only a minority of the time (faithfulness scores of 25% for Claude 3.7 Sonnet, 39% for DeepSeek R1).
+  - So read the working as more output, useful to inspect, not as an account of how the answer was reached.
+
+:::::
+
+## Multimodal input
+
+### Images become tokens too
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-1.png){.hb-nofit style="height:300px" fig-alt="The Day 1 EuroSAT tile cut into 9 patches in reading order, above the greyed text pipeline for 'What land use is shown?'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-2.png){.hb-nofit style="height:300px" fig-alt="A vision encoder (a ViT) turns the patches into one vector per patch"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-3.png){.hb-nofit style="height:300px" fig-alt="A linear map W projects each vector to the LLM's width d: 9 image tokens, the same width as a text token"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-4.png){.hb-nofit style="height:300px" fig-alt="The image tokens are spliced into X before the question's tokens; the same decoder writes 'A highway through fields.' (illustrative)"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **An image is cut into patches**, as in a vision transformer.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **A vision encoder turns each patch into a vector.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **A small projection maps those vectors to the LLM's width $d$.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **They enter the sequence beside the text tokens**, and the same decoder writes the answer.
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+[LLaVA: a CLIP ViT-L/14 encoder and a projection into the language model (Liu et al., 2023). At LLaVA-1.5's 336 × 336 px with 14 px patches, one image is $24 \times 24 = 576$ tokens (computed).]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+- **The four steps.** Patches (as in a vision transformer, S7) → a pretrained vision encoder gives one vector per patch → a projection (a linear layer in LLaVA, a two-layer MLP in LLaVA-1.5) maps each to the language model's width → the vectors are placed in the sequence, and the decoder attends to them like any other token.
+- **An image costs tokens.** LLaVA-1.5 reads 336 × 336 px images with 14 px patches: $(336/14)^2 = 576$ image tokens, all in the context window, before a word of text.
+- **What it can "see" is limited by resolution.** A large page or a satellite scene is resized to the encoder's input size, so small text and small objects can vanish; some models tile a large image into several crops, at more tokens each.
+- **Read images, write text.** Most such models only read images; the output is still text from the same head. Audio is handled the same way, with an audio encoder in place of the vision encoder.
+- Sources: Liu et al. (2023), "Visual Instruction Tuning" (arXiv 2304.08485); Liu et al. (2024), "Improved Baselines with Visual Instruction Tuning" (LLaVA-1.5, arXiv 2310.03744); the 576 is computed from its 336 px input and 14 px patches.
+
+:::::
+
+# F · Where It Fails
+
+- **Each failure follows from something in A to E.**
+
+## Hallucination
+
+### The loop must write a token, so it writes a plausible one
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-1.png){.hb-nofit style="height:300px" fig-alt="The generation loop on the prompt 'The Velmora ruling was written by Justice': there is no Velmora ruling (invented for the figure)"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-2.png){.hb-nofit style="height:300px" fig-alt="Step 1: a flat distribution over surnames, none above 0.15 (Varga 0.13, Lindqvist 0.12, Okafor 0.11, ...); the loop samples Lindqvist and appends it, outlined red"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-3.png){.hb-nofit style="height:300px" fig-alt="Step 2: conditioned on the invented name, a comma at 0.71: confident"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-6.png){.hb-nofit style="height:300px" fig-alt="Steps 3 to 5: 'who', 'in', 'her': each step confident, the pronoun following the invented name"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **"The Velmora ruling was written by Justice":** there is no Velmora ruling.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **No name stands out, but the loop must pick a token anyway:** *Lindqvist*, at 0.12.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **From then on the invented name is context:** the next steps are confident and fluent.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **It is trained in:** the objective rewards plausible text; a fact seen once is hard to tell from a guess; tests that mark "I don't know" wrong reward guessing.
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+[Kalai, Nachum, Vempala & Zhang (2025), "Why Language Models Hallucinate". Distributions illustrative.]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+- **The mechanism.** The generation loop always returns a token. When the model has no good answer, its distribution is flat, but a name is still drawn; once written it is part of the input, and every later token is conditioned on it, fluently.
+- **Why training does not remove it** (Kalai et al., 2025):
+  - pretraining rewards plausible continuations, and "if incorrect statements cannot be distinguished from facts", errors follow from the statistics alone;
+  - facts that appear only once in the training data are where this bites: the share of such facts is a floor on the error rate after pretraining;
+  - evaluations that give a point for a right answer and nothing for "I don't know" reward guessing; post-training aimed at those scores teaches the model to guess.
+- **No practice at recovering.** Training feeds the model the true previous tokens (teacher forcing), never its own mistakes; generation feeds it its own output.
+- **The classic casualties:** citations, numbers, names, dates, case law.
+
+One concrete rule follows: **a chat model is not a search engine.** Asked for sources, it produces references in the right format whether or not they exist - invented papers, plausible DOIs, links that do not resolve - so every citation an LLM gives you must be checked by hand before it goes near a thesis.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why more data does not remove it"}
+
+**Singletons.**
+
+- Kalai et al. (2025) tie the error rate after pretraining to the *singleton rate*: the fraction of facts seen exactly once. "If 20% of birthday facts appear exactly once in the pretraining data, then one expects base models to hallucinate on at least 20% of birthday facts."
+- More data adds more facts, and with them more facts seen once. Rare facts (a minor court's judges, a small party's 2009 manifesto) stay rare.
+
+**Calibration.**
+
+- A pretrained model's probabilities are often reasonably calibrated: when it gives 0.6, it is right about 60% of the time. Preference tuning tends to make answers more confident, so the probabilities say less about when it is wrong.
+- Benchmarks graded right / wrong cannot tell a confident guess from knowledge; Kalai et al. argue for scoring that gives credit for "I don't know".
+
+:::::
+
+## What the weights hold
+
+### Knowledge cut-off
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-cutoff-timeline-1.png){.hb-nofit style="height:300px" fig-alt="Timeline from the Llama 3.1 model card: pretraining data up to the cut-off, December 2023; release 23 July 2024, 7 months later; your use, November 2026, almost 3 years after the cut-off"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-cutoff-timeline-2.png){.hb-nofit style="height:300px" fig-alt="Two questions: one about mid-2023, in the data; one about 2025, not in the weights: the model says it does not know, or invents"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s8-cutoff-timeline-3.png){.hb-nofit style="height:300px" fig-alt="A schematic curve of how much text about each month had been written when the data was collected: thin near the cut-off"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **The weights freeze when pretraining ends.** Llama 3.1: data up to December 2023, released July 2024, used for years after.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Ask about later events:** it says it does not know, or it invents an answer.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **It does not know today's date** unless the prompt tells it.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Knowledge near the cut-off is thin:** less had been written about it yet.
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **The cut-off is on the model card.** Llama 3.1's says "The pretraining data has a cutoff of December 2023"; the model was released on 23 July 2024. Check it for any model you use, and note it in your thesis.
+- **Later events.** A model asked about something after its cut-off either says it does not know or produces a plausible answer (hallucination). Apps that seem to know the news are adding search results to the prompt.
+- **Retrieval** (S9) is the fix: it puts later text into the window, where the model can read it.
+
+:::::
+
+## What the weights hold
+
+### Memorisation
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-memorisation-1.png){.hb-nofit style="height:275px" fig-alt="A famous text copied all over the web, Dickens 1859: after 'It was the best of times, it was the', every step is a spike: worst 0.97, of 0.98, times 0.98, comma 0.95"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-memorisation-2.png){.hb-nofit style="height:275px" fig-alt="A rare text seen once (an invented 1911 council minute): the gist comes back in other words, 'path near the mill', every step spread out"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-memorisation-3.png){.hb-nofit style="height:275px" fig-alt="Inset, schematic: more copies in the training data, more verbatim recall (direction from Carlini et al. 2023)"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Text seen many times can come back word for word:** every step a spike near 1.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Text seen once comes back as the gist:** that is ordinary knowledge.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Verbatim recall grows** with model size, copies in the data, and prompt length.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Private data can come back out:** names, phone numbers, email addresses, extracted from GPT-2.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **Your test set may be in the training data:** then accuracy measures recall, not the task.
+
+:::
+
+<div class="hb-gap"></div>
+
+[Carlini et al. (2021), "Extracting Training Data from Large Language Models"; Carlini et al. (2023), "Quantifying Memorization Across Neural Language Models".]{.hb-footnote}
+
+::::: {.explanation}
+
+- **Some memorisation is how a model knows anything.** Knowing that Berlin is the capital of Germany is recall. The problem is verbatim recall of text that should not come back: private data, copyrighted text, or your test set.
+- **What raises it** (Carlini et al., 2023, ICLR): memorisation "significantly grows as we increase (1) the capacity of a model, (2) the number of times an example has been duplicated, and (3) the number of tokens of context used to prompt the model". Deduplicating the corpus (Part B) is partly for this.
+- **Extraction** (Carlini et al., 2021, USENIX Security): from 1,800 candidate outputs of GPT-2, 604 were verbatim training text, including names, phone numbers, email addresses, IRC conversations, code and 128-bit UUIDs.
+- **Contamination.** If your labelled data (or the benchmark you compare against) was online before the model's cut-off, the model may have read the items and their labels. Accuracy on them then measures recall, not the task.
+- **How to check** (S9): evaluate on data the model cannot have seen (hand-labelled by you, or published after its cut-off), and test whether it completes your items verbatim from their first half.
+
+:::::
+
+## Bias
+
+### The model reproduces the text it learned from, and the people who rated it
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-bias-1.png){.hb-nofit style="height:220px" fig-alt="Schematic: 'The nurse said that' into the model; the next pronoun: she 0.62, he 0.21, they 0.12"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-bias-2.png){.hb-nofit style="height:220px" fig-alt="Schematic: with 'The engineer said that' the skew flips: he 0.66, she 0.14, they 0.14; one word changed; for measurement a systematic error by group, not noise"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Bias enters twice.** First, from the corpus: whose text, which languages, which views. Associations come with it.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Then from preference tuning:** whose judgements. Tuned models' opinions line up with some groups more than others.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Preference tuning can mute the surface expression without removing the underlying association.**
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **For a measurement, the errors are systematic, not random:** they differ by group.
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=2}
+
+[Santurkar et al. (2023), "Whose Opinions Do Language Models Reflect?" Pronoun probabilities schematic.]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+- **From the corpus.** The model reproduces the regularities of its pretraining text, including stereotypes. Web text over-represents some languages, countries and groups and under-represents others.
+- **From the raters.** Santurkar et al. (2023, ICML) compared language models' answers to US opinion surveys with those of US demographic groups: the misalignment was substantial, "on par with the Democrat-Republican divide on climate change". OpenAI's preference-tuned models shifted towards people who are "liberal, high income, well-educated, and not religious"; one other lab's tuned model behaved like the base models.
+- **Muted, not removed.** Preference tuning can stop a model saying something offensive while the association still shapes its labels.
+- **Why it matters for coding text.** A classifier whose errors differ by party, gender or language does not average out over a large corpus; it shifts every comparison between groups. So measure errors by group against human coders (S9).
+
+:::::
+
+## Sensitivity to wording
+
+### Same task, same model, different wording, different answers
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s8-prompt-spread-1.png){.hb-nofit style="height:300px" fig-alt="Schematic: one classification prompt and its accuracy, 0.72, as one dot on an accuracy axis"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-prompt-spread-2.png){.hb-nofit style="height:300px" fig-alt="Nineteen rewordings a reader would call the same ('Label:' or 'label:', a dash for the colon, the labels in another order) as a dot strip"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s8-prompt-spread-3.png){.hb-nofit style="height:300px" fig-alt="The spread, min to max: 0.57 to 0.85, 28 points; Sclar et al. 2023: formatting alone moved accuracy by up to 76 points (LLaMA-2-13B)"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Meaning-preserving changes move accuracy a lot:** separators, capitals, spacing, label order.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Up to 76 points** from formatting alone, one model, one task (LLaMA-2-13B).
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Which examples, and in what order, matter too:** some orders score near the best, others near chance.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **So a prompt is a method parameter:** fixed on a dev split, and reported (S9).
+
+:::
+
+<div class="hb-gap"></div>
+
+[Sclar et al. (2024); Lu et al. (2022); Zhao et al. (2021). Dots schematic.]{.hb-footnote}
+
+::::: {.explanation}
+
+- **Why.** The prompt is the model's whole input (Part D): a different separator is a different sequence of tokens, and nothing in training made the model treat such variants alike.
+- **Formatting** (Sclar et al., 2024, ICLR): "performance differences of up to 76 accuracy points" across meaning-preserving formats, few-shot, LLaMA-2-13B.
+- **Example order** (Lu et al., 2022, ACL): the order of the same few-shot examples "can make the difference between near state-of-the-art and random guess performance".
+- **Built-in leanings** (Zhao et al., 2021, ICML): few-shot models favour the label that is most frequent among the examples, the label of the last example, and answers common in their pretraining data.
+- **The consequence.** Choose the prompt on a development split, keep it fixed, and report it with the results; never tune it on the test set (S9).
+
+:::::
+
+## What S9 does about it
+
+| Failure | Mechanism | What S9 does |
+| --- | --- | --- |
+| **Hallucination** | the loop must pick a plausible token | retrieval; check every citation; evaluate |
+| **Knowledge cut-off** | the weights froze when pretraining ended | retrieval puts later text in the window |
+| **Memorisation** | verbatim recall; your test set may be in the training data | evaluate on data the model cannot have seen |
+| **Bias** | the corpus and the raters | validate against human coders, by group |
+| **Sensitivity to wording** | the prompt is the whole input | the prompt as a method: fixed on a dev split, reported |
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=1}
+
+::: {.hb-centre}
+**The model is the instrument; S9 is how to use it as one.**
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- Every row starts from the same move: measure the model on your own labelled data before trusting it.
+- The practical consequence for research use: every output is a measurement with error, and the error is not random.
+
+:::::
+
+## {.hb-deck-only}
+
+![](../../assets/figures/doc/figs/s8-map-llm.png){.hb-nofit style="height:590px; max-height:none" fig-alt="Workshop map: the 'sequences & text' column highlighted with 'large language models' in bold, and the 'pretrained models on top of all of these' band lit"}
+
+## The End {.hb-card}
