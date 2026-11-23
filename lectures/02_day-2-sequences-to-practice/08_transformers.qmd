@@ -22,7 +22,7 @@ Little built in bias, but very data hungry as a result!
 
 **Today's question:** how does one attention layer become a model you can download and use?
 
-![PENDING FIGURE: d2-s7-pipeline-done - the pipeline with the attention box greyed and ticked "S6", everything else in colour](../../assets/figures/doc/figs/d2-s6-pipeline.png){fig-alt="The whole model, left to right: text, token ids, vectors X plus position P, N transformer blocks of attention and MLP, a linear and softmax head, next-token probabilities"}
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done.png){fig-alt="The whole model, left to right: text, token ids, vectors X plus position P, N transformer blocks, head, next-token probabilities; the attention box is greyed and ticked S6, everything else in colour"}
 
 [S6 built the layer at the centre: attention. Today: everything around it.]{.hb-caption}
 
@@ -66,7 +66,7 @@ NB: what is missing from the list is deliberate: we are *not* training a transfo
 
 - **From one attention layer to a transformer block:** we start inside the box marked *transformer blocks*.
 
-![](../../assets/figures/doc/figs/d2-s6-pipeline-body.png){fig-alt="The pipeline with the transformer blocks in colour and every other stage greyed out"}
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-block.png){fig-alt="The pipeline with the transformer blocks in colour, attention ticked S6, every other stage greyed out"}
 
 ## Where S6 left us
 
@@ -99,23 +99,39 @@ $$
 
 ### Four gaps, four fixes
 
-<div class="hb-gap"></div>
-
 What one attention layer cannot do yet, and what the block adds for each:
 
-```{=html}
-<table>
-<thead><tr><th>The gap</th><th>The fix</th></tr></thead>
-<tbody>
-<tr class="fragment" data-fragment-index="1"><td>one set of weights computes <strong>one notion of "relevant"</strong></td><td>multi-head attention</td></tr>
-<tr class="fragment" data-fragment-index="2"><td>the output is a weighted average: <strong>no non-linearity</strong></td><td>an MLP on every token</td></tr>
-<tr class="fragment" data-fragment-index="3"><td><strong>deep stacks are hard to train</strong></td><td>the residual stream and layer norm</td></tr>
-<tr class="fragment" data-fragment-index="4"><td>attention is <strong>order-blind</strong></td><td>position vectors (part B)</td></tr>
-</tbody>
-</table>
-```
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-<div class="hb-gap"></div>
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-1.png){.hb-nofit style="height:450px" fig-alt="The gap: one notion of relevant, one score table; the fix: multi-head attention, several tables"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-2.png){.hb-nofit style="height:450px" fig-alt="Second row: a weighted average has no non-linearity; the fix: an MLP on every token"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-3.png){.hb-nofit style="height:450px" fig-alt="Third row: deep stacks are hard to train; the fix: the residual stream and layer norm"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-4.png){.hb-nofit style="height:450px" fig-alt="Fourth row: attention is order-blind, dog bites man equals man bites dog; the fix: position vectors P1, P2, P3"}
+
+:::
 
 ::::: {.explanation}
 
@@ -123,6 +139,8 @@ What one attention layer cannot do yet, and what the block adds for each:
 - **No non-linearity.** Each output row is a weighted average of value rows, a linear operation once the weights are fixed. An MLP applied to every token adds the non-linearity and most of the model's capacity.
 - **Deep stacks are hard to train.** Gradients shrink or blow up through many layers, and activations drift in scale. A residual stream gives the gradient a direct path; layer norm keeps each token's numbers at a stable size.
 - **Order-blind.** Attention compares tokens by content only, so it sees a set, not a sequence. A position vector is added to each token before the first block (part B).
+
+![The four gaps and their fixes, as a 2 × 2 grid.](../../assets/figures/doc/figs/d2-s7-four-gaps-alt.png){fig-alt="Four panels: one notion of relevant → multi-head attention; a weighted average → an MLP on every token; deep stacks hard to train → residual stream and layer norm; order-blind → position vectors"}
 
 :::::
 
@@ -349,29 +367,55 @@ out.shape, w.shape                           # (2, 128, 768), (2, 128, 128) aver
 sum(p.numel() for p in mha.parameters())     # 2,362,368 = 4d^2 + 4d, whatever num_heads is
 ```
 
-:::: {.columns .hb-slide-cols .hb-top-align}
+:::: {.columns .hb-top-align}
 
-::: {.column width="62%"}
+::: {.column width="60%"}
 
-::: {.fragment fragment-index=1}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-1.png){.hb-nofit style="height:330px" fig-alt="One projection, as for a single head: Q = X W^Q, n × 768"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-2.png){.hb-nofit style="height:330px" fig-alt="Cut each row of Q into 12 slices of 64, one slice per head: q.view(b, n, 12, 64); W^Q unchanged"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-3.png){.hb-nofit style="height:330px" fig-alt="Move the head axis forward: 12 small n × 64 matrices, like a batch"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-4.png){.hb-nofit style="height:330px" fig-alt="Attend in every head at once, put the slices back side by side, mix with W^O; K and V are cut the same way"}
+
+:::
+
+:::
+
+::: {.column width="40%"}
+
+::: {.fragment fragment-index=4}
 
 **Try it:** A model has $d$ = 4,096 and $h$ = 32 heads. How wide is each head, and how many parameters do its attention projections have?
 
 :::
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=5}
 
 $d_k = d/h$ = 128. The projections still have $4d^2$ ≈ 67 million parameters (plus biases, if any): splitting into heads is a reshape, not extra weights.
-
-:::
-
-:::
-
-::: {.column width="38%"}
-
-::: {.content-visible when-format="revealjs"}
-
-![](../../assets/figures/doc/figs/d2-s6-multi-head-5.png){.hb-nofit style="height:190px" fig-alt="Reminder: two narrow heads, concatenated and mixed by W^O"}
 
 :::
 
@@ -951,7 +995,9 @@ sum(p.numel() for p in block.parameters())       # ?
 
 ::: {.fragment fragment-index=3}
 
-**Answer:** attention $4d^2 + 4d = 16{,}640$; the two layer norms $2 \times 2d = 256$; the MLP $d \cdot 4d + 4d + 4d \cdot d + d = 33{,}088$. Total 49,984. The MLP holds about two thirds, and $h$ does not change the count at all.
+**Answer:** $16{,}640 + 256 + 33{,}088 = 49{,}984$: the MLP holds two thirds; $h$ changes nothing.
+
+![](../../assets/figures/doc/figs/d2-s7-block-count.png){.hb-nofit style="height:165px" fig-alt="Block(d = 64, h = 4): 49,984 parameters to scale: attention 16,640, two layer norms 256, MLP 33,088"}
 
 :::
 
@@ -975,6 +1021,8 @@ sum(p.numel() for p in block.parameters())       # ?
   - `return z + self.mlp(self.ln2(z))` normalises a copy of `z`, runs the MLP and adds the result back
 - **The count, part by part:** attention $4d^2 + 4d = 16{,}640$ ($W^Q, W^K, W^V, W^O$ and their biases); the two layer norms $2 \times 2d = 256$ ($\gamma$ and $\beta$ each); the MLP $d \cdot 4d + 4d + 4d \cdot d + d = 33{,}088$. Total 49,984. The number of heads $h$ does not change the count at all: the heads split $d$, they do not add weights.
 
+  ![Any number of heads, the same count: the heads only slice attention.](../../assets/figures/doc/figs/d2-s7-block-count-alt.png){fig-alt="Three bars for h = 1, 4 and 8, each 49,984 parameters; the attention part is sliced into more pieces, the total does not change"}
+
 **Try it:** Turn `Block` into the 2017 post-norm block. Which lines of `forward` change?
 
 - The residual lines. Normalise the sum instead of the copy: `a, _ = self.attn(x, x, x, attn_mask=mask)`, `z = self.ln1(x + a)`, then `return self.ln2(z + self.mlp(z))`. In the built-in layer, the same switch is `norm_first=False` (its default).
@@ -995,7 +1043,7 @@ sum(p.numel() for p in block.parameters())       # ?
 
 - **Zoom out:** what goes in before the blocks, and what comes out after.
 
-![](../../assets/figures/doc/figs/d2-s6-pipeline.png){fig-alt="The whole model, left to right: text, token ids, vectors X plus position P, N transformer blocks, a linear and softmax head, next-token probabilities"}
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-model.png){fig-alt="The pipeline with the text, token ids (with a [PAD]), vectors, position and head in colour and the blocks greyed"}
 
 ## A note on code, libraries & implementation
 
@@ -1004,29 +1052,48 @@ sum(p.numel() for p in block.parameters())       # ?
 <!-- author's note on the next line: "At the scale (rephrase) of ..." - "(rephrase)" kept off the slide, wording left as written -->
 At the scale of transformers & LLMs, it is not possible to train our own from scratch → load pre-trained HF models and fine-tune or prompt.
 
-<div class="hb-space"></div>
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>Still PyTorch underneath.</strong> Every HF model is an ordinary PyTorch <code>nn.Module</code></li>
+<li class="fragment" data-fragment-index="2"><strong>What HF adds:</strong> pretrained weights, matching tokenisers, ready-made architectures with task heads</li>
+<li class="fragment" data-fragment-index="3"><strong>Why we need it now:</strong> a transformer worth using has been pretrained on billions to trillions of tokens</li>
+<li class="fragment" data-fragment-index="4"><strong>Where you still write PyTorch:</strong> custom heads, custom losses, your own training loop, anything with tensors</li>
+</ul>
+```
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.fragment fragment-index=1}
 
-- **Still PyTorch underneath.** Every HF model is an ordinary PyTorch `nn.Module`
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
-- **What HF adds:** pretrained weights, matching tokenisers, ready-made architectures with task heads
-
-:::
-
-::: {.fragment .hb-li fragment-index=3}
-
-- **Why we need it now:** a transformer worth using has been pretrained on billions to trillions of tokens
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-1.png){.hb-nofit style="height:320px" fig-alt="PyTorch at the bottom: tensors, nn.Module, autograd, optimisers"}
 
 :::
 
-::: {.fragment .hb-li fragment-index=4}
+:::
 
-- **Where you still write PyTorch:** custom heads, custom losses, your own training loop, anything with tensors
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-2.png){.hb-nofit style="height:320px" fig-alt="Hugging Face transformers on top of PyTorch: pretrained weights, its tokeniser, task heads, pipeline and Trainer"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-3.png){.hb-nofit style="height:320px" fig-alt="The Hub feeds Hugging Face: models pretrained on billions to trillions of tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-4.png){.hb-nofit style="height:320px" fig-alt="Your code on top, still PyTorch: custom head, custom loss, your own training loop"}
 
 :::
 
@@ -1471,7 +1538,7 @@ $3 \times 40$. Padding fills 28 + 0 + 33 = 61 positions, each with mask 0.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-padding-mask-1.png){.hb-nofit style="height:445px" fig-alt="Two texts in one batch: 'the court overturned the ban' (ids 101 1996 2457 17068 1996 7221 102) is padded with two [PAD] tokens, id 0 and mask 0, to the 9 ids of 'The Bundestag overturned the ban'"}
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-1.png){.hb-nofit style="height:440px" fig-alt="Text 1 padded to n = 9: the two [PAD] tokens have id 0 and mask 0"}
 
 :::
 
@@ -1479,7 +1546,7 @@ $3 \times 40$. Padding fills 28 + 0 + 33 = 61 positions, each with mask 0.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-padding-mask-2.png){.hb-nofit style="height:445px" fig-alt="Inside attention, add M to the scores of the short text: mask 1 becomes 0 and mask 0 becomes minus infinity, so both padding columns are minus infinity"}
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-2.png){.hb-nofit style="height:440px" fig-alt="The mask becomes M: 1 becomes 0, 0 becomes minus infinity"}
 
 :::
 
@@ -1487,7 +1554,27 @@ $3 \times 40$. Padding fills 28 + 0 + 33 = 61 positions, each with mask 0.
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-padding-mask-3.png){.hb-nofit style="height:445px" fig-alt="Softmax row by row: the padding columns get weight 0 and every row still sums to 1; the [PAD] rows are computed but unused"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-3.png){.hb-nofit style="height:440px" fig-alt="One query row, the: add M to its scores, so both [PAD] scores become minus infinity"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-4.png){.hb-nofit style="height:440px" fig-alt="Softmax: e to the minus infinity is 0, so [PAD] gets weight 0; the row sums to 1.00; without M, [PAD] would take 0.28"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-5.png){.hb-nofit style="height:440px" fig-alt="Every query row gets the same M: the weights A have 0 in both [PAD] columns"}
 
 :::
 
@@ -1497,19 +1584,19 @@ $3 \times 40$. Padding fills 28 + 0 + 33 = 61 positions, each with mask 0.
 
 ::: {style="min-height:12em"}
 
-::: {.fragment .fade-out .replaced fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=5}
 
 ```{=html}
 <ul>
 <li>The tokeniser also returns an <strong>attention mask</strong>: 1 = real token, 0 = padding.</li>
 <li class="fragment" data-fragment-index="1">Inside every attention layer, scores for padding keys are set to \(-\infty\): the same trick as the causal mask.</li>
-<li class="fragment" data-fragment-index="2">After the softmax they get weight exactly 0, and each row still sums to 1: padding never changes the result.</li>
+<li class="fragment" data-fragment-index="3">After the softmax they get weight exactly 0, and each row still sums to 1: padding never changes the result.</li>
 </ul>
 ```
 
 :::
 
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .replace-in fragment-index=5}
 
 ```python
 scores = torch.randn(9, 9)
@@ -1532,6 +1619,8 @@ weights.sum(dim=-1)  # all 1
 ::::: {.explanation}
 
 - **The attention mask** is applied inside every attention layer exactly like the causal mask: scores for padding keys get $-\infty$, so their weights are zero and padding never changes the result.
+
+  ![The whole $9 \times 9$ picture for the short text: scores plus $M$, then the softmax row by row. The padding columns get weight 0 and every row still sums to 1; the [PAD] rows are computed but unused.](../../assets/figures/doc/figs/d2-s7-padding-mask-3.png){fig-alt="The 9 × 9 scores S + M with minus infinity in both padding columns, and A = softmax(S + M) with 0 in both padding columns"}
 - **Why $-\infty$ and not 0.** The softmax turns row $i$ of scores into weights, $w_{ij} = e^{s_{ij}} / \sum_k e^{s_{ik}}$. A score of $-\infty$ gives $e^{-\infty} = 0$, so its weight is exactly zero and its share moves to the other tokens of the row. Setting the score to 0 instead would not work, because $e^0 = 1$: the padding would still get a share.
 
   ![One query row, step by step: the scores, the scores plus the mask, the exponentials ($e^{-\infty} = 0$), and the weights. Without the mask the two [PAD] keys would take 0.28 of the row's weight; zeroing them after the softmax instead would leave a row that sums to 0.72, not 1.](../../assets/figures/doc/figs/d2-s7-padding-mask-alt.png){fig-alt="Four bar charts for the query row of the first the: scores, scores plus M with minus infinity on the two PAD keys, exponentials with 0 for PAD, and weights summing to 1 with 0 on PAD"}
@@ -1564,6 +1653,10 @@ weights.sum(dim=-1)  # all 1
 :::: {.columns .hb-top-align}
 
 ::: {.column width="62%"}
+
+::: {style="min-height:16.5em"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
@@ -1613,6 +1706,36 @@ out.shape                        # (2, 9, 768): b x n x d
 
 :::
 
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-truncation-1.png){.hb-nofit style="width:100%; height:auto" fig-alt="A 2,000-token report drawn to scale; BERT reads at most 512 positions"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-truncation-2.png){.hb-nofit style="width:100%; height:auto" fig-alt="With truncation the first 510 tokens are read; [CLS] and [SEP] take the other 2; 1,490 tokens are dropped, no warning"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-truncation-3.png){.hb-nofit style="width:100%; height:auto" fig-alt="Split into chunks of at most 510: 510, 510, 510, 470; each goes through BERT; combine by averaging the four outputs"}
+
+:::
+
+:::
+
+:::
+
+:::
+
 ::: {.column width="38%"}
 
 ::: {.fragment fragment-index=2}
@@ -1627,7 +1750,13 @@ out.shape                        # (2, 9, 768): b x n x d
 
 ::: {.fragment fragment-index=3}
 
-Only the first 510 tokens of the report, plus [CLS] and [SEP]; the remaining ~1,490 tokens are dropped without a warning. To use the whole report, split it into four or more chunks and combine the outputs.
+Only the first 510 tokens of the report, plus [CLS] and [SEP]; the remaining ~1,490 tokens are dropped without a warning.
+
+:::
+
+::: {.fragment fragment-index=4}
+
+To use the whole report, split it into four or more chunks and combine the outputs.
 
 :::
 
@@ -2024,7 +2153,7 @@ A transformer language model is four (familiar) things in a row:
 
 - **One block, three ways to wire it:** the difference is which tokens may attend to which.
 
-![](../../assets/figures/doc/figs/d2-s6-pipeline-attention.png){fig-alt="The pipeline with the attention inside the blocks in colour and everything else greyed out"}
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-mask.png){fig-alt="The pipeline with the attention inside the blocks in colour, small encoder and decoder masks beneath it, everything else greyed"}
 
 ## Three model types, one architecture
 
@@ -2299,6 +2428,8 @@ out.shape                        # (2, 7, 64): one row per target
 
 - **The label is the data:** nobody hand-labels the text a transformer learns from.
 
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-training.png){fig-alt="The pipeline from vectors to next token in colour, with the loss on the next token and a dashed backward arrow: every learned weight is updated"}
+
 ## Pre-training: the data is the label
 
 ### Next-token prediction (decoder)
@@ -2490,7 +2621,30 @@ Next-token: 19, every position but the last. Masked-token: about 3 (15% of 20), 
 
 ## Three things called a mask
 
-<div class="hb-gap"></div>
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-three-masks-1.png){.hb-nofit style="height:450px" fig-alt="The padding mask, inside attention: minus infinity on the padding key; every model, always when batched"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-three-masks-2.png){.hb-nofit style="height:450px" fig-alt="The causal mask added, inside attention: minus infinity on future keys; decoders, always, in training and in use"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-three-masks-3.png){.hb-nofit style="height:450px" fig-alt="The [MASK] token added, in the input: no minus infinity, 'ban' hidden in the text; encoders, pretraining only"}
+
+:::
+
+
+::::: {.explanation}
 
 | | Where it acts | In which models | When |
 | --- | --- | --- | --- |
@@ -2498,9 +2652,6 @@ Next-token: 19, every position but the last. Masked-token: about 3 (15% of 20), 
 | **padding mask** | inside attention: $-\infty$ on padding keys | every model, whenever texts are batched | always |
 | **`[MASK]` token** | in the input: words hidden for the model to predict | encoders | pretraining only |
 
-<div class="hb-gap"></div>
-
-::::: {.explanation}
 
 - **The decoder's *causal mask*** sits inside attention, in every block, and stops each token from looking ahead.
   - It is always on, in training and in inference.
@@ -2605,15 +2756,19 @@ for ids in loader:                         # batches of token ids, (b, T)
 | decoder-only | left context only | next token | generation, instruction following, zero/few-shot anything | GPT, Claude, Gemini, Llama, Qwen, DeepSeek, Mistral |
 | encoder–decoder | input both ways; output left-only | denoising / span-filling | translation, summarisation, speech → text | T5, BART, Whisper |
 
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
 ::: {.fragment fragment-index=1}
 
 For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.**
 
 :::
 
-:::: {.columns .hb-top-align}
-
-::: {.column width="50%"}
+<div class="hb-space"></div>
 
 ::: {.fragment fragment-index=2}
 
@@ -2623,11 +2778,21 @@ For a thesis: **labels and a fixed label set → encoder. No labels, or open-end
 
 :::
 
-::: {.column width="50%"}
+::: {.column width="60%"}
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=1}
 
-**Answer:** (a) encoder: one label per token, and each name is clearer with context on both sides. (b) decoder (or encoder–decoder): it has to write new text. (c) encoder: one vector per bill, compared by similarity.
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-which-family-1.png){.hb-nofit style="height:295px" fig-alt="Your output? A label from a fixed set leads to an encoder (sees both ways: classify, tag, embed, retrieve); open-ended text leads to a decoder (sees only the past: write, summarise, answer)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-which-family-2.png){.hb-nofit style="height:295px" fig-alt="The try-it placed: (a) tag parties and politicians and (c) five most similar past bills go to the encoder; (b) one-paragraph summary goes to the decoder, or an encoder-decoder"}
 
 :::
 
@@ -2646,6 +2811,8 @@ This table turns the encoder/decoder distinction into a decision aid, and it is 
 #### The rule of thumb
 
 **Labels and a fixed label set point to an encoder; no labels, or open-ended output, point to a decoder.** The right decision usually follows from what labels you have, not from which model is newest.
+
+**Answer:** (a) encoder: one label per token, and each name is clearer with context on both sides. (b) decoder (or encoder–decoder): it has to write new text. (c) encoder: one vector per bill, compared by similarity.
 
 :::::
 
@@ -2706,7 +2873,7 @@ Most encoders you will meet are BERT with one thing changed:
 
 - **Two ways to use a pretrained encoder:** give it a new head, or take its vectors.
 
-![](../../assets/figures/doc/figs/d2-s6-pipeline-head.png){fig-alt="The pipeline with the head in colour and everything before it greyed out"}
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-pretrained.png){fig-alt="The pipeline with a padlocked pretrained body and a new head giving law, economy, health; or take its vectors"}
 
 ## Fine-tune
 
@@ -2793,7 +2960,7 @@ The `pipeline` one-liner is the quickest way to try a checkpoint; the explicit v
 
 :::: {.columns .hb-top-align}
 
-::: {.column width="56%"}
+::: {.column width="48%"}
 
 The Day 1 training loop, with transformer settings:
 
@@ -2823,10 +2990,32 @@ The Day 1 training loop, with transformer settings:
 
 :::
 
-::: {.column width="44%"}
+::: {.column width="52%"}
 
-::: {.hb-pending style="height:330px; border:2px dashed #c9c9c9; border-radius:8px; color:#888; display:flex; align-items:center; justify-content:center; text-align:center; padding:0 1.5em; font-size:0.8em"}
-PENDING FIGURE `d2-s7-finetune-recipe`: the learning rate over training steps (linear warm-up to 2 × 10⁻⁵, then linear decay to 0) above train and held-out loss over 3 epochs
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-finetune-recipe-1.png){.hb-nofit style="height:420px" fig-alt="The learning rate over 2,000 steps: a 100-step warm-up to 2 × 10⁻⁵, then a linear decay to 0"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-finetune-recipe-2.png){.hb-nofit style="height:420px" fig-alt="The training loss added below, over 3 epochs (schematic)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-finetune-recipe-3.png){.hb-nofit style="height:420px" fig-alt="The held-out loss added: lowest around epoch 2, then rising; best: keep this checkpoint"}
+
 :::
 
 :::
@@ -3061,13 +3250,36 @@ So treat an attention map as a **diagnostic**: a way to check that the model is 
 
 - **Tokenise, then transform:** the block works on anything you can cut into tokens, and it pays for that freedom.
 
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-beyond.png){fig-alt="The pipeline with text, tables, images and audio as input, token ids, and attention marked n squared"}
+
 ## Images are sequences too
 
 ### Tokenise, then transform
 
 Cut a $224 \times 224$ image into $16 \times 16$ patches → 196 patches → flatten each → linear layer → 196 vectors of size $d$. Add a `[CLS]` token and position embeddings. **Then run the identical encoder.**
 
-![](../../assets/figures/doc/figs/d2-s7-vit-patches-3.png){fig-alt="A 224 × 224 × 3 image cut into 14 × 14 = 196 patches; each flattened patch times E gives a token, 196 × d; a [CLS] row and the positions P are added, 197 × d, and the same encoder blocks as for text, × N, feed a head on [CLS]"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-vit-patches-3.png){.hb-nofit style="height:345px" fig-alt="A 224 × 224 × 3 image cut into 14 × 14 = 196 patches; each flattened patch times E gives a token; a [CLS] row and the positions P are added, and the same encoder blocks as for text feed a head on [CLS]"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-beyond-tokens-2.png){.hb-nofit style="height:345px" fig-alt="Tokenise, then transform: image patches and audio time slices each go through their own E into one encoder"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-beyond-tokens-3.png){.hb-nofit style="height:345px" fig-alt="A table row added: its cells become tokens too; the same blocks as for text"}
+
+:::
+
 
 ::: {.fragment .hb-li fragment-index=1}
 
@@ -3100,6 +3312,10 @@ A $224 \times 224$ image is cut into a grid of non-overlapping $16 \times 16$ pa
 - **Audio.** Whisper (Radford et al. 2022) turns 30 seconds of speech into a log-Mel spectrogram, a small convolution turns its frames into tokens, and an encoder–decoder transformer writes the text.
 - **Tables.** Transformers that treat cells or rows as tokens exist, but on typical tabular data of modest size, gradient-boosted trees still match or beat deep models (Grinsztajn et al. 2022): the Machine Learning course's tools remain the first thing to try.
 - The same recipe has been applied to protein sequences (amino acids as tokens), time series and more.
+
+![Audio as tokens (Whisper): 30 seconds of speech as an 80 × 3,000 log-Mel spectrogram; a stride-2 convolution turns its frames into 1,500 tokens; positions are added, an encoder reads and a decoder writes the transcript.](../../assets/figures/doc/figs/d2-s7-audio-tokens-3.png){fig-alt="A spectrogram, 80 Mel bands × 3,000 frames, through a stride-2 convolution into 1,500 × d tokens, plus P, into an encoder whose keys and values feed a decoder that writes the court overturned the ban"}
+
+![A table as tokens: each cell of one row (one district, invented numbers) becomes a token, column embedding plus value embedding; add [CLS], run the same encoder, and a head on [CLS] predicts the missing column. The column embedding does the job position does for words.](../../assets/figures/doc/figs/d2-s7-table-tokens-3.png){fig-alt="A table of districts with jobless rate, income, urban and turnout; the Valley row becomes four tokens, column plus value, with [CLS] added, through the encoder to a head that predicts turnout"}
 
 For a remote-sensing or image-based thesis the practical advice is unchanged from CNNs: start from a pretrained backbone and fine-tune it. The only difference is that the backbone may now be a CNN or a ViT.
 
@@ -3309,19 +3525,47 @@ For sequence length $n$ and width $d$
 
 Attention assumes almost nothing about the data, so it must **learn** what a CNN or an RNN gets for free.
 
-![](../../assets/figures/d2-s6c-three-copies-of-the-same-image.png){.hb-nofit style="height:330px" fig-alt="Three copies of the same image on a 14 × 14 grid with one position outlined: a CNN's first layer sees a 3 × 3 window around it, a CNN's third layer a 7 × 7 region, and a ViT's first layer attends to all 14 × 14 patches"}
+:::: {.columns .hb-top-align}
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.column width="48%"}
+
+![](../../assets/figures/d2-s6c-three-copies-of-the-same-image.png){.hb-nofit style="width:100%; height:auto" fig-alt="Three copies of the same image on a 14 × 14 grid with one position outlined: a CNN's first layer sees a 3 × 3 window around it, a CNN's third layer a 7 × 7 region, and a ViT's first layer attends to all 14 × 14 patches"}
+
+::: {.fragment fragment-index=1}
 
 - **The inductive-bias trade of S4, run in reverse:** fewer assumptions, so more data needed
 
 :::
 
-::: {.fragment .hb-li fragment-index=2}
+::: {.fragment fragment-index=3}
 
 - **With tens of millions of images a ViT matches or beats the best CNNs; with a few thousand, the CNN still wins.** For text, *pretraining* is what pays this bill.
 
 :::
+
+:::
+
+::: {.column width="52%"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-data-hungry-1.png){.hb-nofit style="height:340px" fig-alt="ImageNet top-1 when pretrained on ImageNet (1.3M images): ViT-B/16 77.9, the bigger ViT-L/16 76.5: it overfits (Dosovitskiy et al. 2021)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-data-hungry-2.png){.hb-nofit style="height:340px" fig-alt="Pretrained on JFT-300M (300M images): ViT-L/16 87.76 edges past the best CNN, BiT-L 87.54"}
+
+:::
+
+:::
+
+::::
 
 ::::: {.explanation}
 
@@ -3332,6 +3576,8 @@ Attention assumes almost nothing about the data, so it must **learn** what a CNN
 - **The evidence** (Dosovitskiy et al. 2021). Pretrained on ImageNet alone (1.3 million images), the larger ViT-L/16 does *worse* than the smaller ViT-B/16 (76.5% against 77.9% top-1): it overfits. Pretrained on JFT-300M (300 million images), ViT-L/16 reaches 87.8% against 87.5% for the best ResNet trained on the same data, and the larger ViT-H/14 88.6%. On subsets of 9 million images, ViTs overfit more than ResNets of comparable cost.
 - **For text** the same bill is paid by pretraining on raw text: the expensive learning is done once, and your few thousand labelled examples only have to teach the task.
 
+![The same ViT-L/16 with 230 times the data: from 76.5% to 87.76% top-1 (Dosovitskiy et al. 2021).](../../assets/figures/doc/figs/d2-s7-data-hungry-alt.png){fig-alt="ImageNet top-1: ViT-B/16 77.9 and ViT-L/16 76.5 pretrained on ImageNet; ViT-L/16 87.76 and BiT-L 87.54 pretrained on JFT-300M; a dashed arrow joins the two ViT-L/16 points"}
+
 **Try it:** In a CNN of stacked $3 \times 3$ convolutions (stride 1, no pooling), the region one position sees after $L$ layers is $(2L+1) \times (2L+1)$. How many layers until a corner position sees the whole $14 \times 14$ grid? And in a ViT?
 
 - From a corner the far edge is 13 cells away, so $L = 13$ layers ($2 \cdot 13 + 1 = 27 \ge 14$ in every direction). Real CNNs get there faster with pooling and strides, but still only in the later layers. A ViT needs one layer.
@@ -3340,7 +3586,7 @@ Attention assumes almost nothing about the data, so it must **learn** what a CNN
 
 ## How one attention layer becomes a model
 
-![](../../assets/figures/doc/figs/d2-s6-pipeline.png){fig-alt="The whole model, left to right: text, token ids, vectors X plus position P, N transformer blocks, a linear and softmax head, next-token probabilities"}
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-recap.png){fig-alt="The whole model with every stage ticked: tokeniser, ids, E, P and MLP in S7, attention in S6, the head in S7"}
 
 **Attention + MLP, wrapped in residuals and layer norm, stacked $N$ times;** tokens and positions in, a small head out; pretrained on raw text; wired three ways.
 
