@@ -4,7 +4,7 @@ SCHEMATIC, labelled so on the figure: 20 accuracies drawn once from a seeded nor
 0.45-0.92) stand for 20 rewordings of one classification prompt (separator, capitals, label order, spacing). They are
 not measurements; the outline's preferred version (computed on ds01 with a small open instruct model on a public
 labelled set) has not been run. The real magnitude can be larger (verified, arXiv 2310.11324 abstract):
-Sclar et al. 2023 report "performance differences of up to 76 accuracy points when evaluated using LLaMA-2-13B"
+Sclar et al. 2024 (ICLR) report "performance differences of up to 76 accuracy points when evaluated using LLaMA-2-13B"
 from formatting changes alone.
 Frames: 1 the prompt you wrote and its accuracy (one dot); 2 + 19 rewordings as a dot strip, three of them
 labelled; 3 the spread, min to max, computed.
@@ -69,7 +69,7 @@ def draw(f):
         c.ax.plot([xa(lo), xa(lo), xa(hi), xa(hi)], [yb - 18, yb, yb, yb - 18], color=TERRA, lw=3.4)
         txt(c, (xa(lo) + xa(hi)) / 2, yb + 40, f"spread: {lo:.2f} to {hi:.2f}, {round(100 * (hi - lo)):.0f} points",
             fs=26, color=TERRA)
-        txt(c, 60, yb + 110, "Sclar et al. 2023: formatting alone moved accuracy by up to 76 points (LLaMA-2-13B)",
+        txt(c, 60, yb + 110, "Sclar et al. 2024: formatting alone moved accuracy by up to 76 points (LLaMA-2-13B)",
             fs=22, ha="left", color=MUTED)
     progress(c, f - 1, STEPS, CW, CH, w=560, fs=20, y=CH - 80)
     return c

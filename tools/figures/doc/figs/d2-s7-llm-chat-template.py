@@ -13,8 +13,7 @@ part that persists from frames 1-4 stays on the same pixels.
 
 Special-token ids are those of the Llama 3 tokenizer: <|begin_of_text|> 128000, <|start_header_id|> 128006,
 <|end_header_id|> 128007, <|eot_id|> 128009. The distributions are illustrative (hand-specified, rows sum
-to 1). "About 30 tokens" counts the 9 special tokens, 3 role names, 3 "\\n\\n" tokens and the ~16 tokens of
-the two messages (approximate: depends on the tokenizer).
+to 1). No token count is printed: the Llama 3 tokenizer is gated and was not run.
 
 Tight stills for slides (as d2-s7-llm-eval-design does): frames 1-2 draw only the two panels in the top of the
 canvas, so they are also written cropped to that band (TIGHT, the panels plus a small margin; the progress bar and the
@@ -155,7 +154,7 @@ def next_token(c, k):
         rbox(c, bx0, by0, bx1 - bx0, by1 - by0, ec="#e3e3e3", fc="white", lw=2.2, r=22, ls=(0, (5, 4)))
         return
     # tail of the token sequence
-    txt(c, UI[0] + 10, Y_STRIP - 64, "the same string as tokens (about 30 in all); the last few:", fs=21,
+    txt(c, UI[0] + 10, Y_STRIP - 64, "the same string as tokens; the last few:", fs=21,
         ha="left", color=MUTED)
     x, xs = UI[0] + 10, []
     for s, kind in STRIP:

@@ -1,13 +1,13 @@
 """S7 LLMs: sampling. One fixed set of logits for the next token after "the court overturned the",
-turned into probabilities at four temperatures (p = softmax(z / T)), then cut by top-k and top-p,
+turned into probabilities at four temperatures (p = softmax(z / tau)), then cut by top-k and top-p,
 then sampled for real.
 
 Toy vocabulary: the 8 candidate tokens (a real model has ~150,000; top-k / top-p then cut off thousands).
-Every bar is computed here from the logits Z. Top-k (k = 3) and top-p (p = 0.8) are applied at T = 1 and the
-kept probabilities renormalised. The six continuations are numpy draws (seed 7) from the T = 0.2 and T = 1.5
+Every bar is computed here from the logits Z. Top-k (k = 3) and top-p (p = 0.8) are applied at tau = 1 and the
+kept probabilities renormalised. The six continuations are numpy draws (seed 7) from the tau = 0.2 and tau = 1.5
 distributions. Shown values are rounded to 2 decimals.
 
-Frames: 1 logits; 2 T = 1 (plain softmax); 3 T = 0.7; 4 T = 0.2 (nearly greedy); 5 T = 1.5 (flatter);
+Frames: 1 logits; 2 tau = 1 (plain softmax); 3 tau = 0.7; 4 tau = 0.2 (nearly greedy); 5 tau = 1.5 (flatter);
 6 top-k; 7 top-p; 8 three samples at low and at high temperature.
 Outputs: d2-s7-llm-sampling-1.png ... -8.png, .gif, static .png/.svg (= last frame)."""
 import sys
@@ -48,7 +48,7 @@ Y1, H1 = 200, 600
 Y2, H2 = 860, 610
 X2 = [40, 900, 1760]                              # row-2 panel left edges
 W2 = [830, 830, 1100]
-STEPS = ["logits", "T = 1", "T = 0.7", "T = 0.2", "T = 1.5", "top-k", "top-p", "samples"]
+STEPS = ["logits", r"$\tau = 1$", r"$\tau = 0.7$", r"$\tau = 0.2$", r"$\tau = 1.5$", "top-k", "top-p", "samples"]
 RH = 56
 
 
@@ -74,7 +74,7 @@ def logits_panel(c):
 
 def temp_panel(c, k, T):
     x = X1[k]
-    panel(c, x, Y1, PW, H1, rf"$T = {T:g}$", {0.2: "sharper: nearly greedy", 0.7: "sharper", 1.0: "plain softmax",
+    panel(c, x, Y1, PW, H1, rf"$\tau = {T:g}$", {0.2: "sharper: nearly greedy", 0.7: "sharper", 1.0: "plain softmax",
                                               1.5: "flatter"}[T])
     hbars(c, x + 10, Y1 + 160, W, P[T], L=270, rh=RH, bh=32, fs=22, vfs=19, label_w=175)
 
@@ -94,7 +94,7 @@ def cut_panel(c, k, kind):
     txt(c, x + 185 + 150, y0 - 48, "renormalised", fs=18, color=MUTED)
     # the original T = 1 values, for comparison
     xo = x + w - (230 if kind == "p" else 90)
-    txt(c, xo, y0 - 48, r"$T = 1$", fs=18, color=MUTED)
+    txt(c, xo, y0 - 48, r"$\tau = 1$", fs=18, color=MUTED)
     for i in range(8):
         txt(c, xo, y0 + i * rh, f"{p1[i]:.2f}", fs=18, color="#b0b0b0" if i in ghost else "#8a8a8a")
     if kind == "p":
@@ -112,7 +112,7 @@ def samples_panel(c):
     for col, T in enumerate((0.2, 1.5)):
         xc = x + 40 + col * 490
         y = Y2 + 190
-        txt(c, xc, y, rf"$T = {T:g}$", fs=26, ha="left")
+        txt(c, xc, y, rf"$\tau = {T:g}$", fs=26, ha="left")
         for s in SAMPLES[T]:
             y += 90
             txt(c, xc, y, "... overturned the", fs=23, ha="left", color="#555555")
@@ -125,7 +125,7 @@ def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
     txt(c, 40, 62, "temperature, top-k and top-p reshape one distribution", fs=32, ha="left")
-    txt(c, 40, 150, r"$p_i = e^{z_i / T} \,/\, \Sigma_j\, e^{z_j / T}$", fs=28, ha="left")
+    txt(c, 40, 150, r"$p_i = e^{z_i / \tau} \,/\, \Sigma_j\, e^{z_j / \tau}$", fs=28, ha="left")
     xn = 1100
     txt(c, xn, 150, "next token after ", fs=24, ha="left", color=MUTED)
     txt(c, xn + width(c, "next token after ", 24) + 6, 150, CTX + " ...", fs=24, ha="left", fam=TT)
@@ -135,7 +135,7 @@ def draw(f):
         if f >= order[T]:
             temp_panel(c, k, T)
         else:
-            panel(c, X1[k], Y1, PW, H1, rf"$T = {T:g}$", on=False)
+            panel(c, X1[k], Y1, PW, H1, rf"$\tau = {T:g}$", on=False)
     if f >= 6:
         cut_panel(c, 0, "k")
     if f >= 7:
