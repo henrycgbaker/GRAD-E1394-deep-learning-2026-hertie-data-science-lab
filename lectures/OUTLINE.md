@@ -1,137 +1,184 @@
-# Course outline — every block and slide title (for cross-references)
+# Course outline — every session and slide title (for cross-references)
 
+## Intro & Outline
+- Purpose of this workshop
+- Contents
+- The workshop map
+- The End
 
-## 01 · Orientation and the Map
-- Where we are on the map
+## S1 · What Is Deep Learning?
+- Location on the map
 - Learning objectives
-    - objective: understand what this workshop's structure and goals (and what it is not)
-    - objective: understand how DL relates to ML; how it builds on top of classic ML, how its practice differs
-    - objective: place your own thesis within that structure (at least provisionally!)
-- Why a workshop, and what it is for
-- You arrive knowing more than you think
-- Two days, nine blocks
-- Three tiers, explicitly linked
-- Logistics
-- The map
-- The map, as one picture
-- Row one — the loop everything shares
-- Row two — architectures as inductive biases
-- Row three — the practice layer
-- What Deep Learning is for in public policy and social science
-- What you will not be able to do after two days — and where to go
-- Try it [workshop]
-- Where this sits
+    - objective: **Place Deep Learning inside Machine Learning and data science**, and say what is new: feature extraction, hierarchical representation learning
+    - objective: **Read a deep network as a composite function**, each layer re-describing the one before
+    - objective: **Recognise the main architectures** (CNN, RNN/LSTM, U-Net, GNN, transformer) and the kind of data each is built for
+    - objective: **Consider a framework for evaluating when DL is the right tool** for an analysis/thesis, and when a simpler model wins
+- Contents
+### A · From Machine Learning to Deep Learning
+- The 101
+### B · What Is New: Features Are Also Learned
+- Feature learning moves *inside* the model
+- Getting formal: a *linear model* on a *learned feature map*
+- Classical ML vs DL (reference table)
+### C · A Visit to the Architecture Zoo 🦒🏛️🐅
+### D · Deep Learning in Public Policy & Analysis
+- DL Frees us from Tabular Prison ⛓️‍👮‍♂️
+- To deep learn, or not to deep learn
+- Always start from a baseline
+- Try it
+- The End
 
-## 02 · Recap and What's Different
-- Where we are on the map
+## S2 · The Engine I: Inference
+- Location on the map
 - Learning objectives
-    - objective: state the supervised learning setup — data, model, loss, gradient descent, generalisation — in the notation we use all weekend
-    - objective: say in one sentence what an MLP is (a learned feature map, composed) and what backprop is (the chain rule, done for you)
-    - objective: explain what makes Deep Learning different: **representation learning** and **scale**, and what the universal approximation theorem does *not* promise
-    - objective: decide, for a thesis-shaped problem, whether Deep Learning is even the right tool
-- What you know, 1 — the supervised setup
-- What you know, 2 — gradient descent, by hand
-- What you know, 3 — the loss you minimise is not the loss you care about
-- What you know, 4 — the perceptron, XOR, and the hidden layer
-- What you know, 5 — the MLP: $\phi$ learned instead of chosen
-- What you know, 6 — training it: backprop and autograd
-- What you know, 7 — the PyTorch loop and your MNIST CNN
-- That was the recap. Now the question
-- Different, 1 — features learned, not engineered
-- Different, 1 — a representation at every layer
-- Different, 2 — scale
-- Different, 2 — why does scale not just overfit?
-- Different, 3 — the universal approximation theorem, stated once
-- Different, 3 — what the theorem does *not* say
-- Different, 4 — why depth, if one layer suffices?
-- Architecture is the assumption you make about the data
-- When is Deep Learning the right tool?
-- What has *not* changed
-- Live demo — `02_from-ml-to-dl.ipynb` [notebook]
-- Try it [workshop]
-- Where this sits
+    - objective: **Explain what one neuron computes** (weighted sum, bias, activation), and read it as a linear classifier or as logistic regression
+    - objective: **Choose the output layer for the task**, and explain why networks need non-linear activations
+    - objective: **Tell the body (feature extractor) from the head (predictor)**, and read each layer as a new representation of the input
+    - objective: **Trace a forward pass through an MLP**: as a network diagram; as equations; as matrix algebra; in code.
+    - objective: **Build an MLP in PyTorch:** using `nn.Sequential`
+- Notation
+- Contents
+### A · The Forward Pass
+- DL's humble workhorse: the Multi-Layer Perceptron (MLP)
+- A neuron
+- The workhorse's workhorse: a neuron
+- Which squish? Two Activations
+- Explore: one neuron
+- Three readings of a neuron
+- A neuron is a *regression*
+- A neuron is a *linear classifier*
+- Classify = detect = *compute a new feature*
+- A layer
+- From neurons to a layer
+- A network
+- From a layer to a network
+- The output layer
+- Try it
+- The full forward pass
+### B · What Depth Builds: Complexity of Learned Representations
+- Every layer is a latent representation
+- Stack Layers
+- Big body, small head
+### C · Non-Linearity: Why the Stack Doesn't Collapse
+- Without the squash: collapse!
+- Without the squash: a copy, not a new column
+- With the squash: a new column, not a copy
+- What the bend buys: solving XOR
+### D · Neural Nets as Matrix Multiplication
+- Contents
+- Networks & their shapes
+- One observation, one unit
+- One observation, all units in the layer
+- A batch ($n$ observations), all the units in the layer
+- A batch moving through multiple layers
+- The final picture
+- [Final bonus] Counting parameters
+- Recap: the engine, so far
+- The End
 
-## 03 · The Training Loop and Backprop
-- Where we are on the map
+## S3 · The Engine II: Training
+- Location on the map
 - Learning objectives
-    - objective: draw the training loop — **forward, loss, backward, update** — and say what each step computes
-    - objective: explain what backpropagation *is* (the chain rule, run right-to-left) and why it is cheap
-    - objective: read a PyTorch training loop and point to each of the four steps
-    - objective: say what `loss.backward()` does and what `optimizer.step()` does
-- You have already done this once
-- The loop
-- Step 1 — forward: the model is a composition
-- Step 2 — loss: one number that says how wrong we are
-- Step 3 — backward: credit assignment
-- The chain rule, on the smallest network that has a hidden layer
-- From one path to a whole layer
-- Autograd: you write the forward pass, the framework writes the backward pass
-- Step 4 — update: the optimiser
+    - objective: **Why a network needs its own training loop** rather than a closed-form `.fit()`
+    - objective: **The choice of loss** for a task (MSE, binary or multi-class cross-entropy) - or lack thereof!
+    - objective: **How backprop assigns blame** to weights, and is implemented by autograd
+    - objective: **The update as a small step** against the gradient, sized by the learning rate
+    - objective: **A generic four-line PyTorch loop** as our training engine
+- Contents
+### A · Why Training Is Now Hard
+- Opening up `.fit()` → our training loop
+- How neural nets learn: the training loop
+### B · The Loss
+- One number that says *how wrong we are*
+### C · The Backward Pass
+- Contents
+- One path
+- **The chain rule**: assigning blame - *one path at a time*
+- **Backpropagation**: the chain as an algorithm - *one path at a time*
+- Many paths
+- **Multivariate chain rule**: assigning blame - *multiple paths at a time*
+- **Backpropagation**: the chain as an algorithm - *multiple paths at a time*
+- The gradient $\nabla_\theta\mathcal{L}$
+- **The gradient**: a parameter-shaped vector (!?)
+- **Autograd**: you write forward, framework writes backward
+### D · The Update
+- A small step downhill
+- Explore: the learning rate
+- A small step downhill
+### E · The Loop
+- Rinse & repeat
 - The loop, in PyTorch
-- Live demo — `03_training-loop-and-backprop.ipynb` [notebook]
-- Try it [workshop]
-- Where this sits
+- Where next: the engine is complete!
+- The End
 
-## 04 · Making Training Work
-- Where we are on the map
+## S4 · Spatial Data: CNNs (CompVision)
+- Location on the map
 - Learning objectives
-    - objective: read a training/validation curve, name what is wrong, and say what to change
-    - objective: say what Adam adds to SGD, what a learning-rate schedule is for, and which defaults to start from
-    - objective: explain why gradients vanish in deep sigmoid networks and name the four modern fixes
-    - objective: start every model from a written **default recipe** and debug it in a fixed order
-- The loop runs. The model is bad. Now what?
-- The first thing you look at: the curves
-- What to do for each picture
-- The split, and the one rule
-- Early stopping is the real regulariser
-- Mini-batches: the size is a knob too
-- Optimisers: SGD → momentum → Adam
-- Which optimiser, and when to change the default
-- Learning-rate schedules
+    - objective: **What makes data spatial:** $H, W$ grids, local feature dependency, position
+    - objective: **Limits of our raw engine:** why an MLP on raw pixels is a bad idea; why inductive bias
+    - objective: **The three assumptions a convolution builds in:** locality, stationarity, equivariance
+    - objective: **The four args any `torch.nn.Conv2d` call takes:** kernel, stride, padding, channels
+    - objective: **How image data moves** through a CNN's forward pass
+    - objective: **The theoretical gains** made in the progression from LeNet, VGG, ResNet and ViT
+- Contents
+### A · The Problem: Spatial Data Break Our Engine
+- How a computer sees an image
+- In PyTorch, *batch* is an additional tensor dimension
+- Images as spatial data
+- Vectorisation: an image becomes a row
+- In spatial data *arrangement* matters
+- Objects are patterns across neighbouring cells
+- Problem #1 · MLPs flatten neighbourhoods 🦖
+- Problem #2 · One dense layer costs *billions* of weights 💰
+- The Solution? Think local, act globally
+### B · The Big Picture: What a CNN Does
+- High Level
+- Mid Level
+- ...and back to High Level
+- What the layers learn
+- Why this beats the MLP
+- The three core operations inside a CNN
+### C · Unpacking These Three Operations
+### C.1 · **Detection**
+- The road ahead: a convolutional layer, end to end - *in PyTorch*
+- The road ahead: a convolutional layer, end to end - *in theory*
+- Convolutions 101
+- One window, one number
+- A kernel is a template
+- Slide the template over the image
+- The output is a map of *where the pattern is 🗺️*
+- Examples of hand coded kernels
+- Explore: a convolution
+- Channels
+- Padding
+- A convolution is still a layer
+- A convolution is still a layer: bias and activation
+- Each window position is a neuron, *wired locally*
+- The whole picture
+- The whole picture (almost)
+- The whole picture (actual):
+- Representations in MLPs vs CNNs
+- Who picks the numbers?
+### C.2 · **Stacking**
+- From one layer to many
+- This gives us this over-used feature hierarchy slide 🥱
+- Receptive field: each layer sees more of the image
+### C.3 · **Pooling**
+- CNN's second layer type: pooling layers.
+- Pooling's operations & types
+- Why pool?
+### D · The Whole CNN
+- Reference · CNN design checklist
+- SmallCNN (a toy example)
+### E · Depth in CNNs
+- Why go deeper?
+- CNN's hall of fame
+- **Where next:** a different inductive bias
+- The End
 
-## ... inside the loop, after optimizer.step():
-- Initialisation: where you start matters
-- Vanishing gradients: the sigmoid story
-- The four fixes — and the dead ReLU from block 03
-- Batch norm and layer norm
-- Residual connections: a preview of blocks 05 and 07
-- Regularisation: the honest list
-- Hyperparameter search: what matters, in order
-- The default recipe
-- Debugging, in a fixed order
-- Live demo — `04_making-training-work.ipynb` [notebook]
-- Try it [workshop]
-- Where this sits
-
-## 05 · CNNs and Vision
-- Where we are on the map
-- Learning objectives
-    - objective: say why an MLP on raw pixels is hopeless, and name the three assumptions a convolution builds in — and what they buy
-    - objective: read a convolutional layer (kernel, stride, padding, channels) and compute its output shape and parameter count
-    - objective: place LeNet, VGG, ResNet and ViT on one line and say what each added — and why residual connections train
-    - objective: set up transfer learning on an image dataset: freeze vs fine-tune, augmentation, class imbalance
-- Convolution, in one slide — you built this in ML Lab 11
-- An MLP on pixels is hopeless
-- What a convolution assumes — and what it buys
-- Equivariance in, invariance out
-- The mechanics you need to read code and papers
-- Reading a CNN in code
-- The architecture story, as a map
-- ResNet — why residual connections matter
-- And then the convolution was dropped: ViT
-- Transfer learning is the default workflow
-- Freeze what? Feature extraction vs fine-tuning
-- In code: a pretrained backbone, a new head
-
-## to fine-tune instead: unfreeze model.layer4 (or everything) and use lr=1e-4
-- Your data: augmentation and imbalance
-- Labels are the science
-- What a vision thesis could look like
-- The same model, the other way round
-- Not in this workshop: detection and segmentation
-- The second half: transfer learning, end to end — `day-1-transfer-learning.ipynb` [notebook] (no slides; own-time practice in `05_cnns-and-vision.ipynb`)
-- Try it [workshop]
-- Where this sits
+## S4 Bonus · Residual Connections
+- The empirical problem
+- ResNet: learn the change, not the whole map
 
 ## S5 · Sequence Data: RNNs
 - Location on the map
