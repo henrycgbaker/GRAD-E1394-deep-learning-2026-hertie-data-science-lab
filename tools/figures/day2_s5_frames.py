@@ -6,10 +6,6 @@ The context-window slide builds all three frames of d2-s5-lm-corpus-windows (str
 as a batch) on one spot. Their canvas has white margins, so all three are cut to one shared box (the union of
 their ink) and keep one canvas. Output: assets/figures/d2-s5-lm-corpus-windows-crop-{1,2,3}.png
 
-The four d2-s5-sequence-rows pictures (table, order, length, far) replace each other on one spot of the
-'What makes a sequence different' slide, which has little height to spare; their wide white margins are cut
-to one common box (the union of their ink), so all four keep one canvas and the content gets the room.
-Output: assets/figures/d2-s5-sequence-rows-{table,order,length,far}-crop.png
 """
 from pathlib import Path
 
@@ -35,21 +31,25 @@ def main() -> None:
     print("d2-s5-lm-corpus-windows-crop-*.png", box)
 
 
-def sequence_rows() -> None:
-    names = ("table", "order", "length", "far")
+def crop_chain(names: list[str], pad: int = 30) -> None:
     ims = [Image.open(FIGS / f"d2-s5-sequence-rows-{n}.png").convert("RGB") for n in names]
-    ink = np.zeros(np.asarray(ims[0].convert("L")).shape, bool)
+    W, H = max(im.width for im in ims), max(im.height for im in ims)
+    canv = []
     for im in ims:
-        ink |= np.asarray(im.convert("L")) < 245
+        c = Image.new("RGB", (W, H), "white")
+        c.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
+        canv.append(c)
+    ink = np.zeros((H, W), bool)
+    for c in canv:
+        ink |= np.asarray(c.convert("L")) < 245
     rows, cols = np.nonzero(ink.any(axis=1))[0], np.nonzero(ink.any(axis=0))[0]
-    pad = 30
-    box = (max(cols.min() - pad, 0), max(rows.min() - pad, 0), min(cols.max() + pad, ims[0].width),
-           min(rows.max() + pad, ims[0].height))
-    for n, im in zip(names, ims):
-        im.crop(box).save(OUT / f"d2-s5-sequence-rows-{n}-crop.png", optimize=True)
-    print("d2-s5-sequence-rows-*-crop.png", box)
+    box = (max(cols.min() - pad, 0), max(rows.min() - pad, 0), min(cols.max() + pad, W), min(rows.max() + pad, H))
+    for n, c in zip(names, canv):
+        c.crop(box).save(OUT / f"d2-s5-sequence-rows-{n}-crop.png", optimize=True)
+    print("sequence-rows", names, box)
 
 
 if __name__ == "__main__":
     main()
-    sequence_rows()
+    crop_chain(["table", "order-tokens", "length", "far"])
+    crop_chain(["order", "length-X", "far-X"])
