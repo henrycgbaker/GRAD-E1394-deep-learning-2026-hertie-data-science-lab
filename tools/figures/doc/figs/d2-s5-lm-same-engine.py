@@ -5,7 +5,7 @@ Three rows on one grid, the same middle columns in every row (a plain model box,
   -2  + row 2, image: a pixel-grid icon -> model -> bars over K = 10 -> highway, an annotator
   -3  + row 3, text: the court overturned the -> model -> bars over V (many thin bars) -> ban, the text itself: its
       next word; row 3 boxed (as the seq2seq panel of d2-s5-seq-tasks-6), "the text itself" bold
-Only the input and the source of the label differ between rows. Muted "Day 1" / "Day 2" tags at the far left.
+Column headers capitalised on a light grey band. Only the input and the source of the label differ between rows. Muted "Day 1" / "Day 2" tags at the far left.
 d2-s5-lm-same-engine.gif plays them; d2-s5-lm-same-engine.png = frame 3. No title or notes inside the figure.
 Colours: data and plain structure ink and greys; the predicted class's bar dark; the row-3 box BLUE as in
 d2-s5-seq-tasks."""
@@ -94,12 +94,14 @@ H_TXT[8] = 1.0
 
 def draw(k):
     c = Canvas(CW, CH)
-    # column headers (muted); two-line headers stack upwards from the common baseline
-    for x, lines, ha in ((XI, ["input $x$"], "center"), (XM, ["model"], "center"),
-                         (XB, ["output:", "a probability", "per class"], "center"), (XY, ["label $y$"], "center"),
-                         (XS, ["the label", "comes from"], "left")):
+    # column headers, capitalised, on a light grey band; two-line headers stack upwards from the common baseline
+    c.ax.add_patch(FancyBboxPatch((X_ROW - 26, Y_HEAD - 2 * 48 - 34), CW - 18 - (X_ROW - 26), 2 * 48 + 68,
+                                  boxstyle="round,pad=0,rounding_size=18", fc="#efefef", ec="none", zorder=0))
+    for x, lines, ha in ((XI, ["Input $x$"], "center"), (XM, ["Model"], "center"),
+                         (XB, ["Output:", "a probability", "per class"], "center"), (XY, ["Label $y$"], "center"),
+                         (XS, ["The label", "comes from"], "left")):
         for i, s in enumerate(reversed(lines)):
-            c.text(x, Y_HEAD - i * 48, Tc(s), fs=25, color=MUTED, ha=ha)
+            c.text(x, Y_HEAD - i * 48, Tc(s), fs=25, color="#555555", ha=ha)
     # row 1: tabular
     row_label(c, YR[0], "tabular")
     table_strip(c, YR[0])
