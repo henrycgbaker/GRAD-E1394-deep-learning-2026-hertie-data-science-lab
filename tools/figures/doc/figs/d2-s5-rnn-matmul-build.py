@@ -83,7 +83,7 @@ class Fig:
     def dotted(self, p, q):
         self.c.ax.plot([p[0], q[0]], [p[1], q[1]], color=RING, lw=3, ls=(0, (2, 2.5)), zorder=8)
 
-    def dims(self, cx, cy, a, b, fs=24, color=MUTED, gap=34):
+    def dims(self, cx, cy, a, b, fs=24, color=MUTED, gap=62):
         """'a x b' centred at (cx, cy); returns the centres of a and b (for rings)."""
         self.c.text(cx, cy, r"$\times$", fs=fs, color=color)
         pa, pb = (cx - gap, cy), (cx + gap, cy)
@@ -219,8 +219,8 @@ def draw(k):
         yd = YX + S + 38
         xa, xb_, wa, wb = f.dims(XX + D * S / 2, yd, 1, D)
         ha, hb, hwa, hwb = f.dims(XHP + DH * S / 2, YH + S + 38, 1, DH)
-        wxa, wxb, wxwa, wxwb = f.dims(XW + DH * S / 2, YW - 100, D, DH)
-        wha, whb, whwa, whwb = f.dims(XW + DH * S / 2, YHH + DH * S + 100, DH, DH)
+        wxa, wxb, wxwa, wxwb = f.dims(XW + DH * S / 2, YW - 112, D, DH)
+        wha, whb, whwa, whwb = f.dims(XW + DH * S / 2, YHH + DH * S + 112, DH, DH)
         za, zb, zwa, zwb = f.dims(XP + DH * S / 2, YZ + S + 100, 1, DH)
         f.dims(XT + DH * S / 2, YZ + S + 100, 1, DH)
         if k == 9:                                   # inner dimensions must match
