@@ -16,6 +16,7 @@ Outputs: d2-s9-open-vs-api-1.png ... -3.png, .gif, static .png/.svg (= last fram
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, TEAL, SAGE, TERRA, TT, BF, txt, rbox, progress, render,
                               tint)
 
@@ -63,7 +64,6 @@ def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
     now = RUNS[f - 1]
-    txt(c, 40, 62, "pin the model: the same call, re-run over three years", fs=32, ha="left")
 
     # time axis
     c.ax.plot([XA, XB], [Y_AX, Y_AX], color="#9a9a9a", lw=2, zorder=1)
@@ -126,16 +126,8 @@ def draw(f):
     # now cursor
     c.ax.plot([xn, xn], [Y_AX + 75, 1060], color=INK, lw=2.4, ls=(0, (6, 4)), zorder=5)
 
-    if f == 1:
-        txt(c, 40, 1110, "today both give the same label", fs=25, ha="left")
-    if f == 2:
-        txt(c, 40, 1110, "the name in your code stayed the same; the model behind it did not", fs=25, ha="left")
-    if f == 3:
-        txt(c, 40, 1110, "pin: family, size and the revision hash; for an API, the dated version and the run date",
-            fs=25, ha="left")
-    progress(c, f - 1, ["first run 2026", "re-run 2027", "re-run 2028"], CW, CH, w=520, fs=21, y=CH - 115)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], 3000, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3], 3000, hold=5000)

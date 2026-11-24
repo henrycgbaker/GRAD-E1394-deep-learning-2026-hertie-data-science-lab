@@ -16,7 +16,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle, FancyArrowPatch
-from d2_s7_llm_common import (Canvas, INK, MUTED, BLUE, PLUM, OCHRE, GHOST, txt, rbox, arr, hbars, progress, render,
+from d2_s8_figtools import render_trim
+from d2_s7_llm_common import (Canvas, INK, MUTED, BLUE, PLUM, OCHRE, GHOST, txt, rbox, arr, hbars, render,
                               tint, width)
 
 NAME = "d2-s8-in-context-vs-fine-tune"
@@ -94,7 +95,6 @@ def left(c, on=True):
     arr(c, (gx + 6 * gs + 12, gy + 3 * gs), (gx + 6 * gs + 80, gy + 3 * gs), color="#8a8a8a" if on else GHOST,
         lw=3.6, head=26)
     txt(c, gx + 6 * gs + 95, gy + 3 * gs, "welfare", fs=28, ha="left", color=INK if on else GHOST)
-    txt(c, x0 + 640, 1175, "the change persists: it is in the weights", fs=28, color=col)
 
 
 def right(c, f):
@@ -117,34 +117,30 @@ def right(c, f):
                                  ec="white", lw=1.5, zorder=3))
         txt(c, xw + 55, y, f"{w:.2f}", fs=22, color="white" if w >= 0.3 else INK)
     arr(c, (xw + 55, ya - 36), (xw + 55, ys[-1] + lh / 2), color=PLUM, lw=3, head=20)
-    txt(c, x0, ya + 66, "attention from the answer position (illustrative)", fs=22, ha="left", color=PLUM)
+    txt(c, x0, ya + 66, "attention from the answer position", fs=22, ha="left", color=PLUM)
     # frozen weights: same place in both frames
     gx, gy, gs = 2685, 330, 30
     grid(c, gx, gy, gs, trained=False)
     txt(c, gx + 3 * gs, gy + 230, r"$W$ frozen", fs=25)
-    txt(c, gx + 3 * gs, gy + 280, "same in", fs=22, color=MUTED)
-    txt(c, gx + 3 * gs, gy + 320, "every call", fs=22, color=MUTED)
     # the answer
     probs = P_FEW if f == 2 else P_ZERO
     hot = int(np.argmax(probs))
     yb = ya + 158
     hbars(c, x0 + 60, yb, LABELS, probs, L=460, rh=54, bh=36, hot=hot, fs=24, vfs=22, label_w=210)
-    if f == 3:
-        txt(c, x0 + 680, yb + 54, "the effect is gone:", fs=28, ha="left", color=INK)
-        txt(c, x0 + 680, yb + 104, "back to economy", fs=28, ha="left", color=INK)
 
 
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, XL, 62, "fine-tuning changes the weights; in-context learning changes only the input", fs=34, ha="left")
+    # no title, notes or step strip in the figure: the slide carries them
     c.ax.plot([XD, XD], [125, 1225], color="#dddddd", lw=2.4, zorder=0)
     left(c, on=True)
     if f >= 2:
         right(c, f)
-    progress(c, f - 1, STEPS, CW, CH, w=600, fs=20)
+    else:                                          # the right column, still to come: a visible placeholder
+        txt(c, XR + 600, 650, "???", fs=40, color=GHOST)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], [3200, 4000, 5000])
+    render_trim(NAME, draw, [1, 2, 3], [3200, 4000, 5000])

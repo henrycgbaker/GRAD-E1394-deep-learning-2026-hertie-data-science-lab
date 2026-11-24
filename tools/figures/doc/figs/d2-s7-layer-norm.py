@@ -6,6 +6,8 @@ Main build, one token's row (the "court" row, x = 0.8 0.5 -0.2 0.3), one canvas:
   -3  x_hat = (x - mu) / sigma = 1.24 0.41 -1.51 -0.14: the same pattern, now mean 0, spread 1
   -4  y = gamma * x_hat + beta, a learned scale and shift per feature (gamma 1.2 0.8 1.0 1.5, beta 0.1 0 -0.2 0.3,
       hand-picked; they start at 1 and 0); faintly, every other row gets its own mu and sigma.
+  -5  the same, all steps at once, for a second row (overturned): two full rows worked.
+  No titles or explanatory sentences in the figures: the slide carries the words.
   (epsilon = 1e-5 inside the square root is left out: it changes nothing at two decimals.)
 d2-s7-layer-norm-rows (one canvas, 3 frames): -1 layer norm over the whole X, one mu and sigma per row;
   -2 batch norm on the same X for contrast: one mu and sigma per column, across the rows of the batch;
@@ -34,13 +36,13 @@ XH_ALL = r2((X - MUS[:, None]) / SDS[:, None])
 
 GREYN = "#8a8a8a"
 WFILL = "#f7f7f7"
-CW, CH = 2400, 1230
+CW, CH = 2400, 1110
 SX, SY = 108, 86                                  # X cells
-X0, Y0 = 300, 300
+X0, Y0 = 300, 190
 SR, SRY = 150, 100                                # row cells on the right
 XR = 960                                          # row cells: left edge
-YR1, YR2 = 250, 600                               # top of the x and x_hat rows
-YG = 860                                          # top of the gamma / beta / y rows
+YR1, YR2 = 140, 490                               # top of the x and x_hat rows
+YG = 750                                          # top of the gamma / beta / y rows
 NL0, NLS = 1640, 165                              # number line: x of value -2, px per unit
 
 
@@ -72,12 +74,12 @@ def mark(c, y, mu, sd, mu_lab, sd_lab):
     c.text(nl_x(mu + sd) + 18, yb, sd_lab, fs=26, ha="left")
 
 
-def matrix_X(c, k):
+def matrix_X(c, k, row=ROW):
     cells(c, X0, Y0, X, SX, DATA, dec=1, fs=24, ec="#8a8a8a", Sy=SY,
-          color=lambda i, j, v: INK if i == ROW else "#7a7a7a")
+          color=lambda i, j, v: INK if i == row else "#7a7a7a")
     for i, w in enumerate(SENT):
-        c.text(X0 - 16, Y0 + (i + .5) * SY, tok(w), fs=26, ha="right", color=INK if i == ROW else "#6a6a6a")
-    outline(c, X0, Y0 + ROW * SY, 1, 4, SX, color=INK, lw=5, z=8, Sy=SY)
+        c.text(X0 - 16, Y0 + (i + .5) * SY, tok(w), fs=26, ha="right", color=INK if i == row else "#6a6a6a")
+    outline(c, X0, Y0 + row * SY, 1, 4, SX, color=INK, lw=5, z=8, Sy=SY)
     c.text(X0 + 2 * SX, Y0 - 45, r"$X$", fs=32)
     c.text(X0 + 2 * SX, Y0 + 5 * SY + 40, r"$n \times d = 5 \times 4$", fs=25, color=MUTED)
 
@@ -87,16 +89,15 @@ def vec(c, y0, vals, name, fc=DATA, ec="#8a8a8a", dec=2, sy=SRY, fs=26, lw=2):
     c.text(XR - 22, y0 + sy / 2, name, fs=31, ha="right")
 
 
-def draw(k):
-    """k = 1..4: frames of the one-row build."""
+def draw(k, row=ROW):
+    """k = 1..4: frames of the one-row build (no title: the slide carries the words); row = which token's row."""
     c = Canvas(CW, CH)
-    caps = ["layer norm works on one token's row: $x$, the row of court, $d = 4$ numbers",
-            "the row's mean $\\mu$ and spread $\\sigma$, over its own $d$ numbers only",
-            "subtract the mean, divide by the spread: same pattern, mean 0, spread 1",
-            "then a learned scale $\\gamma$ and shift $\\beta$ per feature; each row on its own"]
-    c.text(CW / 2, 70, T(caps[k - 1]), fs=30)
-    matrix_X(c, k)
-    arr(c, (X0 + 4 * SX + 14, Y0 + 1.5 * SY), (XR - 75, YR1 + SRY / 2), color="#6a6a6a", lw=3.6, head=26)
+    x = X[row]
+    MU, SD = x.mean(), x.std()
+    XH = r2((x - MU) / SD)
+    Y = r2(GAM * XH + BET)
+    matrix_X(c, k, row)
+    arr(c, (X0 + 4 * SX + 14, Y0 + (row + .5) * SY), (XR - 75, YR1 + SRY / 2), color="#6a6a6a", lw=3.6, head=26)
     vec(c, YR1, x, r"$x$", dec=1)
     yl1 = YR1 + SRY / 2
     number_line(c, yl1, x)
@@ -104,7 +105,9 @@ def draw(k):
         mark(c, yl1, MU, SD, rf"$\mu = {MU:.2f}$", rf"$\sigma = {SD:.2f}$")
         ya = Y0 + 5 * SY + 120
         gaps = ",\\ ".join("{" + num(v - MU, 2)[1:-1] + "}" for v in x)
-        for m, txt in enumerate([r"$\mu = (0.8 + 0.5 - 0.2 + 0.3)\,/\,4 = 0.35$",
+        terms = " ".join(("+ " if v >= 0 and m else ("- " if v < 0 and m else "")) + (f"{abs(v):.1f}" if m else f"{v:.1f}")
+                         for m, v in enumerate(x))
+        for m, txt in enumerate([rf"$\mu = ({terms})\,/\,4 = {MU:.2f}$",
                                  rf"$x - \mu = {gaps}$",
                                  r"$\sigma^2 = $" + W("mean of") + rf"$\ (x - \mu)^2 = {SD ** 2:.2f}$",
                                  rf"$\sigma = \sqrt{{{SD ** 2:.2f}}} = {SD:.2f}$"]):
@@ -124,8 +127,6 @@ def draw(k):
         vec(c, YG + sy + 14, BET, r"$\beta$", fc=WFILL, ec=GREYN, dec=1, sy=sy, fs=25, lw=2.8)
         vec(c, YG + 2 * sy + 52, Y, r"$y$", sy=sy, fs=25)
         line(c, (XR, YG + 2 * sy + 33), (XR + 4 * SR, YG + 2 * sy + 33), color=DARK, lw=2.4)
-        c.text(XR + 4 * SR + 30, YG + sy / 2, W("learned scale, starts at 1"), fs=24, color=MUTED, ha="left")
-        c.text(XR + 4 * SR + 30, YG + 1.5 * sy + 14, W("learned shift, starts at 0"), fs=24, color=MUTED, ha="left")
         c.text(XR + 4 * SR + 30, YG + 2.5 * sy + 52, r"$y = \gamma \odot \hat{x} + \beta$", fs=26, color=DARK,
                ha="left")
     return c
@@ -141,9 +142,9 @@ H_N = r2((H - H_MU[:, None]) / H_SD[:, None])
 C_MU, C_SD = X.mean(0), X.std(0)
 X_BN = r2((X - C_MU) / C_SD)
 
-CW2, CH2 = 2400, 900
+CW2, CH2 = 2400, 760
 SM, SMY = 135, 92
-XL, YT = 290, 280                     # left matrix
+XL, YT = 290, 140                     # left matrix
 XS_ = XL + 4 * SM                     # stats columns start
 XRM = 1500                            # right matrix
 FAINT = "#9a9a9a"
@@ -152,10 +153,6 @@ FAINT = "#9a9a9a"
 def draw_rows(k):
     """k = 0 layer norm over X; 1 batch norm over X; 2 why: H with rows of very different size."""
     c = Canvas(CW2, CH2)
-    caps = ["layer norm: one mean and spread per row, each token on its own",
-            "batch norm, for contrast: one mean and spread per column, across the batch",
-            "why: deep rows drift to very different sizes; after layer norm they are comparable"]
-    c.text(CW2 / 2, 70, T(caps[k]), fs=29)
     M = H if k == 2 else X
     fmt = (lambda v: num(v, 2 if abs(v) < 1 else 1)) if k == 2 else (lambda v: num(v, 1))
     cells(c, XL, YT, M, SM, DATA, fs=24, ec="#8a8a8a", Sy=SMY, fmt=fmt)
@@ -174,7 +171,7 @@ def draw_rows(k):
             c.text(XS_ + 245, YT + (i + .5) * SMY, num(sd[i], 2), fs=24, color=DARK)
         out = H_N if k == 2 else XH_ALL
         oname = r"$\mathrm{LN}(H)$" if k == 2 else r"$\mathrm{LN}(X)$"
-        osub = W("every row: mean 0, spread 1")
+        osub = None
     else:
         for j in range(4):
             arr(c, (XL + (j + .9) * SM, YT + 10), (XL + (j + .9) * SM, YT + 5 * SMY - 10), color=FAINT, lw=2.2,
@@ -184,16 +181,10 @@ def draw_rows(k):
         for j in range(4):
             c.text(XL + (j + .5) * SM, YT + 5 * SMY + 48, num(C_MU[j], 2), fs=24, color=DARK)
             c.text(XL + (j + .5) * SM, YT + 5 * SMY + 110, num(C_SD[j], 2), fs=24, color=DARK)
-        out, oname, osub = X_BN, r"$\mathrm{BN}(X)$", W("every column: mean 0, spread 1")
+        out, oname, osub = X_BN, r"$\mathrm{BN}(X)$", None
     arr(c, (XS_ + 340, YT + 2.5 * SMY), (XRM - 40, YT + 2.5 * SMY), color="#6a6a6a", lw=3.6, head=26)
     cells(c, XRM, YT, out, SM, DATA, fs=24, ec="#8a8a8a", Sy=SMY)
     c.text(XRM + 2 * SM, YT - 45, oname, fs=32)
-    c.text(XRM + 2 * SM, YT + 5 * SMY + 48, osub, fs=25, color=MUTED)
-    if k == 1:
-        c.text(XRM + 2 * SM, YT + 5 * SMY + 104, W("a token's result depends on the other rows"), fs=25, color=MUTED)
-    if k == 2:
-        c.text(XL + 2 * SM, YT + 5 * SMY + 48, W(f"row spreads from {H_SD.min():.2f} to {H_SD.max():.0f}"), fs=25,
-               color=MUTED)
     return c
 
 
@@ -206,9 +197,8 @@ def draw_alt():
     R = offs[:, None] + scales[:, None] * rng.normal(0, 1, (6, 64))
     RN = (R - R.mean(1, keepdims=True)) / R.std(1, keepdims=True)
     c = Canvas(2400, 1120)
-    c.text(1200, 70, T("each row of $d = 64$ numbers, before and after layer norm"), fs=31)
-    panels = [(330, 1080, R, 40, W("before: rows of very different centre and spread")),
-              (1500, 2250, RN, 4, W("after: every row centred at 0, spread 1"))]
+    panels = [(330, 1080, R, 40, W("before")),
+              (1500, 2250, RN, 4, W("after"))]
     y0, dy = 260, 120
     for p, (xa, xb, M, lim, title) in enumerate(panels):
         c.text((xa + xb) / 2, 170, title, fs=25, color=DARK)
@@ -230,7 +220,6 @@ def draw_alt():
             c.text(xa + (t + lim) * sc, ya + 45, rf"${t:g}$", fs=23, color=MUTED)
     arr(c, (1120, y0 + 2.5 * dy), (1390, y0 + 2.5 * dy), color="#6a6a6a", lw=3.6, head=26)
     c.text(1255, y0 + 2.5 * dy - 45, r"$\mathrm{LN}$", fs=30, color=DARK)
-    c.text(1200, 1060, W("dark tick: the row's mean; note the two axes differ by a factor of 10"), fs=23, color=MUTED)
     return c
 
 
@@ -240,6 +229,8 @@ if __name__ == "__main__":
     for k in range(1, 5):
         frames.append(snap(draw(k), f"{name}-{k}"))
         durs.append(2600 if k < 4 else 5000)
+    frames.append(snap(draw(4, row=2), f"{name}-5"))            # a second full row: overturned
+    durs.append(5000)
     draw(4).save(name, OUT)
     write_gif(frames, durs, f"{name}.gif")
     frames, durs = [], []

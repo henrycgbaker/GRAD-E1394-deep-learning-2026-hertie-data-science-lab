@@ -13,6 +13,7 @@ import hashlib
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, BF, TT, txt, rbox, progress, render, tint, width)
 
 NAME = "d2-s9-model-card"
@@ -105,17 +106,12 @@ def methods(c):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, KX0, 62, "read the model card before you use the model", fs=32, ha="left")
-    txt(c, CW - 60, 62, "schematic: values are examples", fs=21, ha="right", color=MUTED)
+    # the card only: what each field decides, and the methods sentence, are slide text (Henry, 2026-11-23)
     cur = None if f == 1 else (f - 2 if f <= 7 else 6)
     card(c, cur if f <= 7 else 7)
-    notes(c, cur)
-    if f == 8:
-        methods(c)
-    progress(c, f - 1, STEPS, CW, CH, w=300, fs=FS_MIN)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(1, 9)), [2400] + [2800] * 6 + [3200], hold=5500)
+    render_cropped(NAME, draw, list(range(1, 9)), [2400] + [2800] * 6 + [3200], hold=5500)
     print("revision", REV)

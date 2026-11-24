@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Circle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, TEAL, SAGE, GHOST, BF, TT, txt, rbox, model_box, arr,
                               progress, render, tint)
 
@@ -68,10 +69,11 @@ def draw(f):
     n = SHOWN[f]
     new = n - 1 if f >= 2 else None                       # index of the turn added in this frame
     agent = f == 7
+    if agent:                                             # the agent loop is its own figure (one idea each)
+        return draw_agent(c)
 
     # ---------------- context column
     txt(c, LX0, 60, "context window", fs=25, ha="left", color=MUTED)
-    txt(c, LX1, 60, "one growing token sequence", fs=20, ha="right", color=MUTED)
     for i, (role, text, kind) in enumerate(TURNS):
         y, h = YS[i], HS[i]
         if i >= n:
@@ -107,9 +109,6 @@ def draw(f):
     if f in (3, 5):
         txt(c, HX0 + 34, HY1 - 74, CALLS[f], fs=17, ha="left", fam=TT)
         txt(c, HX0 + 34, HY1 - 38, RESULTS[f], fs=17, ha="left", fam=TT)
-    if on:
-        txt(c, (HX0 + HX1) / 2, HY1 + 40, "the model only writes text;", fs=21, color=MUTED)
-        txt(c, (HX0 + HX1) / 2, HY1 + 86, "your code decides what runs", fs=21, color=MUTED)
 
     # ---------------- the active arrow of this frame
     if f in (2, 4, 6):                                    # the model writes a turn into the context
@@ -131,8 +130,12 @@ def draw(f):
         arr(c, (LX1 + 41, ym), (LX1 + 10, ym), color=SAGE, lw=4.4, head=28, z=5)
         txt(c, (xh + xv) / 2, Y_RET + 38, "result appended as a tool turn", fs=22, color=INK)
 
-    # ---------------- an agent is this loop, repeated
-    if agent:
+    return c
+
+
+def draw_agent(c):
+    """An agent is this loop, repeated: the cycle alone (what it means is slide text)."""
+    if True:
         cx, cy, r, rn = 2400, 985, 236, 128
         labs = [("model picks\nnext step", 90), ("calls\na tool", -30), ("reads the\nresult", 210)]
         pts = [(cx + r * np.cos(np.deg2rad(d)), cy - r * np.sin(np.deg2rad(d))) for _, d in labs]
@@ -143,16 +146,10 @@ def draw(f):
         for (s_, _), p in zip(labs, pts):
             c.ax.add_patch(Circle(p, rn, fc="white", ec=INK, lw=3.2, zorder=4))
             txt(c, *p, s_, fs=20, linespacing=1.25, z=6)
-        tx = 1690
-        txt(c, tx, 890, "an agent:", fs=26, fam=BF)
-        txt(c, tx, 960, "this loop, repeated until", fs=24)
-        txt(c, tx, 1005, "the model decides it is done", fs=24)
-        txt(c, tx, 1070, "every step is a model decision", fs=21, color=MUTED)
-
-    progress(c, f - 1, STEPS, CW, CH, w=360, fs=16)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(1, 8)), [2000, 2400, 2400, 2200, 2200, 2600, 0], hold=5000)
+    render_cropped(NAME, draw, list(range(1, 8)), [2000, 2400, 2400, 2200, 2200, 2600, 2600], hold=5000,
+                   groups=[[1, 2, 3, 4, 5, 6], [7]])
     print("share", round(SHARE, 4))

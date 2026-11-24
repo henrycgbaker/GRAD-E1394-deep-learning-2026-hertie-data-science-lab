@@ -36,7 +36,7 @@ def strips(c):
             c.text(X0 + (L + n) / 2 * CS, y + RH / 2, rf"${n - L}$" + W(" [PAD]"), fs=26, color=DARK, z=6,
                    bbox=dict(fc=PADC, ec="none", pad=2))
     c.ax.add_patch(Rectangle((X0, YS[0]), n * CS, YS[-1] + RH - YS[0], fc="none", ec="#8a8a8a", lw=2.4, zorder=5))
-    c.text(X0 + n * CS / 2, YS[0] - 45, r"$\mathrm{input\_ids}:\ b \times n = 3 \times 40$" + W(", padded to the longest"),
+    c.text(X0 + n * CS / 2, YS[0] - 45, r"$\mathrm{input\_ids}:\ b \times n = 3 \times 40$",
            fs=28)
     c.text(X0 + n * CS / 2, YS[-1] + RH + 48, rf"$28 + 0 + 33 = {NPAD}$" + W(" padding tokens"), fs=26, color=MUTED)
 
@@ -64,13 +64,6 @@ def slabs(c):
                            closed=False, fill=False, ec="#6a6a6a", lw=2.2, zorder=2))
     c.text(x0 + w + 40 + (b - 1) * dx / 2 + 20, y0 + h - 10 + (b - 1) * dy / 2 + 10, r"$b = 3$", fs=27, ha="left")
     c.text(x0 + w / 2 + (b - 1) * dx / 2, y0 + h + 110, r"$X:\ b \times n \times d = 3 \times 40 \times 768$", fs=30)
-    # the reading on the right
-    xr = 1880
-    for i, (line, col) in enumerate([("texts never interact:", DARK), ("attention mixes rows", DARK),
-                                      ("only within one slab", DARK), ("", DARK), ("padding rows are hidden", MUTED),
-                                      ("by the attention mask", MUTED)]):
-        if line:
-            c.text(xr, 860 + 64 * i, W(line), fs=27, ha="left", color=col)
     # from the ids to the slabs
     xa = X0 + n * CS / 2
     arr(c, (xa, YS[-1] + RH + 90), (xa, 680), color="#6a6a6a", lw=3.6, head=26)
@@ -87,11 +80,25 @@ CAPS = ["a batch of three texts: pad the short ones to the longest",
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 60, T(CAPS[k]), fs=31)
     strips(c)
     if k >= 1:
         slabs(c)
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 140)
 
 
 if __name__ == "__main__":

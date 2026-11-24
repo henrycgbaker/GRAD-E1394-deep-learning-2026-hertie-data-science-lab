@@ -63,7 +63,7 @@ def scores(c, masked, hl_row=None):
         outline(c, XS, Y0 + hl_row * S, 1, n, S, color=INK, lw=4.5, z=9)
     name = r"$S + M$" if masked else r"$S = QK^{\top}/\sqrt{d_k}$"
     c.text(XS + n * S / 2, Y0 + n * S + 45, name, fs=26)
-    c.text(XS + n * S / 2, Y0 + n * S + 92, r"$n \times n$" + W(", one score per pair"), fs=21, color=MUTED)
+    c.text(XS + n * S / 2, Y0 + n * S + 92, r"$n \times n$", fs=21, color=MUTED)
 
 
 def weights(c, rows_done, hl_row=None):
@@ -80,17 +80,7 @@ def weights(c, rows_done, hl_row=None):
 def draw(k):
     """k = 0 scores; 1 masked; 2..6 softmax of row k-2; 7 all done."""
     c = Canvas(CW, CH)
-    caps = ["the scores: every query (row) against every key (column), the future included",
-            "add the mask: $-\\infty$ wherever the key comes later than the query",
-            None, None, None, None, None,
-            "the result is lower-triangular: each token attends only to itself and the past"]
-    row = k - 2 if 2 <= k <= 6 else None
-    if row is not None:
-        cap = (f"row {row + 1}, $\\mathit{{{SENT[row]}}}$: exponentiate what it may see, divide by the sum"
-               if row else "row 1, $\\mathit{the}$: it may see only itself, so its weight is 1")
-    else:
-        cap = caps[k]
-    c.text(CW / 2, 60, T(cap), fs=26)
+    row = k - 2 if 2 <= k <= 6 else None        # the caption of each frame is on the slide, not in the figure
     scores(c, masked=k >= 1, hl_row=row)
     arr(c, (XS + n * S + 40, Y0 + 2.5 * S), (XA - 275, Y0 + 2.5 * S), color="#6a6a6a", lw=3.6, head=26)
     c.text((XS + n * S + XA) / 2 - 90, Y0 + 2.5 * S - 40, W("softmax") + r"$\ $" + W("row by row"), fs=22, color=DARK)
@@ -144,9 +134,22 @@ def training():
         seen = " ".join(SENT[:i + 1])
         c.text(xt + 150, y, W("after ") + rf"$\mathit{{{seen.replace(' ', chr(92) + ' ')}}}$", fs=20, color=MUTED,
                ha="left")
-    c.text(1150, 70, T("one forward pass, $n = 5$ training examples: row $i$ sees tokens $1..i$ and is scored on token $i+1$"),
-           fs=25)
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 105)
+training = _crop(training, 112)
 
 
 if __name__ == "__main__":

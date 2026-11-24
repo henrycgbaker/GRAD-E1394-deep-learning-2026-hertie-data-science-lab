@@ -120,7 +120,7 @@ def encoder(c, xe, yc, w=290, h=290, title="encoder", n_label=True):
     rbox(c, xe, yc, w, h, None, ec="#5a5a5a", fc="#fafafa", lw=4, r=18)
     c.text(xe, yc - h / 2 + 45, W(title), fs=28)
     rbox(c, xe, yc - 15, w - 70, 60, W("attention"), ec=C_ATT, fc=tint(C_ATT, .18), lw=3, fs=24, r=10)
-    rbox(c, xe, yc + 65, w - 70, 60, W("MLP"), ec=C_MLP, fc=tint(C_MLP, .18), lw=3, fs=24, r=10)
+    rbox(c, xe, yc + 65, w - 70, 60, W("FFN"), ec=C_MLP, fc=tint(C_MLP, .18), lw=3, fs=24, r=10)
     if n_label:
         c.text(xe + w / 2 + 12, yc - h / 2 - 10, r"$\times N$", fs=28, ha="left")
 
@@ -132,7 +132,6 @@ def audio(k):
     caps = ["speech becomes a picture of sound: a log-Mel spectrogram",
             "cut along time: a small convolution turns the slices into tokens",
             "add positions; an encoder reads, a decoder writes the transcript"]
-    c.text(CW / 2, 65, T(caps[k - 1]), fs=30)
     YC = 470
     x0, w, h = 90, 700, 320
     y0 = YC - h / 2
@@ -167,7 +166,7 @@ def audio(k):
         c.text(xd, YC - hd / 2 + 42, W("decoder"), fs=28)
         rbox(c, xd, YC - 55, wd - 30, 56, W("causal attention"), ec=C_ATT, fc=tint(C_ATT, .18), lw=3, fs=22, r=10)
         rbox(c, xd, YC + 15, wd - 30, 56, W("cross-attention"), ec=C_ATT, fc=tint(C_ATT, .32), lw=3, fs=22, r=10)
-        rbox(c, xd, YC + 85, wd - 30, 56, W("MLP"), ec=C_MLP, fc=tint(C_MLP, .18), lw=3, fs=22, r=10)
+        rbox(c, xd, YC + 85, wd - 30, 56, W("FFN"), ec=C_MLP, fc=tint(C_MLP, .18), lw=3, fs=22, r=10)
         arr(c, (xe + 147, YC + 15), (xd - wd / 2 + 15, YC + 15), color=GREYARR, lw=3.6, head=24, z=8)
         c.text((xe + 145 + xd - wd / 2) / 2, YC - 22, W("keys,"), fs=23, color=MUTED)
         c.text((xe + 145 + xd - wd / 2) / 2, YC + 55, W("values"), fs=23, color=MUTED)
@@ -213,12 +212,10 @@ def table_fig(k):
     caps = ["a table: one row is one example; predict the last column",
             "each cell becomes a token: its value plus its column",
             "add [CLS], then the very same encoder; a head reads [CLS]"]
-    c.text(CW / 2, 65, T(caps[k - 1]), fs=30)
     YC = 470
     cw, rh = 215, 72
     x0, y0 = 60, YC - 2 * rh
     table(c, x0, y0, cw, rh, k, fs=27, header_fs=25)
-    c.text(x0 + 2.5 * cw, y0 + 4 * rh + 50, W("one row = one district (invented numbers)"), fs=24, color=MUTED)
     xt, trh, tw = 1600, 64, 240
     ym = YC - 2 * trh + 10
     if k >= 2:
@@ -227,7 +224,7 @@ def table_fig(k):
         c.text(xt + tw * .42 - 24, ym + 4 * trh + 34, W("column"), fs=24, color=C_P, ha="right")
         c.text(xt + tw * .42, ym + 4 * trh + 34, r"$+$", fs=24, color=MUTED)
         c.text(xt + tw * .42 + 24, ym + 4 * trh + 34, W("value"), fs=24, color=C_E, ha="left")
-        c.text(xt + tw / 2, ym + 4 * trh + 85, r"$4 \times d$" + W(": a set, no order"), fs=25, color=MUTED)
+        c.text(xt + tw / 2, ym + 4 * trh + 85, r"$4 \times d$", fs=25, color=MUTED)
     if k >= 3:
         c.ax.add_patch(Rectangle((xt, ym - trh - 8), tw, trh - 6, fc=tint(C_E, .55), ec="white", lw=2, zorder=3))
         c.text(xt - 14, ym - trh / 2 - 11, W("[CLS]"), fs=26, ha="right", color=C_E)
@@ -239,7 +236,6 @@ def table_fig(k):
         c.text(2330, YC + 55, W("on [CLS]"), fs=23, color=MUTED)
         arr(c, (2398, YC - 15), (2440, YC - 15), color=GREYARR, lw=3.4, head=20)
         c.text(2450, YC - 15, r"$\hat{y}$", fs=30, ha="left", color=C_HEAD)
-        c.text(CW / 2, CH - 50, T("the column embedding does the job position does for words"), fs=25, color=MUTED)
     return c
 
 
@@ -247,7 +243,6 @@ def table_fig(k):
 def combined(k):
     CW, CH = 2600, 1340
     c = Canvas(CW, CH)
-    c.text(CW / 2, 60, T("tokenise, then transform: anything you can cut into pieces"), fs=32)
     ys = [330, 760, 1170]                   # row centres
     xt, tw, trh = 1270, 150, 24
     xe, ye = 2190, (ys[0] + ys[2]) / 2
@@ -298,8 +293,24 @@ def combined(k):
             rad=0.0)
     encoder(c, xe, ye, w=370, h=320, title="one encoder")
     c.text(xe, ye + 215, W("+ positions, [CLS]"), fs=24, color=MUTED)
-    c.text(xe, ye + 260, W("the same blocks as for text"), fs=24, color=MUTED)
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+audio = _crop(audio, 220)
+table_fig = _crop(table_fig, 220)
+combined = _crop(combined, 120)
 
 
 if __name__ == "__main__":

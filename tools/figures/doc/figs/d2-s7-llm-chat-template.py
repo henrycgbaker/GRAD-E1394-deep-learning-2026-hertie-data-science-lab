@@ -24,7 +24,8 @@ d2-s7-llm-chat-template-tight-1.png, -tight-2.png."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, OCHRE, TEAL, BLUE, GHOST, RM, TT, BF, DARK, EDGE_G, txt, rbox,
-                              model_box, arr, hbars, progress, render, tint, width, token)
+                              model_box, arr, hbars, tint, width, token)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s7-llm-chat-template"
 CW, CH = 2900, 1650
@@ -123,12 +124,11 @@ def template(c, on, k=1):
         y1 = Y1_5
     if not on:
         rbox(c, x0, y0, x1 - x0, y1 - y0, ec="#e3e3e3", fc="white", lw=2.2, r=22, ls=(0, (5, 4)))
+        txt(c, (x0 + x1) / 2, (y0 + y1) / 2, "???", fs=34, color=GHOST)       # visible placeholder
         return
     rbox(c, x0, y0, x1 - x0, y1 - y0, ec="#8a8a8a", fc="white", lw=3, r=22, z=2)
-    txt(c, x0 + 40, y0 + 52, "what the model receives: one string, built by", fs=24, ha="left", color=MUTED)
-    txt(c, x0 + 40 + width(c, "what the model receives: one string, built by ", 24), y0 + 52,
-        "apply_chat_template", fs=21, ha="left", color=MUTED, fam=TT)
-    txt(c, x1 - 40, y0 + 52, "Llama 3 format", fs=20, ha="right", color=MUTED)
+    txt(c, x0 + 40, y0 + 52, "what the model receives: one string", fs=24, ha="left", color=MUTED)
+    # (apply_chat_template and the Llama 3 format are named in the slide's caption, not in the figure)
     lines_ = TEMPLATE5 if k >= 4 else TEMPLATE
     if k >= 4:                                          # the history, sent again: a grey band behind it
         rbox(c, x0 + 22, y0 + 145 - 48, x1 - x0 - 44, 6 * LINE - 4, ec="none", fc="#f2f2f2", r=14, z=2.5)
@@ -169,7 +169,7 @@ def next_token(c, k):
     for i, xi in enumerate(ins):
         xt = mx + mw * (0.12 + 0.76 * i / max(len(ins) - 1, 1))
         arr(c, (xi, Y_STRIP + 34), (xt, my - 8), color="#8a8a8a", lw=2.4, head=18)
-    model_box(c, mx, my, mw, mh, label="model", sub="same as ever", fs=32)
+    model_box(c, mx, my, mw, mh, label="model", fs=32)
     arr(c, (mx + mw + 8, my + mh / 2), (bx0 - 10, my + mh / 2), color=TEAL, lw=4.2, head=28)
     rbox(c, bx0, by0, bx1 - bx0, by1 - by0, ec="#8a8a8a", fc="white", lw=3, r=22, z=2)
     w_, p_ = D1 if k == 2 else D2
@@ -177,10 +177,7 @@ def next_token(c, k):
         r"$P(\,\mathrm{next}\mid \ldots$ economy $)$"
     txt(c, (bx0 + bx1) / 2, by0 + 48, title, fs=22)
     hbars(c, bx0 + 20, by0 + 105, w_, p_, L=640, rh=43, bh=30, hot=0, fs=19, vfs=18, label_w=260, lab_fam=TT)
-    if k == 3:
-        txt(c, bx1 + 50, by0 + 105, "<|eot_id|>", fs=21, ha="left", fam=TT)
-        for i, s in enumerate(["ends the turn:", "the app shows", "the answer"]):
-            txt(c, bx1 + 50, by0 + 165 + 52 * i, s, fs=23, ha="left")
+    # (what <|eot_id|> does is said on the slide)
 
 
 def draw(k):
@@ -190,17 +187,14 @@ def draw(k):
     template(c, k >= 1, k)
     if k < 4:
         next_token(c, k)
-    else:
-        txt(c, CW / 2, Y1_5 + 120, "next turn: the whole conversation goes in again; the model keeps no memory "
-            "between calls", fs=26, color=MUTED)
-    progress(c, k, ["chat app", "one string", "next-token view", "end of turn", "next turn"], CW, CH, w=480)
+    # no step strip and no closing sentence: the slide carries them
     return c
 
 
 if __name__ == "__main__":
     for w, p in (D1, D2):
         assert abs(sum(p) - 1) < 1e-9
-    render(NAME, draw, [0, 1, 2, 3, 4], [2600, 3400, 3000, 3000, 3600])
+    render_trim(NAME, draw, [0, 1, 2, 3, 4], [2600, 3400, 3000, 3000, 3600])
     X0, X1, Y0, Y1 = TIGHT                              # one common crop for frames 1-2
     for i in (1, 2):
         c = draw(i - 1)

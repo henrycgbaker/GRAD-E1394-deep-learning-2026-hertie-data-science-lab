@@ -5,7 +5,8 @@ in s4-vit-v2) -> a vision encoder (a ViT, S7) gives one vector per patch -> a le
 a vector of the LLM's width d -> the 9 image tokens enter X as rows in front of the text tokens.
 Text lane (bottom): the d2-s6-pipeline grammar (text -> tokens -> X -> blocks x N -> head), with the question
 "What land use is shown?"; the same decoder then writes the answer, "A highway through fields." (illustrative).
-Colours as in d2-s6: E rows blue, position terracotta, attention plum, MLP sage, head ochre; image tokens teal.
+Colours as in d2-s6: E rows blue, position terracotta, attention plum, feed-forward (FFN, the MLP) sage, head ochre;
+image tokens teal. The block's MLP is labelled FFN, the term used inside a transformer block.
 Real systems (e.g. LLaVA, Liu et al. 2023: a CLIP ViT vision encoder and a projection into the language model) cut
 an image into hundreds of patches; no token count is printed here because none was verified from a primary source.
 X's cell shades are seeded random numbers (illustrative, not values).
@@ -21,7 +22,7 @@ from PIL import Image
 from matplotlib.patches import Rectangle
 from d2_s6_common import (Canvas, OUT, INK, MUTED, LIGHT, LIGHT_FILL, C_E, C_P, C_ATT, C_MLP, C_HEAD, TEAL, tint, W,
                           rbox, arr, line, plus, cells)
-from d2_s7_llm_common import render
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-image-tokens"
 TILE = np.array(Image.open(os.path.join(OUT, "s4-eurosat-highway-1.jpg")).convert("RGB"))[:63, :63]
@@ -101,7 +102,7 @@ def text_lane(c, on, splice):
     for k in (2, 1):
         rbox(c, xb0 + bw / 2 + 22 * k, YC - 22 * k, bw, bh, ec=g("#9a9a9a"), fc="white", lw=3.0, r=20, z=1 + (2 - k))
     rbox(c, xb0 + bw / 2, YC, bw, bh, ec=g("#4a4a4a"), fc="white", lw=3.6, r=20, z=3)
-    for cx, wbox, nm, col in ((xb0 + 150, 230, "attention", C_ATT), (xb0 + 400, 180, "MLP", C_MLP)):
+    for cx, wbox, nm, col in ((xb0 + 150, 230, "attention", C_ATT), (xb0 + 400, 180, "FFN", C_MLP)):
         rbox(c, cx, YC - 20, wbox, 110, W(nm), ec=g(col), fc=tint(col, 0.16) if on else LIGHT_FILL, lw=3.6, fs=24,
              r=14, color=ink, z=6)
     c.text(xb0 + bw / 2, YC + bh / 2 + 48, r"$\times N$", fs=32, color=ink)
@@ -117,7 +118,6 @@ def text_lane(c, on, splice):
         rbox(c, xh + 290, YC, 120, 60, W("A"), ec=C_HEAD, fc=tint(C_HEAD, 0.3), lw=3.2, fs=26, r=10)
         c.text(xh + 290, YC - 210, W("next token"), fs=26, color=MUTED)
         c.text(xh - 110, YC + 200, W("writes: A highway through fields."), fs=26, color=INK, ha="left")
-        c.text(xh - 110, YC + 245, W("(illustrative)"), fs=21, color=MUTED, ha="left")
 
 
 def image_lane(c, f):
@@ -152,7 +152,6 @@ def image_lane(c, f):
         for k in range(9):
             vec(c, 2190 + 28 * k, YI - 66, XI[k], TEAL)
         c.text(2190 + 126, YI + 112, W("9 image tokens, width") + r"$\ d$", fs=22, color=TEAL)
-        c.text(2190 + 126, YI + 150, W("the same width as a text token"), fs=21, color=MUTED)
     if f >= 4:                                       # into X, in front of the text rows
         xe = 2190 + 126
         c.ax.plot([xe, xe, XX0 + 120], [YI + 175, 500, 500], color=TEAL, lw=4, zorder=2, solid_joinstyle="miter")
@@ -165,10 +164,9 @@ def draw(f):
     c.fig.canvas.draw()
     image_lane(c, f)
     text_lane(c, on=f >= 4, splice=f >= 4)
-    from d2_s7_llm_common import progress
-    progress(c, f - 1, STEPS, CW, CH, w=560, fs=20)
+    # no step strip: the slide carries the steps
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], [2600, 2600, 2600, 5000])
+    render_trim(NAME, draw, [1, 2, 3, 4], [2600, 2600, 2600, 5000])

@@ -12,7 +12,8 @@ Outputs d2-s8-prompt-spread-1..3.png, .gif, .png/.svg (= frame 3)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
-from d2_s7_llm_common import (Canvas, TT, INK, MUTED, TERRA, BLUE, txt, rbox, arr, progress, render)
+from d2_s7_llm_common import (Canvas, TT, INK, MUTED, TERRA, BLUE, txt, rbox, arr)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-prompt-spread"
 rng = np.random.default_rng(11)
@@ -31,8 +32,7 @@ def xa(a):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "same task, same model, reworded prompts: different accuracy", fs=32, ha="left")
-    txt(c, CW - 40, 140, "schematic: values drawn to illustrate, not measured", fs=22, ha="right", color=TERRA)
+    # no title, notes or step strip: the slide carries them ("schematic" is in the slide's caption)
     # axis
     c.ax.plot([X0, X1], [Y + 60, Y + 60], color=INK, lw=2.6)
     for a in np.arange(0.4, 1.01, 0.1):
@@ -69,12 +69,9 @@ def draw(f):
         c.ax.plot([xa(lo), xa(lo), xa(hi), xa(hi)], [yb - 18, yb, yb, yb - 18], color=TERRA, lw=3.4)
         txt(c, (xa(lo) + xa(hi)) / 2, yb + 40, f"spread: {lo:.2f} to {hi:.2f}, {round(100 * (hi - lo)):.0f} points",
             fs=26, color=TERRA)
-        txt(c, 60, yb + 110, "Sclar et al. 2024: formatting alone moved accuracy by up to 76 points (LLaMA-2-13B)",
-            fs=22, ha="left", color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=560, fs=20, y=CH - 80)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], [3000, 3500, 5000])
+    render_trim(NAME, draw, [1, 2, 3], [3000, 3500, 5000])
     print("accuracies", ACC.tolist(), "| min", ACC.min(), "max", ACC.max())

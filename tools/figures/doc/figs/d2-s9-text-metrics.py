@@ -17,6 +17,7 @@ import sys
 from collections import Counter
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, SAGE, TERRA, GHOST, BF, DARK, txt, rbox, width, progress,
                               render, tint)
 
@@ -74,8 +75,6 @@ def card(c, y, label, s, ec, fc, f, which=None):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 50, 70, "when the output is text, which summary is right?", fs=34, ha="left")
-    txt(c, 50, 128, "a climate plan's paragraph, summarised", fs=24, ha="left", color=MUTED)
     card(c, YC[0], "reference (written by a person)", REF, "#8a8a8a", "white", f)
     for k, s in enumerate(CANDS):
         card(c, YC[k + 1], f"model output {k + 1}", s, OCHRE, tint(OCHRE, 0.12), f, which=k)
@@ -95,29 +94,11 @@ def draw(f):
             verdict, why = HUMAN[k]
             txt(c, XS[2], ym - 22, verdict, fs=34, fam=BF, color=INK if k == 0 else TERRA)
             txt(c, XS[2], ym + 30, why, fs=21, color=MUTED)
-    if f >= 3:
-        txt(c, X0 + 24, YC[2] + HC + 50, "shaded: words that also appear in the reference", fs=22, ha="left",
-            color=MUTED)
-    # summary table
-    if f >= 5:
-        yt = 960
-        cols = [X0 + 24, 640, 1620]
-        for j, h in enumerate(["score", "what it compares", "the catch"]):
-            txt(c, cols[j], yt, h, fs=25, ha="left", color=MUTED)
-        c.ax.plot([X0, CW - 60], [yt + 32, yt + 32], color="#9a9a9a", lw=2, zorder=3)
-        rows = [("exact match", "the identical string", "almost never fires on free text"),
-                ("ROUGE / BLEU", "word overlap with a reference", "rewards the wording, not the meaning"),
-                ("LLM-as-judge", "a second model, with a rubric", "the judge has its own biases"),
-                ("human rating", "people, with a rubric", "slow; the standard to validate against")]
-        for n, row in enumerate(rows):
-            y = yt + 90 + n * 72
-            for j, s in enumerate(row):
-                txt(c, cols[j], y, s, fs=27, ha="left", fam=BF if j == 0 else "cmr10",
-                    color=INK if j < 2 else DARK)
-    progress(c, f - 1, ["three texts", "exact match", "ROUGE-1", "human", "summary"], CW, CH, w=440, fs=20)
+    # the "shaded" key, the title and the summary table are slide text (Henry, 2026-11-23): the table is its
+    # own idea, an HTML table on the slide; this figure ends at the human verdict
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4, 5], 2600, hold=5500)
+    render_cropped(NAME, draw, [1, 2, 3, 4], 2600, hold=5500)
     print("exact", EM, "rouge1", [round(r, 2) for r in R1], "tokens ref", toks(REF))

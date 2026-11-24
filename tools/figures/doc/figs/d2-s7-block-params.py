@@ -9,7 +9,7 @@ Colours (S6 grammar): W^Q blue, W^K ochre, W^V teal, W^O plum (attention), MLP s
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
-from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, C_Q, C_K, C_V, C_ATT, C_MLP, tint, W, T, line)
+from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, C_NAVY, C_K, C_V, C_ATT, C_MLP, tint, W, T, line)
 
 
 def counts(d):
@@ -35,17 +35,16 @@ def mat(c, x, y, w, h, col, name, shape, below=False):
 def draw():
     c = Canvas(2440, 1000)
     U = 125                                           # one d x d square
-    c.text(1220, 70, T("one block, drawn to scale: the MLP holds two thirds of the weights"), fs=31)
     x0, y0 = 120, 250
     # attention: four d x d squares, 2 x 2
     c.text(x0, y0 - 45, W("attention") + r"$\ = 4d^2$", fs=28, color=C_ATT, ha="left")
-    for k, (col, nm) in enumerate(((C_Q, r"$W^Q$"), (C_K, r"$W^K$"), (C_V, r"$W^V$"), (C_ATT, r"$W^O$"))):
+    for k, (col, nm) in enumerate(((C_NAVY, r"$W^Q$"), (C_K, r"$W^K$"), (C_V, r"$W^V$"), (C_ATT, r"$W^O$"))):
         mat(c, x0 + (k % 2) * (U + 10), y0 + (k // 2) * (U + 10), U, U, col, nm, None)
     # MLP: W_1 (d x 4d) under the attention, W_2 (4d x d) to the right
     y1 = y0 + 2 * U + 90
     mat(c, x0, y1, 4 * U, U, C_MLP, r"$W_1$", r"$d \times 4d$")
     xw2 = x0 + 4 * U + 70
-    c.text(xw2, y0 - 45, W("MLP") + r"$\ = 8d^2$", fs=28, color=C_MLP, ha="left")
+    c.text(xw2, y0 - 45, W("FFN") + r"$\ = 8d^2$", fs=28, color=C_MLP, ha="left")
     mat(c, xw2, y0, U, 4 * U, C_MLP, r"$W_2$", r"$4d \times d$", below=True)
     # norms: 4d numbers, a line (to scale it would be invisible)
     yn = y1 + U + 60
@@ -59,7 +58,7 @@ def draw():
     c.text(cols[0] - 120, yt - 50, W("PyTorch slide"), fs=24, color=MUTED)
     c.text(cols[1] - 140, yt - 95, r"$d = 768$", fs=27, color=DARK)
     c.text(cols[1] - 140, yt - 50, W("BERT-base"), fs=24, color=MUTED)
-    rows = [("attention", C_ATT, 0), ("MLP", C_MLP, 1), ("layer norms", "#8a8a8a", 2), ("one block", INK, 3)]
+    rows = [("attention", C_ATT, 0), ("FFN", C_MLP, 1), ("layer norms", "#8a8a8a", 2), ("one block", INK, 3)]
     for r, (lab, col, idx) in enumerate(rows):
         y = yt + 30 + r * 85 + (25 if idx == 3 else 0)
         if idx == 3:
@@ -70,7 +69,7 @@ def draw():
     y = yt + 30 + 4 * 85 + 60
     a, m, n_, t = counts(768)
     pc = lambda v: rf"${v:.0%}$".replace("%", r"\%")   # noqa: E731
-    c.text(xt, y, W("MLP ") + pc(m / t) + W(", attention ") + pc(a / t) + W(", norms under 0.1") + r"$\%$", fs=26,
+    c.text(xt, y, W("FFN ") + pc(m / t) + W(", attention ") + pc(a / t) + W(", norms under 0.1") + r"$\%$", fs=26,
            color=DARK, ha="left")
     c.text(xt, y + 62, r"$\approx 12d^2$" + W(" per block; BERT-base, 12 blocks: ") + rf"${12 * t / 1e6:.1f}$" + W("M"),
            fs=26, color=DARK, ha="left")

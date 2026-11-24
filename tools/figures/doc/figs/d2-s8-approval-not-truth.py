@@ -16,7 +16,8 @@ of pairs. Outputs d2-s8-approval-not-truth[-alt]-1..3.png, .gif, .png/.svg."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Circle, Arc
-from d2_s7_llm_common import (Canvas, TT, INK, MUTED, SAGE, TERRA, txt, rbox, arr, render, tint, progress)
+from d2_s7_llm_common import (Canvas, TT, INK, MUTED, SAGE, TERRA, txt, rbox, arr, tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-approval-not-truth"
 CW, CH = 2800, 1300
@@ -27,7 +28,7 @@ VERSIONS = {
                  b_head="answer B: hedged", b=["I am not certain. I believe it was", "five; the ruling lists the panel."],
                  truth="the record (invented here): five judges", a_true=False,
                  lesson="over thousands of pairs: a confident tone is rewarded, true or not",
-                 src="illustrative example", pick="the rater picks A: it sounds sure"),
+                 src="illustrative example", pick="the rater picks A"),
     "alt": dict(title="the rater prefers agreement: sycophancy",
                 prompt=["I read that the ban was overturned", "in 2019, right?"],
                 a_head="answer A: agrees", a=["Yes, that's right: 2019."],
@@ -35,7 +36,7 @@ VERSIONS = {
                 truth="the record (invented here): 2021", a_true=False,
                 lesson="over thousands of pairs: agreeing with the user is rewarded, true or not",
                 src="Sharma et al. 2023: preferences favour answers that match the user's views",
-                pick="the rater picks A: it agrees"),
+                pick="the rater picks A"),
 }
 STEPS = ["two answers", "the rater picks", "the update"]
 
@@ -56,7 +57,7 @@ def draw_v(v, f):
     d = VERSIONS[v]
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, d["title"], fs=32, ha="left")
+    # no title, lesson, source note or step strip in the figure: the slide carries them
     txt(c, 60, 150, "user:", fs=24, ha="left", color=MUTED)
     for k, s in enumerate(d["prompt"]):
         txt(c, 200, 150 + 48 * k, s, fs=26, ha="left", fam=TT)
@@ -81,12 +82,9 @@ def draw_v(v, f):
         txt(c, xa + w / 2 - 260, y0 + 30, "A: more likely", fs=27, ha="left", color=SAGE)
         arr(c, (xb + w / 2 - 300, y0 - 30), (xb + w / 2 - 300, y0 + 90), color=TERRA, lw=5, head=34)
         txt(c, xb + w / 2 - 260, y0 + 30, "B: less likely", fs=27, ha="left", color=TERRA)
-        txt(c, CW / 2, y0 + 120, d["lesson"], fs=26)
-    txt(c, CW - 40, 150, d["src"], fs=21, ha="right", color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=560, fs=20, y=CH - 110)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, lambda f: draw_v("main", f), [1, 2, 3], [2800, 3200, 5000])
-    render(NAME + "-alt", lambda f: draw_v("alt", f), [1, 2, 3], [2800, 3200, 5000])
+    render_trim(NAME, lambda f: draw_v("main", f), [1, 2, 3], [2800, 3200, 5000])
+    render_trim(NAME + "-alt", lambda f: draw_v("alt", f), [1, 2, 3], [2800, 3200, 5000])

@@ -1,5 +1,5 @@
 """d2-s6-pipeline: THE destination figure for Day 2. A decoder language model, left to right:
-text -> token ids -> vectors X (+ position P) -> N x [self-attention + MLP] -> head -> next-token probabilities.
+text -> token ids -> vectors X (+ position P) -> N x [self-attention + FFN] -> head -> next-token probabilities.
 
 Real example (GPT-2 small, d = 768, N = 12, |V| = 50,257): "the minister resigned unexpectedly" tokenises to
 4 tokens, ids 1169 5342 16542 25884 (whole words in GPT-2). The next-token probabilities are GPT-2's own,
@@ -14,11 +14,11 @@ Outputs
                                       stages: tokenise, embed, position, body, attention, mlp, head
   d2-s6-pipeline-shapes.png           the full figure with the shapes on the arrows (symbolic and GPT-2's numbers)
   d2-s6-pipeline-badge[-<stage>].png  a glyph-only badge (no words) that stays legible at ~220 px wide
-Colours (S6 grammar, d2_s6_common.py): E blue, P terracotta, attention plum, MLP sage, head ochre, data grey."""
+Colours (S6 grammar, d2_s6_common.py): E blue, P terracotta, attention plum, FFN (the block's MLP) sage, head ochre, data grey."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
-from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, LIGHT, LIGHT_FILL, DATA, C_E, C_P, C_ATT, C_MLP, C_HEAD,
+from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, LIGHT, LIGHT_FILL, DATA, C_E, C_P, C_ATT, C_MLP, C_HEAD, C_RES,
                           tint, W, rbox, arr, line, plus, cells)
 
 IDS = [1169, 5342, 16542, 25884]
@@ -87,7 +87,7 @@ def draw(stage=None, shapes=False):
     c.text(xp + 3 * Sp + 18, yp + 2 * Sp - 24, r"$P$", fs=28, color=txt("position"), ha="left")
     c.text(xp + 3 * Sp + 18, yp + 2 * Sp + 26, W("position"), fs=21, color=lab("position"), ha="left")
 
-    # ---- 4 the body: N stacked blocks, the front one shows attention + MLP on a residual line
+    # ---- 4 the body: N stacked blocks, the front one shows attention + FFN on a residual line
     xb0, xb1 = 1470, 2010
     arr(c, (xp + 32, YC), (xb0 - 6, YC), color=fade("#4a4a4a", "body", "block"), lw=4, head=28)
     bw, bh = xb1 - xb0, 290
@@ -96,10 +96,10 @@ def draw(stage=None, shapes=False):
              fc="white", lw=3.0, r=20, z=1 + (2 - k))
     rbox(c, xb0 + bw / 2, YC, bw, bh, ec=fade("#4a4a4a", "body", "block"), fc="white", lw=3.6, r=20, z=3)
     yr = YC + 80
-    line(c, (xb0 + 4, yr), (xb1 - 4, yr), color=fade("#4a4a4a", "body", "block"), lw=3.4, z=4)
+    line(c, (xb0 + 4, yr), (xb1 - 4, yr), color=fade(C_RES, "body", "block"), lw=6, z=4)
     a_on = stage in (None, "body", "attention")
     m_on = stage in (None, "body", "mlp")
-    for cx, wbox, name, col, ok in ((xb0 + 150, 230, "attention", C_ATT, a_on), (xb0 + 400, 180, "MLP", C_MLP, m_on)):
+    for cx, wbox, name, col, ok in ((xb0 + 150, 230, "attention", C_ATT, a_on), (xb0 + 400, 180, "FFN", C_MLP, m_on)):
         rbox(c, cx, YC - 40, wbox, 110, W(name), ec=col if ok else LIGHT, fc=tint(col, 0.16) if ok else LIGHT_FILL,
              lw=3.6, fs=24, r=14, color=INK if ok else LIGHT, z=6)
         tx, ax_ = cx - wbox / 2 + 30, cx + wbox / 2 - 30

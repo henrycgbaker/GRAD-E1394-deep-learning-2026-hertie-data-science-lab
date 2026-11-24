@@ -58,11 +58,11 @@ def frame(both):
         # ---- gated: the state rides a straight belt; a gate decides keep, a unit writes new content
         c.text(40, Y2 - 330, r"$\mathrm{gated\ (LSTM)}$", fs=28, ha="left")
         c.text(470, Y2 - 330, r"$\mathrm{keeps\ the\ state,\ adds\ to\ it}$", fs=24, color=MUTED, ha="left")
-        cx = [X0] + [x + 190 for x in XS]      # where c_0 .. c_4 sit on the belt
+        cx = [X0] + list(XS)                   # c_0 .. c_4 sit under h_0 .. h_4: the same spacing as the plain RNN
         c.node((X0, Y2), 44, label=r"$c_0$", fs=26, lw=4)
         c.arrow((X0, Y2), (XEND, Y2), 44, 0, color=TERRA, lw=9.0, head=40)   # one straight belt; nodes sit on it
         for t, x in enumerate(XS):
-            gx, wx = x - 75, x + 75
+            gx, wx = x - 200, x - 70             # keep and write just before c_t
             c.node((gx, Y2), RS, label=r"$\times$", fs=28, lw=4)
             c.node((wx, Y2), RS, label=r"$+$", fs=28, lw=4)
             c.node((gx, YG), RG, label=r"$f$", fs=28, lw=4, ec=SAGE, label_color=SAGE)

@@ -125,6 +125,9 @@ def m(s):
 
 
 def headline(c, s, struck=False):
+    return                                   # no in-figure titles: the slide text says it (Henry, 2026-11-24)
+    """In-figure titles removed (2026-11-23): the slide text carries each frame's sentence."""
+    return
     c.text(60, Y_HEAD, m(s), fs=30, ha="left", color=GREY_T if struck else INK)
     if struck:
         w = width(c, m(s), 30)
@@ -172,7 +175,7 @@ def frame_lm(c):
 
 def frame_attempt1(c, failed):
     headline(c, "attempt 1: one output per input word", struck=failed)
-    if failed:
+    if False:                                       # sentences moved to the slide text
         w = width(c, m("attempt 1: one output per input word"), 30)
         c.text(110 + w, Y_HEAD, r"$\mathbf{fails}$", fs=30, ha="left", color=INK)
         # first: the word order; second and smaller: the count
@@ -229,25 +232,28 @@ def frame_attempt2(c, split):
     # the hand-over state
     main = m("everything the writer knows about the source")      # fixed pixels; frame 5 only prepends "c = h_5:"
     xl = X[4] - 60 - width(c, main, 26) / 2
-    ctext(c, xl, Y_NOTE, [(main, INK)], fs=26)
     if split:
-        pre = r"$c = h_5\colon\ $"
-        ctext(c, xl - width(c, pre, 26), Y_NOTE, [(pre, INK)], fs=26)
+        pre = r"$\mathbf{the\ context}\ c = h_5\mathrm{\ (the\ bottleneck)}$"
+        ctext(c, X[4] - 60 - width(c, pre, 28) / 2, Y_NOTE, [(pre, INK)], fs=28)
+    else:
+        ctext(c, xl, Y_NOTE, [(main, INK)], fs=26)
     arr(c, (X[4] + 24, Y_NOTE + 30), (X[4] + 24, Y_S - SC / 2 - 10), INK, lw=3, head=20, z=5)
+    if split:                                       # the hand-over: the context, and the bottleneck
+        c.ax.add_patch(FancyBboxPatch((X[4] - 2 * SC - 22, Y_S - SC / 2 - 22), 4 * SC + 44, SC + 44,
+                                      boxstyle="round,pad=0,rounding_size=14", fc="none", ec="#ef7f7a", lw=5,
+                                      zorder=9))
+
     if split:
         c.text((X[0] + X[4]) / 2, Y_CAP, r"$\mathbf{encoder}\ \mathrm{(reads)}$", fs=26, color=TEAL)
         c.text((X[5] + X[11]) / 2, Y_CAP, r"$\mathbf{decoder}\ \mathrm{(writes)}$", fs=26, color=SAGE)
-        ctext(c, (X[0] + X[4]) / 2, Y_CAP2, [(m("own weights "), MUTED), (r"$W_{xh}$", BLUE), (r"$,\ $", MUTED),
-                                             (r"$W_{hh}$", TERRA)], fs=24, ha="center")
-        ctext(c, (X[5] + X[11]) / 2, Y_CAP2, [(m("own weights "), MUTED), (r"$W_{ys}$", BLUE), (r"$,\ $", MUTED),
-                                              (r"$W_{ss}$", TERRA), (r"$,\ $", MUTED), (r"$W_o$", OCHRE)],
-              fs=24, ha="center")
     else:
-        c.text((X[0] + X[4]) / 2, Y_CAP, m("read: no outputs"), fs=24, color=MUTED)
-        c.text((X[5] + X[11]) / 2, Y_CAP, m("write: predict the next token, feed it back"), fs=24, color=MUTED)
-        ctext(c, CW / 2, Y_CAP2, [(m("one set of weights at every step: "), MUTED), (r"$W_{xh}$", BLUE),
-                                  (r"$,\ $", MUTED), (r"$W_{hh}$", TERRA), (r"$,\ $", MUTED), (r"$W_{hy}$", OCHRE)],
-              fs=24, ha="center")
+        for a, b in ((X[0] - 100, X[4] + 100), (X[5] - 100, X[11] + 100)):      # the phases, pre-drawn (dashed)
+            c.ax.add_patch(FancyBboxPatch((a, Y_S - 112), b - a, Y_IN + 48 - (Y_S - 112),
+                                          boxstyle="round,pad=0,rounding_size=22", fc="none", ec="#9a9a9a", lw=2.6,
+                                          ls=(0, (6, 5)), zorder=0))
+        c.text((X[0] + X[4]) / 2, Y_CAP, r"$\mathbf{read}$", fs=27, color=INK)
+        c.text((X[5] + X[11]) / 2, Y_CAP, r"$\mathbf{write}$", fs=27, color=INK)
+
 
 
 def ibox(c, x, y, w, h, label, col):

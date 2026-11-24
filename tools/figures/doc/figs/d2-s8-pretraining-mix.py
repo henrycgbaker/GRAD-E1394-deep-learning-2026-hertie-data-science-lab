@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle, Polygon
+from d2_s8_figtools import render_trim
 from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, TEAL, PLUM, BLUE, OCHRE, SAGE, TERRA, txt, rbox, arr, render,
                               tint, width)
 
@@ -38,9 +39,7 @@ def fmt(v):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "what a base model reads: OLMo 2's pretraining data, by tokens", fs=32, ha="left")
-    txt(c, 60, 130, "one of the few labs that publish the whole mix (OLMo 2 report, Table 4)", fs=23, ha="left",
-        color=MUTED)
+    # title and source line are on the slide (sub-title, caption); the figure holds the bars and labels
     L = X1 - X0
     # main bar
     xw = X0 + L * WEB / TOTAL
@@ -118,7 +117,7 @@ def draw_alt():
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2], [3500, 4500])
+    render_trim(NAME, draw, [1, 2], [3500, 4500])
     c, n = draw_alt()
     c.save(NAME + "-alt", OUT)
     print("total", TOTAL, "| squares", n.tolist(), "| % web", round(100 * WEB / TOTAL, 1))

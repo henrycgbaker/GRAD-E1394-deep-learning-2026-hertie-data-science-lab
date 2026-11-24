@@ -21,6 +21,29 @@ By the end of this session you can:
 - **Place two recent directions:** reasoning models; images as tokens
 - **Name the ways it fails**, and the mechanism behind each: hallucination, cut-off, memorisation, bias, sensitivity to wording
 
+## Running examples
+
+The same few examples run through the whole session:
+
+- ***the court overturned the ban*** (S5's sentence): how a model is trained on text, and how it writes it (Parts A and C)
+- **Coding a manifesto sentence's policy domain:** *We will cut income tax for families.* → *economy*: the chat template, fine-tuning, the context window, in-context learning, prompt wording (Parts B to D, F)
+- **Questions about the ruling and the coalition agreement:** what each training stage's model writes, and what people prefer (Part B)
+- **A coalition-majority question** (630 seats): reasoning models (Part E)
+
+<div class="hb-space"></div>
+
+[Other examples are one-off illustrations, and are marked as illustrative or invented where they are.]{.hb-footnote}
+
+::::: {.explanation}
+
+- The session reuses a small set of examples so that each new idea lands on something already familiar.
+- *the court overturned the ban* is the sentence S5 read and translated; here it is the text a model is pretrained on and the text it writes.
+- Policy-domain coding (a manifesto sentence → a label such as *economy* or *welfare*) is the thesis-style task: it is what you would use an LLM for in S9.
+- The questions about the court ruling and the 2021 coalition agreement show what models at different stages of training write.
+- The parliament question (630 seats; party A 221, party B 94) has one checkable answer, which is what reasoning-model training needs.
+
+:::::
+
 ## Contents
 
 - **A · From Transformer to LLM**
@@ -43,6 +66,8 @@ By the end of this session you can:
 # A · From Transformer to LLM
 
 - **You have already built every part.** An LLM is what you get when you scale them.
+  - What an LLM is: every part you have met; read, then write
+  - How large is large: a model card; scaling laws
 
 ## What an LLM is
 
@@ -50,7 +75,7 @@ By the end of this session you can:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-llm-assembly-1.png){.hb-nofit style="height:390px" fig-alt="The Day 2 pipeline: text, token ids, vectors X plus position P, N transformer blocks of attention and MLP, a linear-softmax head, next-token probabilities"}
+![](../../assets/figures/doc/figs/d2-s8-llm-assembly-1.png){.hb-nofit style="height:390px" fig-alt="The Day 2 pipeline: text, token ids, vectors X plus position P, N transformer blocks of attention and a feed-forward network (FFN, labelled MLP), a linear-softmax head, next-token probabilities"}
 
 :::
 
@@ -98,10 +123,36 @@ By the end of this session you can:
 
 :::
 
-::: {.fragment fragment-index=4}
+::: {style="min-height:1.6em"}
 
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+::: {.hb-centre}
+**S5 · next token, fed back:** the output is appended and the model runs again.
+:::
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+::: {.hb-centre}
+**S6 · attention with a causal mask:** each position sees only itself and the past.
+:::
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=4}
+::: {.hb-centre}
+**S7 · decoder only:** $N$ transformer blocks (the body 💪), a next-token head 🧠.
+:::
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=4}
 ::: {.hb-centre}
 **LLM = decoder + next token + [scale + post-training]{.hb-red}**
+:::
 :::
 
 :::
@@ -130,10 +181,10 @@ Only two things are new: **how big** (next), and **what happens after pretrainin
 
 **More parameters without more compute per token.**
 
-- In a mixture-of-experts transformer, the MLP in each block is replaced by many expert MLPs and a small learned router; the router sends each token to its top-$k$ experts (Shazeer et al., 2017; $k = 1$ in the Switch Transformer, Fedus, Zoph & Shazeer, 2022).
+- In a mixture-of-experts transformer, the position-wise feed-forward network (FFN; the block's MLP) in each block is replaced by many expert FFNs and a small learned router; the router sends each token to its top-$k$ experts (Shazeer et al., 2017; $k = 1$ in the Switch Transformer, Fedus, Zoph & Shazeer, 2022).
 - Each token passes through a few experts only, so the *total* parameter count (what must be stored) and the *active* count (what each token costs to compute) come apart.
 - **DeepSeek-V3:** 671B parameters in total, 37B activated for each token (DeepSeek-AI, 2024, arXiv 2412.19437).
-- Attention, the residual stream and the head are unchanged: it is still the pipeline above.
+- Attention, the residual stream and the head 🧠 are unchanged: it is still the pipeline above.
 
 :::::
 
@@ -224,42 +275,28 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ### The numbers on a model card
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+:::: {.columns .hb-top-align}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-scale-1.png){.hb-nofit style="height:430px" fig-alt="Llama 3 8B's model card read out: 8B parameters (16 GB in 16 bit), 15T+ training tokens (about 1,900 per parameter), context length 8k; one point on a log-log plot of training tokens against parameters"}
+::: {.column width="42%"}
 
-:::
+<div class="hb-space"></div>
 
-::: {.fragment .replace-in fragment-index=1}
+**Three numbers describe an LLM's scale:** its size, how much it read, how much it reads at once.
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+<div class="hb-space"></div>
 
-![](../../assets/figures/doc/figs/d2-s7-llm-scale-2.png){.hb-nofit style="height:430px" fig-alt="The field: open models from 2023 to 2025 on training tokens against parameters, from LLaMA 7B at 1T tokens to Qwen3 at 36T"}
+**Llama 3 8B, model card**
 
-:::
+- **Parameters 8B:** the numbers in the weight matrices; in 16 bit, $8 \times 10^9 \times 2$ bytes $= 16$ GB
+- **Training tokens 15T+:** read in pretraining, about 1,900 per parameter
+- **Context length 8k:** tokens it reads at once, prompt and answer together
 
-:::
+<div class="hb-space"></div>
 
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
-
-![](../../assets/figures/doc/figs/d2-s7-llm-scale-3.png){.hb-nofit style="height:430px" fig-alt="The same plot with the dashed line of 20 tokens per parameter (2022); most models sit far above it; the three largest sit near it"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-![](../../assets/figures/doc/figs/d2-s7-llm-scale-4.png){.hb-nofit style="height:430px" fig-alt="The same plot with a bar chart of context lengths: 4k for Llama 2, 8k for Llama 3, up to 128k for Llama 3.1 405B and DeepSeek-V3"}
-
-:::
-
-::: {style="min-height:1.6em"}
+::: {style="min-height:4.2em"}
 
 ::: {.fragment .fade-out .replaced fragment-index=1}
-**Three numbers describe an LLM's scale:** its size, how much it read, how much it reads at once.
+[One point on the plot: Llama 3 8B.]{.hb-black}
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
@@ -270,7 +307,7 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.fragment .replace-in fragment-index=2}
 ::: {.fragment .fade-out .replaced fragment-index=3}
-**The dashed line, 20 tokens per parameter,** was compute-optimal in 2022. Most models since sit far above it.
+**The dashed line, 20 tokens per parameter,** was compute-optimal in 2022. Most models since sit far above it: trained far past the 2022 rule of thumb.
 :::
 :::
 
@@ -279,6 +316,46 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 :::
 
 :::
+
+:::
+
+::: {.column width="58%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-1.png){.hb-nofit style="height:440px" fig-alt="One point on a log-log plot of training tokens against parameters: Llama 3 8B, 8B parameters, 15T tokens"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-2.png){.hb-nofit style="height:440px" fig-alt="The field: open models from 2023 to 2025 on training tokens against parameters, from LLaMA 7B at 1T tokens to Qwen3 at 36T"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-3.png){.hb-nofit style="height:440px" fig-alt="The same plot with the dashed line of 20 tokens per parameter (2022); most models sit far above it; the three largest sit near it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-scale-4.png){.hb-nofit style="height:440px" fig-alt="A bar chart of context lengths, log scale: 4k for Llama 2, 8k for Llama 3, up to 128k for Llama 3.1 405B and DeepSeek-V3"}
+
+:::
+
+:::
+
+::::
 
 ::::: {.explanation}
 
@@ -330,11 +407,13 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.column width="64%"}
 
-<div class="hb-space"></div>
+$$
+L(N, D) = \underbrace{1.69}_{\text{floor } E} + \frac{406.4}{N^{0.34}} + \frac{410.7}{D^{0.28}}
+$$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-scaling-law-1.png){.hb-nofit style="height:360px" fig-alt="Chinchilla's fitted loss against parameters N from 0.1B to 1000B (log scale) at D = 0.1T tokens, falling towards the dashed floor E = 1.69, the text's own unpredictability"}
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-1.png){.hb-nofit style="height:340px" fig-alt="Chinchilla's fitted loss against parameters N from 0.1B to 1000B (log scale) at D = 0.1T tokens, falling towards the dashed floor E = 1.69, the text's own unpredictability"}
 
 :::
 
@@ -342,7 +421,7 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-scaling-law-2.png){.hb-nofit style="height:360px" fig-alt="Curves added for D = 1T and 15T tokens: more data moves the whole curve down"}
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-2.png){.hb-nofit style="height:340px" fig-alt="Curves added for D = 1T and 15T tokens: more data moves the whole curve down"}
 
 :::
 
@@ -352,7 +431,7 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-scaling-law-3.png){.hb-nofit style="height:360px" fig-alt="The points D = 20 N marked on each curve and joined: about 20 tokens per parameter, the best size for a fixed budget"}
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-3.png){.hb-nofit style="height:340px" fig-alt="The points D = 20 N marked on each curve and joined: about 20 tokens per parameter, the best size for a fixed budget"}
 
 :::
 
@@ -360,9 +439,11 @@ S5's read-then-write chain maps onto a decoder-only LLM part by part.
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-scaling-law-4.png){.hb-nofit style="height:360px" fig-alt="An 8B model on 15T tokens marked, far left of its 20-tokens point: about 1,900 tokens per parameter, trained longer, cheaper to run"}
+![](../../assets/figures/doc/figs/d2-s8-scaling-law-4.png){.hb-nofit style="height:340px" fig-alt="An 8B model on 15T tokens marked, far left of its 20-tokens point: about 1,900 tokens per parameter, trained longer, cheaper to run"}
 
 :::
+
+[Hoffmann et al. (2022), eq. 10. Floor $E$: the text's own unpredictability. The fit used models up to 16B parameters; further right is the formula extrapolated.]{.hb-caption}
 
 :::
 
@@ -404,9 +485,30 @@ $$
 
 :::::
 
+## Recap
+
+### A · From Transformer to LLM
+
+::: {.hb-checklist}
+
+- **An LLM is a decoder-only transformer**, trained to predict the next token, at scale, then post-trained.
+- **One sequence:** the prompt is the reading, the completion the writing; every task becomes "continue this text".
+- **Scale is three numbers:** parameters, training tokens, context length. Loss falls smoothly with them; today's models are trained far past 20 tokens per parameter.
+
+:::
+
+::::: {.explanation}
+
+Part A in three lines: what an LLM is built from, how one sequence does both reading and writing, and how its scale is measured.
+
+:::::
+
 # B · How an LLM Is Made
 
 - **How the sausage is made:** one pretraining run, then two much cheaper stages that turn a text-continuer into an assistant.
+  - Three stages, one model
+  - Pretraining · supervised fine-tuning · preference tuning
+  - What comes out: base, instruction-tuned and chat models; what "aligned" means
 
 ## Three stages, one model
 
@@ -414,7 +516,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-1.png){.hb-nofit style="height:440px" fig-alt="Stage 1, pretraining: raw text from the web, books and code; loss: predict every next token; the base model; asked 'Is the 2021 coalition agreement binding?', it continues the page like a forum thread"}
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-1.png){.hb-nofit style="height:380px" fig-alt="Stage 1, pretraining: raw text from the web, books and code; loss: predict every next token; the base model; asked 'Is the 2021 coalition agreement binding?', it continues the page like a forum thread"}
 
 :::
 
@@ -422,7 +524,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-2.png){.hb-nofit style="height:440px" fig-alt="Stage 2 added, supervised fine-tuning: (prompt, response) pairs written by people; same loss on the response tokens only; the instruction model answers 'Yes. It is legally binding.': short, and too sure"}
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-2.png){.hb-nofit style="height:380px" fig-alt="Stage 2 added, supervised fine-tuning: (prompt, response) pairs written by people; same loss on the response tokens only; the instruction model answers 'Yes. It is legally binding.': short, and too sure"}
 
 :::
 
@@ -430,13 +532,33 @@ $$
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-3.png){.hb-nofit style="height:440px" fig-alt="Stage 3 added, preference tuning: two answers, a person picks the better; raise the preferred, lower the rejected, stay close to model 2; the chat model answers helpfully, says what it is unsure of and declines to invent a ruling to cite"}
+![](../../assets/figures/doc/figs/d2-s7-llm-how-a-chat-model-is-made-3.png){.hb-nofit style="height:380px" fig-alt="Stage 3 added, preference tuning: two answers, a person picks the better; raise the preferred, lower the rejected, stay close to model 2; the chat model answers helpfully, says what it is unsure of and declines to invent a ruling to cite"}
 
 :::
 
 ::: {.fragment fragment-index=2}
 
-[A chat model is a base model plus two much cheaper post-training stages. Each stage starts from the model the previous one produced.]{.hb-caption}
+[A chat model is a base model plus two much cheaper post-training stages. Each stage starts from the model the previous one produced. The answers are illustrative.]{.hb-caption}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:3.2em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+- **1 · Pretraining:** raw text, $\sim 10^{13}$ tokens, most of the compute (DeepSeek-V3: 96%). The loss: predict every next token. The base model continues the page, never answers.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+- **2 · Supervised fine-tuning:** $10^{4}$ to $10^{6}$ written (prompt, response) pairs. Same loss, on the response tokens only. The instruction model answers: short, and too sure.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+- **3 · Preference tuning:** $10^{4}$ to $10^{6}$ comparisons (RLHF or DPO). Raise $P$(A), lower $P$(B), stay close to model 2. The chat model is helpful, and says what it is unsure of.
+:::
 
 :::
 
@@ -465,7 +587,7 @@ The base model is exactly the transformer decoder  we saw, pre-trained to make e
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-1.png){.hb-nofit style="height:360px" fig-alt="One sentence from the corpus, 'the court overturned the ban', tokenised; nobody labelled it"}
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-1.png){.hb-nofit style="height:330px" fig-alt="One sentence from the corpus, 'the court overturned the ban', tokenised; nobody labelled it"}
 
 :::
 
@@ -473,7 +595,7 @@ The base model is exactly the transformer decoder  we saw, pre-trained to make e
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-2.png){.hb-nofit style="height:360px" fig-alt="Shift by one: the target at position t is the input at position t + 1"}
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-2.png){.hb-nofit style="height:330px" fig-alt="Shift by one: the target at position t is the input at position t + 1"}
 
 :::
 
@@ -483,7 +605,7 @@ The base model is exactly the transformer decoder  we saw, pre-trained to make e
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-3.png){.hb-nofit style="height:360px" fig-alt="Predict: one forward pass gives a next-token distribution at every position, each position seeing only its left"}
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-3.png){.hb-nofit style="height:330px" fig-alt="Predict: one forward pass gives a next-token distribution at every position, each position seeing only its left"}
 
 :::
 
@@ -493,7 +615,7 @@ The base model is exactly the transformer decoder  we saw, pre-trained to make e
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-4.png){.hb-nofit style="height:360px" fig-alt="Score the target: the probability each position gave to the true next token, 0.33, 0.23, 0.67, 0.32, 0.59"}
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-4.png){.hb-nofit style="height:330px" fig-alt="Score the target: the probability each position gave to the true next token, 0.33, 0.23, 0.67, 0.32, 0.59"}
 
 :::
 
@@ -503,7 +625,7 @@ The base model is exactly the transformer decoder  we saw, pre-trained to make e
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-5.png){.hb-nofit style="height:360px" fig-alt="Minus log p at each position: 1.11, 1.47, 0.40, 1.14, 0.53"}
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-5.png){.hb-nofit style="height:330px" fig-alt="Minus log p at each position: 1.11, 1.47, 0.40, 1.14, 0.53"}
 
 :::
 
@@ -511,17 +633,49 @@ The base model is exactly the transformer decoder  we saw, pre-trained to make e
 
 ::: {.fragment .replace-in fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-6.png){.hb-nofit style="height:360px" fig-alt="The loss is the mean, L = 0.93, perplexity e to the L = 2.5; training lowers L by raising the probabilities of the true next tokens, for trillions of tokens"}
+![](../../assets/figures/doc/figs/d2-s7-llm-next-token-training-6.png){.hb-nofit style="height:330px" fig-alt="The loss is the mean, L = 0.93, perplexity e to the L = 2.5; training lowers L by raising the probabilities of the true next tokens, for trillions of tokens"}
 
 :::
 
-::: {.fragment fragment-index=5}
+::: {style="min-height:4.4em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+- **One sentence from the corpus; nobody labelled it.** Tokenise it.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+- **Shift by one:** the target at position $t$ is the input at position $t + 1$. The label is the data.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+- **Predict:** one forward pass, all positions at once; each position sees only its left.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=4}
+- **Score the target:** the probability each position gave to the true next token.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+::: {.fragment .fade-out .replaced fragment-index=5}
+- **$-\log p$ at each position:** small when the model gave the true token a high probability.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+- **The loss is the mean, perplexity $e^L$.** Training lowers $L$ by raising the ochre bars, for trillions of tokens:
 
 $$
 \max_\theta \sum_t \log P_\theta(x_t \mid x_{<t})
 $$
 
 [this sum runs over trillions of tokens of web, books, code and papers]{.hb-caption}
+:::
 
 :::
 
@@ -572,6 +726,8 @@ print(torch.exp(out.loss).item())           # perplexity
 ![](../../assets/figures/doc/figs/d2-s8-pretraining-mix-2.png){.hb-nofit style="height:300px" fig-alt="The same bars with the steps that made them: crawl (web pages, code, papers, books), filter (quality classifiers, language ID), deduplicate (remove repeated documents), mix (choose the share of each source)"}
 
 :::
+
+[What a base model reads: OLMo 2's pretraining data, by tokens (OLMo 2 report, Table 4).]{.hb-caption}
 
 <div class="hb-space"></div>
 
@@ -647,6 +803,10 @@ print(torch.exp(out.loss).item())           # perplexity
 
 :::
 
+::: {.fragment fragment-index=1}
+[The string is built by `apply_chat_template`, here in the Llama 3 format.]{.hb-caption}
+:::
+
 <div class="hb-space"></div>
 
 ::: {.hb-li}
@@ -707,7 +867,7 @@ Humans write ideal (prompt, response) pairs - thousands to millions of them - an
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-1.png){.hb-nofit style="height:320px" fig-alt="the grammar of d2-s7-llm-next-token-training on one SFT example in the template: <user> Classify: We will cut income tax for families. <assistant> economy <eot>"}
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-1.png){.hb-nofit style="height:270px" fig-alt="the grammar of d2-s7-llm-next-token-training on one SFT example in the template: <user> Classify: We will cut income tax for families. <assistant> economy <eot>"}
 
 :::
 
@@ -715,7 +875,7 @@ Humans write ideal (prompt, response) pairs - thousands to millions of them - an
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-2.png){.hb-nofit style="height:320px" fig-alt="input row and target row shifted by one, as in pretraining"}
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-2.png){.hb-nofit style="height:270px" fig-alt="input row and target row shifted by one, as in pretraining"}
 
 :::
 
@@ -725,7 +885,7 @@ Humans write ideal (prompt, response) pairs - thousands to millions of them - an
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-3.png){.hb-nofit style="height:320px" fig-alt="prompt targets pale, labelled −100 'no loss'; only 'economy' and <eot> scored"}
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-3.png){.hb-nofit style="height:270px" fig-alt="prompt targets pale, labelled −100 'no loss'; only 'economy' and <eot> scored"}
 
 :::
 
@@ -733,7 +893,31 @@ Humans write ideal (prompt, response) pairs - thousands to millions of them - an
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-4.png){.hb-nofit style="height:320px" fig-alt="p and -\log p on the two scored positions; the SFT loss is their mean"}
+![](../../assets/figures/doc/figs/d2-s8-sft-masked-loss-4.png){.hb-nofit style="height:270px" fig-alt="p and -\log p on the two scored positions; the SFT loss is their mean"}
+
+:::
+
+::: {style="min-height:1.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+**One written example:** a prompt and the answer to imitate, in the chat template, as one token sequence.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+**Shift by one,** as in pretraining: the target at position $t$ is the input at position $t + 1$.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+**Mask the prompt:** its targets get the label $-100$, which the loss ignores; one forward pass, as in pretraining.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+**SFT loss = the mean over the response tokens;** the prompt's 9 positions add nothing.
+:::
 
 :::
 
@@ -832,7 +1016,7 @@ It is easier to say *which of two answers is better* than to write the best one.
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=2}
 
 ![](../../assets/figures/doc/figs/d2-s8-preference-pair-2.png){.hb-nofit style="height:300px" fig-alt="A person picks A: A marked preferred, B rejected; one comparison is one training example, and no one had to write the best answer"}
 
@@ -842,7 +1026,7 @@ It is easier to say *which of two answers is better* than to write the best one.
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-preference-pair-3.png){.hb-nofit style="height:300px" fig-alt="Two routes from thousands of comparisons: a reward model that learns to score any answer, then RL (PPO) with a KL penalty to stay close to the SFT model (RLHF); or DPO, updating on the pairs directly, with no reward model"}
+![](../../assets/figures/doc/figs/d2-s8-preference-pair-3.png){.hb-nofit style="height:300px" fig-alt="Two routes from thousands of comparisons: a reward model that learns to score any answer, then RL (PPO) (RLHF); or DPO, updating on the pairs directly, with no reward model"}
 
 :::
 
@@ -1125,11 +1309,19 @@ An aligned model has been shaped to produce answers people *prefer*: helpful, ha
 
 :::
 
+[Illustrative example; the record of five judges is invented.]{.hb-caption}
+
 <div class="hb-space"></div>
 
 ::: {.fragment .hb-li fragment-index=1}
 
 - it does **not** mean truthful: the optimisation target is human approval, and a confident wrong answer is often approved
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- over thousands of pairs, **a confident tone is rewarded, true or not**
 
 :::
 
@@ -1171,9 +1363,30 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 :::::
 
+## Recap
+
+### B · How an LLM Is Made
+
+::: {.hb-checklist}
+
+- **Pretraining:** the next-token loss on some $10^{13}$ tokens gives a base model that continues text.
+- **Supervised fine-tuning:** the same loss, on the response only, in a chat template, gives an instruction model that answers.
+- **Preference tuning:** raise the preferred answer, lower the rejected one, stay close to the SFT model. Aligned means preferred, not true.
+
+:::
+
+::::: {.explanation}
+
+Part B in three lines: the three training stages, what each loss scores, and what each produces.
+
+:::::
+
 # C · How It Writes
 
 - **The model gives a distribution; something else picks the token.**
+  - The generation loop
+  - Choosing the token: temperature, top-$k$, top-$p$
+  - A chat is one long sequence; the context window
 
 ## The generation loop
 
@@ -1181,7 +1394,7 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-1.png){.hb-nofit style="height:420px" fig-alt="How an LLM writes: the prompt 'the court' goes into the transformer decoder; the softmax gives one probability for every token in the vocabulary"}
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-1.png){.hb-nofit style="height:360px" fig-alt="How an LLM writes: the prompt 'the court' goes into the transformer decoder; the softmax gives one probability for every token in the vocabulary"}
 
 :::
 
@@ -1189,7 +1402,7 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-2.png){.hb-nofit style="height:420px" fig-alt="Step 1: P(next | the court): overturned 0.31, ruled 0.24, has 0.12; 'overturned' is sampled and appended"}
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-2.png){.hb-nofit style="height:360px" fig-alt="Step 1: P(next | the court): overturned 0.31, ruled 0.24, has 0.12; 'overturned' is sampled and appended"}
 
 :::
 
@@ -1199,7 +1412,7 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-3.png){.hb-nofit style="height:420px" fig-alt="Step 2: the longer sequence goes in again; 'the' (0.58) is sampled and appended"}
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-3.png){.hb-nofit style="height:360px" fig-alt="Step 2: the longer sequence goes in again; 'the' (0.58) is sampled and appended"}
 
 :::
 
@@ -1209,7 +1422,7 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-4.png){.hb-nofit style="height:420px" fig-alt="Step 3: 'ban' (0.41) is sampled and appended"}
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-4.png){.hb-nofit style="height:360px" fig-alt="Step 3: 'ban' (0.41) is sampled and appended"}
 
 :::
 
@@ -1219,7 +1432,7 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-5.png){.hb-nofit style="height:420px" fig-alt="Step 4: '.' (0.46) is sampled and appended"}
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-5.png){.hb-nofit style="height:360px" fig-alt="Step 4: '.' (0.46) is sampled and appended"}
 
 :::
 
@@ -1227,7 +1440,45 @@ Two practical consequences follow. First, an LLM's errors as a classifier are sy
 
 ::: {.fragment .replace-in fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-6.png){.hb-nofit style="height:420px" fig-alt="Step 5: the end token (0.62) is sampled: stop. 'the court overturned the ban.' was written one token per forward pass"}
+![](../../assets/figures/doc/figs/d2-s7-llm-generation-loop-6.png){.hb-nofit style="height:360px" fig-alt="Step 5: the end token (0.62) is sampled: stop. 'the court overturned the ban.' was written one token per forward pass"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:1.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+**The prompt goes in, one forward pass:** $x_{t+1} \sim P(\,\cdot \mid x_1, \ldots, x_t)$, one probability for every token in the vocabulary.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+**Sample one token, append it:** *overturned* (0.31).
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+**Run again on the longer sequence:** *the* (0.58). One forward pass per step.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=4}
+**And again:** *ban* (0.41).
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+::: {.fragment .fade-out .replaced fragment-index=5}
+**And again:** *.* (0.46).
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+**Stop at $\langle\mathrm{eos}\rangle$** (0.62): *the court overturned the ban.* was written one token per forward pass.
+:::
 
 :::
 
@@ -1252,7 +1503,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 - **Why the last row for generation?** Because of the causal mask, the last token is the only one that has seen the whole prompt. (In training every row predicts its own next token; at generation time only the last row is used.)
 - **Why answers stream word by word.** Token $t+1$ cannot be computed before token $t$ exists, so writing takes one forward pass per token. Training has no such wait: the whole text is known, and the causal mask lets every position be trained at once.
-- **Vocabulary size varies by model:** 50,257 tokens for GPT-2, about 150,000 in the figure; the head has one output per token.
+- **Vocabulary size varies by model:** 50,257 tokens for GPT-2, about 150,000 in the figure; the head 🧠 has one output per token.
 
 :::::
 
@@ -1275,11 +1526,9 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ### Temperature
 
-::: {style="height:215px; overflow:hidden"}
-
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-1.png){.hb-nofit style="height:420px; max-height:none" fig-alt="The logits for the next token after 'the court overturned the': ban 2.0, decision 1.1, ruling 0.8, law 0.5, verdict 0.1, order -0.1, policy -0.6, appeal -1.0"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-1.png){.hb-nofit style="height:250px" fig-alt="The logits for the next token after 'the court overturned the': ban 2.0, decision 1.1, ruling 0.8, law 0.5, verdict 0.1, order -0.1, policy -0.6, appeal -1.0"}
 
 :::
 
@@ -1287,7 +1536,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-2.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 1, the plain softmax: ban 0.43, decision 0.17, ruling 0.13, law 0.10"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-2.png){.hb-nofit style="height:250px" fig-alt="τ = 1, the plain softmax: ban 0.43, decision 0.17, ruling 0.13, law 0.10"}
 
 :::
 
@@ -1297,7 +1546,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-3.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 0.7, sharper: ban 0.58"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-3.png){.hb-nofit style="height:250px" fig-alt="τ = 0.7, sharper: ban 0.58"}
 
 :::
 
@@ -1307,7 +1556,7 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-4.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 0.2, nearly greedy: ban 0.99"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-4.png){.hb-nofit style="height:250px" fig-alt="τ = 0.2, nearly greedy: ban 0.99"}
 
 :::
 
@@ -1315,11 +1564,11 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 ::: {.fragment .replace-in fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px; max-height:none" fig-alt="τ = 1.5, flatter: ban 0.31, decision 0.17, ruling 0.14, law 0.11, down to appeal 0.04"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:250px" fig-alt="τ = 1.5, flatter: ban 0.31, decision 0.17, ruling 0.14, law 0.11, down to appeal 0.04"}
 
 :::
 
-:::
+[Next token after *the court overturned the …*: logits $z$, then the softmax at four temperatures.]{.hb-caption}
 
 <div class="hb-space"></div>
 
@@ -1327,6 +1576,10 @@ A decoder writes autoregressively. Given a prompt $x_{1:t}$:
 
 - **The model gives a score (logit) per token; temperature $\tau$ divides them before the softmax.**
 
+:::
+
+::: {.hb-centre}
+$p_i = e^{z_i / \tau} \,/\, \sum_j e^{z_j / \tau}$
 :::
 
 ::: {.fragment .hb-li fragment-index=1}
@@ -1394,17 +1647,17 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ### Cutting the tail: top-$k$ and top-$p$
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-5.png){.hb-nofit style="height:420px" fig-alt="The temperature row from the last slide: logits and the softmax at τ = 0.2, 0.7, 1 and 1.5"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-tail-1.png){.hb-nofit style="height:330px" fig-alt="The softmax at τ = 1 before any cut: ban 0.43, decision 0.17, ruling 0.13, law 0.10, verdict 0.06, order 0.05, policy 0.03, appeal 0.02, with the running sum 0.43, 0.60, 0.73, 0.83, ..."}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-6.png){.hb-nofit style="height:420px" fig-alt="Top-k with k = 3: keep ban, decision and ruling, cut the rest, renormalise to 0.59, 0.24, 0.18"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-tail-2.png){.hb-nofit style="height:330px" fig-alt="Top-k with k = 3: keep ban, decision and ruling, cut the rest, renormalise to 0.59, 0.24, 0.18"}
 
 :::
 
@@ -1412,9 +1665,9 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .replace-in fragment-index=2}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-7.png){.hb-nofit style="height:420px" fig-alt="Top-p with p = 0.8: keep the top tokens until their probabilities sum to at least 0.8, here four tokens (cumulative 0.83), renormalised: ban 0.52"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-tail-3.png){.hb-nofit style="height:330px" fig-alt="Top-p with p = 0.8: keep the top tokens until their probabilities sum to at least 0.8, here four tokens (cumulative 0.83), renormalised: ban 0.52"}
 
 :::
 
@@ -1422,9 +1675,11 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-sampling-8.png){.hb-nofit style="height:420px" fig-alt="Three samples each from the same logits and prompt: at τ = 0.2, ban three times; at τ = 1.5, ban, verdict, policy"}
+![](../../assets/figures/doc/figs/d2-s7-llm-sampling-tail-4.png){.hb-nofit style="height:330px" fig-alt="Three samples each from the same logits and prompt: at τ = 0.2, ban three times; at τ = 1.5, ban, verdict, policy"}
 
 :::
+
+<div class="hb-space"></div>
 
 ::: {style="min-height:2.6em"}
 
@@ -1528,11 +1783,9 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ### Everything the model knows about your task is in the window
 
-::: {style="height:205px; overflow:hidden"}
-
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-context-window-1.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The context window as one bar: the system prompt, 150 tokens"}
+![](../../assets/figures/doc/figs/d2-s8-context-window-1.png){.hb-nofit style="height:200px" fig-alt="The context window as one bar: the system prompt, 150 tokens"}
 
 :::
 
@@ -1540,7 +1793,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-context-window-2.png){.hb-nofit style="height:640px; max-height:none" fig-alt="Few-shot examples added: 450 tokens"}
+![](../../assets/figures/doc/figs/d2-s8-context-window-2.png){.hb-nofit style="height:200px" fig-alt="Few-shot examples added: 450 tokens"}
 
 :::
 
@@ -1550,7 +1803,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-context-window-3.png){.hb-nofit style="height:640px; max-height:none" fig-alt="Retrieved documents added: 1,800 tokens"}
+![](../../assets/figures/doc/figs/d2-s8-context-window-3.png){.hb-nofit style="height:200px" fig-alt="Retrieved documents added: 1,800 tokens"}
 
 :::
 
@@ -1560,7 +1813,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-context-window-4.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The conversation so far added: 900 tokens"}
+![](../../assets/figures/doc/figs/d2-s8-context-window-4.png){.hb-nofit style="height:200px" fig-alt="The conversation so far added: 900 tokens"}
 
 :::
 
@@ -1570,7 +1823,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-context-window-5.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The answer being written added: 250 tokens"}
+![](../../assets/figures/doc/figs/d2-s8-context-window-5.png){.hb-nofit style="height:200px" fig-alt="The answer being written added: 250 tokens"}
 
 :::
 
@@ -1578,9 +1831,7 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .replace-in fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-context-window-6.png){.hb-nofit style="height:640px; max-height:none" fig-alt="The budget: a context window of 4,096 tokens, 546 still free; the weights are fixed, so this window is the only place your task can go"}
-
-:::
+![](../../assets/figures/doc/figs/d2-s8-context-window-6.png){.hb-nofit style="height:200px" fig-alt="The budget: a context window of 4,096 tokens, 546 still free; the weights are fixed, so this window is the only place your task can go"}
 
 :::
 
@@ -1594,17 +1845,23 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 ::: {.fragment .hb-li fragment-index=5}
 
-- **Context length is that budget:** 8k tokens for Llama 3, 128k for Llama 3.1.
+- **The weights are fixed:** this window is the only place your task can go.
 
 :::
 
 ::: {.fragment .hb-li fragment-index=6}
 
-- **Full window:** the oldest text is dropped, or the request fails. Longer windows cost more compute: attention grows with $n^2$.
+- **Context length is that budget:** 8k tokens for Llama 3, 128k for Llama 3.1.
 
 :::
 
 ::: {.fragment .hb-li fragment-index=7}
+
+- **Full window:** the oldest text is dropped, or the request fails. Longer windows cost more compute: attention grows with $n^2$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=8}
 
 - **Long is not the same as well used:** models use the start and the end of a long window better than the middle (Liu et al., 2024).
 
@@ -1622,9 +1879,30 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 :::::
 
+## Recap
+
+### C · How It Writes
+
+::: {.hb-checklist}
+
+- **One token per forward pass:** sample from the distribution, append, run again; stop at end-of-turn.
+- **Temperature, top-$k$ and top-$p$** reshape one distribution; greedy decoding is the default for annotation.
+- **A chat is one long sequence** in a fixed context window; the model keeps no memory between calls.
+
+:::
+
+::::: {.explanation}
+
+Part C in three lines: the generation loop, how the next token is chosen, and the budget everything shares.
+
+:::::
+
 # D · Learning from the Prompt
 
 - **Change the window, not the weights.**
+  - Zero-shot, few-shot
+  - No weight changes: the examples act through attention
+  - Why it works at all
 
 ## In-context learning
 
@@ -1751,7 +2029,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-induction-1.png){.hb-nofit style="height:235px" fig-alt="A glossary in the prompt: court → Gericht ; ban → Verbot ; law → Gesetz ; court → ; the last position must write the next token"}
+![](../../assets/figures/doc/figs/d2-s8-induction-1.png){.hb-nofit style="height:215px" fig-alt="A glossary in the prompt: court → Gericht ; ban → Verbot ; law → Gesetz ; court → ; the last position must write the next token"}
 
 :::
 
@@ -1759,7 +2037,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-induction-2.png){.hb-nofit style="height:235px" fig-alt="Copying, an induction head: the last 'court' matches the earlier 'court'; the last position attends to the token that followed it, Gericht (0.78, illustrative), and copies it"}
+![](../../assets/figures/doc/figs/d2-s8-induction-2.png){.hb-nofit style="height:215px" fig-alt="Copying, an induction head: the last 'court' matches the earlier 'court'; the last position attends to the token that followed it, Gericht (0.78, illustrative), and copies it"}
 
 :::
 
@@ -1767,9 +2045,11 @@ $$
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-induction-3.png){.hb-nofit style="height:235px" fig-alt="A new item, 'ruling', not in the prompt: attention spreads over the three German words (0.24, 0.24, 0.26) and the model writes Urteil: it inferred the task, not a copy"}
+![](../../assets/figures/doc/figs/d2-s8-induction-3.png){.hb-nofit style="height:215px" fig-alt="A new item, 'ruling', not in the prompt: attention spreads over the three German words (0.24, 0.24, 0.26) and the model writes Urteil: it inferred the task, not a copy"}
 
 :::
+
+[A glossary in the prompt; the last position writes the next token. Plum: attention from the last position (illustrative weights).]{.hb-caption}
 
 <div class="hb-space"></div>
 
@@ -1832,9 +2112,29 @@ $$
 
 :::::
 
+## Recap
+
+### D · Learning from the Prompt
+
+::: {.hb-checklist}
+
+- **Examples in the prompt change the answer;** no weight changes.
+- **They act through attention:** in the next call without them, the effect is gone.
+- **Induction heads copy what followed an earlier match;** the model can also infer the task itself.
+
+:::
+
+::::: {.explanation}
+
+Part D in three lines: in-context learning, where it acts, and why it works.
+
+:::::
+
 # E · Recent Directions
 
 - **Same model, same loop:** more tokens spent thinking, and other kinds of token.
+  - Reasoning models: thinking tokens; rewarding the checked answer
+  - Multimodal input: images become tokens
 
 ## Reasoning models
 
@@ -1842,7 +2142,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-1.png){.hb-nofit style="height:420px" fig-alt="A seat-arithmetic question to a chat model, which answers at once in a dozen tokens"}
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-1.png){.hb-nofit style="height:370px" fig-alt="A seat-arithmetic question to a chat model, which answers at once in a dozen tokens"}
 
 :::
 
@@ -1850,7 +2150,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-2.png){.hb-nofit style="height:420px" fig-alt="The same question to a reasoning model, which first writes its working between think tags, often hidden by the app"}
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-2.png){.hb-nofit style="height:370px" fig-alt="The same question to a reasoning model, which first writes its working between think tags, often hidden by the app"}
 
 :::
 
@@ -1860,7 +2160,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-3.png){.hb-nofit style="height:420px" fig-alt="The chat model's quick answer marked wrong; the reasoning model's answer after its working marked right, because the working found the threshold first"}
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-3.png){.hb-nofit style="height:370px" fig-alt="The chat model's quick answer marked wrong; the reasoning model's answer after its working marked right, because the working found the threshold first"}
 
 :::
 
@@ -1868,9 +2168,11 @@ $$
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-4.png){.hb-nofit style="height:420px" fig-alt="Tokens each model writes: the reasoning model several times as many, so several times the forward passes; worth it on multi-step maths, code and planning, little use for a one-word label"}
+![](../../assets/figures/doc/figs/d2-s7-llm-reasoning-tokens-4.png){.hb-nofit style="height:370px" fig-alt="Tokens each model writes: the reasoning model several times as many, so several times the forward passes; worth it on multi-step maths, code and planning, little use for a one-word label"}
 
 :::
+
+[One cell = one token (GPT-2 tokenizer); the working is illustrative.]{.hb-caption}
 
 ::: {style="min-height:2.6em"}
 
@@ -1880,18 +2182,18 @@ $$
 
 ::: {.fragment .replace-in fragment-index=1}
 ::: {.fragment .fade-out .replaced fragment-index=2}
-**Reasoning models** are chat models post-trained to write out a long chain of intermediate steps before answering, between `<think>` and `</think>`.
+**Reasoning models** are chat models post-trained to write out a long chain of intermediate steps before answering, between `<think>` and `</think>`. The same loop: one forward pass per token.
 :::
 :::
 
 ::: {.fragment .replace-in fragment-index=2}
 ::: {.fragment .fade-out .replaced fragment-index=3}
-**On a multi-step question, the working turns a wrong quick answer into a right one.**
+**On a multi-step question, the working turns a wrong quick answer into a right one.** 315 is exactly half of 630, not more.
 :::
 :::
 
 ::: {.fragment .replace-in fragment-index=3}
-**At several times the tokens:** every step of the working is a forward pass. Little gain on a one-word label.
+**At several times the tokens:** every step of the working is a forward pass (here about 4 times; real traces often run to thousands). Little gain on a one-word label.
 :::
 
 :::
@@ -1912,7 +2214,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-1.png){.hb-nofit style="height:260px" fig-alt="A question with a checkable answer, the one from the last slide: 630 seats, party A 221, party B 94: does A + B have a majority? (known answer: No, 315 < 316); four sampled attempts of different lengths, working then a final answer"}
+![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-1.png){.hb-nofit style="height:240px" fig-alt="A question with a checkable answer, the one from the last slide: 630 seats, party A 221, party B 94: does A + B have a majority? (known answer: No, 315 < 316); four sampled attempts of different lengths, working then a final answer"}
 
 :::
 
@@ -1920,7 +2222,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-2.png){.hb-nofit style="height:260px" fig-alt="A checker marks each final answer: attempts 1 and 3 (No) right, reward 1; attempts 2 and 4 (Yes) wrong, reward 0; nobody grades the working"}
+![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-2.png){.hb-nofit style="height:240px" fig-alt="A checker marks each final answer: attempts 1 and 3 (No) right, reward 1; attempts 2 and 4 (Yes) wrong, reward 0; nobody grades the working"}
 
 :::
 
@@ -1928,9 +2230,11 @@ $$
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-3.png){.hb-nofit style="height:260px" fig-alt="The update: reward minus the group mean (0.5): the right attempts' tokens made more likely (+0.5), the wrong ones' less likely (-0.5)"}
+![](../../assets/figures/doc/figs/d2-s8-rl-verifiable-3.png){.hb-nofit style="height:240px" fig-alt="The update: reward minus the group mean (0.5): the right attempts' tokens made more likely (+0.5), the wrong ones' less likely (-0.5)"}
 
 :::
+
+[Minus mean: the reward minus the group mean (0.5); above it, pushed up; below it, pushed down. Attempt lengths and wording are illustrative.]{.hb-caption}
 
 <div class="hb-space"></div>
 
@@ -1987,7 +2291,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-image-tokens-1.png){.hb-nofit style="height:300px" fig-alt="The Day 1 EuroSAT tile cut into 9 patches in reading order, above the greyed text pipeline for 'What land use is shown?'"}
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-1.png){.hb-nofit style="height:270px" fig-alt="The Day 1 EuroSAT tile cut into 9 patches in reading order, above the greyed text pipeline for 'What land use is shown?'"}
 
 :::
 
@@ -1995,7 +2299,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-image-tokens-2.png){.hb-nofit style="height:300px" fig-alt="A vision encoder (a ViT) turns the patches into one vector per patch"}
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-2.png){.hb-nofit style="height:270px" fig-alt="A vision encoder (a ViT) turns the patches into one vector per patch"}
 
 :::
 
@@ -2005,7 +2309,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-image-tokens-3.png){.hb-nofit style="height:300px" fig-alt="A linear map W projects each vector to the LLM's width d: 9 image tokens, the same width as a text token"}
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-3.png){.hb-nofit style="height:270px" fig-alt="A linear map W projects each vector to the LLM's width d: 9 image tokens, the same width as a text token"}
 
 :::
 
@@ -2013,9 +2317,11 @@ $$
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-image-tokens-4.png){.hb-nofit style="height:300px" fig-alt="The image tokens are spliced into X before the question's tokens; the same decoder writes 'A highway through fields.' (illustrative)"}
+![](../../assets/figures/doc/figs/d2-s8-image-tokens-4.png){.hb-nofit style="height:270px" fig-alt="The image tokens are spliced into X before the question's tokens; the same decoder writes 'A highway through fields.' (illustrative)"}
 
 :::
+
+[The answer is illustrative.]{.hb-caption}
 
 <div class="hb-space"></div>
 
@@ -2061,9 +2367,30 @@ $$
 
 :::::
 
+## Recap
+
+### E · Recent Directions
+
+::: {.hb-checklist}
+
+- **Reasoning models** write more tokens through the same loop, trained by rewarding the checked answer, not the steps.
+- **Images become tokens:** patches, a vision encoder, a projection to width $d$, spliced into $X$ before the text.
+
+:::
+
+::::: {.explanation}
+
+Part E in two lines: the two recent directions, both built from parts already met.
+
+:::::
+
 # F · Where It Fails
 
 - **Each failure follows from something in A to E.**
+  - Hallucination
+  - What the weights hold: knowledge cut-off; memorisation
+  - Bias; sensitivity to wording
+  - What S9 does about it
 
 ## Hallucination
 
@@ -2071,7 +2398,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-1.png){.hb-nofit style="height:300px" fig-alt="The generation loop on the prompt 'The Velmora ruling was written by Justice': there is no Velmora ruling (invented for the figure)"}
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-1.png){.hb-nofit style="height:280px" fig-alt="The generation loop on the prompt 'The Velmora ruling was written by Justice': there is no Velmora ruling (invented for the figure)"}
 
 :::
 
@@ -2079,7 +2406,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-2.png){.hb-nofit style="height:300px" fig-alt="Step 1: a flat distribution over surnames, none above 0.15 (Varga 0.13, Lindqvist 0.12, Okafor 0.11, ...); the loop samples Lindqvist and appends it, outlined red"}
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-2.png){.hb-nofit style="height:280px" fig-alt="Step 1: a flat distribution over surnames, none above 0.15 (Varga 0.13, Lindqvist 0.12, Okafor 0.11, ...); the loop samples Lindqvist and appends it, outlined red"}
 
 :::
 
@@ -2089,7 +2416,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-3.png){.hb-nofit style="height:300px" fig-alt="Step 2: conditioned on the invented name, a comma at 0.71: confident"}
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-3.png){.hb-nofit style="height:280px" fig-alt="Step 2: conditioned on the invented name, a comma at 0.71: confident"}
 
 :::
 
@@ -2097,7 +2424,63 @@ $$
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-6.png){.hb-nofit style="height:300px" fig-alt="Steps 3 to 5: 'who', 'in', 'her': each step confident, the pronoun following the invented name"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-4.png){.hb-nofit style="height:280px" fig-alt="Step 3: 'who' at 0.64: confident and fluent"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-5.png){.hb-nofit style="height:280px" fig-alt="Step 4: 'in' at 0.38, conditioned on the invented name"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s8-hallucination-loop-6.png){.hb-nofit style="height:280px" fig-alt="Step 5: 'her' at 0.58: the pronoun follows the invented name"}
+
+:::
+
+::: {style="min-height:1.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+A question about a fact the model cannot hold: the Velmora ruling is invented for this figure.
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+[No name above 0.15: the model does not know.]{.hb-red}
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+A comma at 0.71: confident, because the invented name is now context.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=4}
+*who* at 0.64: confident, fluent.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+::: {.fragment .fade-out .replaced fragment-index=5}
+*in* at 0.38: conditioned on the invented name.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+*her* at 0.58: the pronoun follows the invented name.
+:::
 
 :::
 
@@ -2121,7 +2504,7 @@ $$
 
 :::
 
-::: {.fragment .hb-li fragment-index=4}
+::: {.fragment .hb-li fragment-index=6}
 
 - **It is trained in:** the objective rewards plausible text; a fact seen once is hard to tell from a guess; tests that mark "I don't know" wrong reward guessing.
 
@@ -2129,7 +2512,7 @@ $$
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=4}
+::: {.fragment fragment-index=6}
 
 [Kalai, Nachum, Vempala & Zhang (2025), "Why Language Models Hallucinate". Distributions illustrative.]{.hb-footnote}
 
@@ -2189,6 +2572,8 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 :::
 
+[Dates from the Llama 3.1 model card. The amount of text about each month, as collected, is schematic.]{.hb-caption}
+
 <div class="hb-space"></div>
 
 ::: {.hb-li}
@@ -2232,15 +2617,15 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s8-memorisation-1.png){.hb-nofit style="height:275px" fig-alt="A famous text copied all over the web, Dickens 1859: after 'It was the best of times, it was the', every step is a spike: worst 0.97, of 0.98, times 0.98, comma 0.95"}
+![](../../assets/figures/doc/figs/d2-s8-memorisation-1.png){.hb-nofit style="height:255px" fig-alt="A famous text copied all over the web, Dickens 1859: after 'It was the best of times, it was the', every step is a spike: worst 0.97, of 0.98, times 0.98, comma 0.95"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-memorisation-2.png){.hb-nofit style="height:275px" fig-alt="A rare text seen once (an invented 1911 council minute): the gist comes back in other words, 'path near the mill', every step spread out"}
+![](../../assets/figures/doc/figs/d2-s8-memorisation-2.png){.hb-nofit style="height:255px" fig-alt="A rare text seen once (an invented 1911 council minute): the gist comes back in other words, 'path near the mill', every step spread out"}
 
 :::
 
@@ -2248,9 +2633,11 @@ One concrete rule follows: **a chat model is not a search engine.** Asked for so
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s8-memorisation-3.png){.hb-nofit style="height:275px" fig-alt="Inset, schematic: more copies in the training data, more verbatim recall (direction from Carlini et al. 2023)"}
+![](../../assets/figures/doc/figs/d2-s8-memorisation-3.png){.hb-nofit style="height:255px" fig-alt="Schematic: more copies in the training data, more verbatim recall (direction from Carlini et al. 2023)"}
 
 :::
+
+[Dickens, 1859 (public domain); the council minute (1911) is invented. Probabilities illustrative; the curve is schematic, its direction from Carlini et al. (2023).]{.hb-caption}
 
 <div class="hb-space"></div>
 

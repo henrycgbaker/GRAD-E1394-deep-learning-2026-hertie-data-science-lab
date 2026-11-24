@@ -160,7 +160,7 @@ def enc_panel(c, t):
     c.ax.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0, boxstyle="round,pad=0,rounding_size=22",
                                   fc="white", ec="#8a8a8a", lw=3, zorder=2))
     ctext(c, (x0 + x1) / 2, y0 + 62, [(rf"$\mathrm{{step}}\ {t + 1}\mathrm{{:\ read}}\ $", INK),
-                                       (tok(SRC[t]), INK)], fs=24, ha="center")
+                                       ("\u201c" + rf"$\mathit{{{SRC[t]}}}$" + "\u201d", INK)], fs=24, ha="center")
     S, yc, op = 34, y0 + 270, "#555555"
     wfc = lambda col, Wm: (lambda v: tint(col, 0.2 + 0.7 * min(abs(v) / np.abs(Wm).max(), 1)))   # noqa: E731
     afc = lambda v: shade(max(-1, min(1, v)))                                                      # noqa: E731
@@ -202,8 +202,10 @@ def bubble(c, t, stop=False):
                            fc="white", ec="none", zorder=3))
     c.ax.plot([bx - 34, xt, bx + 34], [y1 - 1.5, Y_OUT - 52, y1 - 1.5], color="#8a8a8a", lw=3, zorder=3,
               solid_joinstyle="miter")
-    ctext(c, (x0 + x1) / 2, y0 + 62, [(rf"$p_{t + 1} = P(y_{t + 1} \mid y_{{<{t + 1}}},\ c)$", INK)], fs=24,
-          ha="center")
+    wr = TGT[t] if TGT[t][0] != "<" else None
+    ctext(c, (x0 + x1) / 2, y0 + 62, [(rf"$p_{t + 1} = P(y_{t + 1} \mid y_{{<{t + 1}}},\ c)$", INK)]
+          + ([(r"$\mathrm{:\ write}\ $", INK), ("\u201c" + rf"$\mathit{{{wr}}}$" + "\u201d", INK)] if wr else []),
+          fs=24, ha="center")
     xl, xb, L, rh = x0 + 250, x0 + 270, 760, 50
     win = int(P[t].argmax())
     for i, w in enumerate(VOCAB):
@@ -268,6 +270,12 @@ def draw(phase, k):
         strip(c, XC, Y_S, C, S=SCC, cur=phase == "ctx", numbers=True, fs=16)
         c.text(XC, Y_S - SCC / 2 - 34, r"$c = h_5$", fs=26, color=INK)
         c.text(XC, Y_S + SCC / 2 + 34, r"$\mathrm{context}$", fs=22, color=MUTED)
+        if phase == "ctx":                         # the bottleneck, ringed in red
+            c.ax.add_patch(FancyBboxPatch((XC - 2 * SCC - 20, Y_S - SCC / 2 - 20), 4 * SCC + 40, SCC + 40,
+                                          boxstyle="round,pad=0,rounding_size=16", fc="none", ec="#ef7f7a", lw=5,
+                                          zorder=9))
+            c.text(XC + 2 * SCC + 34, Y_S + SCC / 2 + 40, r"$\mathrm{the\ bottleneck}$", fs=22, color="#b3302f",
+                   ha="left", z=9)
 
     # ---- decoder
     if phase == "dec":
@@ -285,15 +293,12 @@ def draw(phase, k):
             c.text(x - 2 * SC + 2, Y_S - 46, rf"$s_{t + 1}$", fs=22, ha="left")
             arr(c, (x, Y_S - SC / 2 - 6), (x, Y_OUT + 30), OCHRE)
             c.text(x, Y_OUT, btok(TGT[t]) if cur else tok(TGT[t]), fs=24, color=INK)
-            if t < 6:                              # emitted word fed back as the next input
-                last = cur
-                arr(c, (x + 20, Y_OUT + 28), (XD[t + 1] - 20, Y_IN - 32), INK if last else FEED,
-                    lw=4.2 if last else 2.4, head=26 if last else 20, z=4)
-                if last:
-                    c.text(XD[t + 1], Y_IN, tok(TGT[t]), fs=23, color=INK)
+            if t > 0:                              # the previous output is written down into THIS step's input
+                arr(c, (XD[t - 1] + 20, Y_OUT + 28), (x - 20, Y_IN - 32), INK if cur else FEED,
+                    lw=4.2 if cur else 2.4, head=26 if cur else 20, z=4)
             prev, prev_r = x, 2 * SC
         bubble(c, dec_n - 1, stop=dec_n == 7)
-    progress(c, {"enc": 0, "ctx": 1, "dec": 2 if dec_n < 7 else 3}[phase])
+    # the step strip under the figure is gone: the slide text names the phase (2026-11-23)
     return c
 
 

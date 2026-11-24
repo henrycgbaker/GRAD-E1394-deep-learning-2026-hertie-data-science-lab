@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from sklearn.metrics import cohen_kappa_score, confusion_matrix
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, INK, MUTED, SAGE, GHOST, BF, txt, progress, render, tint
 
 _spec = importlib.util.spec_from_file_location("evd", os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -80,8 +81,6 @@ YAX = 650
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 50, 70, r"Cohen's $\kappa$: agreement beyond chance", fs=34, ha="left")
-    txt(c, 50, 128, "model vs coder A on the 100 held-out sentences", fs=26, ha="left", color=MUTED)
     txt(c, XA - 30, Y1 + BH / 2, "model vs coder A", fs=27, ha="right")
     X = bar(c, XA, XB, Y1, BH, PM, chance=f >= 2)
     txt(c, XB + 28, Y1 + BH / 2 - 24, rf"$p_o = {PM['po']:.2f}$", fs=27, ha="left")
@@ -95,18 +94,9 @@ def draw(f):
     for v in np.linspace(0, 1, 6):
         c.ax.plot([X(v)] * 2, [YAX, YAX + 14], color="#555555", lw=2.2, zorder=3)
         txt(c, X(v), YAX + 44, f"{v:.1f}", fs=22, color=MUTED)
-    # the text lines under the axis
-    txt(c, XA, 790, "observed agreement", fs=26, ha="left", color=INK)
-    txt(c, XA + 540, 790, r"$p_o = (6 + 88)\,/\,100 = 0.94$", fs=27, ha="left")
-    if f >= 2:
-        txt(c, XA, 870, "chance agreement", fs=26, ha="left")
-        txt(c, XA + 540, 870, r"$p_e = 0.10 \times 0.08 + 0.90 \times 0.92 = 0.836$", fs=27, ha="left")
-        txt(c, XA + 540, 925, "both say env. + both say other, each at their own rate, blind to the other",
-            fs=21, ha="left", color=MUTED)
-    if f >= 3:
+    if f >= 3:                                     # the formulas are slide text (Henry, 2026-11-23)
         bracket(c, X(PM["pe"]), X(PM["po"]), Y1 - 40, r"achieved above chance  $p_o - p_e = 0.104$")
         bracket(c, X(PM["pe"]), X(1.0), Y1 - 120, r"possible above chance  $1 - p_e = 0.164$")
-        txt(c, XA, 1035, r"$\kappa = \dfrac{p_o - p_e}{1 - p_e} = \dfrac{0.104}{0.164} = 0.63$", fs=32, ha="left")
     if f >= 4:
         txt(c, XA - 30, Y2 + BH / 2, "coder B vs coder A", fs=27, ha="right")
         bar(c, XA, XB, Y2, BH, PB)
@@ -114,8 +104,6 @@ def draw(f):
             bbox=dict(fc="white", ec="none", pad=4), z=8)
         txt(c, XB + 28, Y2 + BH / 2 - 24, rf"$p_o = {PB['po']:.2f}$", fs=27, ha="left")
         txt(c, XB + 28, Y2 + BH / 2 + 28, rf"$\kappa = {PB['k']:.2f}$", fs=27, ha="left", fam=BF)
-        txt(c, XA + 1100, 1035, "94% agreement is only " + r"$\kappa = 0.63$", fs=27, ha="left", color=INK)
-    progress(c, f - 1, ["observed", "chance", r"kappa", "two humans"], CW, CH, w=440, fs=20)
     return c
 
 
@@ -204,7 +192,7 @@ def draw_alt(f):
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
     render(NAME + "-alt", draw_alt, [1, 2, 3], 2800, hold=5000)
     for n, P in (("model", PM), ("coder B", PB)):
         print(n, "p_o", round(P["po"], 3), "p_e", round(P["pe"], 3), "kappa", round(P["k"], 3),

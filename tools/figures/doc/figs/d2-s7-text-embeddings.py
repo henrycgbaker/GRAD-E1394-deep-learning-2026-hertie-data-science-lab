@@ -244,7 +244,7 @@ def compare_panel(c):
         x = 1240 + k * 640
         c.ax.add_patch(Circle((x, 175), 13, fc="#4a4a4a" if filled else "white", ec="#4a4a4a", lw=2.4, zorder=5))
         c.text(x + 28, 175, W(lab), fs=FS_MIN, ha="left")
-    X = strip(c, 560, same, diff, W("raw BERT, mean-pooled"), W("computed: cosine of all 28 pairs of the eight texts"))
+    X = strip(c, 560, same, diff, W("raw BERT, mean-pooled"), "")
     lo, hi = min(diff), max(same)
     yb = 560 + 92
     c.ax.plot([X(lo), X(lo), X(hi), X(hi)], [yb - 10, yb, yb, yb - 10], color=DARK, lw=2.6, zorder=4)
@@ -253,12 +253,11 @@ def compare_panel(c):
     s_same = np.round(rng.uniform(.55, .85, len(same)), 2)
     s_diff = np.round(rng.uniform(.02, .28, len(diff)), 2)
     strip(c, 1060, s_same, s_diff, W("a sentence-embedding model"),
-          W("trained so that similar texts are close"), tag="schematic")
+          "", tag="schematic")
 
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 70, T(CAPS[k]), fs=32)
     left_panel(c)
     if k == 1:
         map_panel(c)
@@ -285,17 +284,12 @@ def alt_matrix():
         c.text(x0 + (i + .5) * S, y0 - 32, rf"${i + 1}$", fs=24, color=col)
     outline(c, x0, y0, 4, 4, S, color=TEAL, lw=5)
     outline(c, x0 + 4 * S, y0 + 4 * S, 4, 4, S, color=TERRA, lw=5)
-    c.text(1050, 75, T("eight policy texts, compared pair by pair"), fs=32)
-    c.text(1050, 150, W("cosine of the BERT text vectors, mean-pooled, 768-d"), fs=25, color=MUTED)
-    c.text(1050, y0 + 8 * S + 60, T(f"same topic (boxes) scores higher, yet unrelated texts still score ${lo:.2f}$ or more"),
-           fs=25, color=DARK)
     return c
 
 
 def alt_search():
     """Search: rank the eight texts by cosine to a query (computed)."""
     c = Canvas(2300, 1180)
-    c.text(1150, 65, T("search: embed the query, rank the texts by cosine"), fs=32)
     rbox(c, 1150, 180, 1560, 92, ec="#555555", fc="#f4f4f4", lw=3.4, r=16)
     c.text(1150, 180, W("query: ") + it(QUERY), fs=29)
     order = np.argsort(QCOS)[::-1]
@@ -307,7 +301,6 @@ def alt_search():
         v = QCOS[i]
         c.ax.add_patch(Rectangle((xb, y - 26), scale * v, 52, fc=tint(TOPIC_COL[TOPIC[i]], .7), ec="none", zorder=3))
         c.text(xb + scale * v + 14, y, num(v, 2), fs=26, ha="left")
-    c.text(120, 320 + 8 * 90, W("cosine to the query, BERT mean-pooled: the right order, but close scores"), fs=25, color=MUTED, ha="left")
     return c
 
 
@@ -350,6 +343,23 @@ def recompute():
     Vqn = Vq[:-1] / np.linalg.norm(Vq[:-1], axis=1, keepdims=True)
     print("QCOS =", np.round(Vqn @ qn, 2).tolist())
     print("NBODY =", sum(p.numel() for p in md.parameters()))
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 105)
+alt_matrix = _crop(alt_matrix, 170, 1320)
+alt_search = _crop(alt_search, 110, 1010)
 
 
 if __name__ == "__main__":

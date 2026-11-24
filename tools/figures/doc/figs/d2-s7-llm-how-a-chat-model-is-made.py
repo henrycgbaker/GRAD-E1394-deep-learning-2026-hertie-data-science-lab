@@ -17,7 +17,8 @@ Outputs: d2-s7-llm-how-a-chat-model-is-made-1.png ... -3.png, .gif, and the stat
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, TEAL, BLUE, GHOST, RM, TT, BF, txt, rbox,
-                              model_box, arr, progress, render, tint)
+                              model_box, arr, tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s7-llm-how-a-chat-model-is-made"
 CW, CH = 2900, 1650
@@ -26,8 +27,8 @@ X0 = [(CW - 3 * COLW - 2 * GAP) / 2 + k * (COLW + GAP) for k in range(3)]
 Y_HEAD = 68
 DATA_Y0, DATA_H = 125, 405
 Y_LOSS, Y_SCALE, LH_SCALE = 574, 624, 46
-MOD_Y0, MOD_H = 718, 182
-RESP_Y0, RESP_H = 965, 490
+MOD_Y0, MOD_H = 600, 182
+RESP_Y0, RESP_H = 847, 330
 FS_TT = 20
 LH = 50                     # typewriter line height
 PROMPT = [("Is the 2021 coalition agreement binding?", "#8a8a8a")]
@@ -84,6 +85,8 @@ def column(c, k, on):
         rbox(c, x0, DATA_Y0, COLW, DATA_H, ec="#e3e3e3", lw=2.2, ls=(0, (5, 4)))
         rbox(c, x0 + 90, MOD_Y0, COLW - 180, MOD_H, ec="#e3e3e3", lw=2.2, ls=(0, (5, 4)), r=22)
         rbox(c, x0, RESP_Y0, COLW, RESP_H, ec="#e3e3e3", lw=2.2, ls=(0, (5, 4)))
+        for y in (DATA_Y0 + DATA_H / 2, MOD_Y0 + MOD_H / 2, RESP_Y0 + RESP_H / 2):   # visible placeholders
+            txt(c, xc, y, "???", fs=30, color=GHOST)
         return
     txt(c, xc, Y_HEAD, st["head"], fs=32, fam=BF if on == "now" else RM)
     # data card
@@ -104,11 +107,7 @@ def column(c, k, on):
             (x0 + 22, ya - LH + 2), COLW - 44, 2 * LH - 4, fc=tint(OCHRE, 0.22), ec="none", zorder=3.5))
         txt(c, x0 + COLW - 36, la, r"preferred: $P$ up", fs=19, ha="right", color=INK, fam=BF)
         txt(c, x0 + COLW - 36, lb, r"rejected: $P$ down", fs=19, ha="right", color=MUTED)
-    # loss and scale
-    txt(c, xc, Y_LOSS, st["loss"], fs=22)
-    txt(c, xc, Y_SCALE, st["scale"], fs=21, color=MUTED)
-    if "scale2" in st:
-        txt(c, xc, Y_SCALE + LH_SCALE, st["scale2"], fs=21, color=MUTED)
+    # (the loss, the data size and the verdict on each answer are said on the slide, click by click)
     # the model this stage produces
     model_box(c, x0 + 90, MOD_Y0, COLW - 180, MOD_H, label=st["model"], sub=st["sub"], fs=30)
     if k > 0:                                           # each stage starts from the previous model
@@ -118,10 +117,8 @@ def column(c, k, on):
     arr(c, (xc, MOD_Y0 + MOD_H + 6), (xc, RESP_Y0 - 8), color="#8a8a8a", lw=3.2, head=22)
     rbox(c, x0, RESP_Y0, COLW, RESP_H, ec=OCHRE, fc=tint(OCHRE, 0.10), lw=3.2)
     txt(c, x0 + 30, RESP_Y0 + 38, "same prompt, what it writes", fs=19, ha="left", color=MUTED)
-    txt(c, x0 + COLW - 30, RESP_Y0 + 38, "illustrative", fs=19, ha="right", color=MUTED, fam=BF)
     lines(c, x0 + 32, RESP_Y0 + 100, PROMPT, fs=FS_TT - 1, lh=LH - 4)
     lines(c, x0 + 32, RESP_Y0 + 100 + len(PROMPT) * (LH - 4) + 10, st["resp"], fs=FS_TT - 1, lh=LH - 4)
-    txt(c, xc, RESP_Y0 + RESP_H - 38, st["verdict"], fs=22, color=INK)
 
 
 def draw(k):
@@ -129,12 +126,12 @@ def draw(k):
     c.fig.canvas.draw()
     for j in range(3):
         column(c, j, False if j > k else ("now" if j == k else True))
-    c.ax.add_patch(__import__("matplotlib").patches.Rectangle((60, CH - 100), 46, 32, fc=tint(OCHRE, 0.22),
+    yl = RESP_Y0 + RESP_H + 50                          # legend (a label, not a note); no step strip
+    c.ax.add_patch(__import__("matplotlib").patches.Rectangle((X0[0], yl - 16), 46, 32, fc=tint(OCHRE, 0.22),
                                                               ec="none", zorder=3))
-    txt(c, 122, CH - 84, "what the loss scores", fs=20, ha="left", color=MUTED)
-    progress(c, k, ["pretraining", "supervised fine-tuning", "preference tuning"], CW, CH, w=520)
+    txt(c, X0[0] + 62, yl, "what the loss scores", fs=20, ha="left", color=MUTED)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [0, 1, 2], [3200, 3200, 3200])
+    render_trim(NAME, draw, [0, 1, 2], [3200, 3200, 3200])

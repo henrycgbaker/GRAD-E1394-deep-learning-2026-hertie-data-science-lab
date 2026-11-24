@@ -28,9 +28,6 @@ def tok(w):
 def panel(c, y0, kind):
     yin, ymod, ytg = y0 + 330, y0 + 200, y0 + 70
     dec = kind == "next"
-    title = (W("next-token prediction", bf=True) + r"$\ \ $" + W("decoder: each position sees only its left")) if dec \
-        else (W("masked-token prediction", bf=True) + r"$\ \ $" + W("encoder: the hidden position sees both sides"))
-    c.text(90, y0 - 10, title, fs=25, ha="left")
     c.text(90, ytg, W("targets"), fs=22, color=MUTED, ha="left")
     c.text(90, ymod, W("model"), fs=22, color=MUTED, ha="left")
     c.text(90, yin, W("input"), fs=22, color=MUTED, ha="left")
@@ -69,12 +66,25 @@ def panel(c, y0, kind):
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 50, T("the label is the data: the targets are taken from the text itself"), fs=27)
     panel(c, 170, "next")
     if k >= 1:
         c.ax.plot([80, CW - 80], [650, 650], color="#dddddd", lw=2, zorder=0)
         panel(c, 760, "mask")
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 180)
 
 
 if __name__ == "__main__":

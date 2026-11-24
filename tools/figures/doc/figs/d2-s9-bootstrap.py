@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from sklearn.metrics import f1_score
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, INK, MUTED, SAGE, GHOST, BF, DARK, txt, arr, progress, render, tint
 
 _spec = importlib.util.spec_from_file_location("evd", os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -112,8 +113,6 @@ def hist(c, shade=False):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 50, 70, "how sure is that number? resample the items", fs=34, ha="left")
-    txt(c, 50, 128, "the same 100 held-out sentences, drawn again with replacement", fs=24, ha="left", color=MUTED)
     txt(c, GX[0] + 5 * S, GY - 90, "the 100 items", fs=28)
     txt(c, GX[0] + 5 * S, GY - 44, r"macro-F$_1$ = " + f"{POINT:.2f}", fs=26, color=INK)
     grid(c, GX[0])
@@ -149,13 +148,10 @@ def draw(f):
         txt(c, (FX(LO) + FX(POINT)) / 2, ya - 34, "95% interval", fs=24, bbox=dict(fc="white", ec="none", pad=2))
         txt(c, FX(LO) - 12, HY - 470, f"{LO:.2f}", fs=26, ha="right", fam=BF)
         txt(c, FX(HI) + 12, HY - 470, f"{HI:.2f}", fs=26, ha="left", fam=BF)
-        txt(c, GX[0], 1170, "report " + f"{POINT:.2f}" + f"  [{LO:.2f}, {HI:.2f}]" + ", not 0.82 alone",
-            fs=28, ha="left", fam=BF)
-    progress(c, f - 1, ["100 items", "one resample", "2,000 resamples", "95% interval"], CW, CH, w=480, fs=20)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
     print("point", round(POINT, 3), "interval", LO.round(3), HI.round(3), "first resample", round(S0, 3),
           "not drawn", (COUNT == 0).sum(), "2+", (COUNT >= 2).sum(), "max count", COUNT.max())

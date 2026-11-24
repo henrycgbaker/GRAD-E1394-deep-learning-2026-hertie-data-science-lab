@@ -69,14 +69,15 @@ def cell(c, x, y, r=74):
 
 
 # ---------------------------------------------------------------- main: one state, updated in place
-CW, CH = 2300, 640
-SLOTS = {1: 150, 2: 330, 3: 510, T: 820}           # x of each reading on the tape
+CW, CH = 2300, 760
+TS = [1, 2, 3, 4, 5, 6, T]                          # the frames: six steps in a row, then t = 1000
+SLOTS = {**{i: 150 + 160 * (i - 1) for i in range(1, 7)}, T: 1140}   # x of each reading on the tape
 Y_TAPE, Y_CELL = 140, 440
 XC = 820                                            # the cell
 
 
 def draw(k):
-    t = [1, 2, 3, T][k - 1]
+    t = TS[k - 1]
     c = Canvas(CW, CH)
     c.text(40, 40, W("readings arrive one at a time"), fs=27, color=DARK, ha="left", va="top")
     for s, x in SLOTS.items():
@@ -87,17 +88,28 @@ def draw(k):
              "white", lw=4 if now else 2, fs=30, color=INK if now else "#b8b8b8", r=10)
         c.text(x, Y_TAPE + 66, rf"$t = {s}$", fs=24, color=DARK if now else "#bdbdbd")
     if t == T:
-        c.text((SLOTS[3] + SLOTS[T]) / 2, Y_TAPE, r"$\cdots$", fs=34, color="#b8b8b8")
+        c.text((SLOTS[6] + SLOTS[T]) / 2, Y_TAPE, r"$\cdots$", fs=34, color="#b8b8b8")
     for s_ in SLOTS:
         if s_ < t:
-            c.text(SLOTS[s_], Y_TAPE + 104, W("dropped"), fs=22, color="#a8a8a8")
+            c.text(SLOTS[s_], Y_TAPE + 104, W("dropped"), fs=17, color="#a8a8a8")
     # the current reading into the cell
-    arr(c, (SLOTS[t], Y_TAPE + 96), (XC, Y_CELL - 84), color=BLUE, lw=4.4, head=28)
+    # the reading points at the CENTRE of the unit and stops at its edge
+    p0 = np.array([SLOTS[t], Y_TAPE + 96.0])
+    cen = np.array([XC, Y_CELL * 1.0])
+    u_ = (cen - p0) / np.linalg.norm(cen - p0)
+    arr(c, tuple(p0), tuple(cen - u_ * 88), color=BLUE, lw=4.4, head=28)
     cell(c, XC, Y_CELL)
-    c.ax.add_patch(FancyArrowPatch((XC + 52, Y_CELL + 52), (XC - 52, Y_CELL + 52),
-                                   connectionstyle="arc3,rad=-1.6", arrowstyle="-|>", mutation_scale=26, lw=4,
-                                   color=TERRA, zorder=2))
-    c.text(XC - 120, Y_CELL + 120, r"$W_{hh}$", fs=28, color=TERRA, ha="right")
+    # W_hh: a full, wide loop out of the unit and back in; a soft glow behind it flashes at every step
+    r_ = 80                                         # the loop: a circle below the unit, drawn as a polyline
+    cx_, cy_ = XC, Y_CELL + 74 + 44
+    th = np.radians(np.linspace(-72, 236, 80))
+    lx, ly = cx_ + r_ * np.cos(th), cy_ + r_ * np.sin(th)
+    for lw_, al in ((24, .14), (14, .22)):          # the glow that flashes at every step
+        c.ax.plot(lx, ly, color=TERRA, lw=lw_, alpha=al, solid_capstyle="round", zorder=1)
+    c.ax.plot(lx[:-6], ly[:-6], color=TERRA, lw=4, zorder=2)
+    c.ax.add_patch(FancyArrowPatch((lx[-7], ly[-7]), (lx[-1], ly[-1]), arrowstyle="-|>", mutation_scale=28, lw=4,
+                                   color=TERRA, zorder=2, shrinkA=0, shrinkB=0))
+    c.text(XC - 110, Y_CELL + 170, r"$W_{hh}$", fs=28, color=TERRA, ha="right")
     c.text(XC + 40, Y_CELL - 130, r"$W_{xh}$", fs=28, color=BLUE, ha="left")
     # the state, overwritten each step
     xs = XC + 170
@@ -187,9 +199,9 @@ def draw_alt(k):
 
 
 if __name__ == "__main__":
-    frames = [snap(draw(k), f"{NAME}-{k}") for k in (1, 2, 3, 4)]
-    draw(4).save(NAME, OUT)
-    write_gif(frames, [2000, 2000, 2000, 4500], f"{NAME}.gif")
+    frames = [snap(draw(k), f"{NAME}-{k}") for k in range(1, len(TS) + 1)]
+    draw(len(TS)).save(NAME, OUT)
+    write_gif(frames, [1600] * (len(TS) - 1) + [4500], f"{NAME}.gif")
     fa = [snap(draw_alt(k), f"{NAME}-alt-{k}") for k in (1, 2, 3)]
     draw_alt(3).save(f"{NAME}-alt", OUT)
     write_gif(fa, [2600, 2600, 4500], f"{NAME}-alt.gif")

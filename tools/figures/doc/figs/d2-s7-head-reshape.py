@@ -135,12 +135,10 @@ CAPS = ["one projection, as for a single head: $Q = XW^Q$",
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 60, T(CAPS[k - 1]), fs=31)
+    # no title: the slide carries CAPS[k - 1] as its text (kept here for the record)
     row1(c, k)
     if k >= 3:
         row2(c, k)
-    c.text(CW / 2, CH - 50, T("$d = 768$, $h = 12$, $d/h = 64$ (BERT-base); $K$ and $V$ are cut the same way"), fs=25,
-           color=MUTED)
     return c
 
 

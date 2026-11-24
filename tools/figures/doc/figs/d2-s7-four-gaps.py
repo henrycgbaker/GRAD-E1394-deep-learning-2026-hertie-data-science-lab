@@ -6,13 +6,15 @@
 Icons only, no numbers: the heat maps are hand-drawn patterns (illustrative), not computed attention weights.
 Frames (one canvas, one row per click as on the slide): -1 .. -4; the full figure is -4.
   -alt   the same eight icons as a 2 x 2 grid (gap -> fix in each quadrant), for a slide without the table.
-Colours (S6 grammar): attention PLUM, MLP SAGE, position TERRA, data grey; the gaps in grey, the fixes in colour."""
+Colours (S6 grammar): the gaps (left) all grey; the fixes in their concept colours: attention PLUM, FFN BLUE;
+the residual stream and position vectors dark grey (no extra hue). In row 3 each bar of the stack is one block:
+its attention sub-layer (plum) and its FFN sub-layer (sage). The '=' of row 4 sits between the two sentences."""
 import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle, Circle
-from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, LIGHT, C_ATT, C_MLP, C_P, tint, W, T, rbox, arr, line, plus, \
+from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, LIGHT, C_ATT, C_MLP, C_P, C_RES, tint, W, T, rbox, arr, line, plus, \
     snap, write_gif
 
 GREY = "#8a8a8a"
@@ -75,16 +77,19 @@ def fix_mlp(c, cx, cy):
     c.ax.plot(px, py, color=C_MLP, lw=6, solid_capstyle="round", zorder=5)
 
 
-def stack(c, x0, cy, faded=None):
+def stack(c, x0, cy, grey=False):
+    """Five blocks, one per row: each an attention sub-layer (left) and an FFN sub-layer (right)."""
     ys = [cy - 115 + k * 48 for k in range(5)]
     for y in ys:
-        c.ax.add_patch(Rectangle((x0, y), 80, 34, fc=tint(C_ATT, .45), ec="white", lw=2, zorder=4))
-        c.ax.add_patch(Rectangle((x0 + 80, y), 80, 34, fc=tint(C_MLP, .45), ec="white", lw=2, zorder=4))
+        c.ax.add_patch(Rectangle((x0, y), 80, 34, fc="#d4d4d4" if grey else tint(C_ATT, .45), ec="white", lw=2,
+                                 zorder=4))
+        c.ax.add_patch(Rectangle((x0 + 80, y), 80, 34, fc="#e4e4e4" if grey else tint(C_MLP, .45), ec="white", lw=2,
+                                 zorder=4))
     return ys
 
 
 def gap_deep(c, cx, cy):
-    ys = stack(c, cx - 120, cy, faded=True)
+    ys = stack(c, cx - 120, cy, grey=True)
     # the gradient going down: thinner and paler at every block
     for k in range(5):
         lw = 9 - 1.9 * k
@@ -100,9 +105,9 @@ def fix_residual(c, cx, cy):
     xs = cx - 150                                               # the stream, a straight line on the left
     ys = stack(c, cx - 60, cy)
     for y in ys:
-        line(c, (xs, y + 17), (cx - 60, y + 17), color=DARK, lw=2.4, z=3)
-        plus(c, xs, y + 17, r=11, color=DARK, lw=2.2, z=6)
-    arr(c, (xs, ys[0] - 30), (xs, ys[-1] + 60), color=DARK, lw=7, head=26, z=4)
+        line(c, (xs, y + 17), (cx - 60, y + 17), color=C_RES, lw=3.4, z=3)
+        plus(c, xs, y + 17, r=11, color=C_RES, lw=2.4, z=6)
+    arr(c, (xs, ys[0] - 30), (xs, ys[-1] + 60), color=C_RES, lw=8, head=26, z=4)
     # layer norm: a short bar of equal height at each branch's entry
     for y in ys:
         c.ax.add_patch(Rectangle((cx - 104, y + 4), 18, 26, fc=tint(DARK, .25), ec=DARK, lw=1.6, zorder=5))
@@ -116,9 +121,9 @@ def chips(c, words, x0, y, color=INK, ec="#9a9a9a", fs=25, w=118, gap=10):
 
 def gap_order(c, cx, cy):
     x0 = cx - 210
-    chips(c, ["dog", "bites", "man"], x0, cy - 50)
-    chips(c, ["man", "bites", "dog"], x0, cy + 50)
-    c.text(cx + 200, cy, r"$=$", fs=40, color=DARK)
+    chips(c, ["dog", "bites", "man"], x0, cy - 66)
+    chips(c, ["man", "bites", "dog"], x0, cy + 66)
+    c.text(x0 + 1.5 * 128 - 5, cy + 2, r"$=$", fs=36, color=DARK)     # between the two rows, centred on them
 
 
 def fix_position(c, cx, cy):
@@ -127,14 +132,14 @@ def fix_position(c, cx, cy):
     for k in range(3):
         xc = x0 + k * 128 + 59
         plus(c, xc, cy + 2, r=16, color=DARK, lw=2.4)
-        rbox(c, xc, cy + 68, 118, 52, ec=C_P, fc=tint(C_P, .25), lw=2.6, r=8)
+        rbox(c, xc, cy + 68, 118, 52, ec=DARK, fc="#f1f1f1", lw=3.2, r=8)
         c.text(xc, cy + 68, rf"$P_{k + 1}$", fs=26, color=INK)
 
 
 ROWS = [(["one notion", "of $relevant$"], gap_relevant, ["multi-head", "attention"], fix_heads, C_ATT),
-        (["a weighted average:", "no non-linearity"], gap_linear, ["an MLP on", "every token"], fix_mlp, C_MLP),
+        (["a weighted average:", "no non-linearity"], gap_linear, ["an FFN on", "every token"], fix_mlp, C_MLP),
         (["deep stacks are", "hard to train"], gap_deep, ["residual stream", "and layer norm"], fix_residual, DARK),
-        (["order-blind: a set,", "not a sequence"], gap_order, ["position", "vectors"], fix_position, C_P)]
+        (["order-blind: a set,", "not a sequence"], gap_order, ["position", "vectors"], fix_position, DARK)]
 
 
 def label(c, x, cy, lines, color, fs=30, ha="left"):
@@ -149,8 +154,8 @@ XG, XGI, XFI, XF = 50, 880, 1520, 1790
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(XG, 70, W("the gap", bf=True), fs=32, ha="left")
-    c.text(1300, 70, W("the fix", bf=True), fs=32, ha="left")
+    c.text(XG, 70, W("gap", bf=True), fs=32, ha="left")
+    c.text(1300, 70, W("fix", bf=True), fs=32, ha="left")
     c.ax.plot([40, CW - 40], [120, 120], color="#bdbdbd", lw=2.4)
     for r, (gl, gi, fl, fi, col) in enumerate(ROWS[:k + 1]):
         cy = YR[r]

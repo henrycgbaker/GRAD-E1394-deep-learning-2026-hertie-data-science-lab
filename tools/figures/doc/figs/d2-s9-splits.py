@@ -14,6 +14,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, OUT, INK, MUTED, BLUE, SAGE, GHOST, BF, txt, arr, rbox, progress, render, tint
 
 NAME = "d2-s9-splits"
@@ -42,12 +43,11 @@ def block(c, x0, ncols, k0, on=True):
 def draw(f, prog=True):
     c = Canvas(CW, CH if prog else CH - 150)
     c.fig.canvas.draw()
-    txt(c, 50, 70, "400 hand-coded sentences, split before any prompt is written", fs=34, ha="left")
     block(c, X0, NDEV, 0)
     block(c, XT, 30, 100)
     xd1, xt1, yb = X0 + NDEV * S, XT + 30 * S, YG + ROWS * S
-    if f == 1:
-        txt(c, (X0 + xt1) / 2, YG - 50, "400 items, each with a human label", fs=30, color=MUTED)
+    if f == 1:                                      # reserve the label row, so the grid does not move
+        txt(c, (X0 + xd1) / 2, YG - 60, "dev  100", fs=36, color="white", fam=BF)
     if f >= 2:
         rbox(c, X0 - 12, YG - 12, NDEV * S + 24, ROWS * S + 24, ec=BLUE, fc="none", lw=6, r=10, z=5)
         rbox(c, XT - 12, YG - 12, 30 * S + 24, ROWS * S + 24, ec=INK, fc="none", lw=6, r=10, z=5)
@@ -64,12 +64,9 @@ def draw(f, prog=True):
         arr(c, (xm, yb + 20), (xm, yb + 90), color=INK, lw=4, head=26)
         txt(c, xm, yb + 135, "scored once, at the end", fs=32, fam=BF)
         txt(c, xm, yb + 200, "never used to choose anything", fs=30, color=MUTED)
-    if prog:
-        progress(c, f - 1, STEPS, CW, CH, w=420, fs=20)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], 2200, hold=4500)
-    draw(4, prog=False).save(NAME, OUT)                # the static picture, for C9 (no progress bar)
+    render_cropped(NAME, draw, [1, 2, 3, 4], 2200, hold=4500)   # titles and step strip live on the slide
     print("rare in dev", RARE[:100].sum(), "in test", RARE[100:].sum())

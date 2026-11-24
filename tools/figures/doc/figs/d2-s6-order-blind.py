@@ -47,7 +47,7 @@ def draw(k):
     caps = ["self-attention on one sentence: five rows in, five rows out",
             "shuffle the words: the same rows come out, shuffled; $\\mathit{court}$ gets the same vector either way",
             "add a position vector $P$ to each row first: now $\\mathit{court}$ differs between the two sentences"]
-    c.text(CW / 2, 60, T(caps[k]), fs=26)
+    # the sentences in `caps` sit on the slides (the line under the figure), not in the figure
     for r, sent in enumerate((S1, S2)):
         if r == 1 and k < 1:
             continue
@@ -97,8 +97,8 @@ def sinusoid_figure():
         c.text(x0 - 20, y0 + (p + .5) * rh, rf"$\mathrm{{pos}}\ {p}$", fs=21, ha="right", color=col)
     for t in (0, 16, 32, 48, 63):
         c.text(x0 + (t + .5) * w / d, y0 + h + 30, rf"${t}$", fs=18, color=MUTED)
-    c.text(x0 + w / 2, y0 + h + 75, W("dimension"), fs=22, color=MUTED)
-    c.text(x0 + w / 2, y0 - 50, r"$P$" + W(": one row per position, ") + r"$d = 64$", fs=24)
+    c.text(x0 + w / 2, y0 + h + 75, W("dimension, ") + r"$d = 64$", fs=22, color=MUTED)
+    c.text(x0 + w / 2, y0 - 50, r"$P$", fs=26)
     for t in (10, 20, 40, 50):
         c.text(x0 - 20, y0 + (t + .5) * rh, rf"${t}$", fs=17, color=MUTED, ha="right")
     # the two rows as curves
@@ -114,9 +114,22 @@ def sinusoid_figure():
         c.text(gx0, gy - gh - 50, rf"$\mathrm{{row\ for\ position}}\ {p}$", fs=23, ha="left", color=col)
         c.text(gx0 - 15, gy - gh, r"$1$", fs=17, color=MUTED, ha="right")
         c.text(gx0 - 15, gy + gh, r"$-1$", fs=17, color=MUTED, ha="right")
-    c.text(gx0 + gw / 2, 1060, W("low dimensions: fast waves; high dimensions: slow"), fs=21,
-           color=MUTED)
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 140)
+sinusoid_figure = _crop(sinusoid_figure, 80, 1120)
 
 
 if __name__ == "__main__":

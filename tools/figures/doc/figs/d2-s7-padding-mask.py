@@ -82,7 +82,7 @@ def query_labels(c, x0, y0):
 
 def mask_rows(c, x0, show_m):
     """attention_mask row of text 1 above the key columns, and M (0 / -inf) under it."""
-    c.text(x0, YMASK - 30, AM + T(" of text 1: 1 becomes $0$, 0 becomes $-\\infty$"), fs=24, ha="left", color=MUTED)
+    c.text(x0, YMASK - 30, AM + T(" of text 1"), fs=24, ha="left", color=MUTED)
     for j in range(n):
         if PADK[j]:
             hatch(c, x0 + j * S, YMASK, S, 60)
@@ -156,8 +156,6 @@ def batch_frame(c):
     xp0, xp1 = x0 + 7 * cw + 4, x0 + 9 * cw - 4
     c.ax.plot([xp0, xp0, xp1, xp1], [360 + 250, 360 + 270, 360 + 270, 360 + 250], color=DARK, lw=3, zorder=4)
     c.text(xp1, 360 + 318, T("[PAD]: id 0, mask 0"), fs=26, color=DARK, ha="right")
-    c.text(CW / 2, 1480, T("both texts now have $n = 9$ tokens: ids and mask each stack into $b \\times n = 2 \\times 9$"),
-           fs=27, color=MUTED)
 
 
 def mini_mask(c, x0, y0, s, masked, title, sub):
@@ -170,7 +168,6 @@ def mini_mask(c, x0, y0, s, masked, title, sub):
                 hatch(c, x0 + j * s + 1, y0 + i * s + 1, s - 2, s - 2, z=4)
     outline(c, x0, y0, n, n, s, color="#8a8a8a", lw=2.5)
     c.text(x0 + n * s / 2, y0 - 60, W(title, bf=True), fs=29)
-    c.text(x0 + n * s / 2, y0 + n * s + 50, T(sub), fs=26, color=MUTED)
 
 
 def same_trick(c):
@@ -184,10 +181,6 @@ def same_trick(c):
     mini_mask(c, xs[2], y0, s, pad | causal, "both", "a decoder reading a padded batch")
     c.text((xs[0] + n * s + xs[1]) / 2, y0 + n * s / 2, r"$+$", fs=50, color=DARK)
     c.text((xs[1] + n * s + xs[2]) / 2, y0 + n * s / 2, r"$=$", fs=50, color=DARK)
-    c.text(CW / 2, 1450, T("add $M$ to the scores, then softmax: $e^{-\\infty} = 0$, so a masked key gets weight exactly 0"),
-           fs=29, color=INK)
-    c.text(CW / 2, 1540, T("hatched cells: $-\\infty$     white cells: $0$     rows are queries, columns are keys"), fs=25,
-           color=MUTED)
 
 
 CAPS = ["two texts in one batch: the short one is padded with [PAD] to the same length",
@@ -198,7 +191,6 @@ CAPS = ["two texts in one batch: the short one is padded with [PAD] to the same 
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 50, T(CAPS[k]), fs=30)
     if k == 0:
         batch_frame(c)
         return c
@@ -210,12 +202,12 @@ def draw(k):
     arr(c, (XS + n * S + 30, Y0 + 4.5 * S), (XA - 30, Y0 + 4.5 * S), color="#6a6a6a", lw=3.6, head=26)
     if k >= 2:
         weights(c)
-        c.text(XA + n * S / 2, Y0 + n * S + 92, T("rows sum to 1; [PAD] rows unused"),
+        c.text(XA + n * S / 2, Y0 + n * S + 92, T("$A$"),
                fs=24, color=MUTED)
     else:
         cells(c, XA, Y0, (n, n), S, "white", show=lambda i, j: False)
         key_labels(c, XA, Y0)
-    c.text(XS + n * S / 2, Y0 + n * S + 92, T("$n \\times n = 9 \\times 9$; $M$ added to every row"), fs=24, color=MUTED)
+    c.text(XS + n * S / 2, Y0 + n * S + 92, T("$n \\times n = 9 \\times 9$"), fs=24, color=MUTED)
     return c
 
 
@@ -248,7 +240,6 @@ def alt():
     cw, ch = 2600, 1560
     c = Canvas(cw, ch)
     y0, rh = 330, 104
-    c.text(cw / 2, 50, T("one query row ($\\mathit{the}$, the first): why the mask adds $-\\infty$ before the softmax"), fs=30)
     for j, w in enumerate(TOK1):
         c.text(290, y0 + (j + .5) * rh, tok(w), fs=26, ha="right", color=FAINT if PADK[j] else INK)
     c.text(290, y0 - 40, W("key"), fs=25, ha="right", color=MUTED)
@@ -262,12 +253,23 @@ def alt():
     hbars(c, xs[3], w, A[ROW], 620, tint(C_A, .75), lambda v: num(v, 2), y0=y0, rh=rh)
     c.text(xs[2] + 20, 255, T("$e^{-\\infty} = 0$"), fs=25, color=DARK, ha="left")
     c.text(xs[3] + 20, 255, T("divide by the sum"), fs=25, color=DARK, ha="left")
-    yb = y0 + n * rh + 90
-    c.text(cw / 2, yb, T("without the mask (add 0): the two [PAD] keys take " + f"{ADD0[PADK].sum():.2f}" +
-                         " of this row's weight"), fs=27, color=DARK)
-    c.text(cw / 2, yb + 75, T("zero them after the softmax instead: the row sums to " + f"{AFTER0.sum():.2f}" +
-                              ", not 1"), fs=27, color=DARK)
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 100)
+alt = _crop(alt, 140, 1330)
 
 
 if __name__ == "__main__":

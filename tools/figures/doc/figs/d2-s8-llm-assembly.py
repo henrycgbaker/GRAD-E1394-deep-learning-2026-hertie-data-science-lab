@@ -121,7 +121,7 @@ def mini_rnn(c, x0, y0, w, h):
 def mini_causal(c, x0, y0, w, h):
     """The 5 x 5 causal attention weights: lower triangle in plum tints, the future blank."""
     S = 40
-    gx = x0 + w / 2 - 2.5 * S - 120
+    gx = x0 + w / 2 - 2.5 * S
     for i in range(5):
         for j in range(5):
             if j <= i:
@@ -130,9 +130,7 @@ def mini_causal(c, x0, y0, w, h):
                 fc, ec = "#f4f4f4", "#e0e0e0"
             c.ax.add_patch(Rectangle((gx + j * S, y0 + i * S), S, S, fc=fc, ec=ec, lw=1.6, zorder=5))
     c.ax.add_patch(Rectangle((gx, y0), 5 * S, 5 * S, fc="none", ec=C_ATT, lw=2.6, zorder=6))
-    tx = gx + 5 * S + 40
-    c.ax.text(tx, y0 + 2.0 * S, W("each position sees"), fontsize=21, color=MUTED, ha="left", va="center")
-    c.ax.text(tx, y0 + 3.0 * S, W("only itself and the past"), fontsize=21, color=MUTED, ha="left", va="center")
+    # ("each position sees only itself and the past" is said on the slide, not in the figure)
 
 
 def mini_blocks(c, x0, y0, w, h):

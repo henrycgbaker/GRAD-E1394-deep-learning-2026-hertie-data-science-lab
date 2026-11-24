@@ -146,6 +146,9 @@ def snap(c, stem=None):
 
 
 # ---------------------------------------------------------------- 5 tokens vs 50 tokens, same size at the end
+H50 = [0.58, -0.31, 0.12, -0.74]          # illustrative state after 50 tokens (schematic)
+
+
 def draw_long():
     c = Canvas(CW, CH)
     xh = CW - 330                      # the state column, right
@@ -177,11 +180,11 @@ def draw_long():
                                          zorder=2))
                 c.text(xh, y0 + (i + 0.5) * S, f"${h[i]:.2f}$", fs=20, z=6)
             else:
-                c.ax.add_patch(Rectangle((xh - SW / 2, y0 + i * S), SW, S, fc="#ececec", ec="#8a8a8a", lw=1.6,
-                                         zorder=2))
+                c.ax.add_patch(Rectangle((xh - SW / 2, y0 + i * S), SW, S, fc=hcell(H50[i]), ec="#8a8a8a", lw=1.6,
+                                         zorder=2))                  # coloured like h_5: the same kind of thing
+                c.text(xh, y0 + (i + 0.5) * S, f"${H50[i]:.2f}$", fs=20, z=6)
         c.text(xh, y0 - 46, lab, fs=32)
         c.text(xh + SW / 2 + 24, ymid, r"$1 \times 4$", fs=24, color=MUTED, ha="left")
-    c.text(CW / 2, CH - 70, r"$\mathrm{any\ length\ in,\ always\ 4\ numbers\ out}$", fs=30)
     return c
 
 

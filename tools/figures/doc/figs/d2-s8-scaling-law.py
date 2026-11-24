@@ -18,6 +18,8 @@ Frames (one fixed canvas):
   2  + the curves for D = 1T and 15T tokens: more data lowers the whole curve
   3  + the points D = 20 N on each curve (5B, 50B, 750B): Chinchilla's rule of thumb
   4  + the 8B model on 15T tokens: far left of its 20-tokens point, trained longer on purpose
+The figure holds only the plot and its labels: the formula, the notes and the extrapolation footnote are on the
+slide (S8 "Why bigger keeps working"), and every output is cropped to one common box (d2_s8_figtools).
 The -alt figure: the loss of three models split into its three terms (floor E, model-limited A/N^alpha,
 data-limited B/D^beta), computed from eq. (10).
 Outputs d2-s8-scaling-law-1..4.png, .gif, .png/.svg (= frame 4); d2-s8-scaling-law-alt.png/.svg."""
@@ -29,6 +31,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from PIL import Image
 from plot_style import arrow_axes, LW
+from d2_s8_figtools import trim_outputs
 from d2_common import OUT, BLUE, TEAL, OCHRE, TERRA, PLUM, MUTED, INK, tint
 
 NAME = "d2-s8-scaling-law"
@@ -61,7 +64,7 @@ def draw(f):
     ax.set_ylabel(m("loss per token"), fontsize=19)
     ax.minorticks_off()
     ax.axhline(E, color="#8a8a8a", lw=2.4, ls=(0, (6, 4)), zorder=1)
-    ax.text(1.15e8, E + 0.04, m("floor E: the text's own unpredictability"), fontsize=16, color=MUTED, va="bottom")
+    ax.text(1.15e8, E + 0.04, m("floor E"), fontsize=16, color=MUTED, va="bottom")
     shown = DATA[:1] if f == 1 else DATA
     for D, lab, col in shown:
         ax.plot(N, loss(N, D), color=col, lw=LW, zorder=3)
@@ -78,24 +81,6 @@ def draw(f):
         ax.annotate("", xy=(N8 * 1.15, l8 + 0.02), xytext=(2.4e9, 2.33),
                     arrowprops=dict(arrowstyle="-|>", lw=2.0, color=INK, mutation_scale=16))
         ax.text(2.2e9, 2.37, m("8B on 15T tokens"), fontsize=17, color=INK, ha="center", va="bottom")
-    # notes in the empty upper right of the plot
-    xn = 1.6e10
-    ax.text(xn, 3.0, m("Hoffmann et al. 2022, eq. 10"), fontsize=16, color=MUTED, va="top")
-    ax.text(xn, 2.84, r"$L = 1.69 + \dfrac{406.4}{N^{\,0.34}} + \dfrac{410.7}{D^{\,0.28}}$", fontsize=19,
-            color=INK, va="center")
-    notes = []
-    if f >= 2:
-        notes.append(("more data: the whole curve moves down", BLUE))
-    if f >= 3:
-        notes.append(("about 20 tokens per parameter:", TERRA))
-        notes.append(("the best size for a fixed budget", TERRA))
-    if f >= 4:
-        notes.append((f"8B on 15T: {round(TPP8, -2):,.0f} tokens per parameter,", INK))
-        notes.append(("trained longer: cheaper to run", INK))
-    for k, (s_, col) in enumerate(notes):
-        ax.text(xn, 2.66 - 0.075 * k, m(s_), fontsize=16, color=col, va="center")
-    fig.text(0.09, 0.015, m("the fit used models up to 16B parameters; further right is the formula extrapolated"),
-             fontsize=14, color=MUTED)
     return fig
 
 
@@ -151,6 +136,7 @@ if __name__ == "__main__":
     q = [fr.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for fr in frames]
     q[0].save(f"{OUT}/{NAME}.gif", save_all=True, append_images=q[1:], duration=[2600, 2600, 3000, 5000], loop=0,
               optimize=True)
+    trim_outputs(NAME, 4)
     fig = draw_alt()
     fig.savefig(f"{OUT}/{NAME}-alt.png", dpi=250, facecolor="white")
     fig.savefig(f"{OUT}/{NAME}-alt.svg", facecolor="white")

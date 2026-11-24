@@ -115,13 +115,13 @@ def arr(c, p, q, color, lw=4.0, head=22, z=2, ls="-"):
                                    shrinkA=0, shrinkB=0, zorder=z, ls=ls, joinstyle="miter"))
 
 
-def bars(c, x, ybase, p, hi, dark="#3a3a3a"):
+def bars(c, x, ybase, p, hi, dark="#3a3a3a", other="#cfcfcf"):
     n = len(p)
     x0 = x - n * BW / 2
     c.ax.plot([x0 - 6, x0 + n * BW + 6], [ybase, ybase], color="#9a9a9a", lw=1.6, zorder=3)
     for i, v in enumerate(p):
         c.ax.add_patch(Rectangle((x0 + i * BW + 1, ybase - BH * v), BW - 2, BH * v,
-                                 fc=dark if i == hi else "#cfcfcf", ec="none", zorder=3))
+                                 fc=dark if i == hi else other, ec="none", zorder=3))
 
 
 def chain(c, R, states, n, cur=None, muted=False):
@@ -153,6 +153,10 @@ def row_labels(c, R, top):
     c.text(40, R["inp"], r"$\mathrm{input}$", **kw)
 
 
+TRUE_C = "#5f9c92"                    # the true answers (the scaffold training imposes): teal
+RED_C = "#b3302f"                     # a wrong pick
+
+
 def draw(k):
     """k = 1..3 training build, 4..10 generation steps 1..7, 11 one mistake derails the rest."""
     c = Canvas(CW, CH)
@@ -166,19 +170,18 @@ def draw(k):
         x = XS[t]
         inp = "<bos>" if t == 0 else TGT[t - 1]
         c.text(x, R1["inp"], tok(inp), fs=23, color=INK)
-        c.text(x, R1["word"], tok(TGT[t], bold=k == 3), fs=23, color=INK)
+        c.text(x, R1["word"], tok(TGT[t], bold=k == 3), fs=23, color=TRUE_C)     # the true answers: coloured
         if t < 6:
             shift_arrow(c, R1, t, "#9a9a9a", 2.6, dashed=True)
-    if k == 1:
-        c.text((XS[0] + XS[-1]) / 2, R1["inp"] + 62,
-               r"$\mathrm{shifted\ by\ one:\ the\ target\ at\ step}\ t\ \mathrm{is\ the\ input\ at\ step}\ t{+}1$",
-               fs=22, color=INK)
+    if k == 1:                                     # the scaffold first: the model greyed, the true answers coloured
+        chain(c, R1, S_TF, 7)
+        c.ax.add_patch(Rectangle((XC - 2 * SC - 20, R1["bars"] - BH - 20), XS[-1] + 2 * SC + 40 - (XC - 2 * SC - 20),
+                                 R1["inp"] - 34 - (R1["bars"] - BH - 20), fc="white", ec="none", alpha=0.78,
+                                 zorder=6))
     if k >= 2:
         chain(c, R1, S_TF, 7)
         for t in range(7):
-            bars(c, XS[t], R1["bars"], P[t], VOCAB.index(TGT[t]))
-        if k == 2:
-            c.text(CW - 40, R1["head"], r"$\mathrm{all\ 7\ steps\ in\ one\ forward\ pass}$", fs=23, ha="right")
+            bars(c, XS[t], R1["bars"], P[t], VOCAB.index(TGT[t]), dark=TRUE_C, other="#d9726f")   # right mass teal, wrong mass red
     if k >= 3:
         for t in range(7):
             c.text(XS[t], R1["loss"], rf"${LOSS_R[t]:.2f}$", fs=22, color=INK if k == 3 else "#555555")
@@ -207,10 +210,10 @@ def draw(k):
             hi = VOCAB.index(words[t])
             bars(c, x, R2["bars"], PP[t], hi)
             wrong = words[t] != TGT[t]
-            c.text(x, R2["word"], tok(words[t], bold=(t == cur) or wrong), fs=23, color=INK)
-            if wrong:
+            c.text(x, R2["word"], tok(words[t], bold=(t == cur) or wrong), fs=23, color=RED_C if wrong else INK)
+            if wrong:                              # wrong picks in red
                 c.ax.add_patch(FancyBboxPatch((x - 96, R2["word"] - 30), 192, 62, boxstyle="round,pad=0,rounding_size=12",
-                                              fc="none", ec=INK, lw=3.2, ls=(0, (4, 3)), zorder=5))
+                                              fc="none", ec=RED_C, lw=3.2, ls=(0, (4, 3)), zorder=5))
                 c.text(x, R2["word"] - 54, rf"$\mathrm{{true:\ {TGT[t]}}}$", fs=17, color="#8a8a8a")
             if t < 6 and t < n:
                 last = t == cur
@@ -219,13 +222,6 @@ def draw(k):
                                 4.2 if (last or (bad and t == 1)) else 2.4, head=26 if last else 20)
                 if last:
                     c.text(XS[t + 1], R2["inp"], tok(words[t]), fs=23, color=INK)
-        if bad:
-            c.text((XS[0] + XS[6]) / 2, R2["inp"] + 66,
-                   r"$\mathrm{one\ unlucky\ pick\ (}p = 0.14\mathrm{)\ is\ fed\ back;\ every\ later\ step\ is\ conditioned\ on\ it}"
-                   r"\ \ \to\ \ \mathit{the\ law\ overturned\ the\ court}$", fs=20, color=INK)
-        elif n == 7:
-            c.text(CW - 40, R2["head"], r"$\mathrm{one\ step\ at\ a\ time:\ step}\ t\ \mathrm{waits\ for}\ \hat{y}_{t-1}$",
-                   fs=23, ha="right")
     return c
 
 

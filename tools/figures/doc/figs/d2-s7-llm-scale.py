@@ -16,13 +16,15 @@ Every number below was checked against the model card or paper (fetched 2026-11-
                                                           Hoffmann et al. 2022 (arXiv 2203.15556), introduction
 "15T+" is plotted at 15T. Gemma 2 2B is plotted at its nominal 2B. Years are release years.
 
-Frames: 1 one model card read out  2 parameters against training tokens  3 the 20-tokens-per-parameter line
-4 context lengths. Outputs: d2-s7-llm-scale-1.png ... -4.png, .gif, static .png/.svg (= last frame)."""
+Frames: 1 one model (Llama 3 8B) on the plot  2 parameters against training tokens  3 the 20-tokens-per-parameter
+line  4 context lengths, a separate bar chart on the same canvas (one idea per figure). The model card and all
+explanatory text live on the slide (S8 "The numbers on a model card"); the figure holds only the plot and its labels. Outputs: d2-s7-llm-scale-1.png ... -4.png, .gif, static .png/.svg (= last frame)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
-from d2_s7_llm_common import Canvas, BLUE, INK, MUTED, GHOST, txt, rbox, progress, render, tint
+from d2_s7_llm_common import Canvas, BLUE, INK, MUTED, GHOST, txt, rbox, tint
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s7-llm-scale"
 B, T = 1e9, 1e12
@@ -91,27 +93,28 @@ def card(c, x0, y0, w, h):
         txt(c, x0 + 40, y + 84, b, fs=21, ha="left", color=INK)
 
 
-def context_panel(c, x0, y0):
-    """Horizontal bars, log scale 1k ... 128k."""
+def context_panel(c, x0, y0, W=540, rh=46, bh=30, fs=20, lw=250):
+    """Horizontal bars, log scale 1k ... 128k (its axis label is the only text)."""
     rows = sorted([m for m in MODELS if m[3]], key=lambda m: (m[3], m[1]))
     L0, L1 = np.log10(1024), np.log10(131072)
-    W, rh = 540, 46
-    xb = x0 + 250
+    xb = x0 + lw
     XC = lambda v: xb + (np.log10(v) - L0) / (L1 - L0) * W                  # noqa: E731
-    txt(c, x0, y0 - 70, "context length, tokens (log scale)", fs=24, ha="left")
     for v, lab in [(1024, "1k"), (4096, "4k"), (16384, "16k"), (131072, "128k")]:
-        c.ax.plot([XC(v)] * 2, [y0 - 22, y0 + len(rows) * rh - 10], color="#eeeeee", lw=1.4, zorder=1)
-        txt(c, XC(v), y0 + len(rows) * rh + 18, lab, fs=20, color="#555555")
+        c.ax.plot([XC(v)] * 2, [y0 - 30, y0 + len(rows) * rh - 10], color="#eeeeee", lw=1.4, zorder=1)
+        txt(c, XC(v), y0 + len(rows) * rh + 24, lab, fs=fs + 2, color="#555555")
+    txt(c, xb + W / 2, y0 + len(rows) * rh + 90, "context length, tokens (log scale)", fs=fs + 4)
     for i, (name, p, t, ctx, yr, *_ ) in enumerate(rows):
         y = y0 + i * rh
-        c.ax.add_patch(Rectangle((xb, y - 15), XC(ctx) - xb, 30, fc=ycol(yr), ec="none", zorder=3))
-        txt(c, xb - 14, y, name, fs=20, ha="right", color="#333333")
+        c.ax.add_patch(Rectangle((xb, y - bh / 2), XC(ctx) - xb, bh, fc=ycol(yr), ec="none", zorder=3))
+        txt(c, xb - 14, y, name, fs=fs, ha="right", color="#333333")
 
 
 def draw(k):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 80, "what the numbers on a model card mean", fs=34, ha="left")
+    if k == 3:                                         # context lengths: its own chart, on the plot's canvas
+        context_panel(c, 160, 300, W=1050, rh=82, bh=50, fs=26, lw=330)
+        return c
     axes(c)
 
     if k >= 2:                                         # tokens = 20 x parameters
@@ -122,8 +125,6 @@ def draw(k):
                                  zorder=4))
         txt(c, X(CHIN[1]) + 24, Y(CHIN[2]) + 30, CHIN[0], fs=20, ha="left", color="#6a6a6a")
         txt(c, X(0.6 * B) + 24, Y(36 * T) + 40, "60,000 tokens per parameter", fs=19, ha="left", color=MUTED)
-        txt(c, X(0.42 * B), Y(7 * T), "above the line: trained far past", fs=19, ha="left", color=MUTED)
-        txt(c, X(0.42 * B), Y(7 * T) + 35, "the 2022 rule of thumb", fs=19, ha="left", color=MUTED)
 
     for name, p, t, ctx, yr, (dx, dy), ha in MODELS:
         if k == 0 and name != "Llama 3 8B":
@@ -135,24 +136,16 @@ def draw(k):
                                                                zorder=5))
         txt(c, X(p) + dx, Y(t) + dy, name, fs=21, ha=ha, color=INK if hot or k >= 1 else MUTED)
     if k >= 1:
-        txt(c, AX1 - 10, AY0 - 150, "DeepSeek-V3: 671B in total,", fs=19, ha="right", color=MUTED)
-        txt(c, AX1 - 10, AY0 - 115, "37B used per token", fs=19, ha="right", color=MUTED)
         for n, (yr, lab) in enumerate([(2023, "2023"), (2024, "2024"), (2025, "2025")]):
             xx = AX1 - 330 + n * 120
             c.ax.add_patch(__import__("matplotlib").patches.Circle((xx, Y(60 * T)), 12, fc=ycol(yr), ec="white",
                                                                    zorder=5))
             txt(c, xx + 22, Y(60 * T), lab, fs=19, ha="left", color=MUTED)
 
-    card(c, 1830, 130, 920, 640)
-    if k >= 3:
-        context_panel(c, 1880, 900)
-
-    progress(c, k, ["a model card", "parameters and tokens", "20 tokens per parameter", "context length"],
-             CW, CH, w=520)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(4)), [3000] * 4)
+    render_trim(NAME, draw, list(range(4)), [3000] * 4)
     for name, p, t, *_ in MODELS:
         print(f"{name:16s} {t / p:9.0f} tokens per parameter")

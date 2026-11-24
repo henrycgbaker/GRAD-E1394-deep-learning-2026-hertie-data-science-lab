@@ -53,13 +53,6 @@ def ptxt(p):
 def wp_frame(k):
     """k = 1..6"""
     c = Canvas(CW, CH)
-    caps = ["the input is a string: the model cannot read letters",
-            "lower-case it and split it at the spaces (BERT is uncased)",
-            "WordPiece: frequent words stay whole, a rare word splits into frequent pieces",
-            "BERT adds two special tokens: [CLS] at the start, [SEP] at the end",
-            "each piece is replaced by its row number in BERT's vocabulary of 30,522",
-            "GPT-2's tokeniser cuts the same text differently, with different ids: the tokeniser belongs to the model"]
-    c.text(CW / 2, 50, T(caps[k - 1]), fs=26)
     labs = [("text", "text"), ("words", "words"), ("pieces", "pieces"), ("ids", "ids (BERT)")]
     for key, lab in labs:
         c.text(60, ROWS[key], W(lab), fs=22, color=MUTED if key != "ids" or k >= 5 else LIGHT, ha="left")
@@ -190,15 +183,6 @@ def bpe_frame(k):
     CWb, CHb = 2600, 1060
     c = Canvas(CWb, CHb)
     seg, mg, top = STATES[min(k, N_MERGES)]
-    if k == 0:
-        cap = T("start: every word is a row of single characters, plus an end-of-word marker")
-    elif k <= N_MERGES:
-        a, b, n = mg
-        cap = T(f"merge {k}: the most frequent pair, seen {n} times, becomes one token:") + "  " + tt(a) + \
-            r" $+$ " + tt(b) + r" $\to$ " + tt(a + b)
-    else:
-        cap = T("an unseen word is cut with the learned merges, in order: no unknown token needed")
-    c.text(CWb / 2, 55, cap, fs=26)
     # corpus
     c.text(80, 165, W("corpus", bf=True), fs=26, ha="left")
     new = (mg[0] + mg[1]) if (mg and k <= N_MERGES) else None
@@ -244,9 +228,23 @@ def bpe_frame(k):
         c.text(420, y, W("lowest", it=True), fs=29, ha="left")
         c.text(640, y, r"$\to$", fs=30, color=DARK)
         chips(c, 700, y, apply_merges("lowest"), fs=27)
-    progress(c, ["merge"] * N_MERGES, k - 1 if 1 <= k <= N_MERGES else (N_MERGES if k else -1),
-             CWb / 2, CHb - 110, w=200)
+    # no step strip under the figure: figures are free-standing
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+wp_frame = _crop(wp_frame, 100)
+bpe_frame = _crop(bpe_frame, 125)
 
 
 if __name__ == "__main__":

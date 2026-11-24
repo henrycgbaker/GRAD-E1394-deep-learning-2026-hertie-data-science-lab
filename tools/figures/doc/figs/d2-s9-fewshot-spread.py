@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Circle, Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, BLUE, PLUM, TEAL, OCHRE, SAGE, TERRA, DARK, txt, rbox, progress,
                               render, tint, width)
 
@@ -79,10 +80,6 @@ def axis(c):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 70, "few-shot is fragile: which examples, in which order", fs=34, ha="left")
-    txt(c, 40, 125, "each dot: one prompt with 5 worked examples drawn from the training pool", fs=23, ha="left",
-        color=MUTED)
-    txt(c, CW - 40, 70, "illustrative: simulated", fs=23, ha="right", color=TERRA)
     axis(c)
     show = [p for p in POS if p[2] == FIRST] if f == 1 else POS
     for x, lvl, i in show:
@@ -102,7 +99,6 @@ def draw(f):
         c.ax.plot([a, a, b, b], [y + 18, y, y, y + 18], color=INK, lw=2.6, zorder=4)
         txt(c, (a + b) / 2 + 160, y - 34, f"{DRAWS.min():.2f} to {DRAWS.max():.2f} from the examples alone", fs=24)
         txt(c, X(ZERO) - 14, AY - 360, f"{BELOW} of 20 below it", fs=23, ha="right", color=TERRA)
-    progress(c, f - 1, STEPS, CW, CH, w=420, fs=20, y=CH - 110)
     return c
 
 
@@ -163,7 +159,7 @@ def draw_alt(f):
 GHOSTC = "#c4c4c4"
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3], 2600, hold=5000)
     render(NAME + "-alt", draw_alt, [1, 2], 2600, hold=5000)
     print("draws", DRAWS.round(2), "below", BELOW, "range", DRAWS.min().round(2), DRAWS.max().round(2),
           "best", [ABBR[d] for d in EX[ORDER[0]]], "worst", [ABBR[d] for d in EX[ORDER[-1]]])

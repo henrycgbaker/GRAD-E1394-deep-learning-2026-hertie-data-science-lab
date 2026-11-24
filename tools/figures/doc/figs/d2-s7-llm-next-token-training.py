@@ -16,7 +16,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from d2_s7_llm_common import (Canvas, TT, INK, MUTED, OCHRE, TEAL, GHOST, txt, token, width, rbox, tokstr,
-                              model_box, arr, hbars, progress, render, softmax, tint)
+                              model_box, arr, hbars, softmax, tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s7-llm-next-token-training"
 SEQ = ["the", "court", "overturned", "the", "ban", "<eos>"]
@@ -49,8 +50,7 @@ STEPS = ["the text", "shift by one", "predict", "score the target", "-log p", "a
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, LX, 80, "pretraining: predict every next token", fs=34, ha="left")
-    txt(c, 1430, 82, "the label is the data", fs=28, ha="left", color=OCHRE if f >= 2 else MUTED)
+    # no title, no notes, no step strip: the slide says each step (S8 "Predict every next token")
 
     # input row (frame 1: the whole text; later the last token is only a target)
     tw = [max(width(c, tokstr(s), 27) + 40, 96) for s in SEQ]
@@ -65,7 +65,6 @@ def draw(f):
     if f == 1:
         xm = (XC[0] + XC[5]) / 2
         txt(c, xm, 560, "the court overturned the ban", fs=40, fam=TT)
-        txt(c, xm, 650, "one sentence from the corpus; nobody labelled it", fs=24, color=MUTED)
         arr(c, (xm, 700), (xm, Y_IN - 60), color="#8a8a8a", lw=3.4, head=24)
         txt(c, xm + 24, (700 + Y_IN - 60) / 2, "tokenise", fs=24, ha="left", color=MUTED)
 
@@ -76,14 +75,10 @@ def draw(f):
             token(c, XC[j], Y_TGT, tw[j + 1], s, kind="out", fs=27)
             if f == 2:                                                # where each target comes from
                 arr(c, (XC[j + 1] - 10, Y_IN - 36), (XC[j] + 12, Y_TGT + 36), color=OCHRE, lw=3.0, head=22)
-        if f == 2:
-            txt(c, (XC[0] + XC[4]) / 2, 250, "target at position " + r"$t$" + " = input at position " + r"$t + 1$",
-                fs=27, color=INK)
 
     # model + distributions
     if f >= 3:
-        model_box(c, MX0, MY0, MX1 - MX0, MY1 - MY0, label="model",
-                  sub="one forward pass: all positions at once, each sees only its left", fs=32)
+        model_box(c, MX0, MY0, MX1 - MX0, MY1 - MY0, label="model", fs=32)
         txt(c, LX, (MY0 + MY1) / 2, "model", fs=24, ha="left", color=MUTED)
         txt(c, LX, Y_CH0 + 3 * RH, r"$P(\mathrm{next})$", fs=26, ha="left", color=MUTED)
         for j in range(5):
@@ -92,18 +87,26 @@ def draw(f):
             hbars(c, XC[j] - 195, Y_CH0, VOCAB, P[j], L=270, rh=RH, bh=34, fs=21, vfs=16, label_w=135,
                   mark=TI[j] if f >= 4 else None, values=False)
     # p of the true token, and -log p
-    if f >= 4:
+    if f >= 3:                                   # computed rows: empty white cells until their click
         txt(c, LX, Y_P, r"$p(\mathrm{target})$", fs=24, ha="left", color=MUTED)
         for j in range(5):
-            txt(c, XC[j], Y_P, f"{p_show[j]:.2f}", fs=26, color=INK)
-    if f >= 5:
+            if f >= 4:
+                txt(c, XC[j], Y_P, f"{p_show[j]:.2f}", fs=26, color=INK)
+            else:                                # computed cell: plain empty white cell
+                rbox(c, XC[j] - 70, Y_P - 30, 140, 60, ec="#cfcfcf", fc="white", lw=2.2, r=8)
         txt(c, LX, Y_NLL, r"$-\log\,p$", fs=26, ha="left", color=INK)
         for j in range(5):
-            txt(c, XC[j], Y_NLL, f"{nll[j]:.2f}", fs=28, color=INK)
+            if f >= 5:
+                txt(c, XC[j], Y_NLL, f"{nll[j]:.2f}", fs=28, color=INK)
+            else:
+                rbox(c, XC[j] - 70, Y_NLL - 30, 140, 60, ec="#cfcfcf", fc="white", lw=2.2, r=8)
 
     # the loss
+    if f == 5:                                   # the loss panel, still to be filled
+        rbox(c, PX0, PY0, PX1 - PX0, 560, ec=GHOST, fc="white", lw=3.0, r=22, z=2, ls=(0, (5, 4)))
+        txt(c, (PX0 + PX1) / 2, PY0 + 330, "$L = $ ???", fs=40, color=GHOST)
     if f >= 6:
-        rbox(c, PX0, PY0, PX1 - PX0, PY1 - PY0, ec=INK, fc="white", lw=3.5, r=22, z=2)
+        rbox(c, PX0, PY0, PX1 - PX0, 560, ec=INK, fc="white", lw=3.5, r=22, z=2)
         xm = (PX0 + PX1) / 2
         txt(c, xm, PY0 + 70, "loss = the mean", fs=28)
         terms = [f"{v:.2f}" for v in nll]
@@ -112,13 +115,9 @@ def draw(f):
         txt(c, xm, PY0 + 330, rf"$L = {LOSS:.2f}$", fs=40)
         txt(c, xm, PY0 + 450, "perplexity", fs=24, color=MUTED)
         txt(c, xm, PY0 + 520, rf"$e^L = {PPL:.1f}$", fs=34)
-        txt(c, xm, PY0 + 650, "training lowers L:", fs=22, color=MUTED)
-        txt(c, xm, PY0 + 700, "raise the ochre bars,", fs=22, color=MUTED)
-        txt(c, xm, PY0 + 750, "for trillions of tokens", fs=22, color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=410)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4, 5, 6], [2600, 2600, 2600, 2400, 2400, 5000])
+    render_trim(NAME, draw, [1, 2, 3, 4, 5, 6], [2600, 2600, 2600, 2400, 2400, 5000])
     print("p", p_show, "nll", nll, "loss", LOSS, "ppl", PPL)

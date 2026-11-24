@@ -10,6 +10,8 @@ d2-s5-embedding-lookup.gif plays them; d2-s5-embedding-lookup.png = frame 3.
 -alt-1..3 (+ .gif, .png): the same build with d = 3 and the rows of "the", "court", "overturned", "ban" taken from
 d2-s5-rnn-step-matmul / d2-s5-rnn-hidden-state-run (their x_t), so the lookup feeds the RNN figures' numbers
 directly; the four unused rows are hand-picked. X is then 5 x 3.
+-d10-1..3: the same build with d = 10 (cells shaded by value, no numbers), so the vectors look like vectors.
+In frame 3 the arrows from the two "the" rows of E into X are dark, as the id arrows are in frame 2.
 Colours: E blue (a learned weight matrix), ids and X grey (data)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -39,6 +41,8 @@ def tok(w):
 
 def draw(k, E):
     d = E.shape[1]
+    SX = 116 if d <= 4 else 52                 # d = 10: narrow cells, shading only (no numbers)
+    nums = d <= 4
     X = E[IDS]
     xx = XE + d * SX + 650                 # X, left edge
     CW = xx + d * SX + 110
@@ -55,7 +59,7 @@ def draw(k, E):
                                       fc="#ececec", ec=INK if hl else "#9a9a9a", lw=3.6 if hl else 2.2, zorder=3))
         c.text(XI, y, rf"${IDS[i]}$", fs=30)
     # ---- E
-    cells(c, XE, YE, E, SX, EF, fs=25, dec=1, ec="white", lw=2.5, Sy=S)
+    cells(c, XE, YE, E, SX, EF, fs=25, dec=1, ec="white", lw=2.5, Sy=S, numbers=nums)
     outline(c, XE, YE, V, d, SX, color=C_E, lw=3, Sy=S)
     for j, w in enumerate(VOCAB):
         used = j in IDS
@@ -77,8 +81,11 @@ def draw(k, E):
     if k >= 3:
         for i in range(n):
             y = YX + (i + .5) * S
-            arr(c, (XE + d * SX + 300, YE + (IDS[i] + .5) * S), (xx - 14, y), color=GREY_ARR, lw=2.8, head=24)
-        cells(c, xx, YX, X, SX, DATA, fs=25, dec=1, Sy=S)
+            dark = SENT[i] == "the"
+            arr(c, (XE + d * SX + 300, YE + (IDS[i] + .5) * S), (xx - 14, y), color=DARK_ARR if dark else GREY_ARR,
+                lw=4.0 if dark else 2.8, head=24)
+        cells(c, xx, YX, X, SX, (lambda i, j, v: tint("#8a8a8a", 0.15 + 0.6 * abs(v))) if not nums else DATA,
+              fs=25, dec=1, Sy=S, numbers=nums)
         for i in the_rows:
             outline(c, xx, YX + i * S, 1, d, SX, color=INK, lw=4.2, Sy=S)
         c.text(xx + d * SX / 2, YX - 46, r"$X = E[\mathrm{ids}]$", fs=32)
@@ -89,7 +96,9 @@ def draw(k, E):
 
 
 if __name__ == "__main__":
-    for name, E in (("d2-s5-embedding-lookup", E_TOY), ("d2-s5-embedding-lookup-alt", E_ALT)):
+    E_D10 = np.round(np.random.default_rng(10).uniform(-1, 1, (8, 10)), 1)
+    for name, E in (("d2-s5-embedding-lookup", E_TOY), ("d2-s5-embedding-lookup-alt", E_ALT),
+                    ("d2-s5-embedding-lookup-d10", E_D10)):
         frames = [snap(draw(k, E), f"{name}-{k}") for k in (1, 2, 3)]
         draw(3, E).save(name, OUT)
         write_gif(frames, [2200, 2600, 4500], f"{name}.gif")

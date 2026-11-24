@@ -39,7 +39,6 @@ def draw(k):
     caps = ["an image, cut into $16 \\times 16$ patches: $14 \\times 14 = 196$ of them",
             "flatten each patch, then one linear layer $E$: 196 tokens, like the words of a sentence",
             "add [CLS] and positions, then the very same encoder as for text"]
-    c.text(CW / 2, 65, T(caps[k - 1]), fs=30)
     # the image
     x0, s = 90, 420
     y0 = YC - s / 2
@@ -100,15 +99,29 @@ def draw(k):
         rbox(c, xe, YC, 310, 300, None, ec="#5a5a5a", fc="#fafafa", lw=4, r=18)
         c.text(xe, YC - 110, W("encoder"), fs=28)
         rbox(c, xe, YC - 30, 240, 62, W("attention"), ec=C_ATT, fc=tint(C_ATT, .18), lw=3, fs=24, r=10)
-        rbox(c, xe, YC + 50, 240, 62, W("MLP"), ec=C_MLP, fc=tint(C_MLP, .18), lw=3, fs=24, r=10)
+        rbox(c, xe, YC + 50, 240, 62, W("FFN"), ec=C_MLP, fc=tint(C_MLP, .18), lw=3, fs=24, r=10)
         c.text(xe + 165, YC - 150, r"$\times N$", fs=28, ha="left")
-        c.text(xe, YC + 200, W("same blocks as for text"), fs=24, color=MUTED)
         arr(c, (xe + 155, YC - 40), (2305, YC - 40), color="#6a6a6a", lw=3.6, head=24)
         rbox(c, 2372, YC - 40, 130, 80, W("head"), ec=C_HEAD, fc=tint(C_HEAD, .2), lw=3.6, fs=25, r=10)
         c.text(2372, YC + 30, W("on [CLS]"), fs=24, color=MUTED)
         arr(c, (2437, YC - 40), (2495, YC - 40), color="#6a6a6a", lw=3.6, head=24)
         c.text(2540, YC - 40, r"$\hat{y}$", fs=32)
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 150, 830)
 
 
 if __name__ == "__main__":

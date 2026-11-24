@@ -100,18 +100,13 @@ def mask(c, hot=False):
         y0, y1 = M_Y0 + NP * M_RH, M_Y0 + 12 * M_RH
         c.ax.add_patch(Rectangle((X[0] - DX / 2, y0), X[5] - X[0] + DX, y1 - y0, fc="none", ec=INK, lw=4.2,
                                  zorder=6))
-        txt(c, X[9] + 10, M_Y0 + 3.2 * M_RH, "every token written sees the whole prompt:", fs=25, color=INK,
-            bbox=dict(fc="#f7f7f7", ec="none", pad=2))
-        txt(c, X[9] + 10, M_Y0 + 4.4 * M_RH, "the job cross-attention did", fs=25, color=INK,
-            bbox=dict(fc="#f7f7f7", ec="none", pad=2))
-        c.ax.plot([X[5] + DX / 2 + 2, X[7] - 40], [y0 + 4, M_Y0 + 4.6 * M_RH], color=INK, lw=2.6, zorder=6)
+        # (the sentence that read this block out is on the slide, not in the figure)
 
 
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 62, "one decoder: read the prompt, then write, in one sequence" if f == 1 else
-        "the causal mask over the whole sequence", fs=30, ha="left")       # S5's headline position
+    # no in-figure title: the slide's sub-title and bullets carry it (canvas kept = S5's)
     row(c)
     in_arrows(c)
     brackets(c)

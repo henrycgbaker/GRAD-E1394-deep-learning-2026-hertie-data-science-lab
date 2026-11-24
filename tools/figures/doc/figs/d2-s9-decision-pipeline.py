@@ -18,6 +18,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import INK, MUTED, OCHRE, BLUE, txt, rbox, arr, progress, render, tint
 
 _spec = importlib.util.spec_from_file_location("d2_s6_pipeline", os.path.join(os.path.dirname(os.path.abspath(
@@ -80,6 +81,9 @@ def overlay(c, k):
 def draw(f):
     stage = OPTS[f - 1][5] if f <= 5 else None
     c = pipe.draw(stage)
+    for t in c.ax.texts:                         # S9 term: inside a block the MLP is the feed-forward network
+        if "MLP" in t.get_text():                # (local relabel; the S6 figure itself is unchanged)
+            t.set_text(t.get_text().replace("MLP", "FFN"))
     extend(c)
     c.ax.add_patch(Rectangle((0, H0 - 10), W0, EXTRA + 10, fc="white", ec="none", zorder=-1))
     if f <= 5:
@@ -90,9 +94,9 @@ def draw(f):
             overlay(c, k)
         for k in range(5):
             badge(c, k)
-    progress(c, f - 1, STEPS, W0, c.H, w=470, fs=21, y=c.H - 110)
+    # the step strip is slide text (Henry, 2026-11-23)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4, 5, 6], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4, 5, 6], 2600, hold=5000)

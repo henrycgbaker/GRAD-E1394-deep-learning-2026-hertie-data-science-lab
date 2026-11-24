@@ -3,7 +3,8 @@
 One visual grammar for the whole session:
   * data and activations (X, scores, outputs) are grey cells with black numbers;
   * learned weights are coloured, one colour per part of the model, the same in every figure:
-      E (embedding) BLUE   P (position) TERRA   attention PLUM   MLP SAGE   head / unembedding OCHRE
+      E (embedding) navy   P (position) TERRA   attention PLUM   FFN BLUE   head / unembedding OCHRE
+      residual stream dark ink (C_RES), drawn thick; red is only for non-linearities, softmax and 'wrong'
     and inside attention, as in the S5 attention figures: W^Q / Q BLUE, W^K / K OCHRE, W^V / V TEAL,
     attention weights A PLUM tints (queries are rows, keys run along the top);
   * a greyed-out part is drawn in LIGHT ink so the part under discussion stands out;
@@ -21,7 +22,10 @@ from matplotlib.patches import Rectangle, FancyBboxPatch, FancyArrowPatch, Circl
 from PIL import Image
 from d2_common import Canvas, OUT, ACT, BLUE, TEAL, PLUM, OCHRE, TERRA, SAGE, MUTED, INK, tint  # noqa: F401
 
-C_E, C_P, C_ATT, C_MLP, C_HEAD = BLUE, TERRA, PLUM, SAGE, OCHRE
+C_NAVY = "#2b4a73"      # E (embeddings), and Q wherever the FFN (BLUE) sits in the same figure
+C_E, C_P, C_ATT, C_MLP, C_HEAD = C_NAVY, TERRA, PLUM, BLUE, OCHRE
+C_RES = "#3a3a3a"        # the residual stream / skip paths: dark ink, thick line (LW_RES)
+LW_RES = 8
 C_Q, C_K, C_V, C_A = BLUE, OCHRE, TEAL, PLUM
 DARK = "#555555"
 LIGHT = "#c9c9c9"        # greyed-out outlines and text

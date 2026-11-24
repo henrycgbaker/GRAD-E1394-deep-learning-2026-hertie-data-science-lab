@@ -15,7 +15,8 @@ Outputs: d2-s7-llm-reasoning-tokens-1.png ... -4.png, .gif, and the static .png/
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
-from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, SAGE, TERRA, TT, BF, EDGE_G, txt, rbox, model_box, progress,
+from d2_s8_figtools import render_trim
+from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, SAGE, TERRA, TT, BF, EDGE_G, GHOST, txt, rbox, model_box,
                               render, tint)
 
 NAME = "d2-s7-llm-reasoning-tokens"
@@ -61,12 +62,32 @@ def row_model(c, y, label, sub, on):
         model_box(c, 40, y0, MODEL_W, MODEL_H, label=label, sub=sub, fs=25)
     else:
         rbox(c, 40, y0, MODEL_W, MODEL_H, ec="#e3e3e3", fc="white", lw=2.2, r=22, ls=(0, (5, 4)))
+        txt(c, 40 + MODEL_W / 2, y, "???", fs=30, color=GHOST)            # visible placeholder
+
+
+def cost(c, yb=330, S=40):
+    """Frame 4, its own chart on the same canvas (one idea per figure): tokens each model writes."""
+    for j, (lab, segs) in enumerate([("chat", [(N_ANS_CHAT, "ans")]),
+                                     ("reasoning", [(N_THINK, "think"), (N_ANS, "ans")])]):
+        y = yb + j * 190
+        txt(c, X_CELLS - 30, y, lab, fs=36, ha="right")
+        x = X_CELLS
+        for n, kind in segs:
+            fc, ec = (tint(SAGE, 0.35), SAGE) if kind == "think" else (tint(OCHRE, 0.45), OCHRE)
+            c.ax.add_patch(Rectangle((x, y - 55), n * S - 4, 110, fc=fc, ec=ec, lw=2, zorder=4))
+            x += n * S
+        txt(c, x + 20, y, f"{sum(n for n, _ in segs)}", fs=36, ha="left")
+    txt(c, X_CELLS + (N_THINK + N_ANS) * S / 2, yb + 330, "tokens written (one forward pass each)", fs=32,
+        color=MUTED)
 
 
 def draw(k):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 58, "the same question to both models (one cell = one token):", fs=25, ha="left", color=MUTED)
+    # no title, notes or step strip in the figure: the slide carries them
+    if k >= 3:
+        cost(c)
+        return c
     for i, s in enumerate(Q):
         txt(c, 40, 120 + 52 * i, s, fs=23, ha="left", fam=TT)
 
@@ -80,7 +101,7 @@ def draw(k):
     xa = X_CELLS + (N_PROMPT + N_ANS_CHAT) * STEP + 30
     txt(c, xa, Y_A, ANSWER_CHAT, fs=24, ha="left", fam=TT)
     if k >= 2:                                          # once the worked answer is in: the immediate one was wrong
-        txt(c, xa, Y_A + 58, f"wrong: {AB} is exactly half, not more", fs=24, ha="left", color=TERRA, fam=BF)
+        txt(c, xa, Y_A + 58, "wrong", fs=24, ha="left", color=TERRA, fam=BF)
 
     # row B: reasoning model
     yl = Y_B - CELL_H / 2 - 24
@@ -99,8 +120,6 @@ def draw(k):
             txt(c, x0 + 24, py0 + 85 + 45 * i, s, fs=21, ha="left", fam=TT)
         if k >= 2:
             txt(c, x0 + 24, py0 + 85 + 45 * len(THINK), "</think>", fs=21, ha="left", fam=TT, color=MUTED)
-        txt(c, x0 + 940, py0 + 40, "the same loop as before:", fs=24, ha="left", color=MUTED)
-        txt(c, x0 + 940, py0 + 85, "one forward pass per token", fs=24, ha="left", color=MUTED)
     if k >= 2:
         cells(c, N_PROMPT + N_THINK - 1, 1, "mark", Y_B)
         ia = N_PROMPT + N_THINK
@@ -108,32 +127,10 @@ def draw(k):
         seg_label(c, ia, N_ANS, yl, f"{N_ANS}", color=INK)
         py0 = Y_B + CELL_H / 2 + 22
         txt(c, CW - 40, py0 + 175, ANSWER, fs=24, ha="right", fam=TT)
-        txt(c, CW - 40, py0 + 228, "right, because the working", fs=24, ha="right", color=INK, fam=BF)
-        txt(c, CW - 40, py0 + 272, "found the threshold first", fs=24, ha="right", color=MUTED)
+        txt(c, CW - 40, py0 + 228, "right", fs=24, ha="right", color=INK, fam=BF)
 
-    # cost: tokens the model writes, one forward pass each, on the cell scale above
-    yb = 1290
-    if k >= 3:
-        txt(c, 40, yb - 70, "tokens each model writes:", fs=26, ha="left")
-        for j, (lab, segs) in enumerate([("chat", [(N_ANS_CHAT, "ans")]),
-                                         ("reasoning", [(N_THINK, "think"), (N_ANS, "ans")])]):
-            y = yb + j * 82
-            txt(c, X_CELLS - 30, y, lab, fs=25, ha="right")
-            x = X_CELLS
-            for n, kind in segs:
-                fc, ec = (tint(SAGE, 0.35), SAGE) if kind == "think" else (tint(OCHRE, 0.45), OCHRE)
-                c.ax.add_patch(Rectangle((x, y - 26), n * STEP - (STEP - CW_), 52, fc=fc, ec=ec, lw=2, zorder=4))
-                x += n * STEP
-            txt(c, x + 10, y, f"{sum(n for n, _ in segs)}", fs=25, ha="left")
-        ratio = (N_THINK + N_ANS) / N_ANS_CHAT
-        txt(c, 1000, yb, f"about {ratio:.0f} times the forward passes: the compute and the wait", fs=25, ha="left")
-        txt(c, X_CELLS + (N_THINK + N_ANS) * STEP + 100, yb + 82, "but right; real traces: often thousands", fs=22,
-            ha="left", color=MUTED)
-        txt(c, X_CELLS, yb + 160, "worth it on multi-step maths, code and planning; little use for a one-word label",
-            fs=23, ha="left", color=MUTED)
-    progress(c, k, ["chat model", "reasoning: thinking", "reasoning: answer", "cost"], CW, CH, w=480)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [0, 1, 2, 3], [2600, 3200, 2800, 3000])
+    render_trim(NAME, draw, [0, 1, 2, 3], [2600, 3200, 2800, 3000])

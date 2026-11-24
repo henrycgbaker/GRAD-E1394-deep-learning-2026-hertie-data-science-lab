@@ -25,11 +25,6 @@ def square(c, n, x):
 
 def draw(k):
     c = Canvas(CW, CH)
-    caps = ["$n = 8$ tokens: an $8 \\times 8$ table of weights, 64 numbers per head and layer",
-            "$n = 64$: 8 times the text, 64 times the table",
-            "$n = 512$ (BERT's limit), to the same scale: 262,144 numbers per head and layer",
-            "doubling the text doubles a recurrence's steps but quadruples attention's table"]
-    c.text(CW / 2, 50, T(caps[k]), fs=26)
     square(c, 8, XSQ[8])
     # zoom of n = 8 so its cells show
     zx, zy, zs = 60, 520, 26
@@ -72,6 +67,20 @@ def draw(k):
         c.text(X(4096), Y(512) + 85, W("recurrence: ") + r"$n$" + W(" steps"), fs=25, color=TERRA, ha="right")
         c.text(gx0 + 20, gy1 - 50, W("per head and layer, log scale"), fs=22, color=MUTED, ha="left")
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 90, 1225)
 
 
 if __name__ == "__main__":

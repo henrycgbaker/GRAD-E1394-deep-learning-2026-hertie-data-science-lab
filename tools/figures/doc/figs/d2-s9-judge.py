@@ -18,6 +18,7 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 import numpy as np
 from matplotlib.patches import Rectangle, Circle
 from sklearn.metrics import cohen_kappa_score
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, TEAL, TERRA, SAGE, GHOST, BF, TT, DARK, txt, rbox,
                               model_box, arr, progress, render, tint)
 
@@ -74,7 +75,7 @@ def panel(c, k, title, caption):
     x = PX[k]
     rbox(c, x, PY, PW, PH, ec=TERRA, fc=tint(TERRA, 0.05), lw=3.0, r=16)
     txt(c, x + 30, PY + 50, f"{k + 1}  {title}", fs=27, ha="left", color=TERRA, fam=BF)
-    txt(c, x + PW / 2, PY + PH - 45, caption, fs=24, color=DARK)
+    # the panel caption is slide text now (captions never sit in the PNG)
     return x
 
 
@@ -106,8 +107,6 @@ def bias_self(c):
 
 
 def check(c):
-    txt(c, RX, 185, "check the judge against people", fs=28, ha="left")
-    txt(c, RX, 232, "the same 50 outputs, rated by both", fs=23, ha="left", color=MUTED)
     C = 120
     x0, y0 = RX + 240, 380
     txt(c, x0 + C, y0 - 82, "judge", fs=24, color=MUTED)
@@ -123,7 +122,6 @@ def check(c):
             txt(c, x0 + j * C + C / 2, y0 + i * C + C / 2, f"{TAB[i, j]}", fs=36,
                 color=TERRA if (i, j) == (1, 0) else INK, fam=BF if (i, j) == (1, 0) else "cmr10")
     c.ax.add_patch(Rectangle((x0 + 4, y0 + C + 4), C - 8, C - 8, fc="none", ec=TERRA, lw=4.5, zorder=5))
-    txt(c, x0 - 200, y0 + 2 * C + 50, "9 passed by the judge, failed by people", fs=23, ha="left", color=TERRA)
     xr = x0 + 2 * C + 70
     txt(c, xr, y0 + 10, rf"$p_o = 38/50 = {PO:.2f}$", fs=26, ha="left")
     txt(c, xr, y0 + 70, rf"$p_e = {PE:.3f}$", fs=26, ha="left")
@@ -134,19 +132,16 @@ def check(c):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 50, 70, "LLM-as-judge: a second model scores the output", fs=34, ha="left")
+    if f >= 5:                                     # checking the judge is its own figure (one idea each)
+        check(c)
+        return c
     pipeline(c)
     if f >= 2:
-        txt(c, 60, PY - 45, "the judge is an instrument with known biases", fs=27, ha="left", color=TERRA)
         bias_length(c)
     if f >= 3:
         bias_position(c)
     if f >= 4:
         bias_self(c)
-    if f >= 5:
-        c.ax.plot([RX - 60, RX - 60], [160, 660], color="#dddddd", lw=2.4, zorder=1)
-        check(c)
-    progress(c, f - 1, ["the judge", "length", "position", "own style", "check vs people"], CW, CH, w=440, fs=20)
     return c
 
 
@@ -205,7 +200,7 @@ def draw_alt(f):
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4, 5], 2600, hold=5500)
+    render_cropped(NAME, draw, [1, 2, 3, 4, 5], 2600, hold=5500, groups=[[1, 2, 3, 4], [5]])
     render(NAME + "-alt", draw_alt, [1, 2], 3000, hold=5000)
     print("kappa", round(K, 3), "p_o", PO, "p_e", round(PE, 3), "| alt exact", EXACT, "up long", UP_LONG,
           "of", LONG.sum(), "up short", UP_SHORT, "of", (~LONG).sum())

@@ -61,7 +61,7 @@ def bar(c, y, h, labels=True):
         return xs
     c.text((xs[0] + xs[1]) / 2, y + h / 2 - 26, W("attention"), fs=30, color=INK, z=8)
     c.text((xs[0] + xs[1]) / 2, y + h / 2 + 26, f(ATT), fs=30, color=INK, z=8)
-    c.text((xs[2] + xs[3]) / 2, y + h / 2 - 26, W("MLP"), fs=30, color=INK, z=8)
+    c.text((xs[2] + xs[3]) / 2, y + h / 2 - 26, W("FFN"), fs=30, color=INK, z=8)
     c.text((xs[2] + xs[3]) / 2, y + h / 2 + 26, f(MLP), fs=30, color=INK, z=8)
     return xs
 
@@ -85,8 +85,6 @@ def draw():
     c.ax.plot([X0, X0, X0 + L, X0 + L], [yb - 22, yb, yb, yb - 22], color="#9a9a9a", lw=2.2)
     for frac in (1 / 3, 2 / 3):
         c.ax.plot([X0 + L * frac] * 2, [yb - 22, yb], color="#9a9a9a", lw=2.2)
-    c.text(X0 + L / 2, yb + 52, T("MLP two thirds, attention one third; the heads $h$ add nothing"), fs=28,
-           color=DARK)
     return c
 
 
@@ -101,7 +99,7 @@ def alt():
             c.ax.plot([xj, xj], [y + 6, y + 114], color="white", lw=3, zorder=5)
         c.text(X0 - 20, y + 60, rf"$h = {hh}$", fs=30, ha="right")
         c.text(X0 + L / 2, y + 60, f(TOTAL), fs=30, z=8)
-    c.text(X0 + 20, 170 + 3 * 200 + 20, W("attention ") + f(ATT) + W("  +  layer norms ") + f(LN) + W("  +  MLP ") +
+    c.text(X0 + 20, 170 + 3 * 200 + 20, W("attention ") + f(ATT) + W("  +  layer norms ") + f(LN) + W("  +  FFN ") +
            f(MLP), fs=27, ha="left", color=MUTED)
     return c
 

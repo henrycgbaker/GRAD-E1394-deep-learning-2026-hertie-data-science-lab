@@ -16,6 +16,7 @@ import numpy as np
 from matplotlib.patches import Rectangle, FancyArrowPatch
 from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, PLUM, OCHRE, SAGE, GHOST, txt, rbox, arr, hbars, model_box,
                               render, tint, width)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-in-context"
 rng = np.random.default_rng(7)
@@ -74,15 +75,14 @@ def row(c, y, rows, probs, label):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "same model, same weights: only the context differs", fs=32, ha="left")
+    # no title or closing sentence in the figure: the slide carries them
     y1, y2 = 330, 830
     row(c, y1, ZERO, P_ZERO, "zero-shot: the instruction and the item")
     if f >= 2:
         row(c, y2, FEW, P_FEW, "few-shot: three worked examples in front")
         xm = MX0 + MW / 2
         txt(c, xm, (y1 + y2) / 2 - 20, "=", fs=60, color=INK)
-        txt(c, xm, (y1 + y2) / 2 + 45, "the same weights, unchanged", fs=22, color=MUTED)
-        txt(c, CW / 2, 1150, "the answer moved from economy to welfare; no weight changed", fs=26)
+        txt(c, xm, (y1 + y2) / 2 + 45, "same weights", fs=22, color=MUTED)
     return c
 
 
@@ -110,5 +110,5 @@ def draw_alt():
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2], [3500, 5000])
+    render_trim(NAME, draw, [1, 2], [3500, 5000])
     draw_alt().save(NAME + "-alt", OUT)

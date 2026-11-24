@@ -57,11 +57,6 @@ def shape(c, x, y, s):
 
 def draw(k):
     c = Canvas(CW, CH)
-    caps = ["the body hands over $X_N$: one contextual row per token, $n \\times d$",
-            "classify: the [CLS] row times a narrow $W$, then softmax: one probability per class",
-            "tag: every row times the same $W$: one label per token",
-            "next token: the last row times a very wide $W_U$, then softmax over the whole vocabulary"]
-    c.text(CW / 2, 50, T(caps[k]), fs=26)
     # body and X_N
     rbox(c, 130, 610, 200, 300, ec="#9a9a9a", fc="#f6f6f6", lw=3, r=16)
     c.text(130, 575, W("body"), fs=24, color=DARK)
@@ -136,6 +131,20 @@ def draw(k):
                 c.text(xb + 300 * p / .26 + 12, yy, num(p, 2), fs=19, color=DARK, ha="left")
             c.text(xb + 120, y + 160, W("GPT-2 small, top 5 of 50,257"), fs=19, color=MUTED)
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 110)
 
 
 if __name__ == "__main__":

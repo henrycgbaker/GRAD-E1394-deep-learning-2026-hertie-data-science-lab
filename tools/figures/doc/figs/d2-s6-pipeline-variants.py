@@ -1,9 +1,11 @@
 """S6 (B1, E4): the destination pipeline of d2-s6-pipeline with its blocks box swapped, on the SAME canvas, drawn with
 that script's own draw() and only the blocks box (and the position box P) painted over:
-  d2-s6-pipeline-rnn.png             header "blocks"; the box holds one recurrent layer (a chain of states, recurrence
+  d2-s6-pipeline-rnn.png             header "layer" (an RNN layer, unrolled: one state per step); the box holds one recurrent layer (a chain of states, recurrence
                                      terracotta); the stack (x N) and P ghosted: what S5 built
   d2-s6-pipeline-attention-only.png  header "blocks"; the box holds attention alone (plum); x N and P ghosted:
                                      only the blocks box changes (S6)
+  d2-s6-pipeline-block-p.png         the transformer block in colour (attention + feed-forward FFN, x N) with the position
+                                     box P in colour and ringed: the big picture S6 opens on (B1) and closes on (E4)
   d2-s6-pipeline-position-zoom.png   a close crop of d2-s6-pipeline-position (X, + P, position in colour) at a size
                                      that stays legible as a reminder thumbnail (E2, "Attention is order-blind")
 d2-s6-pipeline.py itself is unchanged."""
@@ -54,7 +56,7 @@ def body(c, kind):
     for k in (2, 1):                                     # the stack behind, ghosted
         rbox(c, XB0 + bw / 2 + 22 * k, YC - 22 * k, bw, BH, ec="#e4e4e4", fc="white", lw=3.0, r=20, z=Z + (2 - k))
     rbox(c, XB0 + bw / 2, YC, bw, BH, ec="#4a4a4a", fc="white", lw=3.6, r=20, z=Z + 3)
-    c.text(XB0 + bw / 2 + 22, pipe.YC - 280, W("blocks"), fs=26, color=MUTED, z=Z + 5)
+    c.text(XB0 + bw / 2 + 22, pipe.YC - 280, W("layer" if kind == "rnn" else "blocks"), fs=26, color=MUTED, z=Z + 5)
     c.text(XB0 + bw / 2, YC + BH / 2 + 48, r"$\times N$", fs=32, color=LIGHT, z=Z + 5)
     if kind == "rnn":
         xs = [XB0 + 95 + 117 * k for k in range(4)]
@@ -74,6 +76,30 @@ def variant(kind):
     c = pipe.draw()
     body(c, kind)
     ghost_p(c)
+    return c
+
+
+def block_p():
+    """pipe.draw("body"), then P painted back in colour and ringed, and the MLP box relabelled FFN."""
+    from d2_s6_common import C_MLP, cells
+    from matplotlib.patches import FancyBboxPatch
+    c = pipe.draw("body")
+    S, Sp = 50, 26
+    xp = 960 + 6 * S + 80
+    yp = YC + 150
+    white(c, xp - 3 * Sp - 4, yp - 4, xp + 3 * Sp + 190, yp + 4 * Sp + 60)
+    cells(c, xp - 3 * Sp, yp, (4, 6), Sp, lambda i, j, v: tint(C_P, 0.15 + 0.6 * pipe.PV[i, j]), ec="white", lw=2,
+          z=Z)
+    c.ax.add_patch(Rectangle((xp - 3 * Sp, yp), 6 * Sp, 4 * Sp, fc="none", ec=C_P, lw=3.0, zorder=Z + 1))
+    arr(c, (xp, yp - 6), (xp, YC + 34), color=C_P, lw=3.6, head=24, z=Z)
+    plus(c, xp, YC, r=30, color=INK, lw=3.6, z=Z + 1)
+    c.text(xp + 3 * Sp + 18, yp + 2 * Sp - 24, r"$P$", fs=28, ha="left", z=Z + 2)
+    c.text(xp + 3 * Sp + 18, yp + 2 * Sp + 26, W("position"), fs=21, color=MUTED, ha="left", z=Z + 2)
+    c.ax.add_patch(FancyBboxPatch((xp - 3 * Sp - 22, yp - 22), 6 * Sp + 190, 4 * Sp + 44,
+                                  boxstyle="round,pad=0,rounding_size=14", fc="none", ec=C_P, lw=3.4,
+                                  ls=(0, (5, 4)), zorder=Z + 3))
+    cx = XB0 + 400                                       # the MLP box of pipe.draw, relabelled
+    rbox(c, cx, YC - 40, 180, 110, W("FFN"), ec=C_MLP, fc=tint(C_MLP, 0.16), lw=3.6, fs=24, r=14, z=Z + 6)
     return c
 
 
@@ -103,5 +129,6 @@ def position_zoom():
 if __name__ == "__main__":
     variant("rnn").save("d2-s6-pipeline-rnn", OUT)
     variant("attention").save("d2-s6-pipeline-attention-only", OUT)
+    block_p().save("d2-s6-pipeline-block-p", OUT)
     position_zoom().save("d2-s6-pipeline-position-zoom", OUT)
     print("pipeline variants: rnn, attention-only, position-zoom")

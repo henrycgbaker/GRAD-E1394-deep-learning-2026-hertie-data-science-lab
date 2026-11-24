@@ -109,8 +109,6 @@ def a_row(c):
             cell(c, j, ROWS["A"], heatc(v), num(v, 2), color="white" if v > .5 else INK, ec="white")
     y = ROWS["A"] + RH + 58
     c.text(X0, y, T("sum $= 1.00$"), fs=29, ha="left", color=INK)
-    c.text(col(n), y, T("without $M$, [PAD] would take " + f"{UNMASKED[PADK].sum():.2f}"), fs=27, ha="right",
-           color=MUTED)
 
 
 def grid(c):
@@ -127,7 +125,7 @@ def grid(c):
                 fc = tint(C_A, .04 + .45 * v) if PADK[i] else heatc(v)
                 c.ax.add_patch(Rectangle((x, y), S, rh, fc=fc, ec="white", lw=3, zorder=2))
     c.ax.add_patch(Rectangle((X0, y0 + ROW * rh), n * S, rh, fc="none", ec=INK, lw=3.2, zorder=6))
-    c.text(X0 + n * S / 2, y0 + n * rh + 50, T("$A$: every row has 0 in both [PAD] columns"), fs=28, color=C_A)
+    c.text(X0 + n * S / 2, y0 + n * rh + 50, r"$A$", fs=30, color=C_A)
 
 
 CAPS = ["text 1, padded to $n = 9$: [PAD] has id 0, mask 0",
@@ -139,7 +137,6 @@ CAPS = ["text 1, padded to $n = 9$: [PAD] has id 0, mask 0",
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 52, T(CAPS[k]), fs=34)
     tokens(c)
     ids_mask(c)
     if k >= 1:
@@ -151,6 +148,21 @@ def draw(k):
     if k == 4:
         grid(c)
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 90)
 
 
 if __name__ == "__main__":

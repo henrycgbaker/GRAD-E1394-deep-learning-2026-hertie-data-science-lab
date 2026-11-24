@@ -19,6 +19,7 @@ Outputs: d2-s9-constrained-decoding-1.png ... -4.png, .gif, static .png/.svg (= 
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, TERRA, TEAL, GHOST, DARK, BF, TT, txt, token, width, rbox,
                               arr, hbars, progress, render, softmax, tint)
 
@@ -57,7 +58,6 @@ def schema_panel(c, f):
     x, y, w = 1590, PY, 970
     rbox(c, x, y, w, PH, ec="#8a8a8a", fc="white", lw=3, r=20, z=2)
     txt(c, x + w / 2, y + 52, "the schema allows 7 labels", fs=28)
-    txt(c, x + w / 2, y + 98, "the first word decides what may start", fs=21, color=MUTED)
     for i, lab in enumerate(LABELS):
         yy = y + 190 + i * 90
         first, rest = lab.split()[0], lab[len(lab.split()[0]):]
@@ -72,14 +72,9 @@ def schema_panel(c, f):
 
 def bar_panel(c, f):
     rbox(c, PX, PY, PW, PH, ec="#8a8a8a", fc="white", lw=3, r=20, z=2)
-    title = {1: "the model's distribution", 2: "mask what breaks the schema", 3: "renormalise over the rest",
-             4: "pick: greedy"}[f]
-    sub = {1: r"$p = \mathrm{softmax}(z)$, 8 of its candidates",
-           2: "a token that cannot start a label gets probability 0",
-           3: r"$p_i \,/\, \Sigma_{\mathrm{kept}}\, p_j$, as top-$k$ did",
-           4: "the most probable allowed token"}[f]
-    txt(c, PX + PW / 2, PY + 52, title, fs=28)
-    txt(c, PX + PW / 2, PY + 98, sub, fs=21, color=MUTED)
+    # one constant label: what each step does is said on the slide, beside the figure
+    txt(c, PX + PW / 2, PY + 52, "the model's next token", fs=28)
+    txt(c, PX + PW / 2, PY + 98, "8 of its candidates", fs=21, color=MUTED)
     y0 = PY + 190
     ghost = set(np.flatnonzero(~KEEP)) if f >= 2 else set()
     probs = P if f <= 2 else PR
@@ -119,18 +114,15 @@ def output_row(c, f):
         txt(c, x + w / 2, y + 1, t, fs=26, fam=TT, color="#555555")
         x += w + 12
     txt(c, x, y, '"}', fs=28, ha="left", fam=TT)
-    txt(c, x + 90, y, "picked, then forced: the only way to finish the label", fs=23, ha="left", color=MUTED)
 
 
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 70, "constrained decoding: mask, then renormalise", fs=34, ha="left")
     prefix(c, 165)
     bar_panel(c, f)
     schema_panel(c, f)
     output_row(c, f)
-    progress(c, f - 1, STEPS, CW, CH, w=480, fs=20, y=CH - 110)
     return c
 
 
@@ -183,6 +175,6 @@ def draw_alt(f):
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
     render(NAME + "-alt", draw_alt, [1, 2], 2600, hold=5000)
     print("p", P.round(2), "renorm", PR.round(2), "pick", W[PICK])

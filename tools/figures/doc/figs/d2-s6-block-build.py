@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
-from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_ATT, C_MLP, C_Q, C_V, tint, W, rbox, arr, line, plus, cells,
+from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_ATT, C_MLP, C_NAVY, C_RES, C_V, tint, W, rbox, arr, line, plus, cells,
                           snap, write_gif, progress, T)
 
 CW, CH = 2440, 1220     # 2:1, so boxes and labels stay large at slide width
@@ -25,14 +25,14 @@ XZ = XP1 + PN            # Z between the sub-layers (pre-norm)
 NW, NH = 170, 104        # norm box
 SUBH = 240               # sub-layer box height
 SW_A, SW_M = 500, 470    # sub-layer box widths
-STEPS = ["stream", "norm", "attention", "add", "norm", "MLP", "add", "block"]
+STEPS = ["stream", "norm", "attention", "add", "norm", "FFN", "add", "block"]
 CAPS = ["the residual stream carries $X$ through: $n \\times d$ in, $n \\times d$ out",
         "layer norm: rescale each token's row, on a copy off the stream",
         "self-attention on the copy: the only place rows exchange information",
         "add the result back: $X + \\mathrm{MHA}(\\mathrm{LN}(X))$, still $n \\times d$",
         "second branch: normalise again",
-        "MLP on each row on its own: $d \\to 4d \\to d$",
-        "add back: $Z + \\mathrm{MLP}(\\mathrm{LN}(Z))$, still $n \\times d$",
+        "FFN on each row on its own: $d \\to 4d \\to d$",
+        "add back: $Z + \\mathrm{FFN}(\\mathrm{LN}(Z))$, still $n \\times d$",
         "one pre-norm block: $n \\times d$ in, $n \\times d$ out, so $N$ of them stack",
         "post-norm (2017 original): norms on the stream, after each add"]
 GREYN = "#8a8a8a"
@@ -64,8 +64,8 @@ def draw(k, post=False):
     x_in, x_out = 90, 2350
     lw_s = 8
     pts = [x_in + 65, x_out - 60]
-    line(c, (pts[0], YS), (pts[1] - 20, YS), color="#3a3a3a", lw=lw_s, z=2)
-    arr(c, (pts[1] - 40, YS), (pts[1], YS), color="#3a3a3a", lw=lw_s, head=36, z=2)
+    line(c, (pts[0], YS), (pts[1] - 20, YS), color=C_RES, lw=lw_s, z=2)
+    arr(c, (pts[1] - 40, YS), (pts[1], YS), color=C_RES, lw=lw_s, head=36, z=2)
     glyph(c, x_in, YS, name=r"$X$")
     glyph(c, x_out, YS, name=r"$X'$" if k >= 1 else None)
     if k < 1:                                                   # right-aligned so it stays on the canvas
@@ -78,7 +78,7 @@ def draw(k, post=False):
         if k < idx_norm and not post:
             return
         # tap and the line up to the branch
-        c.ax.plot([xt], [YS], "o", ms=16, color="#3a3a3a", zorder=5)
+        c.ax.plot([xt], [YS], "o", ms=16, color=C_RES, zorder=5)
         line(c, (xt, YS), (xt, YB), color="#6a6a6a", lw=4, z=1)
         if not post:
             arr(c, (xt, YB), (xn - NW / 2, YB), color="#6a6a6a", lw=4, head=26)
@@ -114,7 +114,7 @@ def draw(k, post=False):
         c.text(gx + 5 * s + 22, y - 28 + 2.5 * s, W("across tokens"), fs=26, color=MUTED, ha="left")
 
     def mlp_inner(c, x, y, txt_col, ec):
-        c.text(x, y - 70, W("MLP, per token"), fs=30, color=txt_col)
+        c.text(x, y - 70, W("FFN, per token"), fs=30, color=txt_col)
         s = 22
         yy = y + 8
         blocks = ((x - 191, 3, s), (x - 79, 12, s * 0.6), (x + 125, 3, s))   # d -> 4d -> d (3 -> 12 -> 3 cells)
@@ -129,7 +129,7 @@ def draw(k, post=False):
         c.text(x + 158, yy + 48, r"$d$", fs=26, color=MUTED)
 
     branch(1, 2, 3, XT1, XN1, XA, XP1, "attention", C_ATT, SW_A, att_inner)
-    branch(4, 5, 6, XT2, XN2, XM, XP2, "MLP", C_MLP, SW_M, mlp_inner)
+    branch(4, 5, 6, XT2, XN2, XM, XP2, "FFN", C_MLP, SW_M, mlp_inner)
 
     if post:                                    # the norms sit on the stream, after each add
         for xp in (XP1, XP2):
@@ -140,9 +140,7 @@ def draw(k, post=False):
         c.text((x0 + x1) / 2, YS + 198, W("one block") + r"$,\ \times N$", fs=32, color="#333333")
 
     # caption and progress
-    c.text(CW / 2, 85, T(CAPS[8 if post else min(k, 7)]), fs=32, color=INK)
-    if not post:
-        progress(c, STEPS, min(k, 7), CW / 2, CH - 130, w=285, fs=19.5)
+    # no title and no step strip: figures are free-standing (the S7 slides now use d2-s7-block-flow)
     return c
 
 
@@ -154,8 +152,8 @@ def draw_cross():
     c = Canvas(CW, CH)
     x_in, x_out = 90, 2350
     lw_s = 8
-    line(c, (x_in + 65, YS), (x_out - 80, YS), color="#3a3a3a", lw=lw_s, z=2)
-    arr(c, (x_out - 100, YS), (x_out - 60, YS), color="#3a3a3a", lw=lw_s, head=36, z=2)
+    line(c, (x_in + 65, YS), (x_out - 80, YS), color=C_RES, lw=lw_s, z=2)
+    arr(c, (x_out - 100, YS), (x_out - 60, YS), color=C_RES, lw=lw_s, head=36, z=2)
     glyph(c, x_in, YS, name=r"$X$")
     glyph(c, x_out, YS, name=r"$X'$")
     sw, bh = 455, 280                                # sub-layer width and height
@@ -166,7 +164,7 @@ def draw_cross():
     def sub(xt, title, base, inner):
         xs = xt + 62 + sw / 2
         xp = xs + sw / 2 + 62
-        c.ax.plot([xt], [YS], "o", ms=16, color="#3a3a3a", zorder=5)
+        c.ax.plot([xt], [YS], "o", ms=16, color=C_RES, zorder=5)
         line(c, (xt, YS), (xt, YB), color="#6a6a6a", lw=4, z=1)
         rbox(c, xt, yn, 152, 80, W("norm"), ec=GREYN, fc="white", lw=3.8, fs=27, z=4)
         arr(c, (xt, YB), (xs - sw / 2, YB), color="#6a6a6a", lw=4, head=24)
@@ -208,10 +206,10 @@ def draw_cross():
 
     sub(taps[0], "self-attention", C_ATT, masked_inner)
     xs2, _ = sub(taps[1], "cross-attention", C_ATT, cross_inner)
-    sub(taps[2], "MLP, per token", C_MLP, mlp_inner)
+    sub(taps[2], "FFN, per token", C_MLP, mlp_inner)
     c.text((taps[0] + taps[1]) / 2 - 20, YS + 52, W("residual stream"), fs=29, color=MUTED)
     # queries come in from the left (the decoder's normalised copy); keys and values from the encoder, below
-    c.text(xs2 - sw / 2 - 16, YB - 34, r"$Q$", fs=30, color=C_Q, ha="right")
+    c.text(xs2 - sw / 2 - 16, YB - 34, r"$Q$", fs=30, color=C_NAVY, ha="right")
     xk = xs2 + 120
     yb = YB + bh / 2
     line(c, (xk, yk - 72), (xk, yb + 34), color=C_V, lw=4.4, z=1)      # passes under the stream (drawn on top)
@@ -225,7 +223,6 @@ def draw_cross():
     c.ax.plot([x0, x0, xk - 40], [YS + 125, YS + 148, YS + 148], color="#555555", lw=4.4, zorder=1)
     c.ax.plot([xk + 40, x1, x1], [YS + 148, YS + 148, YS + 125], color="#555555", lw=4.4, zorder=1)
     c.text((x0 + xk) / 2, YS + 198, W("one decoder block") + r"$,\ \times N$", fs=32, color="#333333")
-    c.text(CW / 2, 85, T("decoder block of an encoder-decoder: cross-attention between the two"), fs=32, color=INK)
     return c
 
 

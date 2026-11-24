@@ -72,22 +72,11 @@ def frame(k):
     c.text(xx + d * S / 2, YX + n * S + 40, r"$n \times d$", fs=22, color=MUTED)
     # ---- caption / the sum for the current token's first entry
     yS = CH - 150
-    if k == 0:
-        cap = "$E$ holds one learned row of $d$ numbers for each of the $|\\mathcal{V}|$ tokens"
-    elif k == 6:
-        cap = "$X = O\\,E$: the product only copies rows, so in code it is a lookup, $E$[ids]"
-    elif cur == 3:
-        cap = "the second $\\mathit{the}$ has the same id, so it gets the same row: $E$ ignores context"
-    else:
-        cap = f"$\\mathit{{{SENT[cur]}}}$ has id {IDS[cur]}: the 1 in its one-hot row picks row {IDS[cur]} of $E$"
-    c.text(CW / 2, 70, T(cap), fs=26)
     if cur is not None:
         terms = [rf"{int(O[cur, j])}\cdot{num(E_TOY[j, 0], 1)[1:-1] if E_TOY[j, 0] >= 0 else '(' + num(E_TOY[j, 0], 1)[1:-1] + ')'}"
                  for j in range(V)]
         s = r"$x_{" + str(cur + 1) + r",1} = " + " + ".join(terms) + " = " + num(X[cur, 0], 1)[1:-1] + "$"
         c.text(CW / 2, yS, s, fs=23, color=INK)
-        c.text(CW / 2, yS + 52, W("row of ") + r"$O$" + W(" times column 1 of ") + r"$E$" +
-               W(": every term is 0 except the one the 1 picks"), fs=20, color=MUTED)
     return c
 
 
@@ -123,6 +112,21 @@ def table():
     c.text(xx + d * S / 2, yx - 44, r"$X = E[\mathrm{ids}]$", fs=26)
     c.text(xx + d * S / 2, yx + n * S + 44, r"$n \times d = 5 \times 4$", fs=22, color=MUTED)
     return c
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+frame = _crop(frame, 130, 1130)
+table = _crop(table, 60)
 
 
 if __name__ == "__main__":

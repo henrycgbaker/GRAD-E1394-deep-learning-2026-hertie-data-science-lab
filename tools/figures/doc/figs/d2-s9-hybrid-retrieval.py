@@ -23,6 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Circle, Rectangle, Wedge
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, GHOST, BF, TT, txt, rbox, arr, progress, render,
                               tint, width)
 
@@ -141,7 +142,6 @@ def column(c, k, title, sub, scores, order, fmt, on=True, missing=()):
 def draw_main(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 50, 70, "hybrid retrieval: dense finds the meaning, keywords find the name", fs=32, ha="left")
     query_box(c)
     chunk_cards(c)
     specs = [("dense", r"cosine $q \cdot c$", DENSE, R_DENSE, "{:.2f}", ()),
@@ -157,11 +157,7 @@ def draw_main(f):
         x0 = COLS[k] + COL_W - 6
         x1 = COLS[k + 1] + 6
         c.ax.plot([x0, x1], [y0, y1], color=INK, lw=2.8, ls=(0, (2, 2)), zorder=5)
-    notes = {1: "c6 holds the answer but ranks 3rd: one rare word barely moves the query vector",
-             2: r"BM25 counts exact words: only c6 contains $\mathit{mangrove}$, the rest score 0",
-             3: "fused: c6 first, and c5, found by meaning, stays in the top 2"}
-    txt(c, COLS[0], 1110, notes[f], fs=24, ha="left", color=INK)
-    progress(c, f - 1, STEPS, CW, CH, w=520, fs=FS_MIN)
+    # what each column shows is slide text (Henry, 2026-11-23)
     return c
 
 
@@ -235,7 +231,7 @@ def draw_alt(f):
 
 
 if __name__ == "__main__":
-    render(NAME, draw_main, [1, 2, 3], [2800, 2800, 3200], hold=5000)
+    render_cropped(NAME, draw_main, [1, 2, 3], [2800, 2800, 3200], hold=5000)
     render(NAME + "-alt", draw_alt, [1, 2], [3000, 3000], hold=5000)
     np.set_printoptions(precision=3, suppress=True)
     print("query words", QW, "idf", {w: round(v, 2) for w, v in IDF.items()})

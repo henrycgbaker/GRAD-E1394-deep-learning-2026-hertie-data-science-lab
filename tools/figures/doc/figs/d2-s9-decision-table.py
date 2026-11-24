@@ -22,6 +22,7 @@ path. Outputs: d2-s9-decision-table-1.png ... -6.png, .gif, static .png/.svg (= 
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle, Circle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, TERRA, SAGE, GHOST, BF, txt, rbox, arr, progress,
                               render, tint)
 
@@ -142,27 +143,35 @@ def revisit(c):
     txt(c, XR + 20, y, "lacks the task,\nnot facts", fs=23, ha="left", color=TERRA, linespacing=1.25)
 
 
-def draw(f):
+def draw(f, shade=True):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 70, "five options, one question: what is the model missing?", fs=34, ha="left")
     for x, s in [(XO, "option"), (XG, "what changes"), (XL, "labels"), (XP, "compute"), (XF, "what it fixes")]:
         txt(c, x, YH, s, fs=24, ha="left", color=MUTED)
     c.ax.plot([XO - 30, XEND], [Y0 - 2, Y0 - 2], color="#cfcfcf", lw=2, zorder=1)
     n = min(f, 5)
-    cur = f - 1 if f <= 5 else None
+    cur = f - 1 if f <= 5 and shade else None
     # retrieval's own panel, below the ladder rows: beside the ladder, not a step on it
     rbox(c, XO - 50, RAG_TOP - 8, XEND - XO + 70, RH + 16, ec=tint(OCHRE, 0.75 if n >= 4 else 0.3),
          fc=tint(OCHRE, 0.06) if n >= 4 else "white", lw=2.6, r=18, z=0, ls="-" if n >= 4 else (0, (5, 4)))
-    txt(c, XO - 30, RAG_TOP - 8 - GAP / 2, "beside the ladder: retrieval adds knowledge, it is not a step up",
-        fs=24, ha="left", color="#8a6a1f" if n >= 4 else "#d0d0d0")
+    if n < 4:                                       # its place is kept, visibly empty, until its click
+        txt(c, (XO + XEND) / 2, RAG_TOP + RH / 2, "???", fs=30, color="#c8c8c8")
     for k in range(n):
         row(c, k, cur, f == 6)
         if k != 3:
             c.ax.plot([XO - 30, XEND], [ytop(k) + RH] * 2, color="#ececec", lw=1.6, zorder=1)
     if f == 6:
         revisit(c)
-    progress(c, f - 1, STEPS, CW, CH, w=460, fs=21, y=CH - 110)
+    return c
+
+
+def draw_locator(rows):
+    """Part locator: the whole table, with the rows this part is about in full and the rest faded."""
+    c = draw(5, shade=False)
+    for k in range(5):
+        if k not in rows:
+            c.ax.add_patch(Rectangle((XO - 60, ytop(k) + 4), XEND - XO + 90, RH - 8, fc="white", ec="none",
+                                     alpha=0.78, zorder=20))
     return c
 
 
@@ -221,5 +230,7 @@ def draw_alt(f):
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4, 5, 6], [2600] * 5 + [4000], hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4, 5, 6], [2600] * 5 + [4000], hold=5000, groups=[[1, 2, 3, 4, 5, 6]])
+    # part locators (B prompt; D retrieve; E the fine-tune rows), on the canvas of frames 1-5
+    render_cropped(NAME + "-loc", draw_locator, [(0,), (3,), (2, 4)], 2600, hold=2600)
     render(NAME + "-alt", draw_alt, [1, 2], 3000, hold=5000)

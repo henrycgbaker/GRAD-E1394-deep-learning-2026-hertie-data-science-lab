@@ -23,6 +23,7 @@ Outputs: d2-s7-llm-adaptation-ladder-1.png ... -8.png, .gif, and the static .png
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle, Circle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, BF, txt, rbox, arr, progress, render, tint)
 
 NAME = "d2-s7-llm-adaptation-ladder"
@@ -131,7 +132,6 @@ def draw(f):
     for y, s in [(Y_IN + 75, "input"), (Y_W + 65, "weights"), ((Y_BASE + Y_TOP) / 2 - 20, "macro-F1"),
                  (Y_LAB, "labels"), (Y_CMP, "compute"), (Y_MOVE, "move on\nwhen")]:
         txt(c, LBL_X, y, s, fs=25, ha="left", color=MUTED, linespacing=1.2)
-    txt(c, LBL_X, (Y_BASE + Y_TOP) / 2 + 22, "illustrative", fs=21, ha="left", color=MUTED)
     for sep in (Y_CHG + 60, Y_BASE + 35):
         c.ax.plot([LBL_X, AX_END], [sep, sep], color="#e6e6e6", lw=1.6, zorder=1)
 
@@ -141,7 +141,7 @@ def draw(f):
                   zorder=1)
         txt(c, 240, yf(v), f"{v:.1f}", fs=21, ha="right", color="#8a8a8a")
     c.ax.plot([250, AX_END], [yf(HUMAN)] * 2, color=MUTED, lw=2.4, ls=(0, (6, 4)), zorder=2)
-    txt(c, XC[0] - COL_W / 2 + 20, yf(HUMAN) - 28, f"human-human agreement {HUMAN:.2f}: the ceiling", fs=23,
+    txt(c, XC[0] - COL_W / 2 + 20, yf(HUMAN) - 28, f"human-human {HUMAN:.2f}", fs=23,
         ha="left", color=MUTED)
 
     for k in range(6):
@@ -164,11 +164,9 @@ def draw(f):
                 txt(c, XC[k] + bw / 2 + 12, yf(F1_STRUCT) - 2, f"{F1_STRUCT:.2f} with\nstructured\noutput", fs=20,
                     ha="left", va="top", color=MUTED, linespacing=1.15)
         elif KINDS[k] in ("embed", "enc"):                            # no measured value: say so
-            txt(c, XC[k] + 20, yf(0.79), "?", fs=40, color="#8a8a8a")
-            txt(c, XC[k] + 20, yf(0.525), "no number:\nthe notebook\nmeasures it", fs=21, color=MUTED,
-                linespacing=1.15)
+            txt(c, XC[k], yf(0.62), "???", fs=34, color="#8a8a8a")     # measured in the notebook
         else:
-            txt(c, XC[k], yf(0.6), "about the same\nas LoRA on\nmost tasks", fs=22, color=MUTED, linespacing=1.25)
+            txt(c, XC[k], yf(0.62), r"$\approx$ LoRA", fs=24, color=MUTED)
         for y, rows in ((Y_LAB, LABELS), (Y_CMP, COMPUTE), (Y_MOVE, MOVE_ON)):
             txt(c, XC[k], y, rows[k], fs=22, linespacing=1.25, color=tcol)
 
@@ -180,8 +178,6 @@ def draw(f):
         txt(c, XR, Y_NAME, "RAG", fs=28, color=INK, fam=BF if rag_hot else "cmr10")
         icon(c, "rag", XR, tcol, RAG["change"])
         txt(c, XR, Y_TOP + 20, "beside the ladder", fs=25, color=tcol, fam=BF)
-        txt(c, XR, (Y_BASE + Y_TOP) / 2 + 55, "adds knowledge to\nthe context; not a step\nup in accuracy for\n"
-            "classification", fs=22, color=tcol, linespacing=1.3)
         for y, key in ((Y_LAB, "labels"), (Y_CMP, "compute"), (Y_MOVE, "when")):
             txt(c, XR, y, RAG[key], fs=22, linespacing=1.25, color=tcol)
     else:
@@ -190,12 +186,8 @@ def draw(f):
     if f == 8:                                                        # climb in order, only when measured
         for k in range(5):                                            # between the input boxes
             arr(c, (XC[k] + 157, Y_IN + 72), (XC[k + 1] - 157, Y_IN + 72), color=INK, lw=3.4, head=24, z=6)
-        txt(c, (XC[0] + XC[-1]) / 2, Y_MOVE + 125, "measure the rung you are on; climb only when it falls short",
-            fs=27, color=INK, fam=BF)
-
-    progress(c, f - 1, STEPS, CW, CH, w=390, fs=21, y=CH - 105)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(1, 9)), 2400, hold=5000)
+    render_cropped(NAME, draw, list(range(1, 9)), 2400, hold=5000)

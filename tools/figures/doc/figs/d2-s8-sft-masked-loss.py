@@ -16,7 +16,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from d2_s7_llm_common import (Canvas, TT, INK, MUTED, OCHRE, TEAL, PLUM, GHOST, txt, token, width, rbox, tokstr,
-                              model_box, arr, progress, render, softmax, tint)
+                              model_box, arr, softmax, tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-sft-masked-loss"
 SEQ = ["<user>", "Classify:", "We", "will", "cut", "income", "tax", "for", "families.", "<assistant>", "economy",
@@ -58,7 +59,7 @@ def draw(f):
     c.fig.canvas.draw()
     XC = slots(c)
     MX0, MX1 = XC[0] - 110, XC[10] + 110
-    txt(c, LX, 70, "supervised fine-tuning: the same loss, on the response only", fs=34, ha="left")
+    # no title, notes or step strip: the slide says each step (S8 "Same loss, on the response only")
 
     # input row
     for j, s in enumerate(SEQ):
@@ -67,19 +68,17 @@ def draw(f):
     txt(c, LX, Y_IN, "input" if f >= 2 else "text", fs=24, ha="left", color=MUTED)
     # who is speaking: brackets under the row
     yb = Y_IN + 58
-    for x0, x1, col, lab in ((XC[0] - 60, XC[9] + 90, TEAL, "prompt: the user's turn and the assistant header"),
+    for x0, x1, col, lab in ((XC[0] - 60, XC[9] + 90, TEAL, "prompt"),
                              (XC[10] - 70, XC[11] + 50, PLUM, "response")):
         c.ax.plot([x0, x0, x1, x1], [yb, yb + 18, yb + 18, yb], color=col, lw=3, zorder=4)
         txt(c, (x0 + x1) / 2, yb + 56, lab, fs=22, color=col)
 
     if f == 1:
         xm = (XC[0] + XC[11]) / 2
-        txt(c, xm, 360, "one written example: a prompt and the answer to imitate", fs=26, color=MUTED)
         txt(c, xm, 470, "<user> Classify: We will cut income tax for families.", fs=30, fam=TT)
         txt(c, xm, 530, "<assistant> economy <eot>", fs=30, fam=TT)
         arr(c, (xm, 600), (xm, Y_IN - 60), color="#8a8a8a", lw=3.4, head=24)
-        txt(c, xm + 24, (600 + Y_IN - 60) / 2, "the chat template, as one token sequence", fs=24, ha="left",
-            color=MUTED)
+        txt(c, xm + 24, (600 + Y_IN - 60) / 2, "chat template", fs=24, ha="left", color=MUTED)
 
     if f >= 2:                                      # targets shifted by one + the model
         txt(c, LX, Y_TGT, "target", fs=24, ha="left", color=MUTED)
@@ -91,11 +90,8 @@ def draw(f):
         if f == 2:
             for j in range(11):
                 arr(c, (XC[j + 1] - 10, Y_IN - 34), (XC[j] + 12, Y_TGT + 34), color=OCHRE, lw=2.6, head=20, z=5)
-            txt(c, (XC[0] + XC[10]) / 2, 330, "target at position " + r"$t$" + " = input at position " + r"$t + 1$",
-                fs=27)
         else:
-            model_box(c, MX0, MY0, MX1 - MX0, MY1 - MY0, label="model",
-                      sub="one forward pass, as in pretraining", fs=30)
+            model_box(c, MX0, MY0, MX1 - MX0, MY1 - MY0, label="model", fs=30)
             for j in range(11):
                 arr(c, (XC[j], Y_IN - 32), (XC[j], MY1 + 8), color="#8a8a8a", lw=2.6, head=18)
                 arr(c, (XC[j], MY0 - 6), (XC[j], Y_TGT + 34), color=TEAL if j >= N_PROMPT else tint(TEAL, 0.35),
@@ -105,9 +101,17 @@ def draw(f):
         x0, x1 = XC[0] - 80, XC[N_PROMPT - 1] + 90
         y = Y_TGT - 60
         c.ax.plot([x0, x0, x1, x1], [y + 18, y, y, y + 18], color=MUTED, lw=3, zorder=4)
-        txt(c, (x0 + x1) / 2, y - 34, "label -100: ignored by the loss", fs=26, color=INK)
+        txt(c, (x0 + x1) / 2, y - 34, "label $-100$: no loss", fs=26, color=INK)
         txt(c, (XC[9] + XC[10]) / 2, y - 34, "scored", fs=26, color=OCHRE)
 
+    if f == 3:                                      # the scored cells, still to be filled: empty white cells
+        txt(c, LX, Y_P - 6, r"$p(\mathrm{target})$", fs=24, ha="left", color=MUTED)
+        txt(c, LX, Y_NLL - 10, r"$-\log\,p$", fs=26, ha="left", color=INK)
+        for j in (9, 10):
+            rbox(c, XC[j] - 70, Y_P - 36, 140, 60, ec="#cfcfcf", fc="white", lw=2.2, r=8)    # computed: empty white cell
+            rbox(c, XC[j] - 70, Y_NLL - 40, 140, 60, ec="#cfcfcf", fc="white", lw=2.2, r=8)
+        rbox(c, XC[1] - 60, 150, XC[7] - XC[1] + 120, 250, ec=GHOST, fc="white", lw=3.0, r=22, z=2, ls=(0, (5, 4)))
+        txt(c, (XC[1] + XC[7]) / 2, 300, "$L = $ ???", fs=36, color=GHOST)
     if f >= 4:
         txt(c, LX, Y_P - 6, r"$p(\mathrm{target})$", fs=24, ha="left", color=MUTED)
         txt(c, LX, Y_NLL - 10, r"$-\log\,p$", fs=26, ha="left", color=INK)
@@ -117,13 +121,11 @@ def draw(f):
         # the loss panel, above the (unscored) prompt columns
         rbox(c, XC[1] - 60, 150, XC[7] - XC[1] + 120, 250, ec=INK, fc="white", lw=3.5, r=22, z=2)
         xm = (XC[1] + XC[7]) / 2
-        txt(c, xm, 205, "SFT loss = the mean over the response tokens", fs=27)
+        txt(c, xm, 205, "SFT loss", fs=27)
         txt(c, xm, 300, rf"$L = ({NLL[9]:.2f} + {NLL[10]:.2f})\ /\ 2 = {LOSS:.2f}$", fs=36)
-        txt(c, xm, 365, "the prompt's 9 positions add nothing", fs=22, color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=480, fs=20)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], [2600, 2600, 2800, 5000])
+    render_trim(NAME, draw, [1, 2, 3, 4], [2600, 2600, 2800, 5000])
     print("p", P_SHOW, "nll", NLL, "loss", LOSS)

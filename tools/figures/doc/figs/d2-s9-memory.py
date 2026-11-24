@@ -22,6 +22,7 @@ Outputs: d2-s9-memory-1.png ... -3.png, .gif, static .png/.svg (= last frame).""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, INK, MUTED, BLUE, BF, txt, arr, progress, render, tint
 
 NAME = "d2-s9-memory"
@@ -72,9 +73,7 @@ def adapters(c, x, y, k):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 62, "fine-tuning a 7B model: what has to fit on the GPU", fs=32, ha="left")
-    txt(c, 40, 120, "before activations; every number in 16 bit (2 bytes);  GB = " + r"$10^9$" + " bytes",
-        fs=22, ha="left", color=MUTED)
+    # title, assumptions and the 112 GB note are slide caption / handout text (Henry, 2026-11-23)
 
     # axis
     ya = 1025
@@ -116,12 +115,9 @@ def draw(f):
         txt(c, xg(QLORA) + 30, y + 32, f"4-bit base: {Q4 * 1000:,.0f} MB, measured (Dettmers et al., 2023)",
             fs=21, ha="left", color=MUTED, bbox=WB)
 
-    txt(c, 40, 1170, "with standard mixed precision (32-bit master weights and Adam states), full fine-tuning "
-        "needs about 112 GB", fs=21, ha="left", color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=500, fs=21, y=CH - 120)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3], 2600, hold=5000)
     print(f"full {FULL} | LoRA {LORA:.2f} | QLoRA {QLORA:.2f} | adapters {ADAPT:.3f} GB")

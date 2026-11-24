@@ -13,7 +13,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Circle, Arc
 from d2_s7_llm_common import (Canvas, TT, INK, MUTED, TEAL, SAGE, TERRA, PLUM, OCHRE, txt, rbox, arr, model_box,
-                              render, tint)
+                              tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-preference-pair"
 CW, CH = 2800, 1400
@@ -38,10 +39,29 @@ def step_box(c, x0, y, w, head, sub, col):
     txt(c, x0 + w / 2, y + 30, sub, fs=21, color=MUTED)
 
 
+def routes(c):
+    """Frame 3, its own figure on the same canvas (one idea per figure): two routes from the comparisons."""
+    y1, y2 = 260, 560
+    xs = 60
+    step_box(c, xs, y1, 520, "comparisons", "thousands of (A, B, pick)", "#8a8a8a")
+    step_box(c, xs, y2, 520, "comparisons", "the same pairs", "#8a8a8a")
+    arr(c, (xs + 540, y1), (720, y1), color="#4a4a4a", lw=4, head=26)
+    step_box(c, 740, y1, 640, "reward model", "learns to score any answer", OCHRE)
+    arr(c, (1400, y1), (1530, y1), color="#4a4a4a", lw=4, head=26)
+    step_box(c, 1550, y1, 560, "RL (PPO)", "write, score, update", TEAL)
+    txt(c, 2150, y1, "RLHF", fs=28, ha="left", color=INK)
+    arr(c, (xs + 540, y2), (1530, y2), color="#4a4a4a", lw=4, head=26)
+    step_box(c, 1550, y2, 560, "DPO", "update on the pairs", PLUM)
+    txt(c, 2150, y2, "no reward model", fs=24, ha="left", color=INK)
+
+
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "preference data: judging is easier than writing", fs=32, ha="left")
+    # no title, notes or step strip: the slide carries them
+    if f >= 3:
+        routes(c)
+        return c
     txt(c, 60, 140, "prompt:", fs=24, ha="left", color=MUTED)
     txt(c, 250, 140, "Explain to a voter what the ruling means.", fs=26, ha="left", fam=TT)
     picked = f >= 2
@@ -57,31 +77,8 @@ def draw(f):
         arr(c, (1340, 540), (1000, 445), color=SAGE, lw=3.6, head=26)
         txt(c, 60 + 1270 - 30, 242, r"$\checkmark$ preferred", fs=26, ha="right", color=SAGE)
         txt(c, 1470 + 1270 - 30, 242, "rejected", fs=26, ha="right", color=TERRA)
-        txt(c, 1400, 705, "one comparison = one training example; no one had to write the best answer", fs=23,
-            color=MUTED)
-    if f >= 3:
-        y1, y2 = 900, 1150
-        xs = 60
-        step_box(c, xs, y1, 520, "comparisons", "thousands of (A, B, pick)", "#8a8a8a")
-        step_box(c, xs, y2, 520, "comparisons", "the same pairs", "#8a8a8a")
-        arr(c, (xs + 540, y1), (720, y1), color="#4a4a4a", lw=4, head=26)
-        step_box(c, 740, y1, 640, "reward model", "learns to score any answer", OCHRE)
-        arr(c, (1400, y1), (1530, y1), color="#4a4a4a", lw=4, head=26)
-        step_box(c, 1550, y1, 560, "RL (PPO)", "write, score, update", TEAL)
-        txt(c, 2150, y1 - 45, "RLHF", fs=28, ha="left", color=INK)
-        txt(c, 2150, y1 + 8, "+ KL penalty: stay", fs=22, ha="left", color=MUTED)
-        txt(c, 2150, y1 + 48, "close to the SFT model", fs=22, ha="left", color=MUTED)
-        arr(c, (xs + 540, y2), (1530, y2), color="#4a4a4a", lw=4, head=26)
-        step_box(c, 1550, y2, 560, "DPO", "update on the pairs", PLUM)
-        txt(c, 2150, y2, "no reward model", fs=24, ha="left", color=INK)
-    progress_bar(c, f)
     return c
 
 
-def progress_bar(c, f):
-    from d2_s7_llm_common import progress
-    progress(c, f - 1, STEPS, CW, CH, w=560, fs=20)
-
-
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], [2800, 3000, 5000])
+    render_trim(NAME, draw, [1, 2, 3], [2800, 3000, 5000])

@@ -29,7 +29,8 @@ WQ_DE = np.array([[1, 1], [1, -1], [1, 0]])
 WK_DE = np.array([[-1, 1], [0, 1], [1, 0]])
 FUT6 = np.triu(np.ones((6, 6), bool), 1)
 A_CAUSAL = softmax(np.where(FUT6, -np.inf, (DEC @ WQ_DE) @ (DEC @ WK_DE).T / np.sqrt(2)))
-A_CROSS = softmax(DEC @ ENC.T / np.sqrt(3))
+from d2_s6_xattn_nums import A_X  # noqa: E402  (2026-11-24: the cross-attention toy numbers)
+A_CROSS = A_X
 
 WD, HT = 3300, 1440
 PW = 1100                                   # panel width

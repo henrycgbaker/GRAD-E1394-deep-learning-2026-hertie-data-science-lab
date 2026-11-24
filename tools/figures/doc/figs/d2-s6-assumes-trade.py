@@ -1,5 +1,5 @@
 """S6 (E1, "What attention assumes"): attention as a trade, for beside the assumes / buys / costs table.
-  d2-s6-assumes-trade-1.png   a balance: on the left pan what attention buys (one hop, a summary per word, fully
+  d2-s6-assumes-trade-1.png   a balance: on the left pan what attention buys (one hop, a contextual representation per word, fully
                               parallel), the beam tipped towards it
   d2-s6-assumes-trade-2.png   + on the right pan what it costs (an n x n table: n^2; no sense of order): nearly level,
                               a trade, not a free lunch          (.gif plays 1 -> 2; .png = frame 2)
@@ -21,14 +21,14 @@ from d2_s5_attn_common import Anim, W, it
 WD, HT = 2200, 1100
 PX, PY = 1100, 430             # pivot
 L = 720                        # half beam
-BUYS = [W("one hop, any two words"), W("a summary per word"), W("fully parallel")]
+BUYS = [W("one hop, any two words"), W("a contextual representation per word"), W("fully parallel")]
 COSTS = [r"$n \times n$" + W(" scores:") + r" $n^2$", W("no sense of order")]
 
 
-def chip(c, x, y, label, col, w=620, z=6):
+def chip(c, x, y, label, col, w=700, z=6):
     c.ax.add_patch(FancyBboxPatch((x - w / 2, y - 34), w, 68, boxstyle="round,pad=0,rounding_size=14",
                                   fc=tint(col, 0.16), ec=col, lw=3, zorder=z))
-    c.text(x, y, label, fs=27, z=z + 2)
+    c.text(x, y, label, fs=27 if len(label) < 40 else 22, z=z + 2)
 
 
 def balance(c, costs):
@@ -50,10 +50,7 @@ def balance(c, costs):
         c.text(x, y - 60, title, fs=30, color=col if (items or col == PLUM) else "#c4c4c4")
         for k, lab in enumerate(reversed(items)):
             chip(c, x, pan_y - 46 - 78 * k, lab, col)
-    c.text(PX, 70, W("attention assumes any word can matter to any other, and order matters not at all"), fs=28)
-    if costs:
-        c.text(PX, 1060, W("a trade, as with the convolution: what it assumes buys three things and costs two"),
-               fs=25, color=MUTED)
+    # (2026-11-23) the sentence across the top and the note at the bottom are slide text now, not in the picture
 
 
 # ---------------------------------------------------------------- alternate: five small reminder pictures
@@ -108,7 +105,7 @@ def mini_shuffle(c, x0, y0):
 
 
 def alt(c):
-    panels = [(mini_hop, W("one hop"), PLUM), (mini_fan, W("a summary per word"), PLUM),
+    panels = [(mini_hop, W("one hop"), PLUM), (mini_fan, W("a contextual representation per word"), PLUM),
               (mini_ticks, W("fully parallel"), PLUM), (mini_square, r"$n^2$" + W(" cost"), TERRA),
               (mini_shuffle, W("no sense of order"), TERRA)]
     pw = 520

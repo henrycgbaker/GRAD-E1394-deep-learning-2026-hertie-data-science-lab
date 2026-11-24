@@ -151,7 +151,8 @@ def panel(c, x0, A, title, sub, labels_left, hl=None):
         outline(c, x0, Y0 + i * S, 1, n, S, color=DARK, lw=2.6, z=7)
         outline(c, x0 + j * S, Y0 + i * S, 1, 1, S, color=INK, lw=4.5, z=8)
     c.text(x0 + n * S / 2, Y0 - 95, title, fs=30)
-    c.text(x0 + n * S / 2, Y0 - 42, T(sub), fs=27, color=MUTED)
+    if sub:
+        c.text(x0 + n * S / 2, Y0 - 42, T(sub), fs=27, color=MUTED)
     for k, w in enumerate(TOK):
         c.ax.text(x0 + (k + .5) * S, Y0 + n * S + 12, tok(w), fontsize=27, ha="center", va="top", rotation=90,
                   color=MUTED, zorder=7)
@@ -164,7 +165,7 @@ def legend(c, x, y):
         c.ax.add_patch(Rectangle((x + k * 34, y), 34, 34, fc=tint(C_A, .03 + .95 * k / 10), ec="none", zorder=2))
     c.text(x - 12, y + 17, r"$0$", fs=27, ha="right", color=MUTED)
     c.text(x + 11 * 34 + 12, y + 17, r"$1$", fs=27, ha="left", color=MUTED)
-    c.text(x + 11 * 34 + 60, y + 17, W("attention weight; rows are queries, columns are keys"), fs=27, ha="left",
+    c.text(x + 11 * 34 + 60, y + 17, W("attention weight"), fs=27, ha="left",
            color=MUTED)
 
 
@@ -173,8 +174,23 @@ def figure(mats, titles, subs, foot):
     for k, (x0, A, t, s) in enumerate(zip(XP, mats, titles, subs)):
         panel(c, x0, A, t, s, labels_left=k == 0, hl=(IT, BAN) if k == 2 else None)
     legend(c, 300, CH - 70)
-    c.text(CW / 2, 50, T(foot), fs=31, color=INK)
+    # `foot` (the sentence that used to run across the top) is on the slide, under the figure
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+figure = _crop(figure, 125)
 
 
 if __name__ == "__main__":
@@ -183,8 +199,7 @@ if __name__ == "__main__":
         sys.exit()
     titles = [W("previous token", bf=True), W("[SEP] as a no-op".replace("[", "{[}").replace("]", "{]}"), bf=True),
               W("coreference:", bf=True) + r"$\ \mathbf{it} \to \mathbf{ban}$", W("diffuse", bf=True)]
-    figure(constructed(), titles, ["each row looks one back", "parks its weight on [SEP]",
-                                   "the pronoun finds its noun", "a little of everything"],
+    figure(constructed(), titles, ["", "", "", ""],
            "four kinds of head, constructed for illustration (not computed)").save("d2-s7-head-patterns", OUT)
     if REAL_RAW:
         subs = [f"layer {l}, head {h}" for l, h in REAL_HEADS]

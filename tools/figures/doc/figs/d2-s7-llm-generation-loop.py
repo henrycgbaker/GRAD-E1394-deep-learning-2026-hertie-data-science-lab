@@ -12,7 +12,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from d2_s7_llm_common import (Canvas, tokstr, INK, MUTED, OCHRE, TEAL, DARK, GHOST, txt, token, width, rbox,
-                              model_box, arr, hbars, progress, render, tint)
+                              model_box, arr, hbars, tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s7-llm-generation-loop"
 PROMPT = ["the", "court"]
@@ -38,10 +39,11 @@ for SEED in range(10_000):
 assert draws == GEN
 
 CW, CH = 2800, 1440
-Y_TOK = 1110
-MX0, MY0, MW, MH = 150, 500, 860, 250               # model box
-PX0, PY0, PX1, PY1 = 1440, 60, 2740, 950             # distribution panel
-Y_ELB = 1012                                         # the feedback elbow runs along this line
+Y_TOK = 930
+MX0, MY0, MW, MH = 150, 330, 860, 250               # model box
+PX0, PY0, PX1, PY1 = 1440, 60, 2740, 760             # distribution panel
+Y_ELB = 832                                          # the feedback elbow runs along this line
+RH_BAR = 68
 FS_TOK = 30
 
 
@@ -65,11 +67,7 @@ def draw(k):
     n_in = len(PROMPT) + max(k - 1, 0)                 # tokens that were the input for this step
     n_show = len(PROMPT) + k
 
-    # heading
-    txt(c, 60, 95, "how an LLM writes", fs=34, ha="left")
-    txt(c, 60, 175, r"$x_{t+1} \sim P(\,\cdot \mid x_1, \ldots, x_t)$", fs=30, ha="left")
-    txt(c, 60, 250, "append it, run again, stop at " + r"$\langle\mathrm{eos}\rangle$", fs=24, ha="left",
-        color=MUTED)
+    # no heading, formula or step strip in the figure: the slide carries them, click by click
 
     # token row
     for i, s in enumerate(seq):
@@ -90,7 +88,6 @@ def draw(k):
     for i in range(n_in):
         arr(c, (xs[i], Y_TOK - 34), (m_in[i], MY0 + MH + 8), color="#8a8a8a", lw=2.8, head=20)
     model_box(c, MX0, MY0, MW, MH, label="model", sub="transformer decoder")
-    txt(c, MX0 + MW / 2, MY0 - 40, "one forward pass per step", fs=21, color=MUTED)
 
     # distribution panel
     rbox(c, PX0, PY0, PX1 - PX0, PY1 - PY0, ec="#8a8a8a", fc="white", lw=3, r=22, z=2)
@@ -99,28 +96,23 @@ def draw(k):
     ctx = " ".join(seq[:n_in])
     txt(c, (PX0 + PX1) / 2, PY0 + 70, r"$P(\,\mathrm{next}\mid$" + f" {ctx} " + r"$)$", fs=25)
     if k == 0:
-        txt(c, (PX0 + PX1) / 2, (PY0 + PY1) / 2, "one probability for every token\nin the vocabulary",
-            fs=24, color=GHOST, linespacing=1.6)
+        txt(c, (PX0 + PX1) / 2, (PY0 + PY1) / 2, "???", fs=40, color=GHOST)        # visible placeholder
     else:
         w, p = DIST[k - 1]
         hot = w.index(GEN[k - 1])
-        hbars(c, PX0 + 40, PY0 + 165, w, p, L=820, rh=84, bh=46, hot=hot, fs=25, vfs=22, label_w=240)
-        txt(c, (PX0 + PX1) / 2, PY0 + 165 + 8 * 84 - 6, "top 7 of a vocabulary of about 150,000 tokens",
-            fs=20, color=MUTED)
+        hbars(c, PX0 + 40, PY0 + 150, w, p, L=820, rh=RH_BAR, bh=42, hot=hot, fs=25, vfs=22, label_w=240)
         # the sampled token goes back to the end of the input: down from the panel, left, down into its slot
         i_new = n_show - 1
         xa = PX0 + 90
         c.ax.plot([xa, xa, xs[i_new]], [PY1 + 4, Y_ELB, Y_ELB], color=INK, lw=4.4, zorder=5,
                   solid_joinstyle="miter", solid_capstyle="butt")
         arr(c, (xs[i_new], Y_ELB - 2), (xs[i_new], Y_TOK - 36), color=INK, lw=4.4, head=30, z=5)
-        msg = "sampled " + tokstr("<eos>") + ": stop" if k == len(GEN) else "sample one token, append it"
+        msg = "sampled " + tokstr("<eos>") + ": stop" if k == len(GEN) else "sample, append"
         txt(c, xa + 30, Y_ELB + 4, msg, fs=24, ha="left", va="center")
 
-    labs = ["prompt"] + GEN[:-1] + ["<eos>: stop"]
-    progress(c, k, labs, CW, CH, w=360)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(len(GEN) + 1)), [2200] + [2400] * len(GEN))
+    render_trim(NAME, draw, list(range(len(GEN) + 1)), [2200] + [2400] * len(GEN))
     print("seed", SEED, draws)

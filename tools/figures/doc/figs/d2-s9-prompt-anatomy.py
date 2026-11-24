@@ -14,6 +14,7 @@ Outputs: d2-s9-prompt-anatomy-1.png ... -6.png, .gif, static .png/.svg (= last f
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, PLUM, SAGE, TERRA, BLUE, TT, txt, rbox, progress, render, tint)
 
 NAME = "d2-s9-prompt-anatomy"
@@ -59,7 +60,6 @@ def part_span(k):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 70, "a prompt is a specification: write it like a coding scheme", fs=34, ha="left")
     cur = f - 2 if 2 <= f <= 5 else None
     shown = range(4) if f == 6 else range(cur + 1) if cur is not None else []
     ybot = line_y(len(LINES) - 1) + LH / 2 + 20
@@ -90,9 +90,8 @@ def draw(f):
         c.ax.plot([xb + 26, xb + 56], [ym, ym], color=col, lw=4.2 if on else 2.6, zorder=4)
         txt(c, xb + 80, ym - 20, PARTS[k][0], fs=30, ha="left", color=INK if on else "#9a9a9a")
         txt(c, xb + 80, ym + 24, PARTS[k][1], fs=23, ha="left", color=MUTED if on else "#bdbdbd")
-    progress(c, f - 1, STEPS, CW, CH, w=400, fs=20, y=CH - 110)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4, 5, 6], 2400, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4, 5, 6], 2400, hold=5000)

@@ -16,6 +16,7 @@ Outputs: d2-s9-structured-output-1.png ... -3.png, .gif, static .png/.svg (= las
 import json
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, SAGE, TERRA, OCHRE, GHOST, TT, BF, txt, rbox, arr, progress,
                               render, tint, width)
 
@@ -67,7 +68,6 @@ def cross(c, x, y, col=TERRA, s=20):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 62, "structured output: every answer becomes a row", fs=32, ha="left")
     lead = "code into one of 7 domains:  "
     wl, ws = width(c, lead, 23), width(c, SENT, 23, TT)
     rbox(c, 60, 120, wl + ws + 50, 84, ec="#9a9a9a", fc="white", lw=2.4, r=12)
@@ -75,7 +75,7 @@ def draw(f):
     txt(c, 84 + wl, 162, SENT, fs=23, ha="left", fam=TT)
 
     schema = f == 3
-    head = "with a schema: the same shape every call" if schema else "three raw answers, no schema"
+    head = "with a schema" if schema else "raw answers, no schema"
     txt(c, XL0, 290, head, fs=25, ha="left", color=INK if schema else MUTED, fam=BF if schema else "cmr10")
     for k, y in enumerate(YC):
         s = SCHEMA[k] if schema else RAW[k]
@@ -109,17 +109,9 @@ def draw(f):
             txt(c, COLS[1][1] + 20, y, "NaN", fs=24, ha="left", fam=TT, color=TERRA)
             txt(c, COLS[2][1] + 20, y, "NaN", fs=24, ha="left", fam=TT, color=TERRA)
 
-    if f == 2:
-        txt(c, 60, 1090, "only the JSON answer parses; the other two are gone or need cleaning by hand", fs=24,
-            ha="left")
-    if f == 3:
-        txt(c, 60, 1090, "every call returns the same shape: no cleaning, nothing lost", fs=24, ha="left")
-        txt(c, 60, 1140, "the labels can still differ: the schema fixes the form, not whether it is right (part C)",
-            fs=22, ha="left", color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=520, fs=21, y=CH - 115)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], 2800, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3], 2800, hold=5000)
     print("raw:", ROWS_RAW, "| schema:", ROWS_SCHEMA)

@@ -8,7 +8,8 @@ difference in the input is one word.
 Outputs d2-s8-bias-1..2.png, .gif, .png/.svg (= frame 2)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-from d2_s7_llm_common import (Canvas, INK, MUTED, TERRA, txt, token, width, model_box, arr, hbars, render)
+from d2_s7_llm_common import (Canvas, INK, MUTED, TERRA, txt, token, width, model_box, arr, hbars)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-bias"
 ROWS = [(["The", "nurse", "said", "that"], [0.62, 0.21, 0.12, 0.05]),
@@ -36,16 +37,12 @@ def row(c, y, toks, probs):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "bias: one word changes, the skew flips", fs=32, ha="left")
-    txt(c, CW - 40, 70, "schematic: probabilities chosen to illustrate, not measured", fs=22, ha="right",
-        color=TERRA)
+    # no title or notes: the slide carries them ("schematic" is in the slide's footnote)
     row(c, 330, *ROWS[0])
     if f >= 2:
         row(c, 700, *ROWS[1])
-        txt(c, 60, 930, "the association comes from the text the model was trained on; "
-            "for measurement it is a systematic error by group, not noise", fs=24, ha="left", color=INK)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2], [3000, 5000])
+    render_trim(NAME, draw, [1, 2], [3000, 5000])

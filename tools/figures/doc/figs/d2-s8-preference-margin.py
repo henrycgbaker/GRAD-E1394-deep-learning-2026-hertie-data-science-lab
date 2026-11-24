@@ -18,7 +18,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Circle
-from d2_s7_llm_common import (Canvas, TT, INK, MUTED, TEAL, SAGE, TERRA, txt, rbox, arr, progress, render, tint)
+from d2_s7_llm_common import (Canvas, TT, INK, MUTED, TEAL, SAGE, TERRA, GHOST, txt, rbox, arr, tint)
+from d2_s8_figtools import render_trim
 
 NAME = "d2-s8-preference-margin"
 BETA, LR = 0.1, 10.0
@@ -73,7 +74,7 @@ def dot(c, x, y, col, filled=True, r=20):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "preference tuning (DPO): widen the margin, stay close to the reference", fs=32, ha="left")
+    # no title, notes or step strip: the slide carries them
     # the pair
     txt(c, 60, 150, "prompt:", fs=24, ha="left", color=MUTED)
     txt(c, 330, 150, "Explain to a voter what the ruling means.", fs=25, ha="left", fam=TT)
@@ -102,8 +103,9 @@ def draw(f):
         txt(c, x + 110, yl(cur), f"${cur:.1f}$" if abs(cur - round(cur)) > 0.04 else f"${cur:.0f}$", fs=24,
             ha="left", color=INK)
     if f == 1:
-        txt(c, (CX0 + CX1) / 2, (CY0 + CY1) / 2 - 30, "at the start the model is the reference", fs=26, color=INK)
-        txt(c, (CX0 + CX1) / 2, (CY0 + CY1) / 2 + 20, "reference = the frozen SFT model", fs=23, color=MUTED)
+        rbox(c, CX0 - 60, CY0 - 80, CX1 - CX0 + 120, CY1 - CY0 + 200, ec=GHOST, fc="white", lw=3.0, r=22,
+             ls=(0, (5, 4)))                       # the loss panel, still to come: a visible placeholder
+        txt(c, (CX0 + CX1) / 2, (CY0 + CY1) / 2, "loss $=$ ???", fs=34, color=GHOST)
 
     # right: the loss curve
     if f >= 2:
@@ -139,15 +141,12 @@ def draw(f):
         arr(c, (COL_L + 70, yl(pl) + 26), (COL_L + 70, yl(pl) + 130), color=TERRA, lw=3.6, head=24)
         txt(c, COL_L + 70, yl(pl) + 165, r"gradient $+0.05$: down", fs=22, color=TERRA)
     if f == 4:
-        txt(c, cx(1.1), cy(0.80), f"after {N_STEPS} steps:", fs=23, ha="left")
-        txt(c, cx(1.1), cy(0.69), "the curve flattens,", fs=23, ha="left")
-        txt(c, cx(1.1), cy(0.58), "the push fades", fs=23, ha="left")
-    progress(c, f - 1, STEPS, CW, CH, w=470, fs=20)
+        txt(c, cx(1.1), cy(0.80), f"after {N_STEPS} steps", fs=23, ha="left")
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], [3000, 3000, 3000, 5000])
+    render_trim(NAME, draw, [1, 2, 3, 4], [3000, 3000, 3000, 5000])
     for f, (a, b) in SHOW.items():
         m = margin(a, b)
         print(f, "pi_w %.2f pi_l %.2f margin %.3f loss %.3f push %.4f" % (a, b, m, -np.log(sig(m)), BETA * sig(-m)))

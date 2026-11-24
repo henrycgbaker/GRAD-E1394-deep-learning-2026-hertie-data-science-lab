@@ -14,6 +14,7 @@ Outputs: d2-s9-run-log-1.png ... -3.png, .gif, static .png/.svg (= last frame)."
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, SAGE, TERRA, OCHRE, TT, BF, txt, rbox, hbars, progress,
                               render, softmax, tint)
 
@@ -71,9 +72,9 @@ def card(c, x0, title, rows, on=True):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 40, 62, "decode greedily, log everything", fs=32, ha="left")
-    txt(c, 40, 118, "the same call, three times:  " + SENT, fs=22, ha="left", color=MUTED)
-
+    # two figures, one idea each (cropped apart in render_cropped): frame 1 the decoding, frames 2-3 the log
+    if f >= 2:
+        return draw_log(c, f)
     # top band: the distribution, then sampled against greedy runs
     txt(c, 60, YT - 95, "the model's probabilities", fs=25, ha="left", fam=BF)
     txt(c, 60, YT - 52, "at the label position", fs=21, ha="left", color=MUTED)
@@ -82,8 +83,10 @@ def draw(f):
     runs(c, 1640, "temperature 0: greedy", "always the top label", GREEDY, True)
     tick(c, 1640 + 125 + 30 + 24 * 7 + 50, YT + RH)
     txt(c, 1640 + 125 + 30 + 24 * 7 + 85, YT + RH, "agree", fs=22, ha="left", color=SAGE)
-    txt(c, 1640, YT + 3 * RH + 4, "still check that repeated runs agree", fs=21, ha="left", color=MUTED)
+    return c
 
+
+def draw_log(c, f):
     if f >= 2:
         card(c, XC1, "run log, every call", LOG)
     if f >= 3:
@@ -95,12 +98,9 @@ def draw(f):
                 txt(c, xm, y, "new", fs=21, color=MUTED)
             elif a == b:
                 tick(c, xm, y)
-        txt(c, XC1, YC0 + 80 + LH * len(LOG) + 70, "every field the same: so compare the raw outputs, item by item",
-            fs=24, ha="left")
-    progress(c, f - 1, ["sample or greedy", "log the run", "re-run, compare"], CW, CH, w=520, fs=21, y=CH - 105)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], 2800, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3], 2800, hold=5000, groups=[[1], [2, 3]])
     print("P", P.round(2), "| seed", SEED, DRAWS)

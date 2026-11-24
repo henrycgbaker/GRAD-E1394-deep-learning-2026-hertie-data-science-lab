@@ -18,6 +18,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Circle, Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, OCHRE, BLUE, TEAL, GHOST, BF, TT, txt, rbox, model_box, arr,
                               progress, render, tint)
 
@@ -98,8 +99,6 @@ def draw(f):
         txt(c, AX0 + 22, y + CHH / 2 - 8, cid, fs=24, ha="left", fam=BF)
         txt(c, AX0 + 22, y + CHH / 2 + 30, f"p. {page}", fs=17, ha="left", color=MUTED)
         txt(c, AX0 + 118, y + CHH / 2 + 2, text, fs=21, ha="left", linespacing=1.35)
-    if f >= 7:
-        txt(c, AX0 + 10, card_y(6) + 2, "c4 answers the question, but is never retrieved", fs=22, va="top", ha="left")
 
     # ---------------- column B: the embedding space
     if f >= 2:
@@ -108,7 +107,6 @@ def draw(f):
         c.ax.add_patch(Circle((PX, PY), R, fc="none", ec="#dddddd", lw=2, ls=(0, (4, 4)), zorder=1))
         c.ax.plot([PX - R - 30, PX + R + 30], [PY, PY], color="#e4e4e4", lw=1.6, zorder=1)
         c.ax.plot([PX, PX], [PY - R - 30, PY + R + 30], color="#e4e4e4", lw=1.6, zorder=1)
-        txt(c, PX, PY + R + 55, "embedding space: 2 of its hundreds of dimensions", fs=19, color=MUTED)
         for i, (cid, *_rest) in enumerate(CHUNKS):
             p = polar(R, CHUNKS[i][3])
             hit = i in top
@@ -129,7 +127,7 @@ def draw(f):
 
     # ---------------- similarity list under the plot
     if f >= 4:
-        txt(c, (BX0 + BX1) / 2, SY0 - 56, r"similarity $q \cdot c$ = cosine (all of length 1)", fs=22)
+        txt(c, (BX0 + BX1) / 2, SY0 - 56, r"cosine similarity $q \cdot c$", fs=22)
         order = np.argsort(-S[qi])
         c.ax.plot([ZX, ZX], [SY0 - 24, SY0 + 5 * SRH + 22], color="#9a9a9a", lw=1.6, zorder=2)
         for r_, i in enumerate(order):
@@ -188,10 +186,7 @@ def draw(f):
         h = 40 + n * 44
         rbox(c, RX0, ay, RX1 - RX0, h, ec=OCHRE, fc=tint(OCHRE, 0.16), lw=3.6, r=12)
         txt(c, RX0 + 24, ay + h / 2, a_, fs=22, ha="left", linespacing=1.45)
-        if qi == 1:
-            txt(c, (RX0 + RX1) / 2, ay + h + 44, "fluent, cited and wrong", fs=25, color=INK, fam=BF)
 
-    progress(c, f - 1, STEPS, CW, CH, w=330, fs=16)
     return c
 
 
@@ -211,7 +206,9 @@ def wrap_tt(s, n):
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(1, 9)), [1900, 1900, 1900, 2400, 2200, 3400, 2600, 2600], hold=5000)
-    draw(6).save(NAME, OUT)                       # the static picture is the working pipeline
+    # notes, the step strip and the 2-of-hundreds-of-dimensions key are slide text (Henry, 2026-11-23)
+    crops = render_cropped(NAME, draw, list(range(1, 9)), [1900, 1900, 1900, 2400, 2200, 3400, 2600, 2600],
+                           hold=5000)
+    crops[5].save(f"{OUT}/{NAME}.png", dpi=(250, 250))   # the static picture is the working pipeline
     np.set_printoptions(precision=2, suppress=True)
     print("q1 . c =", S[0], "top", TOP[0], "\nq2 . c =", S[1], "top", TOP[1])

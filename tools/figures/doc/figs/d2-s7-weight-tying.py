@@ -46,7 +46,6 @@ def efill(i, j, v):
 
 def draw(k):
     c = Canvas(CW, CH)
-    c.text(CW / 2, 60, T(CAPS[k]), fs=32)
     # ---- E with its vocabulary
     cells(c, XE, YE, E_TOY, SE, efill, fs=FS_MIN, ec="white", lw=2.5, Sy=SYE, fmt=lambda v: num(v, 1))
     outline(c, XE, YE, V, D, SE, color=C_E, lw=3, Sy=SYE)
@@ -100,16 +99,22 @@ def draw(k):
     c.text(XU + V * SU + 18, YS + SYU / 2, W("scores"), fs=FS_MIN, color=MUTED, ha="left")
     if not tied:
         c.text(XU + V * SU / 2, YS + SYU + 36, r"$1 \times V$", fs=FS_MIN, color=MUTED)
-    # GPT-2 numbers
-    yb2 = 1150
-    gp = f"{GPT2:,}".replace(",", "{,}")
-    if tied:
-        c.text(CW / 2, yb2, T(f"GPT-2: $E$ is $50{{,}}257 \\times 768 = {gp}$ numbers; tied, the head reuses them: "
-                              "38.6M fewer to learn"), fs=26, color=DARK)
-    else:
-        c.text(CW / 2, yb2, T(f"GPT-2: $W_U$ alone is $768 \\times 50{{,}}257 = {gp}$ numbers (38.6M), as many as $E$"),
-               fs=26, color=DARK)
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 90, 1060)
 
 
 if __name__ == "__main__":

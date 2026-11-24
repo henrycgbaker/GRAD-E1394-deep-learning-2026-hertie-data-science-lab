@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, TEAL, TERRA, SAGE, GHOST, BF, TT, SANS, txt, rbox, arr, progress,
                               render, tint)
 from plot_style import arrow_axes
@@ -36,24 +37,23 @@ SX0, SW, SG, SY, SH = 80, 196, 48, 250, 96                         # step chips
 
 
 def strip(c, f):
-    txt(c, SX0, SY - 70, "one agent run: ten passes of the tool loop", fs=24, ha="left", color=MUTED)
-    for k, a in enumerate(ACTIONS):
-        x = SX0 + k * (SW + SG)
+    for k, a in enumerate(ACTIONS):                 # two rows of five, so the strip reads at slide size
+        x = SX0 + (k % 5) * (SW + SG)
+        y_ = SY + (k // 5) * (SH + 110)
         on = f >= 2 or k == 0
         ec = TEAL if on else "#dddddd"
-        rbox(c, x, SY, SW, SH, ec=ec, fc=tint(TEAL, 0.10) if on else "white", lw=3.4, r=14)
-        txt(c, x + SW / 2, SY + SH / 2, a, fs=23, fam=TT, color=INK if on else GHOST)
-        txt(c, x + SW / 2, SY + SH + 38, f"{P0:.2f}", fs=22, color=INK if on else GHOST)
-        if k < N0 - 1:
-            arr(c, (x + SW + 4, SY + SH / 2), (x + SW + SG - 4, SY + SH / 2), color="#8a8a8a" if f >= 2 else
+        rbox(c, x, y_, SW, SH, ec=ec, fc=tint(TEAL, 0.10) if on else "white", lw=3.4, r=14)
+        txt(c, x + SW / 2, y_ + SH / 2, a, fs=23, fam=TT, color=INK if on else GHOST)
+        txt(c, x + SW / 2, y_ + SH + 38, f"{P0:.2f}", fs=22, color=INK if on else GHOST)
+        if k < N0 - 1 and k % 5 != 4:
+            arr(c, (x + SW + 4, y_ + SH / 2), (x + SW + SG - 4, y_ + SH / 2), color="#8a8a8a" if f >= 2 else
                 "#e0e0e0", lw=3.0, head=20)
-    if f == 1:
-        txt(c, SX0, SY + SH + 110, r"each step right with probability $p = 0.95$", fs=26, ha="left")
-    else:
-        s = r"$0.95 \times 0.95 \times \cdots \times 0.95 = 0.95^{10} = " + f"{RUN:.2f}$"
-        txt(c, SX0, SY + SH + 110, s, fs=28, ha="left")
-        txt(c, SX0 + 1060, SY + SH + 110, f"only {RUN:.0%} of runs get every step right",
-            fs=26, ha="left", fam=BF)
+        if k == 4:                                  # the run carries on into the second row
+            col_ = "#8a8a8a" if f >= 2 else "#e0e0e0"
+            c.ax.plot([x + SW + 20, x + SW + 20, SX0 - 20, SX0 - 20], [y_ + SH / 2, y_ + SH + 70, y_ + SH + 70,
+                      y_ + SH + 110 + SH / 2], color=col_, lw=3.0, zorder=2)
+            arr(c, (SX0 - 20, y_ + SH + 110 + SH / 2), (SX0 - 4, y_ + SH + 110 + SH / 2), color=col_, lw=3.0, head=20)
+    # the product and what it means are slide text (Henry, 2026-11-23)
 
 
 def plot(c, f):
@@ -75,24 +75,15 @@ def plot(c, f):
     ax.plot([N0], [RUN], "o", ms=14, color=TEAL, zorder=4)
     ax.text(N0 + 0.4, RUN + 0.06, rf"$0.95^{{10}} = {RUN:.2f}$", fontsize=24, color=INK)
     ax.set_xlim(0, NMAX + 0.6)
-    if f >= 4:
-        x0 = L + Wd + 330
-        txt(c, x0, T + 40, r"after $n = 20$ steps", fs=26, ha="left")
-        for k, p in enumerate(PS):
-            txt(c, x0, T + 120 + k * 64, rf"$p = {p:.2f}$:  ${END[p]:.2f}$", fs=26, ha="left", color=CURVE_COL[p])
-        txt(c, x0, T + 360, "if steps fail independently", fs=24, ha="left", color=MUTED)
-        txt(c, x0, T + 430, "a small error per step", fs=24, ha="left", color=INK)
-        txt(c, x0, T + 474, "becomes a large one per run", fs=24, ha="left", color=INK)
 
 
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, SX0, 70, "an agent's errors compound over its steps", fs=32, ha="left")
-    strip(c, f)
-    if f >= 3:
+    if f <= 2:                                  # two figures, one idea each: the run, then the curve
+        strip(c, f)
+    else:
         plot(c, f)
-    progress(c, f - 1, ["one step", "ten steps", "the curve", "three reliabilities"], CW, CH, w=480, fs=FS_MIN)
     return c
 
 
@@ -146,6 +137,6 @@ def draw_alt(f):
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], [2400, 3000, 2600, 3000], hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4], [2400, 3000, 2600, 3000], hold=5000, groups=[[1, 2], [3, 4]])
     render(NAME + "-alt", draw_alt, [1, 2], [3000, 3000], hold=5000)
     print({p: round(p ** N0, 3) for p in PS}, {p: round(v, 3) for p, v in END.items()}, "sim all-right", N_ALL)

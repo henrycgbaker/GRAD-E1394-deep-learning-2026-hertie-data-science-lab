@@ -68,8 +68,6 @@ def draw(k):
         c.text(X0 + 2 * SP + k_ + d_ / 2, Y + H / 2, W("dropped, no warning"), fs=26, color=DARK, z=8)
         brace(c, X0 + SP, X0 + SP + k_, Y + H + 20, W("first 510 tokens read"), color=BLUE)
         brace(c, X0 + 2 * SP + k_, X0 + 2 * SP + k_ + d_, Y + H + 20, W("1,490 tokens never seen"), color=DARK)
-        c.text(X0, Y + H + 130, T("$[$CLS$]$ and $[$SEP$]$ take the other 2 of the 512"), fs=24,
-               color=MUTED, ha="left")
         return c
     # k == 3: chunk it
     x = X0
@@ -95,8 +93,22 @@ def draw(k):
     line(c, (outs[0], yv + 50), (outs[-1], yv + 50), color="#9a9a9a", lw=2.8)
     arr(c, (xc, yv + 50), (xc, yv + 110), color=DARK, lw=3.2, head=24)
     rbox(c, xc, yv + 160, 900, 90, W("combine: average the four outputs"), ec=C_HEAD, fc=tint(C_HEAD, .15), lw=3, fs=26, r=14)
-    c.text(x - 60 - SP, Y - 60, W("split into chunks of at most 510"), fs=25, color=BLUE, ha="right")
     return c
+
+
+def _crop(fn, y0, y1=None):
+    """Same drawing, canvas cut to y0..y1 (layout units, same scale): the sentence that used to run across the top is
+    gone (it is on the slide), so the empty band goes with it. Every frame gets the same cut: one canvas."""
+    def wrapped(*a, **kw):
+        c = fn(*a, **kw)
+        bot = c.H if y1 is None else y1
+        c.ax.set_ylim(bot, y0)
+        c.fig.set_size_inches(c.W / 150, (bot - y0) / 150)
+        return c
+    return wrapped
+
+
+draw = _crop(draw, 150, 960)
 
 
 if __name__ == "__main__":

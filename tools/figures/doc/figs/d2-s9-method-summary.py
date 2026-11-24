@@ -15,6 +15,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle, Circle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, SAGE, TEAL, TT, BF, txt, rbox, arr, progress,
                               render, tint)
 
@@ -111,23 +112,13 @@ def climb(c, x0):
 
 
 def draw(f):
+    """Panel f alone, drawn in the first slot: four small figures, one idea each, on one canvas size.
+    Their headings and sub-lines are the slide's bullets (Henry, 2026-11-23)."""
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    for k, fn in enumerate([decide, specify, validate, climb]):
-        x0 = px(k)
-        on = k < f
-        if k:
-            c.ax.plot([x0 - 10, x0 - 10], [GY0 - 20, CH - 200], color="#e6e6e6", lw=2)
-        if not on:
-            txt(c, x0 + PW / 2, GY1 + 90, HEAD[k], fs=26, color="#d6d6d6", linespacing=1.15)
-            continue
-        fn(c, x0)
-        txt(c, x0 + PW / 2, GY1 + 90, HEAD[k], fs=26, fam=BF, linespacing=1.15)
-        txt(c, x0 + PW / 2, GY1 + 210, SUB[k], fs=21, color=MUTED, linespacing=1.3)
-    txt(c, 40, 55, "using an LLM as a method you can defend", fs=30, ha="left")
-    progress(c, f - 1, ["decide", "specify", "validate", "climb"], CW, CH, w=480, fs=21, y=CH - 95)
+    [decide, specify, validate, climb][f - 1](c, px(0))
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)
+    render_cropped(NAME, draw, [1, 2, 3, 4], 2600, hold=5000)

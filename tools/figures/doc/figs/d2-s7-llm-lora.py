@@ -16,6 +16,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, BLUE, INK, MUTED, GHOST, txt, rbox, progress, render, tint
 
 NAME = "d2-s7-llm-lora"
@@ -143,8 +144,8 @@ def forward(c, k):
 def draw(k):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 80, "LoRA: freeze the weights, train a low-rank correction", fs=34, ha="left")
-    txt(c, 60, 150, r"drawn small so every cell shows: $d = 8$, $r = 2$", fs=25, ha="left", color=MUTED)
+    # the matrices and their labels only: the title, the "drawn small" key, the counts panel, the forward-pass
+    # line and the notes are slide text (Henry, 2026-11-23: a click must not change text inside and below)
 
     # W0
     w0c = [[grey(W0[i, j]) for j in range(D)] for i in range(D)]
@@ -192,10 +193,6 @@ def draw(k):
         sub = {2: "starts at 0", 3: "trained", 4: "folded into W"}[k]
         txt(c, X_B + wb / 2, YT + hb + 95, sub, fs=23, color=lc)
         txt(c, X_UP + wa / 2, YT + D * S + 105, {2: "random", 3: "trained", 4: ""}[k], fs=23, color=lc)
-        if k >= 3:
-            txt(c, X_B + wb / 2, YT + hb + 175, r"$A\,B$" + " is " + r"$d \times d$" + ",\nbut only rank " + r"$r$"
-                + "\n" + r"(drawn: $r = 2$)",
-                fs=24, color=MUTED if k == 4 else INK, va="top", linespacing=1.5)
     txt(c, X_RES - 70, YT + D * S / 2, r"$=$", fs=44, color="#555555")
 
     # the adapted matrix
@@ -210,13 +207,9 @@ def draw(k):
                4: "merged: an ordinary matrix"}[k]
         label(c, X_RES, wr, r"$W$", r"$d \times d$", sub)
 
-    counts(c, k)
-    forward(c, k)
-    progress(c, k, ["full fine-tuning", "freeze W0", "add A, B (B = 0)", "train A, B", "merge"], CW, CH, w=440,
-             fs=19)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(5)), [2600] * 5)
+    render_cropped(NAME, draw, list(range(5)), [2600] * 5)
     print("rank(AB) =", np.linalg.matrix_rank(AB), "| counts", N_FULL, N_LORA, f"{N_LORA / N_FULL:.3%}")

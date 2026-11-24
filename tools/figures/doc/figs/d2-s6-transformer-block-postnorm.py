@@ -1,10 +1,11 @@
 """S6: one transformer block, post-norm (as in the original transformer): multi-head attention, add & layer norm,
 then the per-token MLP, add & layer norm; N of them stack. Maps X (n x d) to X' (n x d).
-Teal = attention (the only place tokens exchange information), terracotta = residual paths."""
+Plum = attention (the only place tokens exchange information), dark thick line = residual paths."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-from d2_common import Canvas, OUT, TEAL, TERRA, MUTED, tint, box, seg
+from d2_common import Canvas, OUT, MUTED, tint, box, seg
+from d2_s6_common import C_ATT, C_RES
 
 c = Canvas(1300, 1660)
 X = 680
@@ -19,12 +20,12 @@ seg(c, (X, Y["mlp"] - BH / 2), (X, Y["add2"] + RA), head=True)
 seg(c, (X, Y["add2"] - RA), (X, Y["n2"] + NH / 2), head=True)
 seg(c, (X, Y["n2"] - NH / 2), (X, Y["out"] + 20), head=True)
 for d, a in (("dot1", "add1"), ("dot2", "add2")):
-    seg(c, (X, Y[d]), (XR, Y[d]), color=TERRA, lw=4.2)
-    seg(c, (XR, Y[d]), (XR, Y[a]), color=TERRA, lw=4.2)
-    seg(c, (XR, Y[a]), (X + RA, Y[a]), color=TERRA, lw=4.2, head=True)
-    c.ax.plot([X], [Y[d]], "o", ms=13, color=TERRA, zorder=4)
-box(c, X, Y["att"], BW, BH, r"$\mathrm{multi\text{-}head\ attention}$", ec=TEAL, fc=tint(TEAL, 0.14))
-box(c, X, Y["mlp"], BW, BH, r"$\mathrm{MLP,\ per\ token}$")
+    seg(c, (X, Y[d]), (XR, Y[d]), color=C_RES, lw=7)
+    seg(c, (XR, Y[d]), (XR, Y[a]), color=C_RES, lw=7)
+    seg(c, (XR, Y[a]), (X + RA, Y[a]), color=C_RES, lw=7, head=True)
+    c.ax.plot([X], [Y[d]], "o", ms=13, color=C_RES, zorder=4)
+box(c, X, Y["att"], BW, BH, r"$\mathrm{multi\text{-}head\ attention}$", ec=C_ATT, fc=tint(C_ATT, 0.14))
+box(c, X, Y["mlp"], BW, BH, r"$\mathrm{FFN,\ per\ token}$")
 for k in ("n1", "n2"):
     box(c, X, Y[k], NW, NH, r"$\mathrm{layer\ norm}$", ec="#9a9a9a", lw=3.6, fs=26)
 for k in ("add1", "add2"):

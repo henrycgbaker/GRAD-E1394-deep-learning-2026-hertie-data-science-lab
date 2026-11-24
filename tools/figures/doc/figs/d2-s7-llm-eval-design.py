@@ -1,26 +1,26 @@
-"""S7 LLMs: evaluate an LLM classifier like any classifier.
+"""S9 LLMs in use: evaluate an LLM classifier like any classifier.
 
-The session's worked example: 100 held-out sentences hand-coded by coder A, 10 "environment", 90 "other".
-The LLM flags 8 as environment, 6 of them correctly: confusion matrix [[6, 4], [2, 88]] (rows = human,
-columns = model). A second human coder B, coding the same 100 blind, agrees on 8 of A's 10 environment
-sentences and adds 1: [[8, 2], [1, 89]]. All metrics and both Cohen's kappas are computed with sklearn.
-Item positions in the 10 x 10 grids are a fixed random draw (seed 3); the same cell is the same sentence in
-every grid.
+The session's worked example is one domain of the running example (manifesto coding), against the rest:
+100 held-out sentences hand-coded by coder A, 10 "external relations" (ext.), 90 "other". The LLM flags 8 as
+external relations, 6 of them correctly: confusion matrix [[6, 4], [2, 88]] (rows = human, columns = model).
+A second human coder B, coding the same 100 blind, agrees on 8 of A's 10 and adds 1: [[8, 2], [1, 89]].
+All metrics and both Cohen's kappas are computed with sklearn. Item positions in the 10 x 10 grids are a fixed
+random draw (seed 3); the same cell is the same sentence in every grid.
 
-Frames: 1 held-out set, coder A  2 the model's labels  3 confusion matrix and metrics  4 coder B
-5 the comparison: model-human kappa against the human-human ceiling.
-Focus stills of frame 3 (same canvas, not in the GIF): 6 precision (the model's env. column, 6 of 8)
-7 recall (coder A's env. row, 6 of 10)  8 accuracy against F1 (env.) and macro-F1.
-Tight stills for slides: frames 1-3 and 6-8 draw only in the top-left of the shared canvas, so they are also
-written cropped to one common, tighter canvas (TIGHT: the union of their content, progress bar dropped) as
-d2-s7-llm-eval-design-tight-1.png ... -3.png and -tight-6.png ... -8.png; the original frames are unchanged.
-Outputs: d2-s7-llm-eval-design-1.png ... -8.png, .gif (1-5), and the static .png/.svg (= frame 5)."""
+The figure holds only the diagram and its labels (Henry, 2026-11-23): titles, the metric list and the step strip
+are slide text. Three figures, one idea each, cropped apart:
+  frames 1-3, 6-8 (one canvas): 1 coder A's labels  2 + the model's labels  3 + the confusion matrix
+      6 precision (the model's ext. column)  7 recall (coder A's ext. row)  8 accuracy (the diagonal)
+  frame 4: a second coder, B against A, with its matrix and kappa
+  frame 5: the kappa axis: the model against the human-human ceiling
+Outputs: d2-s7-llm-eval-design-1.png ... -8.png, .gif, and the static .png/.svg (= frame 8)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from sklearn.metrics import (confusion_matrix, accuracy_score, precision_score, recall_score, f1_score,
                              cohen_kappa_score)
+from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, OUT, SAGE, INK, MUTED, GHOST, txt, progress, render, tint
 
 NAME = "d2-s7-llm-eval-design"
@@ -73,24 +73,24 @@ def legend(c):
     y = YG + 10 * S + 70
     x = XG[0]
     c.ax.add_patch(Rectangle((x, y - 16), 32, 32, fc=ENVC, ec="none", zorder=3))
-    txt(c, x + 46, y, "environment", fs=22, ha="left", color=MUTED)
-    c.ax.add_patch(Rectangle((x + 330, y - 16), 32, 32, fc=OTHC, ec="none", zorder=3))
-    txt(c, x + 376, y, "other", fs=22, ha="left", color=MUTED)
-    c.ax.add_patch(Rectangle((x + 540, y - 16), 32, 32, fc="white", ec=INK, lw=3.5, zorder=3))
-    txt(c, x + 586, y, "disagrees with coder A", fs=22, ha="left", color=MUTED)
+    txt(c, x + 46, y, "external relations", fs=22, ha="left", color=MUTED)
+    c.ax.add_patch(Rectangle((x + 450, y - 16), 32, 32, fc=OTHC, ec="none", zorder=3))
+    txt(c, x + 496, y, "other", fs=22, ha="left", color=MUTED)
+    c.ax.add_patch(Rectangle((x + 660, y - 16), 32, 32, fc="white", ec=INK, lw=3.5, zorder=3))
+    txt(c, x + 706, y, "disagrees with coder A", fs=22, ha="left", color=MUTED)
 
 
-def confusion(c, x0, y0, cm, muted=False, focus=None):
+def confusion(c, x0, y0, cm, muted=False, focus=None, xlab="model", ylab="coder A"):
     C = 150
     col = lambda s: GHOST if muted else s                  # noqa: E731
     # focus "p": the model's env. column (precision = TP / all flagged); "r": coder A's env. row (recall)
-    lit = {"p": {(0, 0), (1, 0)}, "r": {(0, 0), (0, 1)}}.get(focus)
-    txt(c, x0 + C, y0 - 85, "model", fs=24, color=col(MUTED))
-    txt(c, x0 + C / 2, y0 - 35, "env.", fs=22, color=col(MUTED))
+    lit = {"p": {(0, 0), (1, 0)}, "r": {(0, 0), (0, 1)}, "a": {(0, 0), (1, 1)}}.get(focus)
+    txt(c, x0 + C, y0 - 85, xlab, fs=24, color=col(MUTED))
+    txt(c, x0 + C / 2, y0 - 35, "ext.", fs=22, color=col(MUTED))
     txt(c, x0 + 1.5 * C, y0 - 35, "other", fs=22, color=col(MUTED))
-    txt(c, x0 - 40, y0 + C / 2, "env.", fs=22, ha="right", color=col(MUTED))
+    txt(c, x0 - 40, y0 + C / 2, "ext.", fs=22, ha="right", color=col(MUTED))
     txt(c, x0 - 40, y0 + 1.5 * C, "other", fs=22, ha="right", color=col(MUTED))
-    txt(c, x0 - 190, y0 + C, "coder A", fs=24, color=col(MUTED), rotation=90)
+    txt(c, x0 - 190, y0 + C, ylab, fs=24, color=col(MUTED), rotation=90)
     names = [["TP", "FN"], ["FP", "TN"]]
     for i in range(2):
         for j in range(2):
@@ -101,7 +101,7 @@ def confusion(c, x0, y0, cm, muted=False, focus=None):
             c.ax.add_patch(Rectangle((x0 + j * C, y0 + i * C), C, C, fc=fc, ec="white", lw=4, zorder=3))
             txt(c, x0 + j * C + C / 2, y0 + i * C + C / 2 - 8, f"{cm[i, j]}", fs=38, color=GHOST if dim else INK)
             txt(c, x0 + j * C + C / 2, y0 + i * C + C - 26, names[i][j], fs=18, color=GHOST if dim else MUTED)
-    if lit:                                                 # outline the highlighted column / row
+    if lit and focus != "a":                                # outline the highlighted column / row
         (i0, j0), (i1, j1) = min(lit), max(lit)
         c.ax.add_patch(Rectangle((x0 + j0 * C - 6, y0 + i0 * C - 6), (j1 - j0 + 1) * C + 12, (i1 - i0 + 1) * C + 12,
                                  fc="none", ec=INK, lw=5, zorder=6))
@@ -147,51 +147,30 @@ def kappa_axis(c, x0, x1, y):
 def draw(k, focus=None):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 80, "evaluate an LLM like any classifier", fs=34, ha="left")
-    txt(c, 60, 140, "100 held-out sentences, hand-coded before any prompt was written, never used to tune anything",
-        fs=22, ha="left", color=MUTED)
-
+    if k == 3:                                      # a second coder: B against A (its own figure)
+        grid_head(c, XG[0], "coder A", "the test labels")
+        grid(c, XG[0], A)
+        grid_head(c, XG[1], "coder B", "the same 100, blind")
+        grid(c, XG[1], Bc, ref=A)
+        legend(c)
+        confusion(c, 1500, 330, CMB, xlab="coder B")
+        txt(c, 1650, 330 + 380, rf"$\kappa = {K_H:.2f}$", fs=30)
+        return c
+    if k == 4:                                      # the ceiling (its own figure)
+        kappa_axis(c, 400, 2400, 1240)
+        return c
     grid_head(c, XG[0], "coder A", "the test labels")
     grid(c, XG[0], A)
     if k >= 1:
-        grid_head(c, XG[1], "the model", "flags 8, 6 of them right", muted=k == 3)
-        grid(c, XG[1], M, ref=A, muted=k == 3)
-    if k >= 3:
-        grid_head(c, XG[2], "coder B", "the same 100, blind")
-        grid(c, XG[2], Bc, ref=A)
-    legend(c) if k >= 1 else None
-
-    XC, YC = 1890, 330
+        grid_head(c, XG[1], "the model", "flags 8, 6 of them right")
+        grid(c, XG[1], M, ref=A)
+        legend(c)
     if k >= 2:
-        muted = k == 3
-        confusion(c, XC, YC, CM, muted=muted, focus=focus)
-        metrics(c, XC - 210, YC + 370, muted=muted, focus=focus)
-    if k >= 3:
-        txt(c, 2530, YC + 60, "coder B vs A", fs=22, color=MUTED)
-        for i in range(2):
-            for j in range(2):
-                txt(c, 2470 + j * 120, YC + 130 + i * 70, f"{CMB[i, j]}", fs=28)
-        txt(c, 2530, YC + 300, rf"$\kappa = {K_H:.2f}$", fs=26)
-    if k >= 4:
-        kappa_axis(c, 1320, 2650, 1240)
-        txt(c, 110, 1110, "the ceiling is human agreement, not 1.0", fs=28, ha="left")
-        txt(c, 110, 1165, "report the model's " + r"$\kappa$" + " next to the human-human " + r"$\kappa$",
-            fs=22, ha="left", color=MUTED)
-
-    progress(c, k, ["held-out set", "model labels", "confusion matrix", "second coder", "the ceiling"],
-             CW, CH, w=440)
+        confusion(c, 1500, 330, CM, focus=focus)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(5)), [2600] * 5)
-    for i, fo in enumerate(("p", "r", "f"), start=6):   # focus stills of frame 3 for C2-C3 (not in the GIF)
-        draw(2, focus=fo).fig.savefig(f"{OUT}/{NAME}-{i}.png", dpi=250, facecolor="white")
-    X0, X1, Y0, Y1 = TIGHT                              # one common crop for frames 1-3 and 6-8
-    for i, (k, fo) in {1: (0, None), 2: (1, None), 3: (2, None), 6: (2, "p"), 7: (2, "r"), 8: (2, "f")}.items():
-        c = draw(k, focus=fo)
-        c.ax.set_xlim(X0, X1)
-        c.ax.set_ylim(Y1, Y0)
-        c.fig.set_size_inches((X1 - X0) / 150, (Y1 - Y0) / 150)
-        c.fig.savefig(f"{OUT}/{NAME}-tight-{i}.png", dpi=250, facecolor="white")
+    states = [(0, None), (1, None), (2, None), (3, None), (4, None), (2, "p"), (2, "r"), (2, "a")]
+    render_cropped(NAME, lambda st: draw(*st), states, 2600, hold=5000, groups=[[1, 2, 3, 6, 7, 8], [4], [5]])
     print({n: round(v, 3) for n, v in MET.items()}, "| kappa A-B", round(K_H, 3), CMB.tolist())

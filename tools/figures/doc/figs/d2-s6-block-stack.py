@@ -102,7 +102,7 @@ def draw(k):
     caps = ["before the blocks: the same row of $E$ in both sentences",
             "after block 1: each use has mixed in a little of its neighbours",
             "after block 2", "after block 3", "after block 4: two vectors for one word"]
-    c.text(CW / 2, 70, T(caps[k]), fs=26, color=INK)
+    # no title: the slide carries caps[k] as its text
     return c
 
 

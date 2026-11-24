@@ -1,14 +1,16 @@
 """S6 variants of three figures drawn for the transformer session, made with those scripts' own draw() functions
-(the original scripts and their outputs are unchanged):
+(the original scripts and their outputs are unchanged). In every S6 variant the sentence the original writes across
+the top of the canvas is dropped (Henry, 2026-11-23: figures hold only the diagram and its labels; the slide text
+under the figure says it), and numbers are set a size smaller so they sit inside their cells.
   d2-s6-order-blind-x-1..3.png (+ .gif)     d2-s6-order-blind with "E[ids]" relabelled X (S6 has not introduced the
-                                            embedding E) and the P caption "P: one vector per position (built in S7)"
-  d2-s6-causal-mask-trim-1, -2, -8.png      frames 1, 2 and 8 of d2-s6-causal-mask (scores; + mask; lower-triangular
-                                            A) with the empty bottom of the canvas cut (1300 -> 1060 units tall), so
-                                            at a fixed slide height the matrices come out about 23% larger;
-                                            in frame 2 the small mask M is redrawn at a readable size
-  d2-s6-quadratic-cost-trim-1..4.png        d2-s6-quadratic-cost with the empty top and bottom margins cut
-                                            (1300 -> 1170 units tall, about 11% larger at a fixed height; the squares
-                                            fill the rest of the canvas already)"""
+                                            embedding E) and the P label "P: one vector per position"
+  d2-s6-causal-steps-1..9.png               the causal-mask slide, opening on plain self-attention (Henry: "it opens
+                                            with just the self-attention -> softmax row by row -> A, then the mask"):
+                                            1 the scores S; 2 A = softmax(S), every row uses every word;
+                                            3 S + M, A cleared; 4..8 softmax row by row with the mask (the e^s
+                                            arithmetic under the row); 9 the lower-triangular A
+  d2-s6-causal-mask-trim-1, -2, -8.png      (kept for the record) frames 1, 2 and 8 of d2-s6-causal-mask, bottom cut
+  d2-s6-quadratic-cost-trim-1..4.png        d2-s6-quadratic-cost with the empty top and bottom margins cut"""
 import importlib.util
 import os
 import sys
@@ -26,14 +28,25 @@ def load(stem):
 
 
 class Relabel(Canvas):
-    """A Canvas whose text() swaps the transformer-session labels for the S6 ones."""
+    """A Canvas whose text() swaps the transformer-session labels for the S6 ones, drops the sentence written across
+    the top of the canvas, and sets numbers and -inf a size smaller."""
     SWAP = {r"$E[\mathrm{ids}]$": r"$X$"}
+    SHRINK = True
 
     def text(self, x, y, s, *a, **kw):
+        if y <= 62 and abs(x - self.W / 2) < 2:               # the caption across the top
+            return
         s = self.SWAP.get(s, s)
         if s.startswith(r"$P$") and "position" in s and "(" in s:
-            s = r"$P$" + r"$\mathrm{:\ one\ vector\ per\ position\ (built\ in\ S7)}$"
+            s = r"$P$" + r"$\mathrm{:\ one\ vector\ per\ position}$"
+        body = s.strip("$")
+        if self.SHRINK and s.startswith("$") and (body.replace(".", "").replace("-", "").isdigit() or body == r"-\infty"):
+            kw["fs"] = min(kw.get("fs", 30), 17)
         super().text(x, y, s, *a, **kw)
+
+
+class TopOnly(Relabel):
+    SHRINK = False
 
 
 def crop(c, y0, y1):
@@ -43,6 +56,33 @@ def crop(c, y0, y1):
     return c
 
 
+def causal_steps(cm):
+    from d2_s6_common import W, arr, tint
+    S, n = cm.S, cm.n
+
+    def nomask(full):
+        c = Relabel(cm.CW, cm.CH)
+        cm.scores(c, masked=False)
+        arr(c, (cm.XS + n * S + 40, cm.Y0 + 2.5 * S), (cm.XA - 275, cm.Y0 + 2.5 * S), color="#6a6a6a", lw=3.6,
+            head=26)
+        c.text((cm.XS + n * S + cm.XA) / 2 - 90, cm.Y0 + 2.5 * S - 40, W("softmax") + r"$\ $" + W("row by row"),
+               fs=22, color=cm.DARK)
+        cm.cells(c, cm.XA, cm.Y0, cm.A_NOMASK, S, lambda i, j, v: tint(cm.C_A, .06 + .9 * v), fs=17,
+                 color=lambda i, j, v: "white" if v > .5 else cm.INK, ec="white", lw=3,
+                 show=lambda i, j: full)
+        cm.axes_labels(c, cm.XA, cm.Y0)
+        c.text(cm.XA + n * S / 2, cm.Y0 + n * S + 45, r"$A = \mathrm{softmax}(S)$", fs=26, color=cm.C_A)
+        c.text(cm.XA + n * S / 2, cm.Y0 + n * S + 92, W("rows sum to 1"), fs=21, color=cm.MUTED)
+        return c
+
+    frames = [nomask(False), nomask(True)] + [cm.draw(k) for k in range(1, 8)]
+    for k, c in enumerate(frames):
+        c = crop(c, 100, 1130)
+        c.fig.savefig(f"{OUT}/d2-s6-causal-steps-{k + 1}.png", dpi=200, facecolor="white")
+        import matplotlib.pyplot as plt
+        plt.close(c.fig)
+
+
 if __name__ == "__main__":
     ob = load("d2-s6-order-blind")
     ob.Canvas = Relabel
@@ -50,6 +90,10 @@ if __name__ == "__main__":
     write_gif(frames, [3000, 3500, 5000], "d2-s6-order-blind-x.gif")
 
     cm = load("d2-s6-causal-mask")
+    cm.Canvas = Relabel
+    _cells = cm.cells
+    cm.cells = lambda *a, **k: _cells(*a, **{**k, "fs": min(k.get("fs", 17), 17)})
+    causal_steps(cm)
     for k in (0, 1, 7):
         c = cm.draw(k)
         if k == 1:                       # the mask M redrawn larger (the original's is too small to read)
@@ -68,7 +112,8 @@ if __name__ == "__main__":
         c.fig.savefig(f"{OUT}/d2-s6-causal-mask-trim-{k + 1}.png", dpi=250, facecolor="white")
 
     qc = load("d2-s6-quadratic-cost")
+    qc.Canvas = TopOnly
     for k in range(4):
-        c = crop(qc.draw(k), 20, 1190)
+        c = crop(qc.draw(k), 90, 1225)
         c.fig.savefig(f"{OUT}/d2-s6-quadratic-cost-trim-{k + 1}.png", dpi=250, facecolor="white")
-    print("order-blind-x 3, causal-mask-trim 3, quadratic-cost-trim 4")
+    print("order-blind-x 3, causal-steps 9, causal-mask-trim 3, quadratic-cost-trim 4")

@@ -17,7 +17,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from d2_s7_llm_common import (Canvas, OUT, tokstr, INK, MUTED, TEAL, GHOST, txt, token, width, rbox, model_box, arr,
-                              hbars, progress, render)
+                              hbars, render)
+from d2_s8_figtools import render_trim
 
 ACT = "#b3302f"
 NAME = "d2-s8-hallucination-loop"
@@ -41,10 +42,10 @@ for SEED in range(100_000):
 assert draws == GEN
 
 CW, CH = 2800, 1440
-Y_TOK = 1110
-MX0, MY0, MW, MH = 150, 500, 860, 250
-PX0, PY0, PX1, PY1 = 1440, 60, 2740, 950
-Y_ELB = 1012
+Y_TOK = 980
+MX0, MY0, MW, MH = 150, 330, 860, 250
+PX0, PY0, PX1, PY1 = 1440, 60, 2740, 700
+Y_ELB = 870
 FS_TOK = 28
 NOTES = {1: ("no name above 0.15: the model does not know", ACT),
          2: ("confident: the invented name is now context", INK), 3: ("confident, fluent", INK),
@@ -68,9 +69,7 @@ def draw(k):
     seq = PROMPT + GEN
     n_in = len(PROMPT) + max(k - 1, 0)
     n_show = len(PROMPT) + k
-    txt(c, 60, 95, "hallucination: the loop must write a token", fs=34, ha="left")
-    txt(c, 60, 170, "a question about a fact the model cannot hold", fs=24, ha="left", color=MUTED)
-    txt(c, 60, 215, "(the Velmora ruling is invented for this figure)", fs=22, ha="left", color=MUTED)
+    # no title, notes, "illustrative" tag or step strip: the slide carries them, click by click
     for i, s in enumerate(seq):
         if i < n_show:
             kind = "ctx" if i < len(PROMPT) else ("now" if i == n_show - 1 and k > 0 else "out")
@@ -91,23 +90,17 @@ def draw(k):
     arr(c, (MX0 + MW + 10, MY0 + MH / 2), (PX0 - 12, MY0 + MH / 2), color=TEAL, lw=4.2, head=28)
     txt(c, (PX0 + PX1) / 2, PY0 + 70, r"$P(\,\mathrm{next}\mid$" + " ... " + seq[n_in - 1] + r"$)$", fs=26)
     if k == 0:
-        txt(c, (PX0 + PX1) / 2, (PY0 + PY1) / 2, "one probability for every token\nin the vocabulary", fs=24,
-            color=GHOST, linespacing=1.6)
+        txt(c, (PX0 + PX1) / 2, (PY0 + PY1) / 2, "???", fs=40, color=GHOST)        # visible placeholder
     else:
         w, p = DIST[k - 1]
         hot = w.index(GEN[k - 1])
-        hbars(c, PX0 + 40, PY0 + 165, w, p, L=820, rh=78, bh=44, hot=hot, fs=25, vfs=22, label_w=240)
-        note, col = NOTES[k]
-        txt(c, (PX0 + PX1) / 2, PY0 + 165 + 8 * 78 - 10, note, fs=24, color=col)
+        hbars(c, PX0 + 40, PY0 + 150, w, p, L=820, rh=61, bh=40, hot=hot, fs=25, vfs=22, label_w=240)
         i_new = n_show - 1
         xa = PX0 + 90
         c.ax.plot([xa, xa, xs[i_new]], [PY1 + 4, Y_ELB, Y_ELB], color=INK, lw=4.4, zorder=5,
                   solid_joinstyle="miter", solid_capstyle="butt")
         arr(c, (xs[i_new], Y_ELB - 2), (xs[i_new], Y_TOK - 38), color=INK, lw=4.4, head=30, z=5)
-        txt(c, PX1 - 10, PY1 + 40, "sample one, append it", fs=24, ha="right")
-    txt(c, PX1 - 30, PY0 + 40, "illustrative", fs=20, ha="right", color=MUTED)
-    labs = ["prompt"] + [g if g != "," else "comma" for g in GEN]
-    progress(c, k, labs, CW, CH, w=360, fs=20)
+        txt(c, PX1 - 10, PY1 + 40, "sample, append", fs=24, ha="right")
     return c
 
 
@@ -133,6 +126,6 @@ def draw_alt():
 
 
 if __name__ == "__main__":
-    render(NAME, draw, list(range(len(GEN) + 1)), [2400] + [2800] * len(GEN))
+    render_trim(NAME, draw, list(range(len(GEN) + 1)), [2400] + [2800] * len(GEN))
     draw_alt().save(NAME + "-alt", OUT)
     print("seed", SEED, draws)

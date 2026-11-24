@@ -15,7 +15,8 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
-from d2_s7_llm_common import (Canvas, TT, INK, MUTED, SAGE, OCHRE, TERRA, TEAL, txt, rbox, arr, progress, render,
+from d2_s8_figtools import render_trim
+from d2_s7_llm_common import (Canvas, TT, INK, MUTED, SAGE, OCHRE, TERRA, TEAL, GHOST, txt, rbox, arr,
                               tint)
 
 NAME = "d2-s8-rl-verifiable"
@@ -47,7 +48,7 @@ def strip(c, y, n_think, n_ans=3):
 def draw(f):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
-    txt(c, 60, 70, "reasoning models: reward the checked answer, not the steps", fs=32, ha="left")
+    # no title, notes or step strip in the figure: the slide carries them
     rbox(c, 60, 130, 2780, 150, ec="#9a9a9a", fc="white", lw=2.6, r=16)
     txt(c, 90, 175, Q[0], fs=25, ha="left", fam=TT)
     txt(c, 90, 230, Q[1], fs=25, ha="left", fam=TT)
@@ -61,6 +62,11 @@ def draw(f):
         txt(c, 60, y, f"attempt {k + 1}", fs=24, ha="left")
         xe = strip(c, y, n)
         txt(c, xe + 24, y, ans, fs=25, ha="left", fam=TT)
+        if f < 2:                                   # columns filled on later clicks: visible ???
+            txt(c, 1680, y, "???", fs=26, color=GHOST)
+            txt(c, 1860, y, "???", fs=26, color=GHOST)
+        if f < 3:
+            txt(c, 2070, y, "???", fs=26, color=GHOST)
         if f >= 2:
             ok = R[k] == 1
             txt(c, 1680, y, r"$\checkmark$" if ok else r"$\times$", fs=40, color=SAGE if ok else TERRA)
@@ -74,20 +80,12 @@ def draw(f):
                 arr(c, (2230, y - 30), (2230, y + 28), color=TERRA, lw=5, head=30)
             txt(c, 2275, y, "every token more likely" if up else "every token less likely", fs=23, ha="left",
                 color=SAGE if up else TERRA)
-    if f >= 2:
-        txt(c, 1680, 380, "checker", fs=24, color=MUTED)
-        txt(c, 1860, 380, "reward", fs=24, color=MUTED)
-        txt(c, 1480, 1000, "a rule checks the final answer; nobody grades the working", fs=23, ha="left",
-            color=MUTED)
-    if f >= 3:
-        txt(c, 2090, 380, "minus mean", fs=22, color=MUTED)
-        txt(c, 1480, 1050, f"group mean = {R.mean():.1f}: above it, pushed up; below it, pushed down", fs=23,
-            ha="left", color=MUTED)
-    txt(c, 60, 1050, "attempt lengths and wording illustrative", fs=21, ha="left", color=MUTED)
-    progress(c, f - 1, STEPS, CW, CH, w=560, fs=20)
+    txt(c, 1680, 380, "checker", fs=24, color=MUTED)
+    txt(c, 1860, 380, "reward", fs=24, color=MUTED)
+    txt(c, 2090, 380, "minus mean", fs=22, color=MUTED)
     return c
 
 
 if __name__ == "__main__":
-    render(NAME, draw, [1, 2, 3], [3000, 3200, 5000])
+    render_trim(NAME, draw, [1, 2, 3], [3000, 3200, 5000])
     print("rewards", R, "advantages", ADV)
