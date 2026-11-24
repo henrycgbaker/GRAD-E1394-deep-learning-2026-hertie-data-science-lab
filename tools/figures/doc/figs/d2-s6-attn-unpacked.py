@@ -265,7 +265,8 @@ def vectors(stage):
 # ---------------------------------------------------------------- 3 score: q_it K^T = s_it
 def score(stage):
     Sx, Sy = 92, 62
-    W_, H_ = 2450, 720
+    Sxs = 118                                  # the s_it cells: wide enough for two decimals and a sign
+    W_, H_ = 2760, 720
     c = Canvas(W_, H_)
     yK = 300
     yc = yK + dk * Sy / 2
@@ -282,17 +283,17 @@ def score(stage):
     name(c, xK + n * Sx / 2, yN, r"$\mathbf{K}^{\top}$", color=OCHRE)
     c.text(xK + n * Sx + 65, yc, r"$=$", fs=34, color=DARK)
     show = (lambda i, j: False) if stage == 1 else ((lambda i, j: j == BAN) if stage == 2 else True)
-    mat(c, xs, yc - Sy / 2, S[IT:IT + 1], Sx, fS, show=show, dec=2, fs=18, Sy=Sy)
-    words_top(c, xs, yc - Sy / 2 - 10, Sx, color=OCHRE)
-    name(c, xs + n * Sx / 2, yN, r"$\mathbf{s}_{it}$")
+    mat(c, xs, yc - Sy / 2, S[IT:IT + 1], Sxs, fS, show=show, dec=2, fs=18, Sy=Sy)
+    words_top(c, xs, yc - Sy / 2 - 10, Sxs, color=OCHRE)
+    name(c, xs + n * Sxs / 2, yN, r"$\mathbf{s}_{it}$")
     if stage >= 2:
         box(c, xK + BAN * Sx, yK, dk, 1, Sx, color=OCHRE, lw=5, Sy=Sy)
-        box(c, xs + BAN * Sx, yc - Sy / 2, 1, 1, Sx, color=INK, lw=4.5, Sy=Sy)
+        box(c, xs + BAN * Sxs, yc - Sy / 2, 1, 1, Sxs, color=INK, lw=4.5, Sy=Sy)
     if stage == 3:
         yd = yK + dk * Sy + 55
         dims(c, xq + dk * Sx / 2, yd, r"$1 \times d_k$")
         dims(c, xK + n * Sx / 2, yd, r"$d_k \times n$")
-        dims(c, xs + n * Sx / 2, yd, r"$1 \times n$")
+        dims(c, xs + n * Sxs / 2, yd, r"$1 \times n$")
     save(c, f"d2-s6-c-score-{stage}", W_, H_)
 
 
@@ -550,12 +551,12 @@ def av(stage):
 def flow(stage):
     """1 X; 2 Q, K, V (arrows through W); 3 S; 4 A; 5 Z; 6 X and Z, rows carried through, dims and meanings."""
     Sc = 40
-    W_, H_ = 2620, 1180
+    W_, H_ = 2680, 1180
     c = Canvas(W_, H_)
     yb = 640                                      # top of the row band
     xX = 230
     xQ = xX + d * Sc + 200
-    xS = xQ + dk * Sc + 190
+    xS = xQ + dk * Sc + 250
     xA = xS + n * Sc + 240
     xZ = xA + n * Sc + 190
     yK = yb - 50 - dk * Sc
@@ -579,17 +580,17 @@ def flow(stage):
         for i in range(n):
             c.text(xQ + dk * Sc + 10, yb + (i + .5) * Sc, it(SENT[i]), fs=19, color=nc(BLUE), ha="left")
             c.text(xZ + dk * Sc + 10, yV + (i + .5) * Sc, it(SENT[i]), fs=19, color=nc(TEAL), ha="left")
-        words_top(c, xS, yK - 6, Sc, color=nc(OCHRE), fs=19)
+        words_top(c, xS, yK - 6, Sc, color=nc(OCHRE), fs=18, rot=90)
     if stage == 2:                                # X -> Q, K, V through the learned W's (translucent)
         src = (xX + d * Sc + 4, yb + n * Sc / 2)
         arrow(c, src, (xQ - 8, yb + n * Sc / 2), color=BLUE, lw=7, head=36, alpha=0.4, z=9)
         arrow(c, (xX + d * Sc / 2, yb - 10), (xS - 110, yK + dk * Sc / 2), color=OCHRE, lw=7, head=36,
               rad=-0.2, alpha=0.4, z=9)
         arrow(c, (xX + d * Sc / 2 - 60, yb - 10), (xZ - 20, yV + n * Sc / 2), color=TEAL, lw=7, head=36,
-              rad=-0.25, alpha=0.4, z=9)
+              rad=-0.33, alpha=0.4, z=9)
         c.text(xX + d * Sc + 75, yb + n * Sc / 2 - 34, r"$\mathbf{W}_Q$", fs=26, color=BLUE, z=10)
         c.text(xS - 260, yK - 40, r"$\mathbf{W}_K$", fs=26, color=OCHRE, z=10)
-        c.text(xS + 80, yV - 10, r"$\mathbf{W}_V$", fs=26, color=TEAL, z=10)
+        c.text(xS + 80, yV - 75, r"$\mathbf{W}_V$", fs=26, color=TEAL, z=10)
     sOn = stage >= 3
     mat(c, xS, yb, S, Sc, fS, show=sOn, numbers=False, fade=fade_rest)
     name(c, xS + n * Sc / 2, yb + n * Sc + 45, r"$\mathbf{S} = \mathbf{Q}\mathbf{K}^{\top}$",
@@ -599,7 +600,7 @@ def flow(stage):
     xm = xS + n * Sc + 120
     arrow(c, (xS + n * Sc + 25, yb + n * Sc / 2), (xA - 25, yb + n * Sc / 2), color="#4a4a4a" if on_ else LIGHT,
           lw=3.4)
-    c.text(xm, yb + n * Sc / 2 - 85, r"$\div \sqrt{d_k}$", fs=24, color=DARK if on_ else LIGHTTXT)
+    c.text(xm, yb + n * Sc / 2 - 100, r"$\div \sqrt{d_k}$", fs=24, color=DARK if on_ else LIGHTTXT)
     c.text(xm, yb + n * Sc / 2 - 38, r"$\mathrm{softmax}$", fs=24, color=RED if on_ else LIGHTTXT)
     mat(c, xA, yb, A, Sc, fA, show=aOn, numbers=False, fade=fade_rest)
     name(c, xA + n * Sc / 2, yb + n * Sc + 45, r"$\mathbf{A}$", color=PLUM if (aOn and not fade_rest) else LIGHTTXT)
