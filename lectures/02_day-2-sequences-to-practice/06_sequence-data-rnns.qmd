@@ -15,25 +15,35 @@
 By the end of this session you understand:
 
 - **What makes data sequential:** any length, order matters, far-apart dependencies; why an MLP on a raw sequence is a bad idea
+- **What a language model is:** a classifier over the vocabulary whose label is the next token; why that makes it self-supervised, reusable and generative
 - **The recurrent layer:** one dense layer applied at every step to the new token *and* the previous state; its weights $W_{xh}, W_{hh}, b_h$ and their shapes
 - **One body, many heads:** one output per sequence, per position, or a new sequence (next-token training, the generation loop, encoder-decoder)
 - **The limits of recurrence:** long path, fixed-size state, sequential compute; what gating patches and what attention removes
 
 ## Contents
 
-- **A · Language Modelling: What It Is**
-  - Sequence data; language modelling in one line
-  - How a computer sees text: tokens, ids, vectors; tokens and observations
-  - From a corpus to a batch: context length, chunking, beyond the window; next-token training
-- **B · The Road Ahead: One Pipeline, Many Tasks**
-  - Day 2 in one figure; what you can do with sequence data
-- **C · The Problem: Sequences Break Our Engine**
-  - What makes a sequence different
-  - Problem #1: an MLP fixes the length; Problem #2: every position needs its own weights
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+- **A · Sequence Data: Text as a Sequence**
+  - Sequence data; what makes a sequence different; how a computer reads text
+  - Tokens and observations; from a corpus to a batch; the context window; batches
+- **B · A Note on Language Modelling**
+  - You have done this before; a language model predicts the next token; the data is its own label
+  - One change, three consequences; run it in a loop and it writes; from next token to generative AI
+  - What you can do with it; what this asks of a model
+- **C · The Problem: Sequences Break Our Engine (again)**
+  - Problem #1: an MLP fixes the length; Problem #2: weights belong to positions, not words (and grow with the text)
   - The limits of fixed-length tricks; the solution: read in order, reuse, remember
 - **D · The Big Picture: Where Day 2 Is Going**
   - Day 2 in one figure; the words of Day 2; why start with recurrence?
   - The recurrent idea; why this beats the MLP
+
+:::
+
+::: {.column width="50%"}
+
 - **E · The Recurrent Layer**
   - Still a neuron; one step, in numbers; shapes & PyTorch
 - **F · The Whole Model**
@@ -43,79 +53,82 @@ By the end of this session you understand:
   - Three limits; backprop through time; the Jacobian; vanishing and exploding gradients
   - Gating; where recurrence is still the right tool; where next
 
-# A · Language Modelling: What It Is
+:::
 
-- Text is one kind of sequence data; a language model learns by predicting the next token.
+::::
+
+# A · Sequence Data: Text as a Sequence
+
+- Sequence data and its dependence amongst rows
+- Text as a sequence: tokens, ids, vectors, batches.
 
 
-## Where this part goes
+## {.hb-deck-only}
 
-### Language modelling in five steps
+<div class="hb-gap"></div>
 
-::: {.hb-li}
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-1. **Sequence data**: any length, order matters
+**Sequence models**, applied to a text-as-data pipeline (all of Day 2!)
 
 :::
 
-::: {.fragment .hb-li fragment-index=1}
+::: {.fragment .replace-in fragment-index=1}
 
-2. **Text** is one kind of sequence, and a computer cannot read it
-
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
-3. **Tokens** are the units, and a sequence of them is one observation
+**Text as a sequence**, and as input into a model (part A of this session, S5)
 
 :::
 
-::: {.fragment .hb-li fragment-index=3}
+<div class="hb-space"></div>
 
-4. **Sequences and batches**: a corpus is cut into windows of $T$ tokens
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-:::
-
-::: {.fragment .hb-li fragment-index=4}
-
-5. **Next-token training**: the data is its own label
+![](../../assets/figures/doc/figs/d2-s5-pipeline-two-bodies.png){.hb-nofit style="height:315px; max-height:none" fig-alt="The Day 2 pipeline with three braces: input (a static representation: text, token ids, vectors X), body (a recurrent layer or transformer blocks of attention and FFN, times N), head (linear, softmax, next-token probabilities)"}
 
 :::
 
-::::: {.explanation}
+::: {.fragment .replace-in fragment-index=1}
 
-- **What this part is for.** Day 2 ends at language models, so the part opens with what one is and what it is trained on, before any architecture appears. Every later slide of the day takes the data built here as its input.
-- **The five steps** run from raw data to a training example: what a sequence is, why text needs turning into numbers, what the units are (tokens) and what an observation is (a whole sequence), how a corpus is cut into sequences and batched (context window, truncation, padding), and how next-token training turns the text itself into labels.
-- **Nothing here is a model yet.** The model that reads these sequences is the recurrent layer (Parts E to G) and, in S6 and S7, attention.
+![](../../assets/figures/doc/figs/d2-s5-pipeline-two-bodies-input.png){.hb-nofit style="height:315px; max-height:none" fig-alt="The same pipeline with the input lit: text, token ids, vectors X; body and head greyed"}
 
-:::::
+:::
+
+<div class="hb-gap"></div>
 
 ## Sequence data
 
-Sequences are everywhere in thesis data:
+Sequences are everywhere!
 
 ```{=html}
 <table class="hb-seq-kinds">
-<colgroup><col style="width:17%"><col style="width:43%"><col style="width:40%"></colgroup>
-<thead><tr><th>Kind</th><th>Definition</th><th>Examples relevant to MDS theses</th></tr></thead>
+<colgroup><col style="width:19%"><col style="width:43%"><col style="width:38%"></colgroup>
+<thead><tr><th>Kind</th><th>Definition</th><th>MDS/Policy relevant examples</th></tr></thead>
 <tbody>
-<tr><td>Time series</td><td>Values measured repeatedly over time, sequential data indexed by time usually at equal intervals.</td><td>electricity load, emissions, prices, mobility counts, polling</td></tr>
-<tr><td>Event sequences</td><td>An ordered list of discrete events, often irregularly spaced.</td><td>legislative histories, protest events, case trajectories, system/sensor logs</td></tr>
-<tr><td>Audio, video, images over time</td><td>A sequence of sound samples or image frames, indexed by time</td><td>parliamentary debates, campaign ads, hearings, satellite image series</td></tr>
-<tr class="fragment highlight-red" data-fragment-index="1"><td><strong>Text</strong></td><td>Text is a sequence of words, and the order of the words carries meaning. (A sequence indexed by position, not time)</td><td>manifestos, parliamentary speeches, climate-risk disclosures, court ruling</td></tr>
+<tr><td class="hb-black"><strong>Time series</strong></td><td>Values measured repeatedly over time, sequential data <em>indexed by time</em> usually at <em>equal intervals</em>.</td><td>Electricity load, emissions, prices, mobility counts, polling</td></tr>
+<tr class="fragment" data-fragment-index="1"><td class="hb-black"><strong>Event sequences</strong></td><td>An ordered list of discrete events, often <em>irregularly spaced</em>.</td><td>Legislative histories, protest events, case trajectories, system/sensor logs</td></tr>
+<tr class="fragment" data-fragment-index="2"><td class="hb-black"><strong>Audio, video, images (media) over time</strong></td><td>A sequence of sound samples or image frames, <em>indexed by time</em></td><td>Parliamentary debates, campaign ads, hearings, satellite image series</td></tr>
+<tr class="fragment" data-fragment-index="3"><td class="hb-black"><strong>Text</strong></td><td>Text is a sequence of words, and the order of the words carries meaning; indexed by <em>position</em>, not time</td><td>Manifestos, parliamentary speeches, climate-risk disclosures, court ruling</td></tr>
 </tbody>
 </table>
 ```
 
-<div class="hb-space"></div>
+<div class="hb-gap"></div>
 
-::: {.fragment fragment-index=1}
+::: {.fragment fragment-index=4}
 
-**Our running example, one sentence in two clauses:** *the court overturned the ban* + *and the minister resigned unexpectedly*
+**Our running example** (a sentence in two clauses):
 
-<span class="hb-small">Today we mostly use the first clause; in Part F its German translation, *das Gericht hob das Verbot auf*</span>
+::: {.hb-centre}
+
+*"the court overturned the ban"* + *"and the minister resigned unexpectedly"*
 
 :::
+
+(+ its German translation, *das Gericht hob das Verbot auf*)
+
+:::
+
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
@@ -126,41 +139,31 @@ Sequences are everywhere in thesis data:
 
 :::::
 
-## Language modelling {.hb-card}
+## What makes a sequence different
 
-## Language modelling
+::: {.hb-li}
 
-### A language model predicts the next token
-
-**the court overturned the** ???
-
-::: {.fragment .hb-li fragment-index=1}
-
-- It reads the text so far and scores **every token in the vocabulary** as the next one
+- **An observation is not a vector** $x \in \mathbb{R}^{1 \times d}$, but an **ordered list** $(x_1, x_2, \ldots, x_T)$
 
 :::
 
 ::: {.fragment .hb-li fragment-index=2}
 
-- Training needs no labelled data: the text is its own label (step 5)
+- **Each token is a row:** its embedding, $x_t \in \mathbb{R}^{1 \times d}$
 
 :::
 
-::::: {.explanation}
+::: {.fragment .hb-li fragment-index=4}
 
-- **The task.** Given the tokens so far, say how likely each possible next token is. After *the court overturned the*, a good model puts most of its probability on words such as *ban*, *ruling* or *decision*, and very little on *banana*.
-- **Why this is a good training task.** Any text can be used, and no one has to label it: the next token is already there in the data. The rest of this part builds that data, step by step: text to tokens, tokens to windows, windows to inputs and targets.
-- **Writing text is the same task run in a loop**: predict a token, add it to the text, predict the next. Generation comes back in Part F.
+- **Ordered & stacked**: $X \in \mathbb{R}^{T \times d}$.
 
-:::::
+:::
 
-## How a computer sees text
-
-### *You* read who overturned what. The model gets a list of integers.
+<div class="hb-space"></div>
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-tokenise-1.png){.hb-nofit style="height:290px; max-height:none" fig-alt="The court overturned the ban as a reader sees it: court marked who, ban marked what"}
+![](../../assets/figures/doc/figs/d2-s5-sequence-dims-1.png){.hb-nofit style="height:350px; max-height:none" fig-alt="The sentence 'the court overturned the ban … <eos>' left to right"}
 
 :::
 
@@ -168,7 +171,7 @@ Sequences are everywhere in thesis data:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-tokenise-2.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Split into tokens: the, court, overturned, the, ban"}
+![](../../assets/figures/doc/figs/d2-s5-sequence-dims-2.png){.hb-nofit style="height:350px; max-height:none" fig-alt="Indices x_1 … x_5, …, x_T underneath the tokens; the <eos> token is x_T"}
 
 :::
 
@@ -176,17 +179,213 @@ Sequences are everywhere in thesis data:
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-tokenise-3.png){.hb-nofit style="height:290px; max-height:none" fig-alt="Each token replaced by its row number in the vocabulary: 0, 1, 2, 0, 3, T = 5; the vocabulary panel lists 0 the, 1 court, 2 overturned, 3 ban, 4 minister, ..., V - 1"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-dims-3.png){.hb-nofit style="height:350px; max-height:none" fig-alt="The tokens stacked vertically, x_1 to x_T"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-dims-4.png){.hb-nofit style="height:350px; max-height:none" fig-alt="Each token gets its embedding row, 1 x d"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-sequence-dims-5.png){.hb-nofit style="height:350px; max-height:none" fig-alt="Five-step build: the sentence 'the court overturned the ban … <eos>' left to right; then indices x_1 … x_5, …, x_T (the <eos> token is x_T) underneath; then the tokens stacked vertically; then each gets its embedding row, 1 x d; then the rows stack into X, T x d"}
+
+:::
+
+## What makes a sequence different
+
+::: {style="min-height:2.7em"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Tabular data**
+
+Rows are **independent observations**
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+**Sequential data**
+
+Rows are **dependent observations**
+
+:::
+
+:::
+
+::::: {style="min-height:156px"}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="33%"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+1. Their order carries nothing (a bookkeeping index)
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+1. **Order matters** - "the court overturned the ban" ≠ "the ban overturned the court": shuffle the rows of $X$ and the meaning goes
+
+:::
+
+:::
+
+::: {.column width="33%"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+::: {.fragment fragment-index=1}
+
+2. **Any number of rows $n$**: add or drop rows, and each one is still read on its own
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment fragment-index=3}
+
+2. **Variable length**: $T$ differs from one sequence to the next, and every element counts: drop one and the meaning changes or is lost
+
+:::
+
+:::
+
+:::
+
+::: {.column width="34%"}
+
+::: {.fragment fragment-index=4}
+
+3. **Long-range dependencies** - the word that resolves "it" may be forty tokens back; the demand spike may depend on last winter
+
+:::
+
+:::
+
+::::
+
+:::::
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/d2-s5-sequence-rows-table-crop.png){.hb-nofit style="height:128px; max-height:none" fig-alt="A table of five observations (age, income, district, household) and the same table with its rows shuffled: equal, nothing lost"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+![](../../assets/figures/d2-s5-sequence-rows-order-crop.png){.hb-nofit style="height:128px; max-height:none" fig-alt="X = E[ids] for the court overturned the ban (T x d, rows labelled by token) and the same rows reordered to the ban overturned the court: not equal"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+![](../../assets/figures/d2-s5-sequence-rows-length-crop.png){.hb-nofit style="height:128px; max-height:none" fig-alt="Any length: the court overturned the ban, T = 5, and a strip of T = 50 tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/d2-s5-sequence-rows-far-crop.png){.hb-nofit style="height:128px; max-height:none" fig-alt="Far-apart dependencies: an arrow from 'it' at position 45 back 40 tokens to 'ban' at position 5"}
+
+:::
+
+::: {.fragment fragment-index=5}
+
+These are the **three requirements a sequence model must meet**; we can score recurrence and attention against them.
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=6}
+
+:::::: {.hb-mds}
+
+::::{.callout-note title="The rows are not independent"}
+
+- In spatial data the *column-features* of the data carried the order and meaning - they carry positional information
+- In sequence data it is the *rows* that carry positional information. Neighbouring tokens carry structure in their relationships, which the model must keep and pass along
+
+::::
+
+::::::
+
+:::
+
+::::: {.explanation}
+
+- Every model so far took an observation as a fixed-length vector $x \in \mathbb{R}^{1 \times d}$: one row of a table, with the same $d$ columns for every observation. Reorder the columns and nothing is lost.
+- A sequence is instead an ordered list $(x_1, x_2, \ldots, x_T)$, where each $x_t$ is one element (a word, a reading, a frame) and $T$ is the length.
+  - **1. $T$ differs** between observations, because one speech has 300 words and the next has 3,000.
+  - **2. Order also matters**, and neighbouring elements depend on each other, so the tabular assumption that observations are independent and the same size no longer holds.
+    - "The court overturned the ban" ≠ "the ban overturned the court"
+  - **3. Long range dependencies**: fixed-length tricks (pad, truncate, $n$-grams, hand-made lags) work until the dependency is further away than the window. Then you need a model built for sequences.
+- **Rows, not columns, carry the order.** In a table the rows are independent observations: shuffle them and the dataset is the same (and the columns are features whose order is arbitrary). In an image the structure sits in the grid, in which pixels are neighbours. In a sequence $X = E[\text{ids}]$ the rows are positions: shuffle them and *the court overturned the ban* becomes *the ban overturned the court*. The columns of $X$ (the embedding dimensions) carry no order.
+- **So the rows are not independent.** Their relationships (which word comes before which, which word refers back to which) carry the sequence's structure, and a model for sequences has to keep that structure and pass it along, not throw it away as a table model would.
+
+:::::
+
+## How a computer reads text
+
+### *You* read who overturned what.
+
+<div class="hb-gap"></div>
+
+::: {.hb-centre}
+
+*The court overturned the ban*
 
 :::
 
 <div class="hb-space"></div>
 
-::: {style="min-height:2.6em"}
+::: {.fragment fragment-index=1}
+
+::: {.hb-centre}
+
+You establish a mental model in your mind between the relationship between tokens and the abstract objects they represent
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+## How a computer reads text
+
+### The model 'reads' a list of integers.
+
+::: {style="min-height:9.5em"}
 
 ::: {.fragment .fade-out .replaced fragment-index=1}
 
-The input is a string of letters, which no network can read
+**Input is a string**: no network can read
 
 :::
 
@@ -194,7 +393,14 @@ The input is a string of letters, which no network can read
 
 ::: {.fragment .fade-out .replaced fragment-index=2}
 
-**Tokenise**: split the text into tokens (here, words)
+**Tokenise**
+
+- Split the text into tokens
+- Here words, usually implemented as *sub-words*
+- Formally, the tokeniser maps a string to a list of ids
+  $$
+  \text{text} \;\longmapsto\; (\text{id}_1, \ldots, \text{id}_T), \qquad \text{id}_t \in \{0, \ldots, V - 1\}
+  $$
 
 :::
 
@@ -202,9 +408,54 @@ The input is a string of letters, which no network can read
 
 ::: {.fragment .replace-in fragment-index=2}
 
-**Each token becomes an id**: its row number in a fixed vocabulary. Token ids are the raw **input** to the model
+**Each token becomes an id**
+
+- Its row number in a fixed **vocabulary $V$**
+- Token ids are the **raw input** to the model
 
 :::
+
+:::
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-tokenise-1.png){.hb-nofit style="height:300px; max-height:none" fig-alt="The sentence the court overturned the ban as text: court marked who, ban marked what"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-tokenise-2.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Split into five tokens: the, court, overturned, the, ban"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-tokenise-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Each token replaced by its id in the vocabulary: 0 1 2 0 3, T = 5"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-tokenise-4.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Each id picks its embedding row x_1 … x_5, 1 x d; both 'the' tokens get the same row"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-tokenise-5.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Five-step build: the sentence 'the court overturned the ban'; split into five tokens; each token replaced by its id in the vocabulary (0 1 2 0 3, T = 5); each id picks its embedding row x_1 … x_5, 1 x d (both 'the' tokens get the same row); the rows stacked in order into X, T x d"}
 
 :::
 
@@ -222,41 +473,46 @@ The input is a string of letters, which no network can read
 
 :::::
 
-## How a computer sees text
+## How a computer reads text
 
 ### Tokens: words, or pieces of words
 
 :::: {.columns .hb-top-align}
 
-::: {.column width="58%"}
+::: {.column width="52%"}
 
 ::: {.hb-li}
 
-- **A tokeniser splits text into tokens**: common words stay whole, rare words become frequent pieces (*sub-word* tokenisation: BPE, WordPiece), so no word is ever unknown
+- **A tokeniser splits text into tokens**
+  - Common words stay whole
+  - Rare words become frequent pieces (*sub-word* tokenisation), so no word is ever unknown
+  - Common sub-word tokenisation algorithms include *Byte-pair encoding (BPE)* and *WordPiece*
 
 :::
-
-<div class="hb-space"></div>
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- **The vocabulary is fixed before training**: $V$ tokens, each with an id from $0$ to $V - 1$
+- **The vocabulary is fixed before training**
+  - $V$ tokens
+  - Each with an id from $0$ to $V - 1$
+  - Any word outside $V$ becomes `<unk>` *(modern tokenisers split rare words into subword pieces (down to single bytes), so almost never need `<unk>`)*
+
+:::
+
+:::
+
+::: {.column width="48%"}
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Special tokens** mark structure:
+  - `<bos>` (start), `<eos>` (end), `<pad>` (filler), `<mask>` (hidden)
 
 :::
 
 <div class="hb-space"></div>
 
-::: {.fragment .hb-li fragment-index=2}
-
-- **Special tokens** mark structure: `<bos>` (start), `<eos>` (end), `<pad>` (filler)
-
-:::
-
-:::
-
-::: {.column width="42%"}
-
-::: {.fragment fragment-index=1}
+::: {.fragment fragment-index=3}
 
 ```{=html}
 <table class="hb-assume">
@@ -277,13 +533,14 @@ The input is a string of letters, which no network can read
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=3}
+::: {.fragment fragment-index=4}
 
 ```python
 from transformers import AutoTokenizer
-tok = AutoTokenizer.from_pretrained("gpt2")          # the tokeniser ships with the model
+
+tok = AutoTokenizer.from_pretrained("gpt2")          # tokeniser ships with the model
 ids = tok("the court overturned the ban").input_ids  # T ints, each in 0 .. V - 1
-tok.convert_ids_to_tokens(ids)                       # the pieces behind the ids
+tok.convert_ids_to_tokens(ids)                       # human-readable token-strs behind the ids
 ```
 
 :::
@@ -299,13 +556,13 @@ tok.convert_ids_to_tokens(ids)                       # the pieces behind the ids
 
 :::::
 
-## How a computer sees text
+## How a computer reads text
 
 ### Ids become vectors: the embedding is a learned lookup
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-1.png){.hb-nofit style="height:236px; max-height:none" fig-alt="The ids 0, 1, 2, 0, 3 of the court overturned the ban beside the embedding matrix E, V x d = 8 x 10, one row per vocabulary word"}
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-0.png){.hb-nofit style="height:250px; max-height:none" fig-alt="The embedding matrix E, V x d, outlined: one learned row per vocabulary entry; the ids greyed out"}
 
 :::
 
@@ -313,7 +570,7 @@ tok.convert_ids_to_tokens(ids)                       # the pieces behind the ids
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-2.png){.hb-nofit style="height:236px; max-height:none" fig-alt="Both 'the' (id 0) point to the same row of E: same id, same row"}
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-1b.png){.hb-nofit style="height:250px; max-height:none" fig-alt="Each id 0, 1, 2, 0, 3 points to its row of E"}
 
 :::
 
@@ -321,45 +578,66 @@ tok.convert_ids_to_tokens(ids)                       # the pieces behind the ids
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-3.png){.hb-nofit style="height:236px; max-height:none" fig-alt="Every id picks its row; the picked rows stacked give X = E[ids], T x d = 5 x 10; rows x_1 and x_4 are identical"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-2.png){.hb-nofit style="height:250px; max-height:none" fig-alt="Both 'the' (id 0) point to the same row of E: same id, same row"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-embedding-lookup-d10-3.png){.hb-nofit style="height:250px; max-height:none" fig-alt="Every id picks its row of E (V x d); the picked rows stacked give X = E[ids], T x d; rows x_1 and x_4 are identical"}
 
 :::
 
 <div class="hb-space"></div>
 
-::: {.hb-li}
+::: {style="min-height:6.6em"}
 
-- Each token id selects one row of a learned **embedding matrix** $E$ → a vector of $d$ numbers that stands for that token
+::: {.fragment .fade-out .replaced fragment-index=1}
 
-:::
-
-::: {.fragment .hb-li fragment-index=1}
-
-- **Same id, same row**: both *the*s get the same vector, wherever they sit
-
-:::
-
-::: {.fragment .hb-li fragment-index=2}
-
-- Stacked: a sentence of $T$ tokens becomes a matrix $X = E[\text{ids}] \in \mathbb{R}^{T \times d}$
+- **$E$ is a weight matrix**
+  - $E$ = $V \times d$
+  - **Learned by backprop** like any $W$ (today's models), or taken from a separately trained embedding model such as word2vec or GloVe (the older recipe)
+  - In modern transformers it sits *inside* the model as its first layer, trained through SGD
+  - **A static representation**: one vector per token (the same in every sentence).
 
 :::
 
-::: {.fragment .hb-li fragment-index=3}
+::: {.fragment .replace-in fragment-index=1}
 
-- **$E$ is a weight matrix**, learned by backprop like any $W$ (today's models), or taken from a separately trained embedding model such as word2vec or GloVe (the older recipe)
+::: {.fragment .fade-out .replaced fragment-index=3}
+
+```{=html}
+<ul>
+<li><strong>Each token id selects one row of a <em>learned</em> embedding matrix</strong> \(E\)
+<ul>
+<li>Each token → a vector \(x_t\) of \(d\) numbers; represent that token in \(d\) dimensional space.</li>
+<li class="fragment" data-fragment-index="2">Same id, same row: both "<em>the</em>"s get the same vector</li>
+</ul>
+</li>
+</ul>
+```
 
 :::
 
-::: {.fragment .hb-li fragment-index=4}
+:::
 
-- **A static representation**: one vector per token, the same in every sentence. It represents the *words*, not yet the sentence or its meaning: building that from these vectors is the job of the 💪 body
+::: {.fragment .replace-in fragment-index=3}
+
+- **Stacked**: a sentence of $T$ tokens becomes a matrix $X$
+  - $X = E[\text{ids}] \in \mathbb{R}^{T \times d}$
+  - $X$ now represents the *words*, not yet the sentence or its meaning: building that from these vectors is the job of the transformer blocks - i.e. the body 💪
 
 :::
 
-<div class="hb-space"></div>
+:::
 
-::: {.fragment fragment-index=5}
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
 
 ::::{.callout-note title="Notation"}
 Row $t$ of $X$ is $x_t \in \mathbb{R}^{1 \times d}$, one token (here $d = 10$); $t = 1, \ldots, T$ indexes position (time, for a series). The sequence is $X = (x_1, \ldots, x_T) \in \mathbb{R}^{T \times d}$.
@@ -430,7 +708,7 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 ## Tokens and observations
 
-### One row is a token; the whole matrix is an observation
+### One row is a token[; the whole matrix is an observation]{.fragment fragment-index=1}
 
 :::: {.columns .hb-top-align}
 
@@ -438,13 +716,13 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-lm-token-observation-1.png){fig-alt="X, T x d = 5 x 10, outlined as a whole: one observation, one row per token"}
+![](../../assets/figures/doc/figs/d2-s5-lm-token-observation-1.png){fig-alt="One row picked out in blue, x_3 (overturned), 1 x d, with the other rows greyed out"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-lm-token-observation-2.png){fig-alt="The same matrix with its third row picked out: x_3, 1 x d, one token"}
+![](../../assets/figures/doc/figs/d2-s5-lm-token-observation-2.png){fig-alt="Two frames: first one row picked out in blue, x_3 (overturned), 1 x d, with the other rows greyed out; then the whole matrix outlined in black, X, T x d: one observation"}
 
 :::
 
@@ -454,23 +732,27 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 ::: {.hb-li}
 
-- **An observation** is one sequence, a matrix $X \in \mathbb{R}^{T \times d}$: the unit we batch
+- **A token** is
+  - one position in a sequence
+  - a row $x_t \in \mathbb{R}^{1 \times d}$
+  - the unit we predict
 
 :::
-
-<div class="hb-space"></div>
 
 ::: {.fragment .hb-li fragment-index=1}
 
-- **A token** is one position in it, a row $x_t \in \mathbb{R}^{1 \times d}$: the unit we predict
+- **An observation** is
+  - the whole sequence
+  - a matrix $X \in \mathbb{R}^{T \times d}$
+  - the unit we batch
 
 :::
 
 <div class="hb-space"></div>
 
-::: {.fragment .hb-li fragment-index=2}
+::: {.fragment fragment-index=2}
 
-- **One observation, $T$ examples**: in next-token training every token is a target, so a sequence of $T$ tokens gives $T$ labelled examples
+**In language modelling, tokens are the fundamental unit of interest** - observations are how we directly manage batching, splits & shuffling, but are of little substantive interest.
 
 :::
 
@@ -478,11 +760,23 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 ::::
 
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+::::{.callout-note title="Jumping ahead"}
+**One observation, $T$ examples**: in next-token training every token is a target, so a sequence of $T$ tokens gives $T$ labelled examples
+::::
+
+:::
+
 ::::: {.explanation}
 
 - **Day 1's observation was one row.** An image or a tabular row was one vector $x \in \mathbb{R}^{1 \times d}$. Here an observation is a whole sequence, a matrix $X \in \mathbb{R}^{T \times d}$ with one row per token, and $T$ differs from observation to observation.
 - **A token is one element of that sequence**: a word or a piece of a word, embedded as a row $x_t$.
-- **Why the difference matters.** Batches, train/test splits and shuffling work on observations: the tokens of one sequence stay together and in order. Counting, and the loss, work on tokens: in next-token prediction each token is the label of the one before it, so one observation gives $T$ training examples at once.
+- **Why the difference matters.**
+  - Batches, train/test splits and shuffling work on observations: the tokens of one sequence stay together and in order.
+  - Counting, and the loss, work on tokens: in next-token prediction each token is the label of the one before it, so one observation gives $T$ training examples at once.
 - **What an observation is depends on the task**: a whole document for classification, a window of the corpus for language modelling (next slides).
 
 :::::
@@ -491,47 +785,89 @@ With window $m$ and the context words assumed independent given the centre, the 
 
 :::: {.columns .hb-top-align}
 
-::: {.column width="40%"}
+::: {.column width="46%"}
 
 ::: {.hb-flow}
 
-a **corpus**: every speech, ruling or post
+**Corpus**: *every piece of text* - a speech, ruling or post
+
+::: {.fragment fragment-index=1}
+
+<div style="height:34px"></div>
 
 ↓
 
-cut into **sequences**: a document, a sentence, or a window of $T$ tokens
+**Sequences**: the corpus cut into pieces - a document, a sentence, or a window of $T$ tokens; each has its own length $T_i$
+
+:::
+
+::: {.fragment fragment-index=2}
 
 ↓
 
-each sequence → ids → $X$ ($T \times d$): **one observation**
+**Observations**: each sequence → ids → $X$ ($T \times d$): every token $t$ gains $d$ embedding dims
+
+:::
+
+::: {.fragment fragment-index=3}
 
 ↓
 
-$N$ sequences stacked: **a batch** $(N, T, d)$
+**Batches**: $N$ sequences stacked for parallel processing: $(N, T, d)$. As $T$ differs, short sequences are *padded*, long sequences *truncated*; and a *mask* marks the real tokens vs padding.
 
 :::
 
 :::
 
-::: {.column width="60%"}
+:::
 
-<div class="hb-space"></div>
+::: {.column width="54%"}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-padding-1.png){fig-alt="Three sentences of different length as rows of token vectors: the court overturned the ban (5), the minister resigned unexpectedly (4), the court ruled (3)"}
+![](../../assets/figures/doc/figs/d2-s5-corpus-to-batch-1.png){.hb-nofit style="height:440px; max-height:none" fig-alt="A corpus of running text"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-padding-2.png){fig-alt="The same three sentences padded to T = 5 with hatched pad cells, and the mask beside them: 1 for a real token, 0 for padding"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-corpus-to-batch-2.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Three sentences boxed and pulled out as sequences of length T_1 = 5, T_2 = 4, T_3 = 3"}
 
 :::
 
-::: {.fragment fragment-index=1}
+:::
 
-Lengths differ: short sequences are **padded**, and a **mask** marks the real tokens
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-corpus-to-batch-3.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Each sequence turned into a matrix X^(i), T_i x d (5 x d, 4 x d, 3 x d)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-corpus-to-batch-4.png){.hb-nofit style="height:440px; max-height:none" fig-alt="The three stacked into a batch (N, T, d), the short ones padded with hatched pad rows"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-corpus-to-batch-5.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Five frames, top to bottom: a corpus of running text; three sentences boxed and pulled out as sequences of length T_1 = 5, T_2 = 4, T_3 = 3; each turned into a matrix X^(i), T_i x d (5 x d, 4 x d, 3 x d); the three stacked into a batch (N, T, d), the short ones padded with hatched pad rows; then the mask, N x T, 1 for a real token and 0 for padding"}
+
+:::
+
+::: {.fragment fragment-index=4}
+
+[corpus → sequences → observations → batches]{.hb-caption}
 
 :::
 
@@ -545,38 +881,31 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 - **One sequence is one observation**: tokenised and embedded, it becomes $X \in \mathbb{R}^{T \times d}$.
 - **A batch stacks $N$ sequences** into a tensor of shape $(N, T, d)$. The sequences are independent of each other, so the batch can be processed in parallel *across* sequences; inside each sequence the order still matters.
 - **Padding and masks.** Sequences in a batch must share one $T$, so the short ones are filled with a `<pad>` token and a mask (1 for a real token, 0 for padding) tells the model and the loss which positions to ignore.
+- **The same for any sequence model.** Corpus, sequences, observations and padded batches are how RNNs and transformers alike are fed. What differs is how the batch is read: a recurrent layer takes one step at a time (at step $t$, one token from each of the $N$ sequences), a transformer reads all $T$ positions at once.
 
 :::::
 
-## Chunking a corpus
+## The context window
 
 ### Context length $T$: cut the stream into windows
 
+<div class="hb-gap"></div>
+
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-lm-corpus-windows-1.png){.hb-nofit style="height:255px; max-height:none" fig-alt="A corpus of three documents as one stream of 14 tokens: the court overturned the ban, end, the minister resigned, end, the court ruled, end"}
+![](../../assets/figures/d2-s5-lm-corpus-windows-top-1.png){.hb-nofit style="height:100px; max-height:none" fig-alt="A corpus of three documents as one stream of 14 tokens: the court overturned the ban, end, the minister resigned, end, the court ruled, end"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
-
-![](../../assets/figures/doc/figs/d2-s5-lm-corpus-windows-2.png){.hb-nofit style="height:255px; max-height:none" fig-alt="The stream cut into two windows of T = 6 tokens; the last two tokens are left over"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-![](../../assets/figures/doc/figs/d2-s5-lm-corpus-windows-3.png){.hb-nofit style="height:255px; max-height:none" fig-alt="The two windows stacked as the rows of a batch, (N, T) = (2, 6)"}
+![](../../assets/figures/d2-s5-lm-corpus-windows-top-2.png){.hb-nofit style="height:100px; max-height:none" fig-alt="The stream cut into two windows of T = 6 tokens; the last two tokens are left over"}
 
 :::
 
 <div class="hb-space"></div>
 
-::: {style="min-height:3.6em"}
+::: {style="min-height:3.9em"}
 
 ::: {.fragment .fade-out .replaced fragment-index=1}
 
@@ -586,39 +915,175 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced fragment-index=2}
+**Cut it into windows of $T$ tokens**, the *context length*.
 
-**Cut it into windows of $T$ tokens**, the *context length*. A window ignores sentence boundaries; tokens that do not fill one are left over (dropped, or padded)
+- A window ignores sentence boundaries; tokens that do not fill one are left over (dropped, or padded)
 
 :::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+**The window is all the model sees**:
+
+- in training, nothing before the cut
+- in inference, only the last $T$ tokens, so older text falls out of reach (why a long chat "forgets" its beginning)
+
+:::
+
+::: {.fragment fragment-index=3}
+
+**A design choice with a cost**: a longer window sees more, and costs more to compute and store
+
+:::
+
+::: {.fragment fragment-index=4}
+
+**Navigating it**:
+
+- overlapping windows
+- truncate (keep the start, or the most recent)
+- chunk a long text and combine the pieces, or retrieve only the relevant ones
+- a long-context model
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **One stream.** A language model is trained on a corpus, not on separate labelled documents. The documents are tokenised, joined into one long stream with an end-of-text token (`<eos>`) between them, and the stream is cut into fixed-length pieces.
+- **The context length $T$** is the number of tokens a model reads at once. The figure uses $T = 6$; real models use from about 128 (small recurrent and early transformer models) to thousands or millions of tokens (current LLMs). It is fixed at training time, so every window has the same shape and a batch is a plain tensor.
+- **Chunking ignores the text's own structure.** A window can start mid-sentence and run across a document boundary (window 2 in the figure holds the end of one document and the start of the next). That is fine for the objective, which only needs each token to have the tokens before it in the same window as context.
+- **Left over.** A stream rarely divides evenly by $T$: the last tokens are dropped, padded (as in the corpus-to-batch figure), or the last window is moved back so that it overlaps its neighbour.
+- **What lies outside the window is invisible.** In training, the first tokens of a window are predicted with only the tokens before them *in that window*; whatever came before the cut is gone. In use, once a conversation or document is longer than $T$, only the last $T$ tokens are fed in. A transformer's window is a hard limit. A recurrent model's state can in principle carry information past it, but training still cuts the gradient at the window edge (truncated backprop through time, Part G), so what it learns to carry is limited.
+- **Why not just make $T$ huge?** Every extra token in the window costs computation and memory at every step, and for attention the cost grows roughly with $T^2$ (S6, S7). Context length is chosen at training time as a trade-off between what the model can use and what it costs.
+- **Navigating the window**. The standard moves: *overlapping windows* (a stride smaller than $T$, so every token has context in at least one window); *truncation* (keep the beginning, or the most recent text); *chunk and combine* (split a long document, process each piece, then aggregate the results, e.g. average the chunk embeddings or vote over chunk labels); *retrieval* (store the chunks and feed the model only the ones relevant to the question, the idea behind retrieval-augmented generation, RAG, S9); and *long-context models*, whose windows now run from about 128,000 tokens to over a million, at a price in cost and, often, in how well the middle of a long input is used.
+
+:::::
+
+## Batches
+
+### $N$ sequences at once: a tensor $(N, T, d)$
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-batching-matrices-1.png){.hb-nofit style="height:195px; max-height:none" fig-alt="Three sequences as matrices X^(1), X^(2), X^(3), one row per token: T_1 x d = 5 x d, 4 x d, 3 x d"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=2}
 
-**Stack the windows into a batch** of shape $(N, T)$; after the embedding lookup, $(N, T, d)$
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-batching-matrices-3.png){.hb-nofit style="height:195px; max-height:none" fig-alt="Padded to one T and stacked into one batch: a tensor (N, T, d), with d across, T down and N in depth"}
 
 :::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-batching-matrices-4.png){.hb-nofit style="height:195px; max-height:none" fig-alt="+ the mask, N x T, beside the batch: a pad row of X^(3) and its 0 in the mask outlined"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-batching-matrices-5.png){.hb-nofit style="height:195px; max-height:none" fig-alt="Each sequence as a matrix of token rows, padded to T, stacked into an N × T × d batch, with the N × T mask marking the pad rows"}
+
+:::
+
+**Why batch**: one sequence at a time leaves the hardware idle; $N$ sequences go through as one matrix product, and the gradient is averaged over the batch (mini-batch SGD, as on Day 1)
+
+::: {.fragment fragment-index=1}
+
+**Across $N$, as for a table**: sequences in a batch never see each other; the dependency runs along $T$, inside each one. **What is new**: unequal $T$ means padding, and the mask enters the model, not just the loss
+
+:::
+
+::: {.fragment fragment-index=2}
+
+**One shape**: lengths differ, so short sequences are **padded** with `<pad>` (and long ones truncated) to one $T$
+
+:::
+
+::: {.fragment fragment-index=3}
+
+**A mask** ($N \times T$): 1 for a real token, 0 for padding
+
+:::
+
+::: {.fragment fragment-index=4}
+
+**Why together**: at step $t$ the same weights apply to every sequence, so the column $X_t$ (one token from each sequence, $N \times d$) goes through as one matrix product instead of N separate ones; each row only meets its own sequence, so the rows never mix
+
+:::
+
+::: {.fragment fragment-index=5}
+
+**The mask in the loss**: padded positions are left out; the loss is the mean over real tokens
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=6}
+
+Windows cut from a corpus all have the same $T$: no padding or mask; the batch is $(N, T)$ ids, $(N, T, d)$ after the embedding lookup
 
 :::
 
 ::::: {.explanation}
 
-- **One stream.** A language model is trained on a corpus, not on separate labelled documents. The documents are tokenised, joined into one long stream with an end-of-text token (`<eos>`) between them, and the stream is cut into fixed-length pieces.
-- **The context length $T$** is the number of tokens a model reads at once. The figure uses $T = 6$; real models use from about 128 (small recurrent and early transformer models) to thousands or more of tokens (current LLMs). It is fixed at training time, so every window has the same shape and a batch is a plain tensor.
-- **Chunking ignores the text's own structure.** A window can start mid-sentence and run across a document boundary (window 2 in the figure holds the end of one document and the start of the next). That is fine for the objective, which only needs each token to have the tokens before it in the same window as context.
-- **Left over.** A stream rarely divides evenly by $T$: the last tokens are dropped, padded (as in the padding figure of the previous slide), or the last window is moved back so that it overlaps its neighbour.
+- **Why batches.** Training on one sequence at a time would leave a GPU mostly idle and give a very noisy gradient. Stacking $N$ sequences turns $N$ small computations into one large matrix product, and the gradient is the average over the batch, as with mini-batch SGD on Day 1.
+- **The rows are independent.** Batching never lets one sequence see another: every operation runs along each row separately, so the batch is only a way of computing $N$ sequences at once. Inside a row the order still matters.
+- **Padding and the mask.** A tensor needs one shape, so shorter sequences are filled with a `<pad>` token up to the longest (or to a fixed maximum, truncating longer ones). The mask records which positions are real. The model uses it to ignore padding (attention, S6, is told not to look at padded positions), and the loss uses it to leave padded positions out of the average, so padding never teaches the model anything.
+- **RNNs and transformers: same batch, different mask.** In both, the dependency lives along $T$ and handling it is the model's job, not the batch's. An RNN steps through the columns $X_t$ and carries the dependency in its hidden state, one per row ($N \times h$). Padding goes at the end, so the pad steps come after the real tokens and cannot change the earlier states; the mask keeps them out of the loss, and out of the summary if you take each row's last real state rather than the state at $T$. A transformer reads all positions at once and lets each attend to the others in its own row, so the mask must enter attention itself: no position may attend to a `<pad>`, and in a language model none may attend to a later position (the causal mask, S6). The real cost of batching sequences lies elsewhere: cutting text into windows breaks every dependency that crosses a window edge (the context window), and when several documents are packed into one window, a boundary mask stops one document attending to the other.
 - **A batch** stacks $N$ windows: $N \times T$ token ids, then $N \times T \times d$ after the embedding. The windows are independent of each other, so they can be shuffled and processed in parallel.
+- **Windows, not sentences.** When each sequence is a sentence or a document, lengths differ, so short ones are padded and masked. A language model is trained on fixed windows instead: every window has the same $T$, so its batches need neither padding nor a mask, and no text is wasted on `<pad>`.
+- **In code.**
+
+```python
+import torch, torch.nn as nn
+from torch.nn.utils.rnn import pad_sequence
+
+PAD, V, d = 0, 10, 8
+seqs = [torch.tensor([1, 2, 3, 1, 4]),           # the court overturned the ban
+        torch.tensor([1, 5, 6, 7]),              # the minister resigned unexpectedly
+        torch.tensor([1, 2, 8])]                 # the court ruled
+batch = pad_sequence(seqs, batch_first=True, padding_value=PAD)   # (N, T) = (3, 5)
+mask = batch != PAD                                                # (N, T): True for a real token
+X = nn.Embedding(V, d, padding_idx=PAD)(batch)                     # (N, T, d)
+loss_per_token = torch.rand(batch.shape)                           # stand-in for the per-position losses
+loss = (loss_per_token * mask).sum() / mask.sum()                  # mean over real tokens only
+```
 
 :::::
 
-## Beyond the window
 
-### A model reads only its window
+# B · A Note on Language Modelling
+
+- So far, every model mapped **features to a label**: a number, or one of $K$ classes
+- A **language model** is the same classifier, *pointed at the text itself*: its label is the **next token**
+- That one change gives free labels, knowledge that transfers, and a model that can write: the basis of LLMs and generative AI
+- We will get more into the nuts & bolts of the models themselves, but the basic exercise is constant
+
+
+## Language modelling as multi-class classification
+
+### You have done this before
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-lm-beyond-window-1.png){.hb-nofit style="height:190px; max-height:none" fig-alt="Windows 1 and 2 side by side; an arrow from the last token of window 1 to the first of window 2 is crossed out: nothing crosses the cut"}
+![](../../assets/figures/doc/figs/d2-s5-lm-same-engine-1.png){.hb-nofit style="height:380px; max-height:none" fig-alt="Tabular: age, income, district into a model, one of K classes, label 'votes: yes', recorded by a person"}
 
 :::
 
@@ -626,7 +1091,7 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-lm-beyond-window-2.png){.hb-nofit style="height:190px; max-height:none" fig-alt="Three overlapping windows of 6 tokens over the same stream, each shifted by 3 tokens"}
+![](../../assets/figures/doc/figs/d2-s5-lm-same-engine-2.png){.hb-nofit style="height:380px; max-height:none" fig-alt="+ image: a pixel grid into a model, one of K classes, label 'highway', from an annotator"}
 
 :::
 
@@ -634,25 +1099,81 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-lm-beyond-window-3.png){.hb-nofit style="height:190px; max-height:none" fig-alt="Generation: the context is the last 6 tokens of the stream so far, the earlier tokens are out of reach, the next token is ???"}
+![](../../assets/figures/doc/figs/d2-s5-lm-same-engine-3.png){.hb-nofit style="height:380px; max-height:none" fig-alt="Three rows on one grid (input x, model, output: a probability per class, label y, where the label comes from), built one per frame: tabular (age, income, district; one of K classes; 'votes: yes', recorded by a person), image (pixel grid; one of K classes; 'highway', an annotator) and, boxed, text ('the court overturned the'; one of V tokens; 'ban', the text itself: its next word)"}
 
 :::
 
 <div class="hb-space"></div>
 
-::: {style="min-height:3.6em"}
+::: {.fragment fragment-index=3}
 
-::: {.fragment .fade-out .replaced fragment-index=1}
+A language model is **a classifier with $V$ classes**: softmax, cross-entropy, gradient descent
 
-**In training, nothing crosses a cut**: the first token of window 2 is predicted without the sentence that came just before
+:::
+
+::: {.fragment fragment-index=4}
+
+What changes: the **label is the next token** of the text itself
+
+:::
+
+::::: {.explanation}
+
+- **The same machinery.** A logistic regression scores two classes; a CNN scores $K$ labels; a language model scores every token in its vocabulary, $V$ classes, often 30,000 to 200,000. The output layer is a softmax, the loss is cross-entropy, training is gradient descent: nothing about the head or the training loop is new.
+- **Two things are new.** Where the label comes from: not a column that someone filled in, but the next piece of the text itself. And what the input is: a sequence of any length, in order, whose context can sit far back. The first is what this part is about; the second is why the rest of S5 needs a new kind of layer.
+- **Side by side:**
+
+| Model | Input (one observation) | Input (a batch of $N$) | Output | The label comes from | Loss |
+| --- | --- | --- | --- | --- | --- |
+| Regression, classification (tabular) | a row of features: $x \in \mathbb{R}^{1 \times d}$ | $N$ rows: $X \in \mathbb{R}^{N \times d}$ | a number; one of $K$ classes | a recorded outcome, or a human coder | MSE; cross-entropy |
+| CNN | a grid of pixels: $X \in \mathbb{R}^{C \times H \times W}$ | $N$ images: $(N, C, H, W)$ | one of $K$ classes | a human annotator | cross-entropy |
+| Language model | the text so far, $x_1, \ldots, x_{t-1}$, each $x_t \in \mathbb{R}^{1 \times d}$: one sequence $X \in \mathbb{R}^{T \times d}$ | $N$ sequences: $(N, T, d)$ | one of $V$ tokens: the next one, $x_t$ | the text itself | cross-entropy |
+
+:::::
+
+## Language modelling as multi-class classification
+
+### You have done this before
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-input-shapes-1.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Input shapes, one observation: tabular x, 1 × d; image X, C × H × W; text X, T × d"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced fragment-index=2}
+![](../../assets/figures/doc/figs/d2-s5-input-shapes-2.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Input shapes for three models. Rows: tabular, x, 1 × d, batch N × d; image, X, C × H × W, batch N × C × H × W; text, X, T × d, batch N × T × d. In each batch the first observation is outlined in ochre, matching the heading 'one observation'"}
 
-**Overlapping windows** (a stride smaller than $T$) cover the cut, at the price of reading some tokens more than once
+:::
+
+::: {.fragment fragment-index=1}
+
+[the same model, one observation or $N$ at once: a batch only adds $N$ in front]{.hb-caption}
+
+:::
+
+## Language modelling as multi-class classification
+
+### A language model predicts the next token
+
+<div class="hb-gap"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="64%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-next-token-dist-1.png){fig-alt="'the court overturned the' and an empty slot go into a language model"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-next-token-dist-2.png){fig-alt="p over the vocabulary: ban 0.41, ruling 0.22, decision 0.15, law 0.08, verdict 0.05, ..., banana 0.0001; V rows, one class per token"}
 
 :::
 
@@ -660,23 +1181,49 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 
 ::: {.fragment .replace-in fragment-index=2}
 
-**In use, the context is the last $T$ tokens**: older ones fall out of reach, so the model cannot use what has left its window
+![](../../assets/figures/doc/figs/d2-s5-lm-next-token-dist-3.png){fig-alt="Three frames: 'the court overturned the' and an empty slot go into a language model; then p over the vocabulary appears (ban 0.41, ruling 0.22, decision 0.15, law 0.08, verdict 0.05, ..., banana 0.0001; V rows, one class per token); then the true next token 'ban' fills the slot, its bar turns dark, and loss = -log 0.41 = 0.89"}
 
 :::
 
 :::
+
+::: {.column width="36%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Input**: the text so far
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Output**: a probability for every token in the vocabulary, $V$ classes
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Label**: the token that really comes next; **loss**: cross-entropy, $-\log p(\text{ban})$
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
-- **The window is all the model has.** Whatever lies outside it is invisible: in training, the tokens before the cut; when generating, the tokens that have slid out of the last $T$.
-- **Training.** Windows are cut without overlap by default, so the first tokens of a window are predicted with little or no context. Overlapping windows (stride smaller than $T$) give every token a longer context in at least one window, at the cost of more windows to train on.
-- **Generation.** Once the text is longer than $T$, only the last $T$ tokens are fed to the model; the first ones are dropped from its input. This is why a long chat or document can "forget" its beginning.
-- **A recurrent model has a way round, in principle.** Its state can carry information from earlier windows, but training still cuts the gradient at the window edge (truncated backprop through time, Part G), so what it learns to carry is limited.
-- **Context length is a design choice**: the longer it is, the more a model can use, and the more each step costs. How the cost grows depends on the architecture (S6, S7).
+- **The task.** Given the tokens so far, say how likely each possible next token is. After *the court overturned the*, a good model puts most of its probability on words such as *ban*, *ruling* or *decision*, and almost none on *banana*.
+- **One classification.** The classes are the $V$ tokens of the vocabulary and the true class is the token that follows in the text. The loss is the cross-entropy of Day 1: with $p(\text{ban}) = 0.41$ it is $-\log 0.41 = 0.89$; a model that was sure of *ban* would score 0.
+- **Why it is called a model of language.** To predict well, a model has to know which continuations are grammatical, which make sense and which are likely to be true. Its probabilities are that knowledge, written as numbers.
 
 :::::
 
-## Next-token prediction
+## Language modelling as multi-class classification
 
 ### The data is its own label
 
@@ -724,9 +1271,11 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 
 ::: {.fragment fragment-index=3}
 
-**This is how every language model is trained.**
+**Self-supervised learning**: the labels come from the data, so any text is training data, and one sequence of $T$ tokens gives $T$ examples. This is how every language model is trained.
 
 :::
+
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
@@ -736,74 +1285,228 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
   $$
   \mathcal{L} \;=\; -\frac{1}{T} \sum_{t=1}^{T} \log p_t(y_t)
   $$
+
   the cross-entropy of Day 1, one classification per position, with $V$ classes.
 - **Any model that maps a prefix to a distribution can be trained this way.** The rest of Day 2 is about what that model is: a recurrent layer today, attention in S6 and S7. Part F runs it on a recurrent chain.
 - **At scale**, this one objective on a very large corpus is the pretraining of a language model.
 
 :::::
 
-## Part A in a few lines
+## Language modelling as multi-class classification
 
-- **A sequence** is an ordered list of vectors; text is one kind, indexed by position
-- **Tokens** are the units, each with an id; the embedding turns ids into vectors, so a text is a matrix $X \in \mathbb{R}^{T \times d}$: **one observation**
-- **A corpus** is cut into windows of $T$ tokens and stacked into batches $(N, T, d)$; short sequences are padded, long ones truncated
-- **Next-token training**: the target at each position is the next token, so the data is its own label
+### One change, three consequences
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+1. **The labels are free** → train on all the text there is, not only on what someone had time to label
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+2. **The task is a means, not the end** → predicting the next word well takes grammar, meaning and facts; what the model learns is then reused: **pretraining**
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+3. **The model learns the text itself**, not a label about it → run it in a loop and it **writes**: a **generative** model
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+:::::: {.hb-mds}
+
+::::{.callout-note appearance="simple"}
+**Discriminative**: $p(y \mid x)$, a label given the data (every model so far). **Generative**: $p(x)$, the data itself. A language model is generative, built from discriminative steps
+::::
+
+::::::
+
+:::
 
 ::::: {.explanation}
 
-- **Where this leads.** The input is done: text, ids, vectors $X$, and a training objective. Part B shows where the rest of Day 2 goes with it; Part C shows why a dense layer cannot be the body.
-- **Truncation.** A sequence longer than the context length $T$ is cut off (or split into several windows); a shorter one is padded and masked, as on the padding slide.
+- **Scale.** A labelled dataset is limited by its annotators: ImageNet's 1.3 million images took years of crowd work. Text labels itself, so a language model can be trained on billions or trillions of tokens, far more than anyone could label.
+- **Pretrain, then reuse.** Next-token prediction is rarely the task you care about. To guess the next word well, a model has to pick up grammar, word meaning, facts and some reasoning, and that is stored in its weights and its internal vectors. Those are then reused: fine-tuned on a few labelled examples (classifying speeches by topic), read off as embeddings (a vector per sentence or document, for search or clustering), or simply prompted. It is the idea of the pretrained CNN of Day 1, whose features were reused on new images, without needing a labelled dataset to pretrain on. Masked models such as BERT pretrain by filling in hidden words instead; the idea, pretrain on raw text then reuse, is the same.
+- **Generative.** The target is a piece of the data, not a label about it, so what the model predicts can be fed straight back in as input. Every model so far could only label its input; this one can continue it.
 
 :::::
 
+## Language modelling as multi-class classification
 
-# B · The Road Ahead: One Pipeline, Many Tasks
+### Run it in a loop and it writes
 
-- Where Day 2 is going, and what else a sequence model can be asked.
-
-## The road ahead
-
-### Day 2 in one figure
+<div class="hb-gap"></div>
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-pipeline-two-bodies.png){fig-alt="The Day 2 pipeline with three braces: input (a static representation: text, token ids, vectors X), body (a recurrent layer or transformer blocks of attention and FFN, times N), head (linear, softmax, next-token probabilities)"}
+![](../../assets/figures/doc/figs/d2-s5-lm-loop-1.png){.hb-nofit style="height:285px; max-height:none" fig-alt="The text so far ('the court') goes into a language model, one classification, and a token is picked ('overturned')"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-pipeline-two-bodies-input.png){fig-alt="The same pipeline with the input lit: text, token ids, vectors X; body and head greyed"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-loop-2.png){.hb-nofit style="height:285px; max-height:none" fig-alt="An arrow 'append, and go again' loops back from the picked token to the text"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-loop-3.png){.hb-nofit style="height:285px; max-height:none" fig-alt="The text is now 'the court overturned'; the model picks 'the'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-loop-4.png){.hb-nofit style="height:285px; max-height:none" fig-alt="The text is now 'the court overturned the'; the model picks 'ban'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-loop-5.png){.hb-nofit style="height:285px; max-height:none" fig-alt="Five frames: the text so far ('the court') goes into a language model, one classification, and a token is picked ('overturned'); an arrow 'append, and go again' loops back to the text; the text then grows one generated word per frame (overturned, the, ban) until the picked token is eos: stop"}
 
 :::
 
 <div class="hb-space"></div>
 
-::: {style="min-height:3.2em"}
+::: {.fragment .hb-li fragment-index=1}
 
-::: {.fragment .fade-out .replaced fragment-index=1}
+- **Predict** the next token → **pick** one → **append** it → predict again
 
-**Every model in Day 2 is this pipeline**: input → 💪 body → 🧠 head. Today the body is a recurrent layer; in S6 and S7 a stack of transformer blocks
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- Each step is **one classification**; the loop makes **new text**
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Generation is the training task run in a loop.** Predict a distribution over the next token, pick a token, add it to the text, predict again. Nothing new is trained: the model that classifies the next token is the model that writes.
+- **Picking a token.** Take the most likely one, or draw one at random in proportion to its probability, which is why the same prompt can give different answers. The loop ends when the model picks the end token `<eos>`.
+
+**Formally**, the probability of a whole text is a product of next-token predictions:
+
+$$
+p(x_1, \ldots, x_T) \;=\; \prod_{t=1}^{T} p(x_t \mid x_1, \ldots, x_{t-1})
+$$
+
+- the left side is a model of the data itself, $p(x)$: what makes the model generative;
+- each factor on the right is one next-token classification with $V$ classes: what the model is trained on;
+- so a generative model of text is learned with nothing but classification steps. Part F runs this loop on a recurrent model.
+
+:::::
+
+## Language modelling as multi-class classification
+
+### From next token to generative AI
+
+<div class="hb-gap"></div>
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-road-1.png){.hb-nofit style="height:350px; max-height:none" fig-alt="Next-token classifier: predict one token, the court overturned the → ban"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-**Part A is the input**: text → ids → vectors $X$, and how a language model is trained on it. $X$ is a *static* representation (one vector per token, the same in every sentence)
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-road-2.png){.hb-nofit style="height:350px; max-height:none" fig-alt="+ text generator: a loop"}
 
 :::
 
 :::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-road-3.png){.hb-nofit style="height:350px; max-height:none" fig-alt="+ sequence to sequence: an input to condition on"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-road-4.png){.hb-nofit style="height:350px; max-height:none" fig-alt="+ chat model, LLM: scale, and the task written as text (S8)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-road-5.png){.hb-nofit style="height:350px; max-height:none" fig-alt="+ agents: tools, and acting on the output (S9)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-road-6.png){.hb-nofit style="height:350px; max-height:none" fig-alt="Six frames, a staircase rising left to right: next-token classifier (predict one token), text generator (+ a loop), sequence to sequence (+ an input to condition on), chat model / LLM (+ scale, and the task written as text), agents (+ tools, and acting on the output), tagged S5, S8, S9; a bar underneath: every step predicts the next token; last frame adds a branch from the first step: reuse what it learned (classify, tag, embed, fine-tune), no generation needed"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=6}
+
+**One objective, extended**: no step is a new kind of model; each one still predicts the next token
+
+:::
+
+<div class="hb-gap"></div>
 
 ::::: {.explanation}
 
-- **The plan for the day.** Every model in Day 2 has three parts: the input (tokenise and embed: text becomes a matrix $X$ with one row per token), a 💪 body that turns $X$ into vectors that carry context, and a 🧠 head that turns those into the output.
-- **Two bodies.** In this session the body is a recurrent layer; in S6 and S7 it is a stack of transformer blocks, each an attention layer and a position-wise feed-forward network (FFN, also called the MLP). The input and the head stay as they are.
-- **Part A builds the input** and the training data of a language model (tokens, windows, next-token prediction); **Part C** shows why a plain dense layer cannot be the body.
+- **Text generator**: the next-token classifier, run in a loop.
+- **Sequence to sequence**: the loop, conditioned on an input, $p(\text{output} \mid \text{input})$: read a ruling, write its translation or its summary. Part F builds it as an encoder-decoder.
+- **Chat models and LLMs**: the same objective at far larger scale, with the task itself written as text. The input is an instruction or a conversation and the output is its continuation, so one model serves tasks nobody trained it for: classification becomes "write the label", extraction "write the name".
+- **Agents**: the generated text is read as an action (a search, a piece of code, a call to another system), carried out, and its result appended to the text before the model continues.
+- **Reuse without generating**: the sideways branch. For a thesis the pretrained model is often used as a reader, not a writer: a small head on its vectors for classification or tagging, or the vectors themselves as embeddings. A continuous outcome is still best predicted this way, with a regression head.
 
 :::::
 
-## What you can do with sequence data
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: discriminative and generative models"}
+
+- **Discriminative** models learn $p(y \mid x)$: given the data, which label? Logistic regression, an MLP and a CNN classifier are all of this kind. They can separate inputs but cannot produce a new one.
+- **Generative** models learn the data itself, $p(x)$ (or $p(x, y)$), and can be sampled to produce new data. Naive Bayes and topic models are classical examples; for images there are VAEs, GANs and diffusion models.
+- **A language model is autoregressive**: it reaches $p(x)$ through the chain rule, one conditional classifier per position. That is why a generative model of text trains exactly like a classifier, with softmax and cross-entropy.
+- **In everyday use**, generative AI means a model whose output is new data (text, an image, audio), not a label. Strictly, a chat model answering a prompt is a conditional model, $p(\text{output} \mid \text{input})$; it counts as generative because what it returns is text it wrote.
+
+:::::
+
+## What you can do with it (and sequence data more generally)
 
 ### Five tasks, one input
 
@@ -825,7 +1528,15 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
 
 ::: {.fragment fragment-index=5}
 
-**One input, many outputs**: the input and the 💪 body are shared; the 🧠 head decides the task (Part F ties each task to its network)
+**One pretrained model, many uses**: what next-token prediction learned is shared; only the last layer, the 🧠 head, changes with the task (Part F ties each task to its network)
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=6}
+
+**And any of them can be asked as text**: the model *writes* the answer, so classification becomes "write the label"
 
 :::
 
@@ -839,25 +1550,70 @@ Lengths differ: short sequences are **padded**, and a **mask** marks the real to
   - **forecasting / next step**: the next value of a series, or the next token of a text; predicting the next token over and over is how text is *generated*;
   - **sequence to sequence**: a whole new sequence of its own length (translation, summarisation, question answering);
   - **embedding**: no label at all, one vector per sequence, so that similar sequences get similar vectors (search, clustering, deduplication).
-- **The same input and body serve all of them.** Only the head changes, and Part F shows which part of the network each task reads its answer from.
+- **The same pretrained model serves all of them.** Only its last layer, the head, changes, and Part F shows which part of the network each task reads its answer from.
+
+:::::
+
+## Language modelling
+
+### What this asks of a model
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- So far the **model** was a box: text in, next-token probabilities out. What has to be inside?
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- It must read an input of **any length** $T$
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- keep track of **order**: *the court overturned the ban* is not *the ban overturned the court*
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- and use context from **far back**: an *it* forty tokens after *ban*
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+**The models we have so far cannot do this** (Part C); a recurrent layer can (Parts E to G)
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **The task sets the requirements.** Predicting the next token from the text so far needs a model whose input can grow, that reads in order, and that can carry information over long distances: the three properties that make a sequence different from a table. A dense layer on a flattened $X$ fails all three (Part C), which is why the rest of S5 builds a recurrent layer and Day 2 then moves to attention.
 
 :::::
 
 
-# C · The Problem: Sequences Break Our Engine
+# C · The Problem: Sequences Break Our Engine (again)
 
-- Feed a sentence straight into a dense layer and things go wrong; enter the RNN.
+- Feed a sentence straight into a dense layer and things go wrong; enter the RNN 🦸‍♂️
+- One root cause: a dense layer ties its weights to **positions**. Two symptoms: a **fixed length** (Problem #1) and weights that belong to **positions, not words** (Problem #2)
 
 
-## What makes a sequence different
+## Problem #1 · An MLP fixes the length 📏
 
-An observation is not a vector $x \in \mathbb{R}^{1 \times d}$, rather it is an **ordered list** $(x_1, x_2, \ldots, x_T)$.
-
-<span class="hb-small">Tabular data: the rows are independent observations, so their order carries nothing</span>
+Can you even feed a sentence to an MLP? [**Yes: flatten it** into one row of $T \cdot d$ numbers]{.fragment fragment-index=1}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-sequence-rows-table.png){.hb-nofit style="height:250px" fig-alt="A table of five observations (age, income, district, household) and the same table with its rows shuffled: equal, nothing lost"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-1.png){.hb-nofit style="height:330px; max-height:none" fig-alt="X (T x d) and three unconnected hidden units"}
 
 :::
 
@@ -865,7 +1621,7 @@ An observation is not a vector $x \in \mathbb{R}^{1 \times d}$, rather it is an 
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-sequence-rows-length.png){.hb-nofit style="height:250px" fig-alt="Any length: the court overturned the ban, T = 5, and a strip of T = 50 tokens"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-2.png){.hb-nofit style="height:330px; max-height:none" fig-alt="X flattened into one row x of Td numbers in five position blocks"}
 
 :::
 
@@ -875,7 +1631,7 @@ An observation is not a vector $x \in \mathbb{R}^{1 \times d}$, rather it is an 
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-sequence-rows-order.png){.hb-nofit style="height:250px" fig-alt="X = E[ids] for the court overturned the ban (5 x 10, rows labelled by token) and the same rows reordered to the ban overturned the court: not equal"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-3.png){.hb-nofit style="height:330px; max-height:none" fig-alt="The first unit connected to every number: T·d weights"}
 
 :::
 
@@ -883,121 +1639,55 @@ An observation is not a vector $x \in \mathbb{R}^{1 \times d}$, rather it is an 
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-sequence-rows-far.png){.hb-nofit style="height:250px" fig-alt="Far-apart dependencies: an arrow from 'it' at position 45 back 40 tokens to 'ban' at position 5"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-:::
-
-<div class="hb-space"></div>
-
-:::: {.columns}
-
-::: {.column width="33%"}
-
-::: {.fragment fragment-index=1}
-
-**Variable length** - $T$ differs
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-4.png){.hb-nofit style="height:330px; max-height:none" fig-alt="Four frames: X (T x d) and three unconnected hidden units; then X flattened into one row x of Td numbers in five position blocks; then the first unit connected to every number (Td weights); then all three units connected, W is (T*d) x H weights"}
 
 :::
 
 :::
 
-::: {.column width="33%"}
-
-::: {.fragment fragment-index=2}
-
-**Order matters** - "the court overturned the ban" ≠ "the ban overturned the court": shuffle the rows of $X$ and the meaning goes
-
-:::
-
-:::
-
-::: {.column width="34%"}
-
-::: {.fragment fragment-index=3}
-
-**Long-range dependencies** - the word that resolves "it" may be forty tokens back; the demand spike may depend on last winter
-
-:::
-
-:::
-
-::::
-
-<div class="hb-gap"></div>
-
-::: {.fragment fragment-index=4}
-
-**The rows are not independent**: in an image the *columns* of the data carried the order and meaning; here it is the *rows* (the positions). Neighbouring tokens carry structure in their relationships, which the model must keep and pass along
-
-:::
-
-::: {.fragment fragment-index=5}
-
-= the three requirements a sequence model must meet; we can score recurrence and attention against them.
-
-:::
-
-::::: {.explanation}
-
-- Every model so far took an observation as a fixed-length vector $x \in \mathbb{R}^{1 \times d}$: one row of a table, with the same $d$ columns for every observation. Reorder the columns and nothing is lost.
-- A sequence is instead an ordered list $(x_1, x_2, \ldots, x_T)$, where each $x_t$ is one element (a word, a reading, a frame) and $T$ is the length.
-  - **1. $T$ differs** between observations, because one speech has 300 words and the next has 3,000.
-  - **2. Order also matters**, and neighbouring elements depend on each other, so the tabular assumption that observations are independent and the same size no longer holds.
-    - "The court overturned the ban" ≠ "the ban overturned the court"
-  - **3. Long range dependencies**: fixed-length tricks (pad, truncate, $n$-grams, hand-made lags) work until the dependency is further away than the window. Then you need a model built for sequences.
-- **Rows, not columns, carry the order.** In a table the rows are independent observations: shuffle them and the dataset is the same (and the columns are features whose order is arbitrary). In an image the structure sits in the grid, in which pixels are neighbours. In a sequence $X = E[\text{ids}]$ the rows are positions: shuffle them and *the court overturned the ban* becomes *the ban overturned the court*. The columns of $X$ (the embedding dimensions) carry no order.
-- **So the rows are not independent.** Their relationships (which word comes before which, which word refers back to which) carry the sequence's structure, and a model for sequences has to keep that structure and pass it along, not throw it away as a table model would.
-
-:::::
-
-## Problem #1 · An MLP fixes the length 📏
-
-Can you even feed a sentence to an MLP? **Yes: flatten it** into one row of $T \cdot d$ numbers
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
-
-![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-dims-1.png){.hb-nofit style="height:370px" fig-alt="X (T x d = 5 x 10) flattened into one row x (1 x 50) and wired into one dense unit g(xw + b): the 40 weights w sit in five blocks, one per position"}
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .replace-in fragment-index=4}
 
 ::: {.hb-gifpause}
-![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-dims-ring.gif){.hb-nofit style="height:370px" fig-alt="A red ring grows and fades round the sixth position, which has no weights: A sixth token, yesterday: x is now 1 x 60 but the unit has only 50 weights; the new position, ringed in red, has no weights"}
-![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-dims-2-ring.png){.hb-still .hb-nofit style="height:370px" fig-alt="A sixth token, yesterday: x is now 1 x 60 but the unit has only 50 weights; the new position, ringed in red, has no weights"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-ring.gif){.hb-nofit style="height:330px; max-height:none" fig-alt="A sixth token, yesterday: x now has six blocks, but the three units have weights for only five; a red ring grows and fades round the sixth block: no weights, a shape error"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-5.png){.hb-still .hb-nofit style="height:330px; max-height:none" fig-alt="A sixth token, yesterday: x now has six blocks, but the three units have weights for only five; the sixth block, ringed in red, has no weights: a shape error"}
 :::
 
 :::
 
 ::: {style="min-height:6.6em"}
 
-::: {.fragment fragment-index=1}
+::: {.fragment fragment-index=4}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
 ```python
 X = torch.randn(5, 10)               # one sentence: T = 5 tokens, d = 10
 x = X.flatten()                      # (50,): one row of T * d numbers
-layer = nn.Linear(5 * 10, 1)         # one unit: 50 weights, T is in its shape
+layer = nn.Linear(5 * 10, 3)         # three units: 50 weights each, T is in its shape
 ```
 
 :::
 
 :::
 
-::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .replace-in fragment-index=5}
 
 ```python
 X = torch.randn(5, 10)               # one sentence: T = 5 tokens, d = 10
 x = X.flatten()                      # (50,): one row of T * d numbers
-layer = nn.Linear(5 * 10, 1)         # one unit: 50 weights, T is in its shape
-layer(torch.randn(6, 10).flatten())  # RuntimeError: ... (1x60 and 50x1)
+layer = nn.Linear(5 * 10, 3)         # three units: 50 weights each, T is in its shape
+layer(torch.randn(6, 10).flatten())  # RuntimeError: ... (1x60 and 50x3)
 ```
 
 :::
+
+:::
+
+::: {.fragment fragment-index=5}
 
 **Shape error**: 60 numbers in, 50 weights per unit
-
 
 :::
 
@@ -1012,57 +1702,67 @@ layer(torch.randn(6, 10).flatten())  # RuntimeError: ... (1x60 and 50x1)
   - $H$: the number of hidden units, so $W^{(1)}$ has one row per (position, feature) pair.
 - **As with images**, flattening keeps every number and loses the structure. A CNN's convolutional layers take any image size; it is the flatten and dense head at its end that fixes the size. A sentence fed to an MLP hits the same wall at the first layer.
 - **The figure** uses $d = 10$ numbers per token, so the flattened row of a five-token sentence has $5 \times 10 = 50$ entries and the unit 50 weights. A sixth token adds 10 entries that have no weights to meet (ringed in red); in PyTorch that is a shape error. The animation in the handout pulses the ring.
+- **The root cause, for Problem #2 too.** Each block of $W^{(1)}$ belongs to one position. A sixth position has no block, so the length is fixed (this slide); and the same word at two positions meets two different blocks (next slide).
 
-![The new position has no weights.](../../assets/figures/doc/figs/d2-s5-flatten-sequence-dims-ring.gif){fig-alt="Animation: a red ring grows and fades round the sixth position, whose weights do not exist"}
+![The new position has no weights.](../../assets/figures/doc/figs/d2-s5-flatten-build-ring.gif){fig-alt="Animation: a red ring grows and fades round the sixth position, which no unit has weights for"}
 
 :::::
 
-## Problem #2 · Every position needs its own weights (expensive!) 💰
+## Problem #2 · Weights belong to positions, not words 📍
 
-Even at a fixed $T$, the weights belong to **positions**, not to words
+### (a) No sharing: even at a fixed $T$, the weights belong to *positions*, not to words
 
-![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-dims-3.png){.hb-nofit style="height:370px" fig-alt="court at position 2 in one sentence and at position 4 in another (today the high court ruled) meets two different weight blocks: the same word, learned twice"}
+:::: {.columns .hb-top-align}
 
-::: {style="min-height:7.4em"}
+::: {.column width="40%"}
+
+<div class="hb-space"></div>
 
 ::: {.fragment fragment-index=1}
 
-$\#\,$weights in $W^{(1)}$ $= T \cdot d \cdot H$ ($H$: hidden units in the first layer): a 3,000-token speech, $d = 300$, $H = 1{,}000$ → $9 \times 10^8$
+**So nothing transfers:** the structure must be *relearned* from data, word by word and position by position.
 
 :::
+
+<div class="hb-space"></div>
 
 ::: {.fragment fragment-index=2}
-
-**No sharing across positions:** the structure must be *relearned* from data, word by word and position by position.
-
-:::
-
-::: {.fragment fragment-index=3}
 
 **And each block learns positions, not words**: block 4 meets *the* in one sentence and *court* in the next
 
 :::
 
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+→ What we want instead: **one set of weights, shared across positions**, as a CNN's kernel is shared across an image
+
 :::
+
+:::
+
+::: {.column width="60%"}
+
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-court.png){fig-alt="court at position 2 in 'the court overturned the ban' and at position 4 in 'today the high court ruled': the same row of numbers meets weight block 2 in one sentence and block 4 in the other, for all three hidden units; the same word, learned twice"}
+
+:::
+
+::::
 
 ::::: {.explanation}
 
 - **Weights belong to positions.** After flattening, the weights that read position 2 and those that read position 4 are different blocks of $W^{(1)}$. A word seen at position 2 teaches the model nothing about the same word at position 4.
-- **Counting.** A dense layer has one weight per input-unit pair and one bias per unit. Formally:
-  $$
-  \#\,\text{params} \;=\; \underbrace{T\,d}_{\text{inputs: grows with } T} \times\, H \;+\; H
-  $$
-  - With $T = 3{,}000$ tokens, $d = 300$ and $H = 1{,}000$ hidden units: $9 \times 10^8$ weights in the first layer alone.
 - **More weights need more data.** Every (word, position) pair must be learned from examples where that word appeared at that position, so the data needed grows with $T$ as well.
 - **Two sides of one problem.** *court* at position 2 and at position 4 meets two different weight blocks, so it is learned twice. And the other way round, the block for position 4 must handle *every* word that can land at position 4: *the* in one sentence, *court* in the next. The weights are tied to positions, while what matters in language is which word it is and what surrounds it.
 
 :::::
 
-## Problem #2 · Every position needs its own weights (expensive!) 💰
+## Problem #2 · Weights belong to positions, so the model grows with the text 💰
 
-### Worse still, parameter count *depends on text length*
+### (b) Worse still, the parameter count *depends on text length*
 
-<div class="hb-gap"></div>
+$\#\,$weights in $W^{(1)}$ $= T \cdot d \cdot H$ ($H$: hidden units in the first layer): a 3,000-token speech, $d = 300$, $H = 1{,}000$ → $9 \times 10^8$
 
 ::: {.fragment fragment-index=1}
 
@@ -1075,14 +1775,12 @@ A tweet ($T = 50$) gives:
 ::: {.fragment fragment-index=1}
 
 $$
-\phantom{\textbf{100-page ruling:}}\llap{\textbf{tweet, 50 tokens:}}\quad \rlap{15{,}000 \times 1{,}000 + 1{,}000}\phantom{15{,}000{,}000 \times 1{,}000}\quad \rlap{\approx 1.5\times10^{7}}\phantom{= 1.5\times10^{10}}\quad \approx 60 \text{ MB of weights}
+\textbf{tweet, 50 tokens:}\quad 50 \times 300 \times 1{,}000 = 1.5 \times 10^{7} \text{ weights} \approx 60 \text{ MB}
 $$
 
 :::
 
 :::
-
-<div class="hb-gap"></div>
 
 ::: {.fragment fragment-index=2}
 
@@ -1095,7 +1793,7 @@ But the texts in a thesis are far longer:
 ::: {.fragment fragment-index=2}
 
 $$
-\phantom{\textbf{100-page ruling:}}\llap{\textbf{article, 1,000 tokens:}}\quad \rlap{300{,}000 \times 1{,}000}\phantom{15{,}000{,}000 \times 1{,}000}\quad \rlap{= 3\times10^8}\phantom{= 1.5\times10^{10}}\quad = 1.2 \text{ GB of weights}
+\textbf{article, 1,000 tokens:}\quad 1{,}000 \times 300 \times 1{,}000 = 3 \times 10^{8} \text{ weights} \approx 1.2 \text{ GB}
 $$
 
 :::
@@ -1103,7 +1801,7 @@ $$
 ::: {.fragment fragment-index=3}
 
 $$
-\phantom{\textbf{100-page ruling:}}\llap{\textbf{speech, 3,000 tokens:}}\quad \rlap{900{,}000 \times 1{,}000}\phantom{15{,}000{,}000 \times 1{,}000}\quad \rlap{= 9\times10^8}\phantom{= 1.5\times10^{10}}\quad = 3.6 \text{ GB of weights}
+\textbf{speech, 3,000 tokens:}\quad 3{,}000 \times 300 \times 1{,}000 = 9 \times 10^{8} \text{ weights} \approx 3.6 \text{ GB}
 $$
 
 :::
@@ -1111,14 +1809,12 @@ $$
 ::: {.fragment fragment-index=4}
 
 $$
-\phantom{\textbf{100-page ruling:}}\llap{\textbf{ruling, 50,000 tokens:}}\quad \rlap{15{,}000{,}000 \times 1{,}000}\phantom{15{,}000{,}000 \times 1{,}000}\quad \rlap{= 1.5\times10^{10}}\phantom{= 1.5\times10^{10}}\quad = 60 \text{ GB of weights}
+\textbf{100-page ruling, 50,000 tokens:}\quad 50{,}000 \times 300 \times 1{,}000 = 1.5 \times 10^{10} \text{ weights} \approx 60 \text{ GB}
 $$
 
 :::
 
 :::
-
-<div class="hb-space"></div>
 
 ::: {.fragment fragment-index=5}
 
@@ -1132,7 +1828,7 @@ sum(p.numel() for p in dense_speech.parameters())  # 900,001,000 parameters
 
 <div class="hb-gap"></div>
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=6}
 
 :::::: {.hb-mds .hb-small style="width:62%"}
 
@@ -1148,6 +1844,11 @@ Token vectors of $d = 300$, one dense layer of 1,000 hidden units, each weight s
 
 ::::: {.explanation}
 
+- **Counting.** A dense layer has one weight per input-unit pair and one bias per unit. Formally:
+  $$
+  \#\,\text{params} \;=\; \underbrace{T\,d}_{\text{inputs: grows with } T} \times\, H \;+\; H
+  $$
+  - With $T = 3{,}000$ tokens, $d = 300$ and $H = 1{,}000$ hidden units: $9 \times 10^8$ weights in the first layer alone.
 - **The count grows with the text.** A dense first layer has one weight per (input, unit) pair, and a flattened text has $T \cdot d$ inputs:
   $$
   \#\,\text{params} = T\,d\,H + H
@@ -1332,7 +2033,7 @@ Standard ways of forcing a sequence into a fixed-size vector:
 **Reuse**
 
 - **The same update at every step** (*weight sharing*), as one kernel is reused at every position of an image
-- "court" is learned once, wherever it sits (fixes Problem #2)
+- "court" is learned once, wherever it sits, and the size no longer grows with T (fixes Problem #2)
 
 :::
 
@@ -1357,7 +2058,7 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 - **Each principle answers one requirement.**
   - *Read in order* answers variable length and order: the model takes one element per step, so $T$ never enters its weights, and the order of the steps is the order of the words.
-  - *Reuse* answers Problem #2: one set of weights for every position, so the parameter count does not grow with $T$ and every example trains the same weights.
+  - *Reuse* answers Problem #2, both halves: one set of weights for every position, so the parameter count does not grow with $T$ and every example trains the same weights.
   - *Remember* answers far-apart dependencies: whatever the model knows about the past travels in the state.
 - **What is specific to recurrence** is reading in order and remembering in a running state. Weight sharing is not: a convolution shares its kernel across positions, and the transformer shares its weights across positions too.
 - **"In principle"** is doing work in the last bullet: how well the state actually carries information over long distances is exactly where recurrence runs into its limits.
@@ -1471,9 +2172,9 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 - **One pipeline for the day.** Text is tokenised into ids, the ids are embedded as vectors, a body turns those vectors into context-aware vectors, and a head turns the last of them into a probability for every token in the vocabulary.
 - **The body is the only box that changes.** In this session it is a recurrent layer; from the next session on it is a stack of transformer blocks. Tokenising, embedding and the head stay as they are.
-- **The small badge** on each part divider shows which box of this figure the part is about.
 - **Not only next-token prediction.** The figure shows the head of a language model, a probability for every next token, because that is where Day 2 is going. The same input and body also serve the other tasks of Part B: a classification head reads one label from the body's output; for embeddings there is no head at all, and the body's vectors are the result.
 - **Input, a static representation.** The braces group the pipeline into three parts: the input (one context-free vector per token), the 💪 body, the 🧠 head.
+- **Two bodies, one input.** In this session the body is a recurrent layer; in S6 and S7 it is a stack of transformer blocks, each an attention layer and a position-wise feed-forward network (FFN, also called the MLP). Part A built the input, Part B the training data of a language model (tokens, windows, next-token prediction), and Part C showed why a plain dense layer cannot be the body. $X$ is a *static* representation: one vector per token, the same in every sentence; the body is what makes it depend on context.
 
 :::::
 
@@ -1645,7 +2346,7 @@ At every step: the hidden state $h$ passed from left to right; one input $x_t$ i
 
 ::: {.hb-open}
 
-**Dense layers had 2 points of failure** when applied to sequences:
+**Dense layers tie weights to positions, with 2 consequences** when applied to sequences:
 
 :::
 
@@ -1657,7 +2358,7 @@ At every step: the hidden state $h$ passed from left to right; one input $x_t$ i
 
 ::: {.content-visible when-format="revealjs"}
 
-![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-2.png){.hb-nofit style="height:175px; max-height:none" fig-alt="Reminder: a sixth token has no weights: shape error"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-5.png){.hb-nofit style="height:175px; max-height:none" fig-alt="Reminder: a sixth token, yesterday, has no weights in any of the three units: a shape error"}
 
 :::
 
@@ -1665,11 +2366,11 @@ At every step: the hidden state $h$ passed from left to right; one input $x_t$ i
 
 ::: {.column width="50%"}
 
-2. Every position needs its own weights 💰
+2. Weights belong to positions, not words 📍 (and grow with the text 💰)
 
 ::: {.content-visible when-format="revealjs"}
 
-![](../../assets/figures/doc/figs/d2-s5-flatten-sequence-3.png){.hb-nofit style="height:175px; max-height:none" fig-alt="Reminder: court at two positions meets two different weight blocks"}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-court.png){.hb-nofit style="height:175px; max-height:none" fig-alt="Reminder: court at two positions meets two different weight blocks"}
 
 :::
 
@@ -3454,7 +4155,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.content-visible when-format="revealjs"}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-v2-2.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Reminder: the cell drawn once and unrolled over four steps, the same W_xh, W_hh, W_hy at every step"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-unrolled-v2-2.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Reminder: the cell drawn once and unrolled over four steps, the same W_xh, W_hh, W_hy at every step"}
 
 :::
 
@@ -3480,7 +4181,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-1.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Classification (many-to-one): one output from the last state; speech to topic"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-1.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Classification (many-to-one): one output from the last state; speech to topic"}
 
 :::
 
@@ -3488,7 +4189,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-2.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Tagging (many-to-many): an output from every state"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-2.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Tagging (many-to-many): an output from every state"}
 
 :::
 
@@ -3498,7 +4199,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-3.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Forecasting (next step): the output at step t is x_t+1"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-3.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Forecasting (next step): the output at step t is x_t+1"}
 
 :::
 
@@ -3508,7 +4209,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-4.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Generation (one-to-many): one input, a sequence out; photo to caption"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-4.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Generation (one-to-many): one input, a sequence out; photo to caption"}
 
 :::
 
@@ -3518,7 +4219,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-5.png){.hb-nofit style="height:150px; max-height:none" fig-alt="Sequence to sequence: an encoder reads, a decoder writes; the court overturned the ban to das Gericht hob das Verbot auf"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-5.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Sequence to sequence: an encoder reads, a decoder writes; the court overturned the ban to das Gericht hob das Verbot auf"}
 
 :::
 
@@ -3526,7 +4227,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .replace-in fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-6.png){.hb-nofit style="height:150px; max-height:none" fig-alt="All five in colour, sequence to sequence boxed: Day 2's focus"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-6.png){.hb-nofit style="height:140px; max-height:none" fig-alt="All five in colour, sequence to sequence boxed: Day 2's focus"}
 
 :::
 
@@ -3930,7 +4631,7 @@ $\mathcal{L} = -\frac{1}{T}\sum_t \log p_t(y_t)$, with $p_t = \mathrm{softmax}(h
 
 ::::: {.explanation}
 
-- **The data side is in Part A** (next-token training: inputs, targets shifted by one, the text is its own label). Here the model is the recurrent layer, read as a head on its states.
+- **The data side is in Part B** (next-token training: inputs, targets shifted by one, the text is its own label). Here the model is the recurrent layer, read as a head on its states.
 - **Formally**, with inputs $x_1, \ldots, x_T$ and targets $y_t = x_{t+1}$:
   $$
   \mathcal{L} \;=\; -\frac{1}{T} \sum_{t=1}^{T} \log p_t(y_t), \qquad p_t = \mathrm{softmax}(h_t W_{hy} + b_y)
@@ -4632,7 +5333,7 @@ The codes $z$ cluster similar sequences, and a sequence the model reconstructs b
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-path-length-rnn-strip.png){.hb-nofit style="height:205px; max-height:none" fig-alt="Recurrence, 7 hops: from position 3 to position 10 the signal is scaled by 0.6 at every hop, 1 down to 0.03"}
+![](../../assets/figures/doc/figs/d2-s5-path-length-rnn-strip.png){.hb-nofit style="height:140px; max-height:none" fig-alt="Recurrence, 7 hops: from position 3 to position 10 the signal is scaled by 0.6 at every hop, 1 down to 0.03"}
 
 :::
 
@@ -4640,7 +5341,7 @@ The codes $z$ cluster similar sequences, and a sequence the model reconstructs b
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-strip.png){.hb-nofit style="height:205px; max-height:none" fig-alt="50 tokens squeezed by the encoder RNN into c, four numbers; the decoder sees only c"}
+![](../../assets/figures/doc/figs/d2-s5-context-bottleneck-strip.png){.hb-nofit style="height:140px; max-height:none" fig-alt="50 tokens squeezed by the encoder RNN into c, four numbers; the decoder sees only c"}
 
 :::
 
@@ -4648,7 +5349,7 @@ The codes $z$ cluster similar sequences, and a sequence the model reconstructs b
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-sequential-parallel-rnn-strip.png){.hb-nofit style="height:205px; max-height:none" fig-alt="RNN, 10 ticks: ten cells computed one after another"}
+![](../../assets/figures/doc/figs/d2-s5-sequential-parallel-rnn-strip.png){.hb-nofit style="height:140px; max-height:none" fig-alt="RNN, 10 ticks: ten cells computed one after another"}
 
 :::
 

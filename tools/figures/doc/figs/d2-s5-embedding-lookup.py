@@ -12,6 +12,9 @@ d2-s5-rnn-step-matmul / d2-s5-rnn-hidden-state-run (their x_t), so the lookup fe
 directly; the four unused rows are hand-picked. X is then 5 x 3.
 -d10-1..3: the same build with d = 10 (cells shaded by value, no numbers), so the vectors look like vectors.
 In frame 3 the arrows from the two "the" rows of E into X are dark, as the id arrows are in frame 2.
+Two extra build frames for the S5 slide 'Ids become vectors' (same canvas as -d10-1..3):
+  -d10-0   E alone in focus (outlined heavily), ids and words greyed: "E is a weight matrix"
+  -d10-1b  every id picks its row, all arrows grey and no label: "each token id selects one row"
 Colours: E blue (a learned weight matrix), ids and X grey (data)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -36,7 +39,7 @@ def tok(w):
     return rf"$\mathit{{{w}}}$"
 
 
-def draw(k, E):
+def draw(k, E, the_dark=True):
     d = E.shape[1]
     nums = d <= 4                              # d = 10: shading only (no numbers)
     S = 84 if nums else 60
@@ -53,14 +56,16 @@ def draw(k, E):
     c.text(XI, YX - 50, W("id"), fs=26, color=MUTED)
     for i, w in enumerate(SENT):
         y = YX + (i + .5) * S
-        c.text(XI - 70, y, tok(w), fs=30, ha="right")
-        hl = k == 2 and w == "the"
+        c.text(XI - 70, y, tok(w), fs=30, ha="right", **({"color": "#b8b8b8"} if k == 0 else {}))
+        hl = k == 2 and w == "the" and the_dark
+        grey = k == 0
         c.ax.add_patch(FancyBboxPatch((XI - 45, y - BH / 2), 90, BH, boxstyle="round,pad=0,rounding_size=8",
-                                      fc="#ececec", ec=INK if hl else "#9a9a9a", lw=3.6 if hl else 2.2, zorder=3))
-        c.text(XI, y, rf"${IDS[i]}$", fs=30 if BH >= 60 else 26)
+                                      fc="#f6f6f6" if grey else "#ececec", ec="#cfcfcf" if grey else (INK if hl else "#9a9a9a"),
+                                      lw=3.6 if hl else 2.2, zorder=3))
+        c.text(XI, y, rf"${IDS[i]}$", fs=30 if BH >= 60 else 26, color="#b8b8b8" if grey else INK)
     # ---- E
     cells(c, XE, YE, E, SX, EF, fs=25, dec=1, ec="white", lw=2.5, Sy=S, numbers=nums)
-    outline(c, XE, YE, V, d, SX, color=C_E, lw=3, Sy=S)
+    outline(c, XE, YE, V, d, SX, color=C_E, lw=7 if k == 0 else 3, Sy=S)
     for j, w in enumerate(VOCAB):
         used = j in IDS
         col = INK if (k >= 2 and used) or k == 1 else "#a8a8a8"
@@ -72,10 +77,10 @@ def draw(k, E):
             outline(c, XE, YE + j * S, 1, d, SX, color=INK, lw=4.2 if j == 0 else 3.2, Sy=S)
         for i in range(n):
             y = YX + (i + .5) * S
-            dark = k == 2 and SENT[i] == "the"
+            dark = k == 2 and SENT[i] == "the" and the_dark
             arr(c, (XI + 55, y), (XE - 12, YE + (IDS[i] + .5) * S), color=DARK_ARR if dark else GREY_ARR,
                 lw=4.0 if dark else 2.8, head=24)
-        if k == 2:
+        if k == 2 and the_dark:
             c.text(XI - 20, YX + n * S + 70, W("same id, same row"), fs=26, color=INK)
     # ---- X
     if k >= 3:
@@ -101,5 +106,8 @@ if __name__ == "__main__":
                     ("d2-s5-embedding-lookup-d10", E_D10)):
         frames = [snap(draw(k, E), f"{name}-{k}") for k in (1, 2, 3)]
         draw(3, E).save(name, OUT)
+        if name.endswith("-d10"):
+            snap(draw(0, E), f"{name}-0")
+            snap(draw(2, E, the_dark=False), f"{name}-1b")
         write_gif(frames, [2200, 2600, 4500], f"{name}.gif")
         print(name, "X =", E[IDS].tolist())

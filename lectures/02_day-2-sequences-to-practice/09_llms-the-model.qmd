@@ -1879,6 +1879,70 @@ next_id = torch.multinomial((z / 0.7).softmax(dim=-1), num_samples=1)   # sample
 
 :::::
 
+## Beyond the window
+
+### A model reads only its window
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-beyond-window-1.png){.hb-nofit style="height:190px; max-height:none" fig-alt="Windows 1 and 2 side by side; an arrow from the last token of window 1 to the first of window 2 is crossed out: nothing crosses the cut"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-beyond-window-2.png){.hb-nofit style="height:190px; max-height:none" fig-alt="Three overlapping windows of 6 tokens over the same stream, each shifted by 3 tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-lm-beyond-window-3.png){.hb-nofit style="height:190px; max-height:none" fig-alt="Generation: the context is the last 6 tokens of the stream so far, the earlier tokens are out of reach, the next token is ???"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:3.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**In training, nothing crosses a cut**: the first token of window 2 is predicted without the sentence that came just before
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**Overlapping windows** (a stride smaller than $T$) cover the cut, at the price of reading some tokens more than once
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+**In use, the context is the last $T$ tokens**: older ones fall out of reach, so the model cannot use what has left its window
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **The window is all the model has.** Whatever lies outside it is invisible: in training, the tokens before the cut; when generating, the tokens that have slid out of the last $T$.
+- **Training.** Windows are cut without overlap by default, so the first tokens of a window are predicted with little or no context. Overlapping windows (stride smaller than $T$) give every token a longer context in at least one window, at the cost of more windows to train on.
+- **Generation.** Once the text is longer than $T$, only the last $T$ tokens are fed to the model; the first ones are dropped from its input. This is why a long chat or document can "forget" its beginning.
+- **A recurrent model has a way round, in principle.** Its state can carry information from earlier windows, but training still cuts the gradient at the window edge (truncated backprop through time, S5 Part G), so what it learns to carry is limited.
+- **Context length is a design choice**: the longer it is, the more a model can use, and the more each step costs. How the cost grows depends on the architecture (S6, S7).
+
+:::::
+
 ## Recap
 
 ### C · How It Writes
