@@ -34,7 +34,7 @@ Final-year MDS students who have completed the Machine Learning course (hertie-m
 
 ## 3. Structure
 
-Two decks under `lectures/` (one per day, with its sessions as sections: S0-S4 on Day 1, S5-S9 on Day 2), with further-work notebooks under `labs/` and reference material under `readings/`, one folder per day. Optional interim work between the two days lives in `interim/`.
+Two decks under `lectures/` (one per day, with its sessions as sections: S0-S4 on Day 1, S5-S10 on Day 2), with further-work notebooks under `labs/` and reference material under `readings/`, one folder per day. Optional interim work between the two days lives in `interim/`.
 
 ## 4. Sessions and readings
 

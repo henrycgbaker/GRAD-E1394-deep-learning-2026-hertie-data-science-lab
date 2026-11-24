@@ -1,4 +1,4 @@
-"""d2-s5-day1-day2-analogy: why start with recurrence (S5, "Why start with recurrence?").
+"""d2-s5-day1-day2-analogy: why start with recurrence (S6, "Why start with recurrence?").
   -1  the analogy: Day 1 spatial data : images : CNN; Day 2 sequence data : text : RNN, then attention / transformer,
       then LLM
   -2  the three requirements of sequence data, each ticked for the RNN (far-apart dependencies: in principle)
@@ -86,7 +86,7 @@ def draw(k):
     rbox(c, XLLM, Y2, WL, BH, W("LLM"), ec="#8a8a8a", lw=2.6, fs=FS + 3, r=14)
     arr(c, (XM + WM / 2 + 8, Y2), (XA - WA / 2 - 10, Y2), color="#8a8a8a", lw=3.4, head=26)
     arr(c, (XA + WA / 2 + 8, Y2), (XLLM - WL / 2 - 10, Y2), color="#8a8a8a", lw=3.4, head=26)
-    for x, lab in ((XM, "S5"), (XA, "S6, S7"), (XLLM, "S8, S9")):
+    for x, lab in ((XM, "S6"), (XA, "S7, S8"), (XLLM, "S9, S10")):
         c.text(x, Y2 - BH / 2 - 34, W(lab), fs=25, color="#9a9a9a")
     # the requirements, ticked for the RNN
     if k >= 2:

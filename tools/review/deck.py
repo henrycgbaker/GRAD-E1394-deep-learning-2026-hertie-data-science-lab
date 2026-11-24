@@ -53,11 +53,13 @@ DAYS = {  # day: (lecture folder, {tab key: (qmd file, anchor, convert flags)})
         "s4b": ("04b_residual-connections.qmd", "sec-04b", []),
     }),
     2: ("02_day-2-sequences-to-practice", {  # the Day 2 doc's session tabs, in tab order; parked tabs (_parked/) are in no deck
-        "s5": ("06_sequence-data-rnns.qmd", "sec-06", []),
-        "s6": ("07_attention.qmd", "sec-07", []),
-        "s7": ("08_transformers.qmd", "sec-08", []),
-        "s8": ("09_llms-the-model.qmd", "sec-09", []),
-        "s9": ("10_llms-in-use.qmd", "sec-10", []),
+        # s5 and s6 were one tab (S5) until the split of 2026-11-24; s6 has no tab of its own until the doc is split too
+        "s5": ("06_sequence-data-language-modelling.qmd", "sec-06", []),
+        "s6": ("07_recurrence-rnns.qmd", "sec-07", []),
+        "s7": ("08_attention.qmd", "sec-08", []),
+        "s8": ("09_transformers.qmd", "sec-09", []),
+        "s9": ("10_llms-the-model.qmd", "sec-10", []),
+        "s10": ("11_llms-in-use.qmd", "sec-11", []),
     }),
 }
 

@@ -4,14 +4,14 @@
   s3-map-practice       only the two practice boxes of row 1 (S3): generalisation; optimisers · init · regularisation
   s2-map-loop-v2        only row 1, the training loop (S2); the up-arrows to row 2 greyed too
 Row 1 (the loop) TERRA, row 2 (architectures) BLUE, pretrained models TEAL, row 3 (practice) PLUM.
-The 'sequences & text' column follows the five Day 2 sessions: 'RNN · attention · transformer' (S5-S7) above
-'large language models' (S8, S9). The Day 2 maps (d2-maps.py) and s0-map-days.py load this file for draw() and
+The 'sequences & text' column follows the six Day 2 sessions (S5, sequence data & language modelling, lights it
+with nothing in bold): 'RNN · attention · transformer' (S6-S8) above 'large language models' (S9, S10). The Day 2 maps (d2-maps.py) and s0-map-days.py load this file for draw() and
 seq_boxes(); its own draw(...) calls run only when it is run as a script."""
 from s1_common import Canvas, OUT, W, box, arr, tint, BLUE, TEAL, PLUM, TERRA, INK
 
 G_E, G_F, G_T = "#c9c9c9", "#f7f7f7", "#a8a8a8"     # greyed edge / fill / text
-SEQ_INNER = ("RNN", "attention", "transformer")     # the 'sequences & text' column, read left to right (S5, S6, S7)
-SEQ_LLM = "large language models"                   # its second box (S8, S9)
+SEQ_INNER = ("RNN", "attention", "transformer")     # the 'sequences & text' column, read left to right (S6, S7, S8)
+SEQ_LLM = "large language models"                   # its second box (S9, S10)
 SEQ_W = 510                                         # both boxes wider than the other columns' 450, so the names fit
 
 

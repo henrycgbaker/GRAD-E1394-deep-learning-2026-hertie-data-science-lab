@@ -1,7 +1,7 @@
 """S8 B.9 "Judging is easier than writing": one preference comparison, and the two ways it is used.
 
 The pair is the one in d2-s8-preference-margin (same prompt and answers), so B.9 and B.10 read as one example.
-Answers are illustrative, written for the figure. Routes as described in the lecture (10_llms-in-use.qmd,
+Answers are illustrative, written for the figure. Routes as described in the lecture (10_llms-the-model.qmd,
 "(3): preference tuning"): RLHF trains a reward model on the comparisons and optimises the chat model against it
 with RL (PPO), with a KL penalty that keeps it close to the SFT model; DPO (Rafailov et al. 2023) skips the reward
 model and updates the model on the pairs directly.

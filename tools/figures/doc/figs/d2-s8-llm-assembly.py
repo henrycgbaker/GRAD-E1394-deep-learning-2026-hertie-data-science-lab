@@ -1,15 +1,15 @@
-"""S8 A.1 "Every part is one you have met": an LLM = decoder wiring + next-token objective + scale + post-training.
+"""S9 A.1 "Every part is one you have met": an LLM = decoder wiring + next-token objective + scale + post-training.
 
 The d2-s6-pipeline figure, drawn by that script's own draw() so every pixel of the pipeline is identical, with
 Day 2's earlier pictures landing on it in miniature, one session per frame:
   1  the pipeline, plain (same pixels as d2-s6-pipeline; the canvas only grows downwards)
-  2  S5: the read-then-write chain in miniature; it lands on the feed-back loop (next token appended, run again)
-  3  S6: the causal attention matrix in miniature (the lower-triangular weights of d2-s6-causal-mask); it lands on
+  2  S6: the read-then-write chain in miniature; it lands on the feed-back loop (next token appended, run again)
+  3  S7: the causal attention matrix in miniature (the lower-triangular weights of d2-s6-causal-mask); it lands on
      the attention box
-  4  S7: the block stack in miniature; S7 chips land on the tokeniser, the blocks x N and the head
+  4  S8: the block stack in miniature; S8 chips land on the tokeniser, the blocks x N and the head
      (decoder-only wiring, next-token objective)
   5  two tags outside the pipeline: "x scale" above the blocks, "+ post-training" above the head
-The miniatures are glyphs (no numbers) except the S6 triangle, whose shades are the attention weights printed in
+The miniatures are glyphs (no numbers) except the S7 triangle, whose shades are the attention weights printed in
 d2-s6-causal-mask (rows 1..5 of A = softmax(S + M)).
 
 Outputs
@@ -71,7 +71,7 @@ def tag(c, x, y, s, col):
 
 
 def loop(c):
-    """S5: the next token goes back into the text, and the model runs again."""
+    """S6: the next token goes back into the text, and the model runs again."""
     c.ax.plot([P_BARS[0], P_BARS[0], P_TEXT[0]], [P_BARS[1], Y_LOOP, Y_LOOP], color=INK, lw=4.2, zorder=6,
               solid_joinstyle="miter", solid_capstyle="butt")
     arr(c, (P_TEXT[0], Y_LOOP + 2), (P_TEXT[0], P_TEXT[1] + 8), color=INK, lw=4.2, head=28, z=6)
@@ -81,9 +81,9 @@ def loop(c):
 
 # ---------------------------------------------------------------- the miniatures (cards below the pipeline)
 CARD_Y0, CARD_H = 830, 330
-CARDS = {"S5": (60, 900), "S6": (1080, 1920), "S7": (2100, 3000)}
-TITLES = {"S5": "next token, fed back", "S6": "attention with a causal mask",
-          "S7": "decoder only, next-token head"}
+CARDS = {"S6": (60, 900), "S7": (1080, 1920), "S8": (2100, 3000)}
+TITLES = {"S6": "next token, fed back", "S7": "attention with a causal mask",
+          "S8": "decoder only, next-token head"}
 
 
 def card(c, s):
@@ -93,7 +93,7 @@ def card(c, s):
     c.ax.text(x0 + 140, CARD_Y0 + 50, W(TITLES[s]), fontsize=23, color=INK,
               ha="left", va="center", zorder=7)
     gx0, gy0 = x0 + 40, CARD_Y0 + 100                 # glyph area
-    {"S5": mini_rnn, "S6": mini_causal, "S7": mini_blocks}[s](c, gx0, gy0, x1 - x0 - 80, CARD_H - 120)
+    {"S6": mini_rnn, "S7": mini_causal, "S8": mini_blocks}[s](c, gx0, gy0, x1 - x0 - 80, CARD_H - 120)
 
 
 def mini_rnn(c, x0, y0, w, h):
@@ -164,18 +164,18 @@ def draw(k, alt=False):
     c.fig.canvas.draw()
     if k >= 2:
         loop(c)
-        chip(c, 1500, Y_LOOP, "S5")
-        if not alt:
-            card(c, "S5")
-    if k >= 3:
-        chip(c, P_ATT[0] - 70, P_ATT[1], "S6")
+        chip(c, 1500, Y_LOOP, "S6")
         if not alt:
             card(c, "S6")
-    if k >= 4:
-        for p in (P_TOK, P_BLOCKS, P_HEAD):
-            chip(c, *p, "S7")
+    if k >= 3:
+        chip(c, P_ATT[0] - 70, P_ATT[1], "S7")
         if not alt:
             card(c, "S7")
+    if k >= 4:
+        for p in (P_TOK, P_BLOCKS, P_HEAD):
+            chip(c, *p, "S8")
+        if not alt:
+            card(c, "S8")
     if k >= 5:
         tag(c, 1762, 46, r"$\times$ scale", TEAL)
         tag(c, 2560, 46, "+ post-training", PLUM)

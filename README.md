@@ -8,7 +8,7 @@ The repo is laid out as a [DSL teaching toolkit](https://github.com/hertie-data-
 
 | Folder | What |
 |---|---|
-| `lectures/0D_day-D*/` | the two decks: `slides.qmd` per day, one `NN_*.qmd` per session (S0-S4 on Day 1, S5-S9 on Day 2). Each renders to slides **and** a handout (slides + full explanations) |
+| `lectures/0D_day-D*/` | the two decks: `slides.qmd` per day, one `NN_*.qmd` per session (S0-S4 on Day 1, S5-S10 on Day 2). Each renders to slides **and** a handout (slides + full explanations) |
 | `labs/0D_day-D/` | the notebooks for each day: live demos plus practice |
 | `lab-series/` | ten full self-study labs (the whole semester course) |
 | `extras/<slug>/` | full handouts on the topics the workshop skips |

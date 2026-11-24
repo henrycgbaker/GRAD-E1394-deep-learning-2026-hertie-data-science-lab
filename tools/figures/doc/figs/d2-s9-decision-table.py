@@ -1,4 +1,4 @@
-"""S9 LLMs in use: the decision. Five options, one question: what is the model missing?
+"""S10 LLMs in use: the decision. Five options, one question: what is the model missing?
 
 A table-figure: one row per option (prompt; embed + classical model; fine-tune a small encoder; retrieve;
 fine-tune an LLM), with what it changes (mini glyphs in the grammar of d2-s7-llm-adaptation-ladder: an input box
@@ -28,7 +28,7 @@ from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, TERRA, SAGE, GHOS
 
 NAME = "d2-s9-decision-table"
 OPTS = ["prompt", "embed +\nclassical model", "fine-tune a\nsmall encoder", "retrieve", "fine-tune\nan LLM"]
-SUB = ["zero- or few-shot", "recalled from S7", "recalled from S7", "RAG", "LoRA, or full"]
+SUB = ["zero- or few-shot", "recalled from S8", "recalled from S8", "RAG", "LoRA, or full"]
 CHANGES = ["the prompt", "no LLM weight:\na small model\non its vectors", "every weight\nof a small model",
            "the context", "a few weights\n(LoRA) or all"]
 LABELS = ["0 to 10\nexamples", "hundreds", "hundreds to\nthousands", "none; needs\ndocuments", "hundreds to\nthousands"]

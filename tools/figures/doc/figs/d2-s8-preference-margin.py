@@ -1,6 +1,6 @@
 """S8 B.10 "What the loss does: widen the margin, stay close". DPO on one preference pair.
 
-Numbers from the DPO snippet in the lecture (10_llms-in-use.qmd, Go deeper "reward model, RLHF objective, DPO"):
+Numbers from the DPO snippet in the lecture (10_llms-the-model.qmd, Go deeper "reward model, RLHF objective, DPO"):
 beta = 0.1; summed log-probabilities of the preferred answer y_w and the rejected answer y_l, under the model being
 trained (pi) and the frozen reference (the SFT model): pi_w = ref_w = -12, pi_l = ref_l = -11 at the start.
     margin m = beta * ((pi_w - ref_w) - (pi_l - ref_l)),   loss = -log sigmoid(m)

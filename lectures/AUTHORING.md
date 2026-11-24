@@ -21,7 +21,7 @@ Every slide is `## Title`. Target **18–30 slides** including the demo, try-it 
 5. `## Try it [workshop]{.tier .workshop}` — one `::: {.callout-tip .try-it title="Try it — N minutes, in pairs"}` box; a short pen-and-paper or discussion exercise; answer revealed on a `::: {.fragment}`. Quarry the 2024 problem sets / midterm guide where they fit.
 6. `## Where this sits` — two bullets on how later sessions build on this one, then a **Go deeper** line listing the folds, the notebook, the companion-notes chapter(s) by week and section, and `readings/0D_day-D/READINGS.md#NN`.
 
-Sessions that *skip* a topic (S4 detection/segmentation; S5 RNN/LSTM/GRU internals and seq2seq) must contain one `::: {.callout-note .skipped title="We're skipping this: …"}` box saying what is skipped, why (not what a 2026 thesis needs in the workshop), and that the full handout is in `extras/<slug>/`.
+Sessions that *skip* a topic (S4 detection/segmentation; S6 RNN/LSTM/GRU internals and seq2seq) must contain one `::: {.callout-note .skipped title="We're skipping this: …"}` box saying what is skipped, why (not what a 2026 thesis needs in the workshop), and that the full handout is in `extras/<slug>/`.
 
 ## Voice and depth
 
@@ -63,9 +63,9 @@ Sessions that *skip* a topic (S4 detection/segmentation; S5 RNN/LSTM/GRU interna
 | S1-S2 | ML-26 `lecture-10-neural-networks.qmd` (what they saw), coverage doc, companion notes W1 (ML vs DL, representation learning, UAT, architectures), 2024 session1 |
 | Making it work notebook | companion notes `week_3_dnn_training.tex`, 2024 `2024_session3.txt`, 2025 `lab_3_*.ipynb`, ML-26 L10 "Making training actually work" section, 2024 pset1 (overfitting questions) |
 | S4 | companion notes W4 + W5, 2024 session4 + session5, 2025 `lab_4_*.ipynb` (+ lab 5 via inventory), ML-26 L11 CNN part, 2024 pset2 (kernels, dimensions) |
-| S5-S6 | companion notes W6 + W8 §1–2 (seq2seq, Bahdanau), 2024 session6, 2025 `lab_6_*`, `lab_8_*`, ML-26 L11 RNN/GRU part, L12 "Attention!" (attention as kernel regression) |
-| S7 | companion notes W7 (transformer encoder) + W8 (MHA, self-attention, positional encoding, BERT, ViT), 2024 session8, 2025 `lab_9_*`, ML-26 L12 attention section |
-| S8-S9 | companion notes W9 (SFT, RLHF, RAG, PEFT/LoRA, structured outputs, tools, agents), 2025 `lab_10_*`, 2024 session7 (text as data, policy NLP), the PS3 idea (policy text classification with open LLMs) |
+| S5-S7 | companion notes W6 + W8 §1–2 (seq2seq, Bahdanau), 2024 session6, 2025 `lab_6_*`, `lab_8_*`, ML-26 L11 RNN/GRU part, L12 "Attention!" (attention as kernel regression) |
+| S8 | companion notes W7 (transformer encoder) + W8 (MHA, self-attention, positional encoding, BERT, ViT), 2024 session8, 2025 `lab_9_*`, ML-26 L12 attention section |
+| S9-S10 | companion notes W9 (SFT, RLHF, RAG, PEFT/LoRA, structured outputs, tools, agents), 2025 `lab_10_*`, 2024 session7 (text as data, policy NLP), the PS3 idea (policy text classification with open LLMs) |
 | Not covered in a session | companion notes W1 §policy context, W9; 2024 session1 (policy relevance); the brief's list: when not to use DL (tabular, small n, gradient boosting), compute, fine-tune vs prompt vs RAG decision, uncertainty (MC dropout, ensembles, conformal — they saw conformal in ML L09), interpretability (SHAP seen in ML L06; saliency, attention is not explanation), reading a DL paper, responsible use (2024 S10 readings list in `00-source-inventory`). Mostly new content — write it. |
 
 Read what you need, not everything; the `.tex` files are long — grep section headings first.

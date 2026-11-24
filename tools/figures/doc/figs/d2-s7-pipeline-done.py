@@ -1,10 +1,10 @@
-"""d2-s7-pipeline-done: the Day 2 pipeline (d2-s6-pipeline.py's draw(), imported, not edited) as S7's map.
+"""d2-s7-pipeline-done: the Day 2 pipeline (d2-s6-pipeline.py's draw(), imported, not edited) as S8's map.
 
-S6 built attention; S7 builds everything around it. The attention box is greyed and carries an "S6" tick;
+S7 built attention; S8 builds everything around it. The attention box is greyed and carries an "S7" tick;
 the rest is in colour as today's work. Then one picture per part of the session, for the part dividers:
 
 Outputs (all on the pipeline's own 3060 x 780 canvas, so they click through without moving)
-  d2-s7-pipeline-done.png            opening slide "One architecture, two sessions": attention greyed + ticked S6
+  d2-s7-pipeline-done.png            opening slide "One architecture, two sessions": attention greyed + ticked S7
   d2-s7-pipeline-done-block.png      A  The Block: the blocks in colour (multi-head, residual, norm, MLP, stack)
   d2-s7-pipeline-done-model.png      B  The Whole Model: tokeniser (+ a [PAD] chip), embedding, position, head
   d2-s7-pipeline-done-mask.png       C  Who May See What: attention in colour, with the two mask patterns
@@ -73,7 +73,7 @@ def check(c, x, y, s, color="white", lw=4.0, z=12):
               solid_capstyle="round", solid_joinstyle="round", zorder=z)
 
 
-def done_sticker(c, x, y, label="S6", color=TICK):
+def done_sticker(c, x, y, label="S7", color=TICK):
     """A small pill: a tick and the session that built this part."""
     w, h = 118, 50
     c.ax.add_patch(FancyBboxPatch((x - w / 2, y - h / 2), w, h, boxstyle="round,pad=0,rounding_size=25",
@@ -116,7 +116,7 @@ def pad_chip(c):
 
 
 def base_done():
-    """All in colour, attention greyed and ticked S6."""
+    """All in colour, attention greyed and ticked S7."""
     c = pipe.draw(None)
     grey_attention(c)
     done_sticker(c, XATT, YC - 95)
@@ -211,15 +211,15 @@ def part_beyond():
 
 
 def part_recap():
-    """All in colour: attention ticked S6, everything built around it ticked S7."""
+    """All in colour: attention ticked S7, everything built around it ticked S8."""
     c = pipe.draw(None)
     done_sticker(c, XATT, YC - 95)
-    S7 = "#4a4a4a"
-    done_sticker(c, 660, YC - 160, "S7", S7)               # tokeniser and ids
-    done_sticker(c, 1110, YC - 125, "S7", S7)              # embedding
-    done_sticker(c, 1195, YC + 200, "S7", S7)              # position
-    done_sticker(c, XMLP, YC - 95, "S7", S7)               # the block: MLP, residual, norm, stack
-    done_sticker(c, XH, YC - 100, "S7", S7)                # head
+    S8 = "#4a4a4a"
+    done_sticker(c, 660, YC - 160, "S8", S8)               # tokeniser and ids
+    done_sticker(c, 1110, YC - 125, "S8", S8)              # embedding
+    done_sticker(c, 1195, YC + 200, "S8", S8)              # position
+    done_sticker(c, XMLP, YC - 95, "S8", S8)               # the block: MLP, residual, norm, stack
+    done_sticker(c, XH, YC - 100, "S8", S8)                # head
     return c
 
 

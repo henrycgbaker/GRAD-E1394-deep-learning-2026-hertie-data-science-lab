@@ -10,7 +10,7 @@ Each handout is a Quarto document; open the rendered `index.html`.
 | [`rnn-lstm-gru/`](rnn-lstm-gru/index.html) | Vanilla RNNs, backpropagation through time, a character-level language model, LSTM and GRU, deep and bidirectional RNNs | S5; S1 |
 | [`seq2seq-attention/`](seq2seq-attention/index.html) | Encoder–decoder translation, teacher forcing, greedy and beam search, Bahdanau attention, alignment heatmaps, BLEU | S5-S6 |
 | [`detection-segmentation/`](detection-segmentation/index.html) | Anchors, IoU, NMS, the R-CNN family, SSD/YOLO, mAP, semantic segmentation and U-Net, a Mask R-CNN walkthrough | S4; S1 |
-| [`text-as-data/`](text-as-data/index.html) | Text in policy research, classical preprocessing, bag of words, tf-idf and a classical classifier baseline | S5-S9 |
+| [`text-as-data/`](text-as-data/index.html) | Text in policy research, classical preprocessing, bag of words, tf-idf and a classical classifier baseline | S5-S10 |
 | [`time-series-forecasting/`](time-series-forecasting/index.html) | Forecasting set-up, baselines, lag features, statistical and tree models, deep sequence models, leakage | S5 |
 | [`uncertainty/`](uncertainty/index.html) | Aleatoric vs epistemic, calibration, MC dropout, ensembles, Laplace, conformal prediction, what to report | Making it work notebook |
 | [`mlops-deployment/`](mlops-deployment/index.html) | Experiment tracking, versioning code, data and models, serving a model, monitoring and drift, a minimal MLOps for a thesis | S9 |

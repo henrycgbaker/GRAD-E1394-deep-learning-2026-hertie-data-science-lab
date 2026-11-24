@@ -180,7 +180,23 @@
 - The empirical problem
 - ResNet: learn the change, not the whole map
 
-## S5 · Sequence Data: RNNs
+## S5 · Sequence Data & Language Modelling
+- Location on the map
+- Learning objectives
+- Contents
+### A · Sequence Data: Text as a Sequence
+- Sequence data
+- What makes a sequence different
+- How a computer reads text
+- Tokens and observations
+- Splitting text sequences: batching & context windows
+### B · Language Modelling: Plot Twist 🫨🫪🤯
+- Language modelling as multi-class classification
+- What you can do with a (pre)trained LM (& sequence data more generally)
+- The destination
+- The End
+
+## S6 · Recurrence: RNNs
 - Location on the map
 - Learning objectives
     - objective: **What makes data sequential:** any length, order matters, far-apart dependencies; why an MLP on a raw sequence is a bad idea
@@ -227,7 +243,7 @@
 - Where next
 - The End
 
-## S6 · Transformers I: Attention
+## S7 · Transformers I: Attention
 - Location on the map
 - Learning objectives
     - objective: **Why attention:** the three limits of recurrence it removes: long path, fixed-size state, sequential compute
@@ -256,7 +272,7 @@
 - Where next
 - The End
 
-## S7 · Transformers II: The Model
+## S8 · Transformers II: The Architecture
 - Location on the map
 - One architecture, two sessions
 - Learning objectives
@@ -266,7 +282,7 @@
     - objective: **Use a pretrained encoder** for a thesis task (fine-tune a head, or take its embeddings), and name what a transformer costs ($n^2$, data)
 - Contents
 ### A · The Block
-- Where S6 left us
+- Where S7 left us
 - One attention layer is not yet a model
 - The transformer block
 - Multi-head attention
@@ -300,7 +316,7 @@
 - How one attention layer becomes a model
 - The End
 
-## S8 · LLMs: The Model
+## S9 · LLMs I: The Model
 - Location on the map
 - Learning objectives
     - objective: **Say what an LLM is:** Day 2's parts assembled (decoder, next-token objective) at scale, then post-trained; read the scale numbers on a model card
@@ -338,10 +354,10 @@
 - What the weights hold
 - Bias
 - Sensitivity to wording
-- What S9 does about it
+- What S10 does about it
 - The End
 
-## S9 · LLMs: In Use
+## S10 · LLMs II: In Use
 - Location on the map
 - Learning objectives
     - objective: **Choose an option for a thesis task:** prompt, embed + classical model, fine-tune a small encoder, retrieve, or fine-tune an LLM, by asking what the model is missing

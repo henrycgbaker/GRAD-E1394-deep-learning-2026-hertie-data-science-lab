@@ -1,7 +1,7 @@
-"""S8 E.3 "Images become tokens too": a second input lane into the d2-s6 pipeline.
+"""S9 E.3 "Images become tokens too": a second input lane into the d2-s6 pipeline.
 
 Image lane (top): the Day 1 EuroSAT tile (s4-eurosat-highway-1.jpg, top-left 63 x 63 px, cut into 3 x 3 patches as
-in s4-vit-v2) -> a vision encoder (a ViT, S7) gives one vector per patch -> a learned linear map W turns each into
+in s4-vit-v2) -> a vision encoder (a ViT, S8) gives one vector per patch -> a learned linear map W turns each into
 a vector of the LLM's width d -> the 9 image tokens enter X as rows in front of the text tokens.
 Text lane (bottom): the d2-s6-pipeline grammar (text -> tokens -> X -> blocks x N -> head), with the question
 "What land use is shown?"; the same decoder then writes the answer, "A highway through fields." (illustrative).
@@ -138,7 +138,7 @@ def image_lane(c, f):
         arr(c, (xs[-1] + 76, YI), (1150, YI), color="#4a4a4a", lw=4, head=26)
         rbox(c, 1320, YI, 320, 170, ec=TEAL, fc=tint(TEAL, 0.12), lw=4, r=18)
         c.text(1320, YI - 25, W("vision encoder"), fs=24)
-        c.text(1320, YI + 28, W("a ViT (S7)"), fs=22, color=MUTED)
+        c.text(1320, YI + 28, W("a ViT (S8)"), fs=22, color=MUTED)
         arr(c, (1488, YI), (1560, YI), color="#4a4a4a", lw=4, head=26)
         for k in range(9):
             vec(c, 1575 + 28 * k, YI - 44, VI[k], "#7a7a7a")

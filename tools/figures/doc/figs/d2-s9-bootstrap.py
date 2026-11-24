@@ -1,6 +1,6 @@
 """S9 LLMs in use: how sure is that macro-F1? The bootstrap.
 
-The computation is exactly the handout's code (10_llms-in-use.qmd, "Validate, validate, validate"):
+The computation is exactly the handout's code (11_llms-in-use.qmd, "Validate, validate, validate"):
     rng = np.random.default_rng(0)
     y_true = env x 10 + other x 90;  y_pred = env x 6 + other x 4 + env x 2 + other x 88
     2,000 times: b = rng.integers(0, 100, 100); macro-F1 of (y_true[b], y_pred[b])
