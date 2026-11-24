@@ -31,25 +31,25 @@ def main() -> None:
     print("d2-s5-lm-corpus-windows-crop-*.png", box)
 
 
-def crop_chain(names: list[str], pad: int = 30) -> None:
-    ims = [Image.open(FIGS / f"d2-s5-sequence-rows-{n}.png").convert("RGB") for n in names]
-    W, H = max(im.width for im in ims), max(im.height for im in ims)
-    canv = []
-    for im in ims:
-        c = Image.new("RGB", (W, H), "white")
-        c.paste(im, ((W - im.width) // 2, (H - im.height) // 2))
-        canv.append(c)
-    ink = np.zeros((H, W), bool)
-    for c in canv:
-        ink |= np.asarray(c.convert("L")) < 245
-    rows, cols = np.nonzero(ink.any(axis=1))[0], np.nonzero(ink.any(axis=0))[0]
-    box = (max(cols.min() - pad, 0), max(rows.min() - pad, 0), min(cols.max() + pad, W), min(rows.max() + pad, H))
-    for n, c in zip(names, canv):
-        c.crop(box).save(OUT / f"d2-s5-sequence-rows-{n}-crop.png", optimize=True)
-    print("sequence-rows", names, box)
+def crop_chain(*chains: list[str], pad: int = 30) -> None:
+    """Crop the frames of each click chain to one shared box (the union of their ink), so a frame replaced on a
+    click keeps its canvas. Chains passed together (views stacked on the slide, drawn on canvases of one width at
+    one scale) also share the box's columns, so they stay aligned with each other. Prints each chain's size."""
+    ims = {n: Image.open(FIGS / f"d2-s5-sequence-rows-{n}.png").convert("RGB") for ch in chains for n in ch}
+    assert len({im.width for im in ims.values()}) == 1, "chains cropped together need one canvas width"
+    ink = {n: np.asarray(im.convert("L")) < 245 for n, im in ims.items()}
+    cols = np.nonzero(np.any([k.any(axis=0) for k in ink.values()], axis=0))[0]
+    x0, x1 = max(cols.min() - pad, 0), min(cols.max() + pad, next(iter(ims.values())).width)
+    for ch in chains:
+        assert len({ims[n].size for n in ch}) == 1, f"one chain, one canvas: {ch}"
+        rows = np.nonzero(np.any([ink[n].any(axis=1) for n in ch], axis=0))[0]
+        box = (x0, max(rows.min() - pad, 0), x1, min(rows.max() + pad, ims[ch[0]].height))
+        for n in ch:
+            ims[n].crop(box).save(OUT / f"d2-s5-sequence-rows-{n}-crop.png", optimize=True)
+        print("sequence-rows", ch, box, "size", (box[2] - box[0], box[3] - box[1]))
 
 
 if __name__ == "__main__":
     main()
-    crop_chain(["table", "order-tokens", "length", "far"])
-    crop_chain(["order", "length-X", "far-X"])
+    crop_chain(["table", "table-n"])
+    crop_chain(["order-tokens", "length", "far"], ["order", "length-X", "far-X"])
