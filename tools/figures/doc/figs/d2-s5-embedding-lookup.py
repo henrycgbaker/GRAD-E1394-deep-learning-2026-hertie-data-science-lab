@@ -11,7 +11,7 @@ d2-s5-embedding-lookup.gif plays them; d2-s5-embedding-lookup.png = frame 3.
 d2-s5-rnn-step-matmul / d2-s5-rnn-hidden-state-run (their x_t), so the lookup feeds the RNN figures' numbers
 directly; the four unused rows are hand-picked. X is then 5 x 3.
 -d10-1..3: the same build with d = 10 (cells shaded by value, no numbers), so the vectors look like vectors.
-In frame 3 the arrows from the two "the" rows of E into X are dark, as the id arrows are in frame 2.
+From frame 2 on the two "the" ids and their arrows stay dark, and in frame 3 their arrows from E into X are dark too.
 Two extra build frames for the S5 slide 'Ids become vectors' (same canvas as -d10-1..3):
   -d10-0   E alone in focus (outlined heavily), ids and words greyed: "E is a weight matrix"
   -d10-1b  every id picks its row, all arrows grey and no label: "each token id selects one row"
@@ -57,7 +57,7 @@ def draw(k, E, the_dark=True):
     for i, w in enumerate(SENT):
         y = YX + (i + .5) * S
         c.text(XI - 70, y, tok(w), fs=30, ha="right", **({"color": "#b8b8b8"} if k == 0 else {}))
-        hl = k == 2 and w == "the" and the_dark
+        hl = k >= 2 and w == "the" and the_dark
         grey = k == 0
         c.ax.add_patch(FancyBboxPatch((XI - 45, y - BH / 2), 90, BH, boxstyle="round,pad=0,rounding_size=8",
                                       fc="#f6f6f6" if grey else "#ececec", ec="#cfcfcf" if grey else (INK if hl else "#9a9a9a"),
@@ -77,7 +77,7 @@ def draw(k, E, the_dark=True):
             outline(c, XE, YE + j * S, 1, d, SX, color=INK, lw=4.2 if j == 0 else 3.2, Sy=S)
         for i in range(n):
             y = YX + (i + .5) * S
-            dark = k == 2 and SENT[i] == "the" and the_dark
+            dark = k >= 2 and SENT[i] == "the" and the_dark
             arr(c, (XI + 55, y), (XE - 12, YE + (IDS[i] + .5) * S), color=DARK_ARR if dark else GREY_ARR,
                 lw=4.0 if dark else 2.8, head=24)
         if k == 2 and the_dark:
