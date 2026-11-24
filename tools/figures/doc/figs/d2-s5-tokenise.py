@@ -6,20 +6,28 @@ figures (d2-s6-embedding-lookup-table, d2-s5-embedding-lookup) look up.
   -1  the sentence as a reader sees it (who: court, what: ban)
   -2  split into tokens (one per word)
   -3  each token replaced by its row number in the vocabulary (shown on the right); T = 5
-d2-s5-tokenise.gif plays them; d2-s5-tokenise.png = frame 3.
-Colours: the tokeniser runs before the model and has no weights, so everything is ink and grey."""
+  -4  each id picks its embedding row x_t (1 x d); both "the" tokens (id 0) get the same row
+  -5  the rows stacked in order into X (T x d), drawn like d2-s5-sequence-dims
+d2-s5-tokenise.gif plays them; d2-s5-tokenise.png = frame 5.
+Colours: the tokeniser runs before the model and has no weights, so everything is ink and grey; embedding rows
+are data (grey cells), their names x_t blue as in d2-s5-sequence-dims."""
 import sys
+import numpy as np
+from matplotlib.patches import Rectangle
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
-from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, W, rbox, arr, snap, write_gif, VOCAB, SENT, IDS
+from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, BLUE, W, rbox, arr, snap, write_gif, VOCAB, SENT, IDS
 
 NAME = "d2-s5-tokenise"
-CW, CH = 2250, 660
+CW, CH = 2380, 1000
 FS = 37                                  # words and tokens
-Y_TXT, Y_TOK, Y_ID = 120, 340, 545
-X_LAB = 40
+Y_TXT, Y_TOK, Y_ID, Y_EMB = 120, 340, 545, 800
+D, SE = 8, 20                            # embedding width and cell size (frames 4-5)
+SX = 34                                  # cell size of X (frame 5)
+XX = 1985                                # X, left edge
+X_LAB = 25
 GAP = 34                                 # between token boxes
 PAD = 44                                 # box width beyond the word
-XV = 1725                                # vocabulary panel, left edge
+XV = 1860                                # vocabulary panel, left edge
 
 
 def widths():
@@ -34,9 +42,12 @@ def widths():
     return out
 
 
+_rng = np.random.default_rng(11)
+EMB = {j: [0.88 - 0.55 * abs(_rng.uniform(-1, 1)) for _ in range(D)] for j in range(len(VOCAB))}
+
 WW = widths()
 BW = [w + PAD for w in WW]
-X0 = 250
+X0 = 385
 XC = []
 x = X0
 for b in BW:
@@ -47,7 +58,7 @@ X1 = x - GAP
 
 def draw(k):
     c = Canvas(CW, CH)
-    labs = [("text", Y_TXT), ("tokens", Y_TOK), ("ids", Y_ID)]
+    labs = [("text", Y_TXT), ("tokens", Y_TOK), ("ids", Y_ID), ("embeddings", Y_EMB)]
     for i, (lab, y) in enumerate(labs):
         c.text(X_LAB, y, W(lab), fs=28, color=MUTED if i < k else "#d0d0d0", ha="left")
     # ---- the sentence: what a reader sees
@@ -85,11 +96,35 @@ def draw(k):
             c.text(XV + 130, y, rf"${j}$", fs=28, color=col, ha="right")
             c.text(XV + 170, y, W(w) if w != r"\ldots" else r"$\ldots$", fs=28, color=col, ha="left")
         rbox(c, XV + 245, yv0 + 78 + 3 * dy, 490, 7.4 * dy, None, ec="#b0b0b0", lw=2.4, r=14, z=1)
+    # ---- each id picks its embedding row (same id -> same row)
+    if k >= 4:
+        for i, xc in enumerate(XC):
+            arr(c, (xc, Y_ID + 42), (xc, Y_EMB - SE / 2 - 14), color="#8a8a8a", lw=3, head=22)
+            emb_row(c, xc - D * SE / 2, Y_EMB - SE / 2, SE, IDS[i])
+            c.text(xc, Y_EMB + 48, rf"$\mathbf{{x}}_{{{i + 1}}}$", fs=28, color=BLUE)
+        c.text(X1 + 30, Y_EMB, r"$1 \times d$", fs=26, color=MUTED, ha="left")
+    # ---- stacked in order into X
+    if k >= 5:
+        y0 = Y_EMB - 2.5 * SX
+        arr(c, (X1 + 175, Y_EMB), (XX - 30, Y_EMB), color="#808080", lw=2.5, head=26)
+        for t, j in enumerate(IDS):
+            emb_row(c, XX, y0 + t * SX, SX, j)
+            c.text(XX + D * SX + 14, y0 + t * SX + SX / 2, rf"$\mathbf{{x}}_{{{t + 1}}}$", fs=22, color=BLUE,
+                   ha="left")
+        c.ax.add_patch(Rectangle((XX, y0), D * SX, 5 * SX, fc="none", ec=INK, lw=2.5, zorder=4))
+        c.text(XX + D * SX / 2, y0 - 40, r"$\mathbf{X}$", fs=34, color=INK)
+        c.text(XX + D * SX / 2, y0 + 5 * SX + 36, r"$T \times d$", fs=26, color=MUTED)
     return c
 
 
+def emb_row(c, x, y, s, j):
+    """The embedding row of vocabulary id j: d grey cells, the same greys every time j is looked up."""
+    for col, v in enumerate(EMB[j]):
+        c.ax.add_patch(Rectangle((x + col * s, y), s, s, fc=(v, v, v), ec="#8a8a8a", lw=1.2, zorder=2))
+
+
 if __name__ == "__main__":
-    frames = [snap(draw(k), f"{NAME}-{k}") for k in (1, 2, 3)]
-    draw(3).save(NAME, OUT)
-    write_gif(frames, [2200, 2200, 4500], f"{NAME}.gif")
+    frames = [snap(draw(k), f"{NAME}-{k}") for k in (1, 2, 3, 4, 5)]
+    draw(5).save(NAME, OUT)
+    write_gif(frames, [2200, 2200, 2200, 2200, 4500], f"{NAME}.gif")
     print(NAME, "ids", IDS)

@@ -73,7 +73,7 @@ def draw_order():
     mat(c, 1470, y0, swap, hot=(1, 4))
     c.text((xe + 1470 - 160) / 2 + 40, y0 + 2.5 * 62, r"$\neq$", fs=60)
     for x in (330, 1470):
-        c.text(x + D * 62 / 2, y0 + 5 * 62 + 46, r"$T \times d = 5 \times 10$", fs=22, color=MUTED)
+        c.text(x + D * 62 / 2, y0 + 5 * 62 + 46, r"$T \times d$", fs=22, color=MUTED)
     return c
 
 

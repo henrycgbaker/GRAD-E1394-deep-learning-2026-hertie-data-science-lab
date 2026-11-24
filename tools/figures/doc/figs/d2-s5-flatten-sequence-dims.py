@@ -41,7 +41,7 @@ def load(D):
                                          ec="#8a8a8a", lw=1.4, zorder=3))
             c.text(m.XM - 16, m.YM + (i + 0.5) * m.SMH, rf"$\mathrm{{{w}}}$", fs=19, ha="right", color=m.INK)
         c.ax.add_patch(Rectangle((m.XM, m.YM), D * m.SMW, len(words) * m.SMH, fc="none", ec=m.INK, lw=3.0, zorder=4))
-        c.text(m.XM + D * m.SMW / 2, m.YM + len(words) * m.SMH + 40, rf"$X\ \ (T \times d = {len(words)} \times {D})$",
+        c.text(m.XM + D * m.SMW / 2, m.YM + len(words) * m.SMH + 40, r"$X\ \ (T \times d)$",
                fs=21, color=m.INK)
     m.matrix = matrix
     return m

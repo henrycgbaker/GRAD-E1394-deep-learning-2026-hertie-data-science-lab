@@ -24,12 +24,9 @@ RNN_EMB = {"the": [0.3, 0.5, -0.4], "court": [0.9, -0.6, 0.7], "overturned": [-0
 E_ALT = np.array([RNN_EMB["the"], RNN_EMB["court"], RNN_EMB["overturned"], RNN_EMB["ban"],
                   [0.7, 0.2, -0.5], [-0.6, 0.8, 0.3], [0.1, -0.7, 0.6], [0.4, -0.3, -0.8]])
 
-SX, S = 116, 84                            # cell width, cell height (rows)
 V, n = 8, 5
 CH = 820
 YE = 112                                   # top of E
-YC = YE + V * S / 2
-YX = YC - n * S / 2
 XI = 400                                   # id boxes
 XE = 820                                   # E, left edge
 GREY_ARR, DARK_ARR = "#a0a0a0", "#2a2a2a"
@@ -41,12 +38,15 @@ def tok(w):
 
 def draw(k, E):
     d = E.shape[1]
-    SX = 116 if d <= 4 else 52                 # d = 10: narrow cells, shading only (no numbers)
-    nums = d <= 4
+    nums = d <= 4                              # d = 10: shading only (no numbers)
+    S = 84 if nums else 60
+    SX = 116 if nums else S                    # d = 10: square cells; numbered variants stay wide so numbers fit
+    YX = YE + V * S / 2 - n * S / 2            # X centred on E
+    BH = min(60, S - 10)                       # id box height
     X = E[IDS]
     xx = XE + d * SX + 650                 # X, left edge
     CW = xx + d * SX + 110
-    c = Canvas(CW, CH)
+    c = Canvas(CW, CH if nums else YE + V * S + 90)
     EF = lambda i, j, v: tint(C_E, 0.12 + 0.45 * abs(v))        # noqa: E731
     the_rows = [i for i, w in enumerate(SENT) if w == "the"]
     # ---- tokens and their ids
@@ -55,9 +55,9 @@ def draw(k, E):
         y = YX + (i + .5) * S
         c.text(XI - 70, y, tok(w), fs=30, ha="right")
         hl = k == 2 and w == "the"
-        c.ax.add_patch(FancyBboxPatch((XI - 45, y - 30), 90, 60, boxstyle="round,pad=0,rounding_size=8",
+        c.ax.add_patch(FancyBboxPatch((XI - 45, y - BH / 2), 90, BH, boxstyle="round,pad=0,rounding_size=8",
                                       fc="#ececec", ec=INK if hl else "#9a9a9a", lw=3.6 if hl else 2.2, zorder=3))
-        c.text(XI, y, rf"${IDS[i]}$", fs=30)
+        c.text(XI, y, rf"${IDS[i]}$", fs=30 if BH >= 60 else 26)
     # ---- E
     cells(c, XE, YE, E, SX, EF, fs=25, dec=1, ec="white", lw=2.5, Sy=S, numbers=nums)
     outline(c, XE, YE, V, d, SX, color=C_E, lw=3, Sy=S)
@@ -65,7 +65,7 @@ def draw(k, E):
         used = j in IDS
         col = INK if (k >= 2 and used) or k == 1 else "#a8a8a8"
         c.text(XE + d * SX + 18, YE + (j + .5) * S, rf"${j}\ \ $" + tok(w), fs=26, ha="left", color=col)
-    c.text(XE + d * SX / 2, YE - 44, rf"$E\ \ \ V \times d = {V} \times {d}$", fs=30, color=C_E)
+    c.text(XE + d * SX / 2, YE - 44, r"$E\ \ \ V \times d$", fs=30, color=C_E)
     # ---- picking rows
     if k >= 2:
         for j in sorted(set(IDS)):
@@ -82,14 +82,14 @@ def draw(k, E):
         for i in range(n):
             y = YX + (i + .5) * S
             dark = SENT[i] == "the"
-            arr(c, (XE + d * SX + 300, YE + (IDS[i] + .5) * S), (xx - 14, y), color=DARK_ARR if dark else GREY_ARR,
+            arr(c, (XE + d * SX + (330 if nums else 380), YE + (IDS[i] + .5) * S), (xx - 14, y), color=DARK_ARR if dark else GREY_ARR,
                 lw=4.0 if dark else 2.8, head=24)
         cells(c, xx, YX, X, SX, (lambda i, j, v: tint("#8a8a8a", 0.15 + 0.6 * abs(v))) if not nums else DATA,
               fs=25, dec=1, Sy=S, numbers=nums)
         for i in the_rows:
             outline(c, xx, YX + i * S, 1, d, SX, color=INK, lw=4.2, Sy=S)
         c.text(xx + d * SX / 2, YX - 46, r"$X = E[\mathrm{ids}]$", fs=32)
-        c.text(xx + d * SX / 2, YX + n * S + 46, rf"$T \times d = {n} \times {d}$", fs=28, color=MUTED)
+        c.text(xx + d * SX / 2, YX + n * S + 46, r"$T \times d$", fs=28, color=MUTED)
         c.text(xx + d * SX + 22, YX + 0.5 * S, r"$x_1$", fs=26, ha="left", color=MUTED)
         c.text(xx + d * SX + 22, YX + 3.5 * S, r"$x_4$", fs=26, ha="left", color=MUTED)
     return c

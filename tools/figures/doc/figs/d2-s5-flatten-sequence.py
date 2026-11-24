@@ -76,7 +76,7 @@ def matrix(c, words):
                    color="white" if grey(v)[0] < 0.55 else INK)
         c.text(XM - 16, YM + (i + 0.5) * SMH, rf"$\mathrm{{{w}}}$", fs=19, ha="right", color=INK)
     c.ax.add_patch(Rectangle((XM, YM), D * SMW, len(words) * SMH, fc="none", ec=INK, lw=3.0, zorder=4))
-    c.text(XM + D * SMW / 2, YM + len(words) * SMH + 40, rf"$X\ \ (T \times d = {len(words)} \times {D})$", fs=21,
+    c.text(XM + D * SMW / 2, YM + len(words) * SMH + 40, r"$X\ \ (T \times d)$", fs=21,
            color=INK)
 
 
