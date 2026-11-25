@@ -1,11 +1,16 @@
 """d2-s5-concept-architecture: why start with recurrence, with the CONCEPT (the layer's idea: convolution, recurrence,
 attention; coloured) separated from the ARCHITECTURE built from it (CNN, RNN, transformer, LLM; uncoloured).
 Replaces d2-s5-day1-day2-analogy on the slide. Frames, one per click:
+  -0  Day 1 and the RNN only (attention, transformer and LLM not yet drawn; same canvas)
   -1  Day 1 spatial data : images : convolution -> CNN;  Day 2 sequence data : text : recurrence -> RNN (S6),
       attention -> transformer (S7, S8), LLM (S9, S10)
   -2  under the RNN, three ticks: the requirements it meets (any length, order, far-apart dependencies in principle)
-  -3  under the ticks, three red crosses: its limits (long path, fixed-size state, sequential compute)
-  -4  under attention, three ticks: what attention changes (one hop, a fresh context per step, all positions at once)
+  -3..-7  the core ideas of language models that start with the RNN, one per click: terracotta arrows fanning down
+          and to the left from the RNN box into the empty space, each to its label (encoder, decoder, next-token
+          training (teacher forcing), the generation loop (sampling), even attention (Bahdanau et al., 2014; label
+          in plum, the attention colour))
+  -8  under the ticks, three red crosses: its limits (long path, fixed-size state, sequential compute)
+  -9  under attention, three ticks: what attention changes (one hop, a fresh context per step, all positions at once)
 On every frame the LLM gets a 'concept' box 'scale*' (white, dotted: not a new layer) and a pale footnote.
 Colours: convolution ochre, recurrence terracotta, attention plum (as everywhere in Day 2); architectures white."""
 import sys
@@ -50,6 +55,15 @@ def items(c, x, y0, labs, mark, col, sub=None):
         c.text(x + 62, y0 + 2 * 66 + 40, W(sub, it=True), fs=21, color=MUTED, ha="left")
 
 
+CONCEPTS = [("encoder", None), ("decoder", None), ("next-token training", "(teacher forcing)"),
+            ("the generation loop", "(sampling)"), ("even attention", "(Bahdanau et al., 2014)")]
+C_START = (XM - WM / 2 - 6, Y2A + 20)                         # the RNN box's left side
+import math
+C_END = [(C_START[0] - L * math.cos(math.radians(a)), C_START[1] + L * math.sin(math.radians(a)))
+         for a, L in ((6, 240), (17, 300), (27, 380), (36, 460), (45, 560))]   # a fan: steeper and longer, down to the left
+                                                                    # (kept under 50 deg to clear the ticks)
+
+
 def draw(k, llm=True):
     c = Canvas(CW, CH)
     for x, lab in ((XD, "data"), (XE, "example")):
@@ -67,9 +81,11 @@ def draw(k, llm=True):
         c.text(XE + WEX / 2 + 40, ym, r"$:$", fs=38, color=DARK)
     concept(c, XM, Y1C, WM, "convolution", OCHRE); arch(c, XM, Y1A, WM, "CNN"); link(c, XM, Y1C, Y1A)
     concept(c, XM, Y2C, WM, "recurrence", TERRA); arch(c, XM, Y2A, WM, "RNN"); link(c, XM, Y2C, Y2A)
-    concept(c, XA, Y2C, WA, "attention", PLUM); arch(c, XA, Y2A, WA, "transformer"); link(c, XA, Y2C, Y2A)
-    arch(c, XL, Y2A, WL, "LLM")
-    if llm:                                # the LLM's 'concept' -- not a new layer, so white and dotted, with a footnote
+    later = k >= 1                         # frame 0: only Day 1 and the RNN
+    if later:
+        concept(c, XA, Y2C, WA, "attention", PLUM); arch(c, XA, Y2A, WA, "transformer"); link(c, XA, Y2C, Y2A)
+        arch(c, XL, Y2A, WL, "LLM")
+    if llm and later:                                # the LLM's 'concept' -- not a new layer, so white and dotted, with a footnote
         WLC = WL                           # same width as the LLM box
         rbox(c, XL, Y2C, WLC, BH, W("scale") + r"$^{*}$", ec="#6a6a6a", fc="white", lw=3, fs=FS - 2, r=14,
              ls=(0, (1.2, 2.2)))
@@ -77,23 +93,33 @@ def draw(k, llm=True):
         for i, ln in enumerate((r"$^{*}\,$" + W("not a new layer: an LLM is a", it=True),
                                 W("transformer, further along a continuum", it=True))):
             c.text(XL + WLC / 2, Y2A + BH / 2 + 50 + i * 36, ln, fs=21, color="#a0a0a0", ha="right")
-    arr(c, (XM + WM / 2 + 8, Y2A), (XA - WA / 2 - 10, Y2A), color="#8a8a8a", lw=3.2, head=24)
-    arr(c, (XA + WA / 2 + 8, Y2A), (XL - WL / 2 - 10, Y2A), color="#8a8a8a", lw=3.2, head=24)
-    for x, lab in ((XM, "S6"), (XA, "S7, S8"), (XL, "S9, S10")):
+    if later:
+        arr(c, (XM + WM / 2 + 8, Y2A), (XA - WA / 2 - 10, Y2A), color="#8a8a8a", lw=3.2, head=24)
+        arr(c, (XA + WA / 2 + 8, Y2A), (XL - WL / 2 - 10, Y2A), color="#8a8a8a", lw=3.2, head=24)
+    for x, lab in ((XM, "S6"), (XA, "S7, S8"), (XL, "S9, S10"))[:3 if later else 1]:
         c.text(x, Y2C - BH / 2 - 32 if (x != XL or llm) else Y2A - BH / 2 - 32, W(lab), fs=23, color="#9a9a9a")
     xt = XM - 230
+    nc = max(0, min(k - 2, len(CONCEPTS)))
+    if nc:                                 # the core ideas that start with the RNN, fanning out to the lower left
+        x0, y0 = C_START
+        for (lab, sub), (xe, ye) in list(zip(CONCEPTS, C_END))[:nc]:
+            arr(c, (x0, y0), (xe, ye), color=TERRA, lw=3, head=22)
+            c.text(xe - 16, ye + 8, W(lab), fs=26, ha="right", color=PLUM if "attention" in lab else INK)
+            if sub:
+                c.text(xe - 16, ye + 46, W(sub, it=True), fs=21, ha="right", color=MUTED)
     if k >= 2:
         items(c, xt, Y2A + 115, ["any length", "order", "far-apart dependencies"], r"$\checkmark$", SAGE,
               sub="(in principle)")
-    if k >= 3:
+    if k >= 3 + len(CONCEPTS):
         items(c, xt, Y2A + 115 + 260, ["long path", "fixed-size state", "sequential compute"], r"$\times$", RED)
-    if k >= 4:
+    if k >= 4 + len(CONCEPTS):
         items(c, XA - 200, Y2A + 115 + 260, ["one hop", "a fresh context per step", "all positions at once"],
               r"$\checkmark$", SAGE)
     return c
 
 
 if __name__ == "__main__":
-    frames = [snap(draw(k), f"{NAME}-{k}") for k in (1, 2, 3, 4)]
-    draw(4).save(NAME, OUT)
-    write_gif(frames, [2600, 2600, 2600, 4500], f"{NAME}.gif")
+    K = 4 + len(CONCEPTS)
+    frames = [snap(draw(k), f"{NAME}-{k}") for k in range(0, K + 1)]
+    draw(K).save(NAME, OUT)
+    write_gif(frames, [2600] * K + [4500], f"{NAME}.gif")

@@ -206,29 +206,22 @@ Let's add an additional token to our sequence: *the court overturned the ban **y
 
 ::: {.fragment .replace-in fragment-index=2}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
-
 ```python
 X_1 = torch.randn(5, 10)               # one sentence: T = 5 tokens, d = 10
 x_1 = X_1.flatten()                    # (50,): one row of T * d numbers
 layer = nn.Linear(5 * 10, 3)           # three units: 50 weights each, T is in its shape
 ```
 
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment fragment-index=3}
 
 ```python
-X_1 = torch.randn(5, 10)               # one sentence: T = 5 tokens, d = 10
-x_1 = X_1.flatten()                    # (50,): one row of T * d numbers
-layer = nn.Linear(5 * 10, 3)           # three units: 50 weights each, T is in its shape
 # add a token, apply the existing layer
 X_2 = torch.randn(6, 10)               # the same sentence + one token: T = 6
 x_2 = X_2.flatten()                    # (60,)
 layer(x_2)                             # RuntimeError: ... (1x60 and 50x3)
 ```
+
+:::
 
 :::
 
@@ -252,7 +245,7 @@ layer(x_2)                             # RuntimeError: ... (1x60 and 50x3)
 
 ## Problem #3 · Worse still, the model grows with the text 💰
 
-### Problems #1 & #2 together → parameter count *depends on text length*
+### Problems #1 & #2 together → parameter count *depends on text length $T$*
 
 :::: {.columns .hb-top-align}
 
@@ -280,9 +273,7 @@ Token vectors of $d = 300$, one dense layer of 1,000 hidden units, each weight s
 
 ::: {.column width="66%"}
 
-![](../../assets/figures/doc/figs/d2-s5-flatten-build-grow.png){.hb-nofit style="height:250px; max-height:none" fig-alt="Positions 1 to 6 on top, the row x of 'the court overturned the ban yesterday' below: positions 1-5 keep their blue weights, position 6 gets a new block of red weights, + d · H new weights"}
-
-[fix the shape error by giving the new token its own weights, and **one more token means more weights: the model grows with** $T$]{.hb-caption}
+![](../../assets/figures/doc/figs/d2-s5-flatten-build-grow.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Positions 1 to 6 on top, the row x of 'the court overturned the ban yesterday' below: positions 1-5 keep their blue weights, position 6 gets a new block of red weights, + d · H new weights"}
 
 :::
 
@@ -311,8 +302,8 @@ table.hb-p3rows td.r { text-align: right; padding-right: .5em; }
 ::: {.fragment fragment-index=5}
 
 ```python
-# a dense first layer for one 3,000-token speech: ~3.6 GB, do NOT run on a laptop!
-dense_speech = nn.Linear(in_features=3000 * 300, out_features=1000)
+# ~3.6 GB, do NOT run on a laptop!
+dense_speech = nn.Linear(in_features=3000 * 300, out_features=1000) # dense first layer, 3k-token speech
 sum(p.numel() for p in dense_speech.parameters())  # 900,001,000 parameters
 ```
 
@@ -540,24 +531,44 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 # B · Recurrence & RNNs
 
-- Tokens in, next token out
+Carry a hidden state $h_t$ along the sequence, updated by same $f_\theta$ at every step; predict the next token
 
 
 ## Why start with recurrence?
 
-(Why bother with recurrence 🦸‍♂️, when we have attention 🦹‍♂️?)
+Why bother with recurrence 🦸‍♂️[, when we have attention 🦹‍♂️?]{.fragment fragment-index=1}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-concept-architecture-1.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Concept vs architecture: convolution → CNN; recurrence → RNN (S6), attention → transformer (S7, S8), and above the LLM (S9, S10) a white dotted box 'scale*' with a pale footnote: * not a new layer, an LLM is a transformer further along a continuum"}
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-0.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Concept vs architecture, Day 1 and Day 2's first row only: convolution → CNN; recurrence → RNN (S6)"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-1.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Concept vs architecture: convolution → CNN; recurrence → RNN (S6), attention → transformer (S7, S8), LLM with a dotted 'scale*' box (S9, S10): not a new layer, an LLM is a transformer further along a continuum"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
 ![](../../assets/figures/doc/figs/d2-s5-concept-architecture-2.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Under the RNN, three ticks: any length, order, far-apart dependencies (in principle)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-3.png){.hb-nofit style="height:240px; max-height:none" fig-alt="A terracotta arrow from the RNN box to 'encoder'"}
 
 :::
 
@@ -567,7 +578,7 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-concept-architecture-3.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Under the ticks, three red crosses: long path, fixed-size state, sequential compute"}
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-4.png){.hb-nofit style="height:240px; max-height:none" fig-alt="A second arrow, to 'decoder'"}
 
 :::
 
@@ -575,7 +586,47 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ::: {.fragment .replace-in fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-concept-architecture-4.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Concept vs architecture: convolution → CNN; recurrence → RNN (S6), attention → transformer (S7, S8), and above the LLM (S9, S10) a white dotted box 'scale*' with a pale footnote: * not a new layer, an LLM is a transformer further along a continuum. Clicks add the RNN's ticks and crosses, then attention's ticks: one hop, a fresh context per step, all positions at once"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-5.png){.hb-nofit style="height:240px; max-height:none" fig-alt="A third arrow, to 'next-token training (teacher forcing)'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-6.png){.hb-nofit style="height:240px; max-height:none" fig-alt="A fourth arrow, to 'the generation loop (sampling)'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-7.png){.hb-nofit style="height:240px; max-height:none" fig-alt="A fifth arrow, to 'even attention (Bahdanau et al., 2014)', in plum"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-8.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Under the ticks, three red crosses: long path, fixed-size state, sequential compute"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s5-concept-architecture-9.png){.hb-nofit style="height:240px; max-height:none" fig-alt="Concept vs architecture, nine frames: convolution → CNN; recurrence → RNN (S6), attention → transformer (S7, S8), LLM with a dotted 'scale*' box (S9, S10). Clicks add the RNN's ticks; then, one per click, terracotta arrows to the core ideas that start there: encoder, decoder, next-token training (teacher forcing), the generation loop (sampling), even attention (Bahdanau et al., 2014); then the RNN's crosses; then attention's ticks: one hop, a fresh context per step, all positions at once"}
 
 :::
 
@@ -583,13 +634,13 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ```{=html}
 <ol>
-<li class="fragment" data-fragment-index="1"><strong>The smallest model that meets all three requirements</strong>: any length, order, far-apart dependencies (<em>in principle</em>)</li>
-<li class="fragment" data-fragment-index="2"><strong>The core ideas of language models start here</strong>: encoder, decoder, next-token training, the generation loop <span class="fragment" data-fragment-index="3">- <strong>these concepts began life with seq2seq RNNs; transformers and LLMs keep them</strong> <em>(with tweaks)</em></span></li>
-<li class="fragment" data-fragment-index="4"><strong>Its three limits <em>are</em> the specification attention was built to meet</strong>: long path, fixed-size state, sequential compute</li>
-<li class="fragment" data-fragment-index="6"><strong>Still the right tool</strong>
+<li class="fragment" data-fragment-index="2"><strong>The smallest model that meets all three requirements</strong>: any length, order, far-apart dependencies (<em>in principle</em>)</li>
+<li class="fragment" data-fragment-index="3"><strong>The core ideas of language models start here</strong>: encoder<span class="fragment" data-fragment-index="4">, decoder</span><span class="fragment" data-fragment-index="5">, next-token training (<em>teacher forcing</em>)</span><span class="fragment" data-fragment-index="6">, the generation loop (<em>sampling</em>)</span><span class="fragment" data-fragment-index="7">, even attention began as an add-on (<em>Bahdanau et al., 2014</em>)</span><br><span class="fragment" data-fragment-index="8"><strong>these concepts began life with seq2seq RNNs; transformers &amp; LLMs keep them</strong> <em>(with tweaks)</em></span></li>
+<li class="fragment" data-fragment-index="9"><strong>Its three limits <em>are</em> the specification attention was built to meet</strong>: long path, fixed-size state, sequential compute</li>
+<li class="fragment" data-fragment-index="11"><strong>Can still be the right tool</strong>
 <ol>
-<li>When each step must be cheap and fixed-size: streaming data handled as it arrives (sensors, live audio) or low-power on-device models (keyboard prediction)</li>
-<li class="fragment" data-fragment-index="7">Recurrence is back in state-space models (Mamba)</li>
+<li>When each step must be <strong>cheap and fixed-size</strong>: streaming data handled as it arrives (sensors, live audio) or low-power on-device models (keyboard prediction)</li>
+<li class="fragment" data-fragment-index="12">Recurrence is back in <strong>state-space models</strong> (Mamba)</li>
 </ol>
 </li>
 </ol>
@@ -662,27 +713,19 @@ $$
 
 ## Why this beats the MLP
 
-<div class="hb-space"></div>
-
-::: {.hb-open}
-
-**Dense layers tie weights to positions, with consequences** when applied to sequences:
-
-:::
-
 :::: {.columns .hb-slide-cols .hb-top-align}
 
 ::: {.column width="33%"}
 
 ::: {.hb-pair-top}
 
-1. The length is fixed 📏
+1. Sequence length is fixed 📏
 
 :::
 
 ::: {.content-visible when-format="revealjs"}
 
-::: {.fragment .fade-out .replaced fragment-index=4}
+::: {.fragment .fade-out .replaced fragment-index=5}
 
 ![](../../assets/figures/doc/figs/d2-s5-flatten-build-5-nox.png){.hb-nofit style="height:130px; max-height:none" fig-alt="Reminder: positions 1 to 5 on top have weights, a sixth token (yesterday) at position 6 has none, ringed in red: a shape error"}
 
@@ -696,13 +739,13 @@ $$
 
 ::: {.hb-pair-top}
 
-2. Weights belong to positions, not words 📍
+2. Weights belong to positions 📍
 
 :::
 
 ::: {.content-visible when-format="revealjs"}
 
-::: {.fragment .fade-out .replaced fragment-index=4}
+::: {.fragment .fade-out .replaced fragment-index=5}
 
 ![](../../assets/figures/doc/figs/d2-s5-flatten-build-court.png){.hb-nofit style="height:130px; max-height:none" fig-alt="Reminder: positions on top, two sentences below; block 4 meets 'the' in one sentence and 'court' in the other: weights belong to positions, not words"}
 
@@ -714,21 +757,17 @@ $$
 
 ::: {.column width="33%"}
 
-::: {.fragment fragment-index=1}
-
 ::: {.hb-pair-top}
 
-3. The model grows with the text 💰
+3. Model grows with the $T$ 💰
 
 :::
 
 ::: {.content-visible when-format="revealjs"}
 
-::: {.fragment .fade-out .replaced fragment-index=4}
+::: {.fragment .fade-out .replaced fragment-index=5}
 
 ![](../../assets/figures/doc/figs/d2-s5-flatten-build-grow.png){.hb-nofit style="height:130px; max-height:none" fig-alt="Reminder: positions 1 to 6 on top, the row x of 'the court overturned the ban yesterday' below: positions 1-5 keep their blue weights, position 6 gets a new block of red weights, + d · H new weights: the model grows with the text"}
-
-:::
 
 :::
 
@@ -740,18 +779,18 @@ $$
 
 <div class="hb-space"></div>
 
-::: {.fragment fragment-index=2}
+::: {.fragment fragment-index=1}
 
 **RNNs assume**
 
-::: {.fragment .fade-out .replaced fragment-index=3}
+::: {.fragment .fade-out .replaced fragment-index=2}
 
 - **Inductive bias**: *built into the architecture, not learned*
 - **The *trade***: less flexibility, far less data needed (as long as the assumptions hold)
 
 :::
 
-::: {.fragment .replace-in fragment-index=3}
+::: {.fragment .replace-in fragment-index=2}
 
 ```{=html}
 <table class="hb-assume">
@@ -759,8 +798,8 @@ $$
 <thead><tr><th>Assumption</th><th>Built in as</th><th>What it buys</th></tr></thead>
 <tbody>
 <tr><td><strong>Order</strong><br><em>the sequence is read left to right</em></td><td><div style="margin-bottom:.5em">• <strong>one step per element</strong>, in order: \(h_1, h_2, \ldots, h_T\) in turn</div><div>• <strong>\(h_t\) depends on \(x_1, \ldots, x_t\) only</strong></div></td><td><div style="margin-bottom:.5em">• <strong>any length</strong>: a longer input is more steps (removes \(T\) from the dimensions of the weight matrices)</div><div>• <strong>order kept</strong>: swap two words and the states change</div></td></tr>
-<tr><td><strong>Stationarity in time</strong><br><em>the same update works at every position</em></td><td>• <strong>weight sharing</strong>: one function \(h_t = f_\theta(h_{t-1}, x_t) = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)\) at every step</td><td><div style="margin-bottom:.5em">• <strong>fixed parameter count</strong>, whatever \(T\): \(d \cdot d_h + d_h^2 + d_h\)</div><div>• <strong>data efficiency</strong>: every position trains the same weights</div></td></tr>
-<tr><td><strong>The past compresses into a state</strong><br><em>a fixed-size summary is enough</em></td><td>• <strong>the hidden state</strong> \(h_t \in \mathbb{R}^{1 \times d_h}\): \(d_h\) numbers carried forward, the only bridge from past to present</td><td><div style="margin-bottom:.5em">• <strong>far-apart dependencies</strong> (in principle)</div><div>• <strong>cheap steps</strong>: each step sees one token and one state, \(O(1)\) memory per step</div></td></tr>
+<tr class="fragment" data-fragment-index="3"><td><strong>Stationarity in time</strong><br><em>the same update works at every position</em></td><td>• <strong>weight sharing</strong>: one function \(h_t = f_\theta(h_{t-1}, x_t) = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)\) at every step</td><td><div style="margin-bottom:.5em">• <strong>fixed parameter count</strong>, whatever \(T\): \(d \cdot d_h + d_h^2 + d_h\)</div><div>• <strong>data efficiency</strong>: every position trains the same weights</div></td></tr>
+<tr class="fragment" data-fragment-index="4"><td><strong>The past compresses into a state</strong><br><em>a fixed-size summary is enough</em></td><td>• <strong>the hidden state</strong> \(h_t \in \mathbb{R}^{1 \times d_h}\): \(d_h\) numbers carried forward, the only bridge from past to present</td><td><div style="margin-bottom:.5em">• <strong>far-apart dependencies</strong> (in principle)</div><div>• <strong>cheap steps</strong>: each step sees one token and one state, \(O(1)\) memory per step</div></td></tr>
 </tbody>
 </table>
 ```
@@ -773,7 +812,7 @@ $$
 
 ::: {style="display:flex; justify-content:space-between; align-items:flex-end; gap:1.5em"}
 
-::: {.fragment .replace-in fragment-index=4 style="flex:0 0 46%"}
+::: {.fragment .replace-in fragment-index=5 style="flex:0 0 46%"}
 
 As a result
 
@@ -789,7 +828,7 @@ As a result
 
 :::
 
-::: {.fragment .replace-in fragment-index=4 style="flex:0 1 46%"}
+::: {.fragment .replace-in fragment-index=5 style="flex:0 1 46%"}
 
 :::::: {.hb-starbox style="font-size:.887em"}
 
