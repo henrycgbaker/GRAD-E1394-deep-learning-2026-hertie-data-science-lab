@@ -12,7 +12,10 @@ The equation underneath builds with the picture; biases b_h, b_y live there.
 Sub-frames for the slide's finer click build (same canvas; -sub-a, -sub-c, -sub-d):
   a  x_t -> h_t only (the output layer not yet drawn)
   c  frame 2's nodes, h_{t-1} present but not yet wired (no W_hh)
-  d  frame 2 wired through W_hh, the note without ": a dense layer with two sets of inputs"""
+  d  frame 2 wired through W_hh, the note without ": a dense layer with two sets of inputs"
+  e  frame 2 with every fan pale (the two sets of inputs, before either is traced)
+  f  frame 2 with only the W_xh fan lit (x_t through W_xh)
+  g  frame 2 with only the W_hh fan lit (h_{t-1} through W_hh); frame 2 itself then shows both, summed"""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -81,14 +84,18 @@ def step_nodes(c, k, which=("x", "h", "o")):
         c.text(X + DYO, YO - 1.5 * SP - 10, rf"$\mathbf{{o}}_{{{STEP[k]}}}$", fs=32)
 
 
-def step_fans(c, k, x=True, o=True, hh=True):
+PALE = 0.16                            # alpha of a fan not being traced (sub-frames e, f, g)
+
+
+def step_fans(c, k, x=True, o=True, hh=True, lit=("x", "o", "hh")):
     X = XS[k]
+    a = lambda n: 0.9 if n in lit else PALE                                    # noqa: E731
     if x:
-        fan(c, X - DXI, ys(3, YX), RX, X, ys(4, YH), RH, W_XH, BLUE)
+        fan(c, X - DXI, ys(3, YX), RX, X, ys(4, YH), RH, W_XH, BLUE, alpha=a("x"))
     if o:
-        fan(c, X, ys(4, YH), RH, X + DYO, ys(2, YO), RO, W_HY, OCHRE)
+        fan(c, X, ys(4, YH), RH, X + DYO, ys(2, YO), RO, W_HY, OCHRE, alpha=a("o"))
     if hh and k > 0:
-        fan(c, XS[k - 1], ys(4, YH), RH, X, ys(4, YH), RH, W_HH, TERRA)
+        fan(c, XS[k - 1], ys(4, YH), RH, X, ys(4, YH), RH, W_HH, TERRA, alpha=a("hh"))
 
 
 def labels(c, k, hh=True, minis=False):
@@ -122,6 +129,8 @@ def equation(c, k, sub=None):
         c.text(CW / 2, y, r"$\mathbf{h}_t = \tanh(\mathbf{x}_t\,\mathbf{W}_{xh} + \mathbf{b}_h)$", fs=34)
         c.text(CW / 2, 60, r"$\mathrm{one\ step\ alone:\ a\ dense\ layer}$", fs=32, color=INK)
         return
+    if sub in ("e", "f", "g"):
+        sub = None                             # frame 2's equation and note
     if sub in ("c", "d"):
         k = 1 if sub == "c" else 2
     if k == 1:
@@ -148,6 +157,11 @@ def draw_sub(sub):
         step_nodes(c, 1, which=("x", "h"))
         X = XS[1]
         c.text(X - DXI - 150, YX - 120, r"$\mathbf{W}_{xh}$", fs=30, color=BLUE)
+    elif sub in ("e", "f", "g"):
+        step_fans(c, 1, lit={"e": (), "f": ("x",), "g": ("hh",)}[sub])
+        step_nodes(c, 0, which=("h",))
+        step_nodes(c, 1)
+        labels(c, 1)
     else:
         step_fans(c, 1, hh=(sub == "d"))
         step_nodes(c, 0, which=("h",))
@@ -197,5 +211,5 @@ if __name__ == "__main__":
     q = [f.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in frames]
     q[0].save(f"{OUT}/d2-s5-rnn-layer-dependency.gif", save_all=True, append_images=q[1:],
               duration=[2400, 2600, 2600, 4200], loop=0, optimize=True)
-    for sub in ("a", "c", "d"):
+    for sub in ("a", "c", "d", "e", "f", "g"):
         snap(draw_sub(sub), f"d2-s5-rnn-layer-dependency-sub-{sub}")

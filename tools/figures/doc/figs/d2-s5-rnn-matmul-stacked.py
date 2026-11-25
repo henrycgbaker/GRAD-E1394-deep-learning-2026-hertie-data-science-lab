@@ -15,7 +15,18 @@ in their colour; tanh is the red c3 activation arrow on the matrix side. The net
 stage figures are unchanged.
 Folded-in bias (option B): the bias row (b_h as W_xh's last row, b_y as W_hy's last row) is drawn in its weight's
 colour as its own c3 block, detached by a small gap (gap(S) = 12 at S = 44) below the rest of the matrix; the trailing
-1 of the input row ([x_t, 1], [X_t, 1], [h_t, 1]) is a plain data cell detached by the same gap, so the two match."""
+1 of the input row ([x_t, 1], [X_t, 1], [h_t, 1]) is a plain data cell detached by the same gap, so the two match.
+Sizes (stages and concat) are SYMBOLIC, never the numbers drawn (d input width, d_h hidden width, V output width,
+N batch size), and each sits on the side it measures (mock-dims-plus1): a block's ROWS to its left, its COLUMNS
+below; no 'a x b' strings. With the bias folded in, the main part carries its symbol and the detached part its own
+'+1': '+1' under the trailing 1 of [x_t, 1] / [h_t, 1], '+1' left of the bias row of W_xh / W_hy. Stages with one
+unit (1, 3) show the unit width as 1. Every stage ends with two conformability clicks on BOTH layers: 11 the inner
+sizes ringed and joined (d with d, +1 with +1; d_h with d_h; layer 2: d_h with d_h, +1 with +1), 12 the outer sizes
+ringed with the result's (z_t, o_t). Dotted joins run under the blocks, never through them.
+Bias arrows (stage(..., bias_arrows=True); on for stage 1 only, a proposal): the network diagram drops its '1' bias
+nodes and instead draws Day 1's bias stubs (s1-net-8-3-5-v2 / gen_net_layers_v2: a short arrow into each unit from
+the upstream side, a dot at its tail, in the colour of the weight that holds the bias: b_h blue, b_y ochre). The
+matrices on the right keep the bias folded in exactly as before (option B)."""
 import os
 import sys
 
@@ -98,13 +109,62 @@ def act(c, x0, x1, y, lit, label=r"$\tanh$", fs=24):
         c.text((x0 + x1) / 2, y - 34, label, fs=fs, color=LIGHTOP)
 
 
-STAGE_FRAMES = 10                               # stage 2: + 11 inner dims ringed, 12 outer dims ringed
+def mlab(c, x, y, s, ha="center", fs=22, color=MUTED):
+    """A size label in maths font; returns (centre x, y, width) in canvas units (measured once drawn)."""
+    t = c.ax.text(x, y, rf"${s}$", fontsize=fs, color=color, ha=ha, va="center", zorder=7)
+    e = t.get_window_extent(c.fig.canvas.get_renderer())
+    inv = c.ax.transData.inverted()
+    x0, x1 = inv.transform((e.x0, 0))[0], inv.transform((e.x1, 0))[0]
+    return ((x0 + x1) / 2, y, abs(x1 - x0))
 
 
-def stage(R, U, k, nums=True, conform=False):
+RW, RH, RY = 22, 42, 3                          # ring: width = label + RW, height RH, nudged RY down (maths glyphs)
+
+
+def lring(f, L):
+    f.ring(L[0], L[1] + RY, L[2] + RW, RH)
+
+
+def redge(L, side):
+    """The point just outside a label's ring on its left (-1) or right (+1) side."""
+    return (L[0] + side * ((L[2] + RW) / 2 + 4), L[1] + RY)
+
+
+def ejoin(f, A, B):
+    """Dotted join from ring A to ring B, edge to edge."""
+    a, b = np.array((A[0], A[1] + RY)), np.array((B[0], B[1] + RY))
+    d = (b - a) / np.hypot(*(b - a))
+
+    def e(L):
+        return min((L[2] + RW) / 2 / max(abs(d[0]), 1e-9), RH / 2 / max(abs(d[1]), 1e-9)) + 4
+    f.dotted(tuple(a + d * e(A)), tuple(b - d * e(B)))
+
+
+def path(f, pts):
+    for p, q in zip(pts[:-1], pts[1:]):
+        f.dotted(p, q)
+
+
+def stub(c, xu, yu, r, color, lw=2.2, head=14, dx=62, dy=86):
+    """Day 1's bias stub (s1-net-8-3-5-v2), turned for a left-to-right diagram: a short arrow into the unit at
+    (xu, yu) (radius r) from below-left (upstream and to the side), a dot at its tail. Returns the tail."""
+    p0 = (xu - dx, yu + dy)
+    c.arrow(p0, (xu, yu), 0, r, color=color, lw=lw, head=head, z=2)
+    c.ax.plot([p0[0]], [p0[1]], "o", ms=6, color=color, zorder=2)
+    return p0
+
+
+STAGE_FRAMES = 10                            # every stage: + 11 inner sizes ringed, 12 outer sizes ringed
+
+
+def stage(R, U, k, nums=True, conform=False, bias_arrows=False):
     """Frames: 1 placeholders; 2 x-path ([x_t, 1] W_xh); 3 the bias row of W_xh (and its trailing 1), NB box;
     4 h-path (h_{t-1} W_hh); 5 the sum z_t; 6 tanh; 7 h_t; 8 the next layer: h_t x W_hy; 9 = o_t; 10 dimensions.
-    Data blocks stay white (tiny numbers when nums); weights keep their colours."""
+    Data blocks stay white (tiny numbers when nums); weights keep their colours.
+    Dimensions are symbolic (d, d_h, V, N; see the module docstring). bias_arrows: the diagram draws Day 1's
+    bias stubs into each unit instead of the '1' bias nodes (the matrices are unchanged)."""
+    NR = "1" if R == 1 else "N"                                  # symbolic sizes
+    SU = "1" if U == 1 else "d_h"                                # the unit width shown
     S = ST.S
     D, DX, DH, V = ST.D, ST.DX, ST.DH, ST.V
     X, H = ST.XB[:R], ST.HB[:R]
@@ -115,7 +175,6 @@ def stage(R, U, k, nums=True, conform=False):
     HT = np.tanh(Z)
     O = np.hstack([HT, np.ones((R, 1))]) @ WHY
     on = lambda kk: k >= kk                                                    # noqa: E731
-    n = "1" if R == 1 else "n"
     NG = 62                                     # name gap above a block (as in the side-by-side original)
     G = gap(S)                                  # the detached bias row / trailing 1
     yw1 = 150                                   # top of W_xh
@@ -126,15 +185,15 @@ def stage(R, U, k, nums=True, conform=False):
     XN, XU, XO = 200, 520, 820                  # diagram: inputs, hidden units, outputs
     XSEP_D = XU                                 # layer split runs through h_t (it is both)
     XW = 1640                                   # left edge of the weight column
-    xr = XW - 100                               # right edge of the inputs
-    XP = XW + U * S + 300                       # products
+    xr = XW - 170                               # right edge of the inputs (room for W's rows label)
+    XP = XW + U * S + (390 if U == 1 else 300)  # products (one unit: room for W_xh's '(d+1) x 1')
     xb = XP + U * S / 2 + max(U * S / 2, 120) + 24
-    XZ = xb + 130
+    XZ = xb + 185
     xa = XZ + U * S + 40
-    XH = xa + 190
+    XH = xa + 250
     XSEP = XH + U * S / 2                       # the layer split runs through h_t (it is both)
-    XWY = XH + (U + 1) * S + G + 100
-    XO2 = XWY + V * S + 150
+    XWY = XH + (U + 1) * S + G + 170
+    XO2 = XWY + V * S + 210
     CW, CH = XO2 + V * S + 110, yw2 + DH * S + 330
     f = Fig(CW, CH, S)
     c = f.c
@@ -148,9 +207,12 @@ def stage(R, U, k, nums=True, conform=False):
     c.ax.plot([XSEP_D, XSEP_D], [yd0, yd1], color="#c4c4c4", lw=1.8, ls=(0, (2, 3)), zorder=0)
     XDM = (XO + 22 + xr - DX * S) / 2            # diagram | matrices: darker, solid, full height
     c.ax.plot([XDM, XDM], [0, CH], color="#9a9a9a", lw=2.2, zorder=0)
+    if bias_arrows:                              # no '1' input node: x_t's own D inputs, re-spaced over the same span
+        ys_x = [ym - 250 + (i + .5) * 30 * DX / D for i in range(D)]
+    NXD = len(ys_x)
     for j in range(U):
         for i, y in enumerate(ys_x):
-            bias = i == DX - 1
+            bias = i == DX - 1 and not bias_arrows
             col = (OCHRE if (bias and on(3) and not on(4)) else BLUE) if on(2) else "#e3e3e3"
             c.ax.plot([XN, XU], [y, ys_u[j]], color=col, lw=1.1 if not (bias and on(3) and not on(4)) else 2.2,
                       alpha=.5 if on(2) else 1, zorder=1)
@@ -162,7 +224,8 @@ def stage(R, U, k, nums=True, conform=False):
                       alpha=.6 if on(8) else 1, zorder=1)
     for i, y in enumerate(ys_x):
         c.ax.add_patch(Circle((XN, y), 14, fc="white", ec=INK, lw=1.8, zorder=3))
-    c.text(XN, ys_x[-1], r"$1$", fs=14, color=INK)
+    if not bias_arrows:
+        c.text(XN, ys_x[-1], r"$1$", fs=14, color=INK)
     for y in ys_h:
         c.ax.add_patch(Circle((XN, y), 14, fc="white", ec=INK, lw=1.8, zorder=3))
     for y in ys_u:
@@ -170,12 +233,23 @@ def stage(R, U, k, nums=True, conform=False):
             c.node((XU, y), r=34, icon="tanh", lw=3.2, icon_color=ACT)
         else:
             c.node((XU, y), r=34, lw=3.2, label=r"$\Sigma$" if on(5) else None, fs=22)
-    y1o = ys_u[-1] + 110                          # the output layer's bias input: a 1
-    for y in ys_o:
-        c.ax.plot([XU, XO], [y1o, y], color=OCHRE if on(8) else "#e3e3e3", lw=1.1, alpha=.6 if on(8) else 1,
-                  zorder=1)
-    c.ax.add_patch(Circle((XU, y1o), 14, fc="white", ec=INK, lw=1.8, zorder=3))
-    c.text(XU, y1o, r"$1$", fs=14, color=INK)
+    if bias_arrows:                               # Day 1's bias stubs: b_h (blue, in W_xh), b_y (ochre, in W_hy)
+        hb = on(3) and not on(4)                  # frame 3: the bias picked out, as its matrix row is
+        bcol = (OCHRE if hb else BLUE) if on(2) else "#d6d6d6"
+        for y in ys_u:
+            tail = stub(c, XU, y, 34, bcol, lw=3.4 if hb else 2.4, head=16)
+        c.text(tail[0] - 12, tail[1] + 26, r"$\mathbf{b}_h$", fs=20, color=bcol, ha="right")
+        ycol = OCHRE if on(8) else "#d6d6d6"
+        for y in ys_o:
+            tail = stub(c, XO, y, 22, ycol, lw=2.4, head=14, dx=48, dy=52)
+        c.text(tail[0] - 10, tail[1] + 22, r"$\mathbf{b}_y$", fs=20, color=ycol, ha="right")
+    else:
+        y1o = ys_u[-1] + 110                      # the output layer's bias input: a 1
+        for y in ys_o:
+            c.ax.plot([XU, XO], [y1o, y], color=OCHRE if on(8) else "#e3e3e3", lw=1.1, alpha=.6 if on(8) else 1,
+                      zorder=1)
+        c.ax.add_patch(Circle((XU, y1o), 14, fc="white", ec=INK, lw=1.8, zorder=3))
+        c.text(XU, y1o, r"$1$", fs=14, color=INK)
     for y in ys_o:
         c.ax.add_patch(Circle((XO, y), 22, fc="white", ec=INK if on(8) else "#c9c9c9", lw=2.4, zorder=3))
     c.text(XN - 40, ym - 250 + DX * 15, r"$\mathbf{x}_t$", fs=28, ha="right")
@@ -186,15 +260,12 @@ def stage(R, U, k, nums=True, conform=False):
     def name(x0, cols, top, txt, col=INK, lit=True, gap=NG, fs=28):
         c.text(x0 + cols * S / 2, top - gap, txt, fs=fs, color=col if lit else LIGHTOP)
 
-    DC = {}                                     # dimension label positions, for the conformability rings
+    L = {}                                      # size labels (from frame 10): key -> (x, y, width), for the rings
+    YL = 54                                     # a columns label sits YL below its block
 
-    def dim(x0, cols, bottom, a, b_, key=None):
-        if key:
-            DC[key] = (x0 + cols * S / 2, bottom + 34, a, b_)
-        if on(10) and key and conform:
-            return
+    def lab(key, x, y, txt, ha="center"):
         if on(10):
-            c.text(x0 + cols * S / 2, bottom + 34, rf"${a} \times {b_}$", fs=22, color=MUTED)
+            L[key] = mlab(c, x, y, txt, ha)
 
     def block(x0, yc, vals, show, dec=1):
         vec(f, x0, yc - vals.shape[0] * S / 2, vals, show, nums, dec)
@@ -205,15 +276,16 @@ def stage(R, U, k, nums=True, conform=False):
     t, bt = y1 - R * S / 2, y1 + R * S / 2
     vec1(f, xx, t, X, on(2), nums)
     name(xx + G / 2, DX, t, r"$[\mathbf{x}_t,\ 1]$" if R == 1 else r"$[\mathbf{X}_t,\ \mathbf{1}]$")
-    dim(xx + G / 2, DX, bt, n, DX, key='x')
-    c.text(xr + 50, y1, r"$\times$", fs=32, color=DARK if on(2) else LIGHTOP)
+    btx = bt
+    lab("xr", xx - 22, y1, NR, "right")                        # rows, left
+    lab("xc", xx + D * S / 2, bt + YL, "d")                    # columns of the main part, below
+    lab("xp", xr - S / 2, bt + YL, "+1")                       # the trailing 1
+    c.text(xr + 45, y1, r"$\times$", fs=32, color=DARK if on(2) else LIGHTOP)
     wmat(f, XW, yw1, WXH, BLUE, show=on(2), bias=True)
     c.text(XW + U * S + 22, yw1 + 24, r"$\mathbf{W}_{xh}$", fs=28, color=BLUE, ha="left")
-    if on(10):
-        if conform:
-            DC['wxh'] = (XW + U * S + 135, yw1 + 92, DX, U)
-        else:
-            c.text(XW + U * S + 22, yw1 + 74, rf"${DX} \times {U}$", fs=22, color=MUTED, ha="left")
+    lab("wxr", XW - 16, yw1 + D * S / 2, "d", "right")         # rows of the main part, left
+    lab("wxp", XW - 16, yw1 + D * S + G + S / 2, "+1", "right")  # the bias row
+    lab("wxc", XW + U * S / 2, yw1 + DX * S + G + 38, SU)      # columns, below
     if on(3):                                                    # the bias: the trailing 1 and W_xh's last row
         bc = OCHRE if not on(4) else "#b9b9b9"
         lw = 4.5 if not on(4) else 2.2
@@ -233,15 +305,13 @@ def stage(R, U, k, nums=True, conform=False):
     # ---------------- layer 1: h-path
     t, bt = block(xr - DH * S, y2, H, on(4))
     name(xr - DH * S, DH, t, r"$\mathbf{h}_{t-1}$" if R == 1 else r"$\mathbf{H}_{t-1}$")
-    dim(xr - DH * S, DH, bt, n, DH, key='h')
-    c.text(xr + 50, y2, r"$\times$", fs=32, color=DARK if on(4) else LIGHTOP)
+    lab("hr", xr - DH * S - 22, y2, NR, "right")
+    lab("hc", xr - DH * S / 2, bt + YL, "d_h")
+    c.text(xr + 45, y2, r"$\times$", fs=32, color=DARK if on(4) else LIGHTOP)
     wmat(f, XW, yw2, WHH, TERRA, show=on(4))
     c.text(XW + U * S + 22, yw2 + DH * S - 24, r"$\mathbf{W}_{hh}$", fs=28, color=TERRA, ha="left")
-    if on(10):
-        if conform:
-            DC['whh'] = (XW + U * S + 135, yw2 + DH * S - 84, DH, U)
-        else:
-            c.text(XW + U * S + 22, yw2 + DH * S - 74, rf"${DH} \times {U}$", fs=22, color=MUTED, ha="left")
+    lab("whr", XW - 16, y2, "d_h", "right")
+    lab("whc", XW + U * S / 2, yw2 + DH * S + 38, SU)
     # ---------------- products, '+', brace, z, tanh, h_t
     c.text(XP - 60, y1, r"$=$", fs=32, color=DARK if on(2) else LIGHTOP)
     if on(2): pglow(c, XP, y1 - R * S / 2, U * S, R * S, BLUE)      # 2b: a product of W_xh
@@ -255,53 +325,64 @@ def stage(R, U, k, nums=True, conform=False):
          col=ncol(TERRA, DARK), lit=on(4), gap=46 + LIFT, fs=22)
     c.text(XP + U * S / 2, ym + 10, r"$+$", fs=44, color=DARK if on(4) else LIGHTOP)
     vbrace(c, y1 - R * S / 2 - 10, y2 + R * S / 2 + 10, xb, color=DARK if on(5) else LIGHTOP)
-    c.text(XZ - 50, ym, r"$=$", fs=32, color=DARK if on(5) else LIGHTOP)
+    c.text(XZ - 108, ym, r"$=$", fs=32, color=DARK if on(5) else LIGHTOP)
     t, bt = block(XZ, ym, Z, on(5),1)
     name(XZ, U, t, r"$\mathbf{z}_t$" if R == 1 else r"$\mathbf{Z}_t$")
     if on(5) and U > 1:
-        c.text(XZ + U * S / 2, bt + (32 if not on(10) else 80), r"$\mathrm{pre\text{-}activation}$", fs=20,
+        c.text(XZ + U * S / 2, bt + (32 if not on(10) else 100), r"$\mathrm{pre\text{-}activation}$", fs=20,
                color=MUTED)
-    dim(XZ, U, bt, n, U, key='z')
+    lab("zr", XZ - 22, ym, NR, "right")
+    lab("zc", XZ + U * S / 2, bt + YL, SU)
     act(c, xa, xa + 150, ym, on(6))
     t, bt = block(XH, ym, HT, on(7),1)
     name(XH, U, t, r"$\mathbf{h}_t$" if R == 1 else r"$\mathbf{H}_t$")
-    dim(XH, U, bt, n, U)
+    btt = bt
+    lab("tr", XH - 22, ym, NR, "right")
+    sp = 12 if U == 1 else 0                    # one unit: the two cells sit close, so their labels part a little
+    lab("tc", XH + U * S / 2 - sp, bt + YL, SU)
+    lab("tp", XH + U * S + G + S / 2 + sp, bt + YL, "+1")
     # ---------------- layer 2: h_t x W_hy = o_t, on the same row
     c.ax.plot([XSEP, XSEP], [yd0, yd1], color="#c4c4c4", lw=1.8, ls=(0, (2, 3)), zorder=0)
-    c.text(XWY - 50, ym, r"$\times$", fs=32, color=DARK if on(8) else LIGHTOP)
+    c.text(XWY - 118, ym, r"$\times$", fs=32, color=DARK if on(8) else LIGHTOP)
     vec(f, XH + U * S + G, ym - R * S / 2, np.ones((R, 1)), on(8), nums)  # h_t's trailing 1 (layer 2), detached
     hy = (U + 1) * S + G                        # W_hy's height with its detached b_y row
     wmat(f, XWY, ym - hy / 2, WHY, OCHRE, show=on(8), bias=True)
     if on(8):
         c.text(XWY + V * S + 14, ym + hy / 2 - S / 2, r"$\mathbf{b}_y$", fs=22, color=OCHRE, ha="left")
     name(XWY, V, ym - hy / 2, r"$\mathbf{W}_{hy}$", col=OCHRE, lit=on(8), gap=42)
-    dim(XWY, V, ym + hy / 2, U + 1, "V")
-    c.text(XO2 - 50, ym, r"$=$", fs=34, color=DARK if on(9) else LIGHTOP)
+    lab("wyr", XWY - 16, ym - hy / 2 + U * S / 2, SU, "right")
+    lab("wyp", XWY - 16, ym + hy / 2 - S / 2, "+1", "right")
+    lab("wyc", XWY + V * S / 2, ym + hy / 2 + 38, "V")
+    c.text(XO2 - 112, ym, r"$=$", fs=34, color=DARK if on(9) else LIGHTOP)
     if on(9): pglow(c, XO2, ym - R * S / 2, V * S, R * S, OCHRE)    # 2b: o_t = [h_t, 1] W_hy, a product of W_hy
     t, bt = block(XO2, ym, O, on(9),1)
     name(XO2, V, t, r"$\mathbf{o}_t$" if R == 1 else r"$\mathbf{O}_t$", col=ncol(OCHRE, INK), lit=on(9), gap=NG + LIFT)
-    dim(XO2, V, bt, n, "V")
-    if conform and on(10):                      # dims drawn with f.dims so a and b can be ringed
-        P = {kk: f.dims(cx, cy, a, b_, fs=22) for kk, (cx, cy, a, b_) in DC.items()}
-        if on(11) and not on(12):               # inner dimensions must match
-            for u, w in (("x", "wxh"), ("h", "whh")):
-                ca, cw = P[u][1], P[w][0]
-                f.ring(*ca, P[u][3] + 14, 40)
-                f.ring(*cw, P[w][2] + 14, 40)
-                f.dotted(ca, cw)
-        if on(12):                              # the outer dimensions give the result
-            for u, w in (("x", "wxh"), ("h", "whh")):
-                f.ring(*P[u][0], P[u][2] + 14, 40)
-                f.ring(*P[w][1], P[w][3] + 14, 40)
-            f.ring(*P["z"][0], P["z"][2] + 14, 40)
-            f.ring(*P["z"][1], P["z"][3] + 14, 40)
+    lab("or", XO2 - 22, ym, NR, "right")
+    lab("oc", XO2 + V * S / 2, bt + YL, "V")
+    if conform and on(11) and not on(12):       # inner sizes must match, on both layers
+        for a, b in (("xc", "wxr"), ("xp", "wxp"), ("hc", "whr"), ("tc", "wyr"), ("tp", "wyp")):
+            lring(f, L[a]); lring(f, L[b])
+        ejoin(f, L["xp"], L["wxp"])             # +1 with +1: a straight join, below the blocks
+        yb = L["wyp"][1] + RY + RH / 2 + 4      # layer 2 +1 with +1: along under [h_t, 1], then up into the ring
+        path(f, [redge(L["tp"], 1), (L["wyp"][0], L["tp"][1] + RY), (L["wyp"][0], yb)])
+        cy = btx + 15                           # d with d: up into the corridor under [x_t, 1], past the x
+        path(f, [redge(L["xc"], 1), (xr - S - G / 2, cy), (xr + 78, cy), redge(L["wxr"], -1)])
+        cy = btt + 15                           # layer 2: d_h with d_h, the same way under [h_t, 1]
+        xv = XWY - 88                           # past the x, left of the +1 join
+        path(f, [redge(L["tc"], 1), (XH + U * S + G / 2, cy), (xv, cy), (xv, L["wyr"][1] + RY), redge(L["wyr"], -1)])
+        yh = L["hc"][1] + RY                    # d_h with d_h (h-path): along the label line, then up
+        path(f, [redge(L["hc"], 1), (xr + 78, yh), redge(L["whr"], -1)])
+    if conform and on(12):                      # the outer sizes give the result's
+        for kk in ("xr", "wxc", "hr", "whc", "zr", "zc", "tr", "wyc", "or", "oc"):
+            lring(f, L[kk])
     return c
 
 
 # ------------------------------------------------------------------ one weight matrix (concat)
 def concat(joined, nums=False):
     """[x_t, 1] and h_{t-1} side by side times W_xh (bias row folded in, as in the stages) stacked on W_hh:
-    frame 1 apart and coloured; frame 2 joined into one 1 x (d+1+d_h) row and one (d+1+d_h) x d_h matrix,
+    frame 1 apart and coloured (sizes d, +1, d_h beside each part); frame 2 joined into one row of d + 1 + d_h
+    columns and one matrix of d + 1 + d_h rows by d_h columns,
     colourless, braces marking which part was which. Same data and style as the stages (stage 2).
     C3: blank cells (decision 3a); joined, the row and W are each ONE block (one frame)."""
     S2 = 46
@@ -310,7 +391,7 @@ def concat(joined, nums=False):
     WXH, WHH = ST.WXH, ST.WHH
     Z = X @ WXH + H @ WHH
     HT = np.tanh(Z)
-    f = Fig(2650, 1270, S2)
+    f = Fig(2800, 1270, S2)
     c = f.c
     NG = 62
     y0 = 200
@@ -330,10 +411,23 @@ def concat(joined, nums=False):
     else:
         B.brace(c, xr, xr + DX * S2, yr - 22, BLUE, r"$[\mathbf{x}_t,\ 1]$", up=True)
         B.brace(c, xr + DX * S2, wr, yr - 22, TERRA, r"$\mathbf{h}_{t-1}$", up=True)
-    c.text((xr + wr) / 2, yr + S2 + 46, r"$[\mathbf{x}_t,\ 1,\ \mathbf{h}_{t-1}]$", fs=26, color=DARK)
-    c.text((xr + wr) / 2, yr + S2 + 96, rf"$1 \times {DX + DH}$", fs=22, color=MUTED)
-    xw = wr + 130
-    c.text(xw - 65, yr + S2 / 2, r"$\times$", fs=34, color=DARK)
+    c.text((xr + wr) / 2, yr + S2 + 100, r"$[\mathbf{x}_t,\ 1,\ \mathbf{h}_{t-1}]$", fs=26, color=DARK)
+    yc = yr + S2 + 40                           # sizes on the side they measure: rows left, columns below
+    mlab(c, xr - 22, yr + S2 / 2, "1", "right")
+    if joined:
+        mlab(c, (xr + wr) / 2, yc, "d + 1 + d_h")
+    else:                                       # the trailing 1 carries its own +1
+        mlab(c, xr + D * S2 / 2, yc, "d")
+        mlab(c, xr + D * S2 + G + S2 / 2, yc, "+1")
+        mlab(c, xr + DX * S2 + G + gap + DH * S2 / 2, yc, "d_h")
+    xw = wr + (340 if joined else 220)          # room for W's rows label on its left
+    c.text(wr + 55, yr + S2 / 2, r"$\times$", fs=34, color=DARK)
+    if joined:
+        mlab(c, xw - 22, y0 + (DX + DH) * S2 / 2, "d + 1 + d_h", "right")
+    else:                                       # the bias row b_h carries its own +1
+        mlab(c, xw - 22, y0 + D * S2 / 2, "d", "right")
+        mlab(c, xw - 22, y0 + D * S2 + G + S2 / 2, "+1", "right")
+        mlab(c, xw - 22, y0 + DX * S2 + G + gap + DH * S2 / 2, "d_h", "right")
     if joined:
         wmat(f, xw, y0, np.zeros((DX + DH, DH)), MUTED)
         B.brace_v(c, y0, y0 + DX * S2, xw + DH * S2 + 18, BLUE, r"$\mathbf{W}_{xh}$")
@@ -346,17 +440,19 @@ def concat(joined, nums=False):
         c.text(xw + DH * S2 + 22, y0 + DX * S2 + G + gap + DH * S2 / 2, r"$\mathbf{W}_{hh}$", fs=28, color=TERRA,
                ha="left")
     c.text(xw + DH * S2 / 2, y0 - NG + 10, r"$\mathbf{W}$", fs=28)
-    c.text(xw + DH * S2 / 2, y0 + (DX + DH) * S2 + gap + G + 46, rf"${DX + DH} \times {DH}$", fs=22, color=MUTED)
+    mlab(c, xw + DH * S2 / 2, y0 + (DX + DH) * S2 + gap + G + 40, "d_h")
     xz = xw + DH * S2 + 330
-    c.text(xz - 70, yr + S2 / 2, r"$=$", fs=34, color=DARK)
+    c.text(xz - 95, yr + S2 / 2, r"$=$", fs=34, color=DARK)
     vec(f, xz, yr, Z[None], True, nums)
     c.text(xz + DH * S2 / 2, yr - NG, r"$\mathbf{z}_t$", fs=28)
-    c.text(xz + DH * S2 / 2, yr + S2 + 46, rf"$1 \times {DH}$", fs=22, color=MUTED)
+    mlab(c, xz - 22, yr + S2 / 2, "1", "right")
+    mlab(c, xz + DH * S2 / 2, yc, "d_h")
     xh = xz + DH * S2 + 260
-    act(c, xz + DH * S2 + 40, xh - 40, yr + S2 / 2, True)
+    act(c, xz + DH * S2 + 40, xh - 60, yr + S2 / 2, True)
     vec(f, xh, yr, HT[None], True, nums)
     c.text(xh + DH * S2 / 2, yr - NG, r"$\mathbf{h}_t$", fs=28)
-    c.text(xh + DH * S2 / 2, yr + S2 + 46, rf"$1 \times {DH}$", fs=22, color=MUTED)
+    mlab(c, xh - 22, yr + S2 / 2, "1", "right")
+    mlab(c, xh + DH * S2 / 2, yc, "d_h")
     return c
 
 
@@ -444,9 +540,10 @@ def batch(k):
 if __name__ == "__main__":
     for nn, (R, U) in enumerate([(1, 1), (1, ST.DH), (ST.NB, 1), (ST.NB, ST.DH)], 1):
         for tag, nums in ((("num", True),) if GLOW_PRODUCTS else (("num", True), ("blank", False))):
-            cf = nn == 2                        # stage 2 also carries the conformability clicks (11, 12)
-            nf = STAGE_FRAMES + (2 if cf else 0)
-            ims = [snap(stage(R, U, k, nums, cf), f"{NAME}-stage{nn}-{tag}-{k}") for k in range(1, nf + 1)]
+            cf = True                           # every stage carries the conformability clicks (11, 12)
+            nf = STAGE_FRAMES + 2
+            ba = nn == 1                        # bias arrows in the diagram: stage 1 only, for now (a proposal)
+            ims = [snap(stage(R, U, k, nums, cf, ba), f"{NAME}-stage{nn}-{tag}-{k}") for k in range(1, nf + 1)]
             write_gif(ims, [1400] * (nf - 1) + [3000], f"{NAME}-stage{nn}-{tag}.gif")
     ims = [snap(concat(j), f"{NAME}-concat-{k}") for k, j in ((1, False), (2, True))]
     write_gif(ims, [2200, 3000], f"{NAME}-concat.gif")

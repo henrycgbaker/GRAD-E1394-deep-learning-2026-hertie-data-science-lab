@@ -19,9 +19,9 @@ ACT, GH, MUTED = "#b3302f", "#d9d9d9", "#8a8a8a"
 NAME = "d2-s5-output-heads"
 
 PANELS = [  # cx, title, width (output units), squash, output, example
-    (360, r"regression", 1, None, r"$\hat{y}_t \in \mathbb{R}$", r"next hour's demand (GW)"),
-    (1050, r"yes/no", 1, "sigmoid", r"$P(y = 1)$", r"is the review positive?"),
-    (1740, r"one\ of\ K", 3, "softmax", r"$p_1 \dots p_K\ \ (\mathrm{sum} = 1)$", r"the next word (K = V)")]
+    (360, r"Regression", 1, None, r"$\hat{y}_t \in \mathbb{R}$", r"next hour's demand (GW)"),
+    (1050, r"Binary\ classification", 1, "sigmoid", r"$P(y = 1)$", r"is the review positive?"),
+    (1740, r"Multi-class\ classification", 3, "softmax", r"$p_1 \dots p_K\ \ (\mathrm{sum} = 1)$", r"the next word (K = V)")]
 WIDTH = {1: r"$\mathrm{width}\ 1$", 3: r"$\mathrm{width}\ K$"}
 
 
@@ -60,9 +60,9 @@ def heads(lit, stem):
         lab = {None: r"$\mathrm{identity}$", "sigmoid": r"$\mathrm{sigmoid}\ \sigma$", "softmax": r"$\mathrm{softmax}$"}
         c.text(cx, Yo - 85, lab[squash] + r"$,\ $" + WIDTH[k], fs=24, color=col(head, OCHRE))
         c.text(cx, Yo - 150, out, fs=28, color=col(head, EDGE))
-        c.text(cx, Yo - 215, r"e.g. " + ex, fs=22,
-               color=col(head, MUTED))
-        c.text(cx, 60, rf"$\mathbf{{{title}}}$", fs=32, color=col(head or lit == {"body"}, EDGE))
+        # (examples removed from the figure: they live in the slide text)
+        ttl = "-".join(rf"$\mathbf{{{part}}}$" for part in title.split("-"))   # a real hyphen, not a maths minus
+        c.text(cx, 60, ttl, fs=29, color=col(head or lit == {"body"}, EDGE), fontweight="bold")
     for xd in (705, 1395):
         c.ax.plot([xd, xd], [120, 1010], ls=(0, (2, 4)), color="#cccccc", lw=2)
     c.save(stem, OUT)
