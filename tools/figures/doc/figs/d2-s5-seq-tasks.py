@@ -1,8 +1,8 @@
 """d2-s5-seq-tasks: the five sequence tasks of d2-s5-seq-task-shapes, in that figure's order (classification,
 tagging, captioning, sequence to sequence, forecasting / next step; the S6 table rows follow it), with the TASK TYPE
 written under each diagram (above its example), so the figure's labels are the keys of the table's rows.
-Frames -1..-5: tasks 1..k, the newest in colour, earlier ones greyed; -6: all in colour, seq2seq and next-step boxed
-under one overbrace, "where Day 2 is heading" (as in d2-s5-seq-task-shapes). Reuses that script's drawing code.
+Frames -1..-5: tasks 1..k, the newest in colour, earlier ones greyed; -6: all in colour, next-step alone boxed
+under the overbrace "where Day 2 is heading". Reuses that script's drawing code.
 ORDER_TABLE = 1 gives the earlier variant (table order, seq2seq alone boxed) as d2-s5-seq-tasks-v1-*."""
 import importlib.util
 import os
@@ -43,13 +43,13 @@ def draw(k):
     c = st.Canvas(st.CW, st.CH)
     for i in range(5):
         if k == 6:
-            panel(c, i, on=True, boxed=(i == 4) if OLD else i in (3, 4))
+            panel(c, i, on=True, boxed=(i == 4))
         elif i < k:
             panel(c, i, on=i == k - 1)
-    if k == 6 and not OLD:                      # one overbrace over the two boxed panels
-        xa, xb = st.X_LEFT[3], st.X_LEFT[4] + st.WIDTHS[4]
+    if k == 6 and not OLD:                      # the overbrace over the boxed next-step panel
+        xa, xb = st.X_LEFT[4], st.X_LEFT[4] + st.WIDTHS[4]
         c.ax.plot([xa + 20, xa + 20, xb - 20, xb - 20], [112, 92, 92, 112], color=st.BLUE, lw=3.5)
-        c.text((xa + xb) / 2, 52, r"$\mathbf{where\ Day\ 2\ is\ heading}$", fs=26, color=st.BLUE)
+        c.text(xb, 52, r"$\mathbf{where\ Day\ 2\ is\ heading}$", fs=26, color=st.BLUE, ha="right")  # wider than one panel: end at its edge
     return c
 
 

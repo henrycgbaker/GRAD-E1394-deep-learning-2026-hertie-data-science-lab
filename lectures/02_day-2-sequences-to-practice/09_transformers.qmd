@@ -57,7 +57,7 @@ NB: what is missing from the list is deliberate: we are *not* training a transfo
   - Tokenise; embed; padding and masks; position; the head; end to end
 - **C · Who May See What:** encoder, decoder, encoder–decoder
 - **D · Training:** the data is the label
-  - Next-token and masked-token prediction; three masks; pretrain, then fine-tune; three families, one table
+  - Next-token and masked-token prediction; parallel or one token at a time; three masks; pretrain, then fine-tune; three families, one table
 - **E · Using a Pretrained Encoder:** labels and embeddings
   - A new head on a pretrained body; embeddings; what the heads learn
 - **F · Beyond Sequences, and Limits**
@@ -3012,6 +3012,43 @@ Next-token: 19, every position but the last. Masked-token: about 3 (15% of 20), 
 - It has the same shape as the decoder's loss, with only 2 elements changed:
   - what each position may see (everything except the hidden tokens, rather than only the past)
   - which positions count (the hidden ones, rather than all of them).
+
+:::::
+
+## Parallel, or one token at a time?
+
+### It depends on whether the text already exists
+
+<div class="hb-space"></div>
+
+```{=html}
+<table class="hb-assume" style="font-size:1em; width:100%">
+<colgroup><col style="width:14%"><col style="width:43%"><col style="width:43%"></colgroup>
+<thead><tr><th></th><th>Encoder</th><th>Decoder</th></tr></thead>
+<tbody>
+<tr><td><strong>Training</strong></td><td><span class="fragment" data-fragment-index="1"><span style="color:#8f739b"><strong>Parallel</strong></span>: every position in one pass</span></td><td><span class="fragment" data-fragment-index="2"><span style="color:#8f739b"><strong>Parallel</strong></span>: the whole target is known, so every position is predicted in one pass (teacher forcing, behind the causal mask)</span></td></tr>
+<tr><td><strong>In use</strong></td><td><span class="fragment" data-fragment-index="3"><span style="color:#8f739b"><strong>Parallel</strong></span>: it reads a text that is given</span></td><td><span class="fragment hb-red" data-fragment-index="4" style="display:block; margin:-0.3em -0.7em; padding:0.3em 0.7em; background:#fbe9ec"><strong>One token at a time</strong>: each new token depends on the one just chosen</span></td></tr>
+</tbody>
+</table>
+```
+
+<div class="hb-space"></div>
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="5"><strong>Text that already exists is processed in parallel</strong>: an encoder's input, a decoder's prompt, every training sentence</li>
+<li class="fragment" data-fragment-index="6"><strong>Text being written comes one token at a time</strong>, in every architecture: token 6 cannot be chosen before token 5 exists</li>
+<li class="fragment" data-fragment-index="7"><strong>An RNN is one-at-a-time in all four cells</strong>: that is the limit attention removed</li>
+</ul>
+```
+
+::::: {.explanation}
+
+- **Where the win is.** Attention's parallelism pays off in training and in reading. Training is the one that mattered most: scoring every position of every sentence in one pass is what made training on very large corpora feasible.
+- **Generation is sequential for every model.** A decoder writes one token per forward pass (S9). Attention does not remove that.
+- **Per generated token, an RNN is cheaper.** It updates one fixed-size state, at the same cost every step. A transformer attends over the whole prefix, so each new token costs more as the text grows; the KV cache (S9) avoids repeating work but does not remove the growth.
+- **Why recurrence survives.** Constant cost per step is why RNNs still fit streaming and on-device work, and why state-space models such as Mamba returned: a state carried forward, trained in parallel.
+- **Encoder-decoders** are both columns at once: the encoder side reads in parallel, the decoder side writes one token at a time.
 
 :::::
 
