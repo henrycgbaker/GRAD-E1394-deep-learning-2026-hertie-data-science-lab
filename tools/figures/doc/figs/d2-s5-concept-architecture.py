@@ -1,11 +1,12 @@
 """d2-s5-concept-architecture: why start with recurrence, with the CONCEPT (the layer's idea: convolution, recurrence,
 attention; coloured) separated from the ARCHITECTURE built from it (CNN, RNN, transformer, LLM; uncoloured).
 Replaces d2-s5-day1-day2-analogy on the slide. Frames, one per click:
-  -1  Day 1 spatial data : images : convolution -> CNN;  Day 2 sequence data : text : recurrence -> RNN (S5),
-      attention -> transformer (S6, S7), LLM (S8, S9)
+  -1  Day 1 spatial data : images : convolution -> CNN;  Day 2 sequence data : text : recurrence -> RNN (S6),
+      attention -> transformer (S7, S8), LLM (S9, S10)
   -2  under the RNN, three ticks: the requirements it meets (any length, order, far-apart dependencies in principle)
   -3  under the ticks, three red crosses: its limits (long path, fixed-size state, sequential compute)
   -4  under attention, three ticks: what attention changes (one hop, a fresh context per step, all positions at once)
+On every frame the LLM gets a 'concept' box 'scale*' (white, dotted: not a new layer) and a pale footnote.
 Colours: convolution ochre, recurrence terracotta, attention plum (as everywhere in Day 2); architectures white."""
 import sys
 import os
@@ -21,7 +22,7 @@ FS = 30
 BH = 84
 RED = "#b3302f"
 XD, XE = 440, 920                          # data, example
-XM, XA, XL = 1460, 2100, 2680              # S5 column, S6-S7 column, S8-S9 column
+XM, XA, XL = 1460, 2100, 2680              # S6 column, S7-S8 column, S9-S10 column
 WD, WEX, WM, WA, WL = 400, 330, 330, 420, 230
 Y1C, Y1A = 150, 255                        # Day 1: concept, architecture
 Y2C, Y2A = 460, 565                        # Day 2
@@ -49,15 +50,11 @@ def items(c, x, y0, labs, mark, col, sub=None):
         c.text(x + 62, y0 + 2 * 66 + 40, W(sub, it=True), fs=21, color=MUTED, ha="left")
 
 
-def draw(k):
+def draw(k, llm=True):
     c = Canvas(CW, CH)
     for x, lab in ((XD, "data"), (XE, "example")):
         c.text(x, 50, W(lab), fs=26, color=MUTED)
-    # legend
-    rbox(c, XA - 120, 50, 60, 40, None, ec=TERRA, fc=tint(TERRA, 0.22), lw=3, r=8)
-    c.text(XA - 75, 50, W("concept"), fs=22, color=DARK, ha="left")
-    rbox(c, XA + 140, 50, 60, 40, None, ec=INK, lw=2.6, r=8)
-    c.text(XA + 185, 50, W("architecture"), fs=22, color=DARK, ha="left")
+    # (no concept / architecture key at the top: the slide's text says which is which)
     for y0, y1, day in ((Y1C, Y1A, "Day 1"), (Y2C, Y2A, "Day 2")):
         ym = (y0 + y1) / 2
         c.text(30, ym, W(day, bf=True), fs=30, ha="left")
@@ -72,10 +69,18 @@ def draw(k):
     concept(c, XM, Y2C, WM, "recurrence", TERRA); arch(c, XM, Y2A, WM, "RNN"); link(c, XM, Y2C, Y2A)
     concept(c, XA, Y2C, WA, "attention", PLUM); arch(c, XA, Y2A, WA, "transformer"); link(c, XA, Y2C, Y2A)
     arch(c, XL, Y2A, WL, "LLM")
+    if llm:                                # the LLM's 'concept' -- not a new layer, so white and dotted, with a footnote
+        WLC = WL                           # same width as the LLM box
+        rbox(c, XL, Y2C, WLC, BH, W("scale") + r"$^{*}$", ec="#6a6a6a", fc="white", lw=3, fs=FS - 2, r=14,
+             ls=(0, (1.2, 2.2)))
+        link(c, XL, Y2C, Y2A)
+        for i, ln in enumerate((r"$^{*}\,$" + W("not a new layer: an LLM is a", it=True),
+                                W("transformer, further along a continuum", it=True))):
+            c.text(XL + WLC / 2, Y2A + BH / 2 + 50 + i * 36, ln, fs=21, color="#a0a0a0", ha="right")
     arr(c, (XM + WM / 2 + 8, Y2A), (XA - WA / 2 - 10, Y2A), color="#8a8a8a", lw=3.2, head=24)
     arr(c, (XA + WA / 2 + 8, Y2A), (XL - WL / 2 - 10, Y2A), color="#8a8a8a", lw=3.2, head=24)
-    for x, lab in ((XM, "S5"), (XA, "S6, S7"), (XL, "S8, S9")):
-        c.text(x, Y2C - BH / 2 - 32 if x != XL else Y2A - BH / 2 - 32, W(lab), fs=23, color="#9a9a9a")
+    for x, lab in ((XM, "S6"), (XA, "S7, S8"), (XL, "S9, S10")):
+        c.text(x, Y2C - BH / 2 - 32 if (x != XL or llm) else Y2A - BH / 2 - 32, W(lab), fs=23, color="#9a9a9a")
     xt = XM - 230
     if k >= 2:
         items(c, xt, Y2A + 115, ["any length", "order", "far-apart dependencies"], r"$\checkmark$", SAGE,

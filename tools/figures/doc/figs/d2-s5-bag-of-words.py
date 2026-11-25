@@ -5,7 +5,9 @@ Vocabulary (the, court, overturned, ban). Counts are computed here.
   -2  "the ban overturned the court" -> the same counts: the two sentences differ, the vectors do not
   -3  bigrams instead: each sentence as a V x V table of adjacent pairs (first word = row, second = column);
       the tables differ in one pair each (court->overturned vs ban->overturned), but there are V^2 cells:
-      16 here, 4 x 10^8 for V = 20,000
+      16 here, 4 x 10^8 for V = 20,000; a centred '≠' between the two grids (and one between the sentences, as in frame 2); a green tick after 'tell them
+      apart' (it works) and a red cross by the size (V^2 cells: it does not scale)
+  (frame 2's '=' sits centred between the two histograms)
 d2-s5-bag-of-words.gif plays them; d2-s5-bag-of-words.png = frame 2 (the main point: order is lost).
 Colours: no weights here, so ink and grey; the words that swap places have a dark outline."""
 import sys
@@ -13,7 +15,8 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 from collections import Counter
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
-from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, W, rbox, arr, snap, write_gif
+from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, SAGE, W, rbox, arr, snap, write_gif
+RED = "#b3302f"
 
 NAME = "d2-s5-bag-of-words"
 VOC = ["the", "court", "overturned", "ban"]
@@ -46,7 +49,7 @@ XA0, XA1 = SE + 24, SE + 124               # arrow
 XH = XA1 + 150                             # first bar centre
 XV = XH + 3 * DH + 150                     # the count vector, as text
 XG = XA1 + 300                             # bigram grid, left edge
-CW = max(XV + 360, XG + 4 * GW + 590)
+CW = max(XV + 360, XG + 4 * GW + 680)          # (room for the red cross)
 
 
 def sentence(c, words, y, swap_hl):
@@ -105,15 +108,34 @@ def draw(k):
     if k == 2:
         ym = (YR["A"] + YR["B"]) / 2
         c.text((X_S + SE) / 2, ym, r"$\neq$", fs=56)
-        c.text(XV + 115, ym - 25, r"$=$", fs=56)
-        c.text(XV + 115, ym + 40, W("order lost"), fs=30, color=INK)
+        # '=' centred between the two histograms: under the middle of the bars
+        yq = ym                                            # on one line with the left-hand '≠' (in the gap)
+        c.text(XH + 1.5 * DH, yq, r"$=$", fs=56)
+        c.text(XV, yq, W("order lost"), fs=30, color=INK, ha="left")
     if k == 3:
         xr = XG + 4 * GW + 40
         ym = (YR["A"] + YR["B"]) / 2
+        yga = YR["A"] - 2 * GH + 52 + 4 * GH                  # bottom of the top grid
+        ygb = YR["B"] - 2 * GH + 52                           # top of the bottom grid
+        c.text(XG + 2 * GW, (yga + ygb) / 2, r"$\neq$", fs=56)  # centred between the two grids
+        c.text((X_S + SE) / 2, (yga + ygb) / 2, r"$\neq$", fs=56)  # and between the sentences, as in frame 2
         c.text(xr, YR["A"] - 2, W("adjacent pairs"), fs=28, color=INK, ha="left")
         c.text(xr, YR["A"] + 58, W("tell them apart"), fs=28, color=INK, ha="left")
         c.text(xr, YR["B"] - 2, r"$V^2 = 16\ \mathrm{cells}$", fs=28, color=INK, ha="left")
         c.text(xr, YR["B"] + 58, r"$V = 20{,}000\!:\ 4 \times 10^8$", fs=28, color=INK, ha="left")
+        # the verdicts: a green tick after 'tell them apart' (it works), a red cross by the size (it is huge)
+        c.fig.canvas.draw()
+        r = c.fig.canvas.get_renderer()
+        inv = c.ax.transData.inverted()
+
+        def right(s, fs):
+            t = c.ax.text(xr, 0, s, fontsize=fs)
+            bb = t.get_window_extent(r)
+            t.remove()
+            return xr + abs(inv.transform((bb.x1, 0))[0] - inv.transform((bb.x0, 0))[0])
+        c.text(right(W("tell them apart"), 28) + 22, YR["A"] + 58, r"$\checkmark$", fs=36, color=SAGE, ha="left")
+        xx = max(right(r"$V^2 = 16\ \mathrm{cells}$", 28), right(r"$V = 20{,}000\!:\ 4 \times 10^8$", 28)) + 26
+        c.text(xx, YR["B"] + 28, r"$\times$", fs=44, color=RED, ha="left")
     return c
 
 

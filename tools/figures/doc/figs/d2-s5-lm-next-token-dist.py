@@ -3,10 +3,10 @@
   -2  + p over the vocabulary, a horizontal bar chart in the style of d2-s5-generation-loop's box: ban 0.41,
       ruling 0.22, decision 0.15, law 0.08, verdict 0.05, a vdots row (the rest of the vocabulary), banana 0.0001;
       a muted bracket beside it: V rows, one class per token
-  -3  + the true next token: the slot shows ban (bold), the ban bar dark and the others light grey, and under the
-      chart the loss, -log 0.41 = 0.89 (cross-entropy, label = the next token in the text)
+  -3  + the true next token: the slot shows ban (bold), the ban bar dark and the others light grey
+  -4  + under the chart the loss, -log 0.41 = 0.89 (cross-entropy, label = the next token in the text)
 The probabilities are hand-specified (an illustration, not a trained model); the five named words sum to 0.91, the
-rest of the vocabulary shares 0.09. d2-s5-lm-next-token-dist.gif plays them; d2-s5-lm-next-token-dist.png = frame 3.
+rest of the vocabulary shares 0.09. d2-s5-lm-next-token-dist.gif plays them; d2-s5-lm-next-token-dist.png = frame 4.
 Colours: ink and greys only (the model is a plain box; the label's bar dark, as the picked bar in
 d2-s5-generation-loop)."""
 import os
@@ -77,7 +77,7 @@ def draw(k):
                   solid_capstyle="butt")
         for j, s in enumerate(("$V$ rows:", "one class", "per token")):
             c.text(xb + 46, (ya + yb) / 2 + (j - 1) * 50, Tc(s), fs=25, color=MUTED, ha="left")
-    if k >= 3:
+    if k >= 4:
         cx = (BX0 + BX1) / 2
         c.text(cx, Y_LOSS, rf"$\mathrm{{loss}} = -\log\,0.41 = {LOSS:.2f}$", fs=30)
         c.text(cx, Y_LOSS + 58, Tc("(cross-entropy; label: the next token in the text)"), fs=24, color=MUTED)
@@ -85,7 +85,7 @@ def draw(k):
 
 
 if __name__ == "__main__":
-    frames = [snap(draw(k), f"{NAME}-{k}") for k in (1, 2, 3)]
-    draw(3).save(NAME, OUT)
-    write_gif(frames, [2600, 2600, 4500], f"{NAME}.gif")
+    frames = [snap(draw(k), f"{NAME}-{k}") for k in (1, 2, 3, 4)]
+    draw(4).save(NAME, OUT)
+    write_gif(frames, [2600, 2600, 2800, 4500], f"{NAME}.gif")
     print(NAME)

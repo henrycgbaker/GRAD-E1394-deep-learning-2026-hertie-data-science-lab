@@ -6,6 +6,7 @@
       s4-kernel-slide); the sequence gets the same update box at every step (W_xh blue, W_hh terracotta icons)
   -3  + remember: a state of 4 numbers passed along from h_0 to h_5; its shades are the real states of
       d2-s5-rnn-hidden-state-run (imported), on that figure's plum-white-sage scale
+Panels are PW wide with GAP between them (separators centred in the gaps).
 d2-s5-solution-principles.gif plays them; d2-s5-solution-principles.png = frame 3.
 build.py does not see the import of d2-s5-rnn-hidden-state-run.py (a hyphenated script loaded by path): rebuild this
 one too after changing that script."""
@@ -25,9 +26,10 @@ HSR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(HSR)                     # no drawing on import (__main__ guard)
 
 NAME = "d2-s5-solution-principles"
-CW, CH = 2400, 820
+GAP = 170                                         # space between panels, so they line up with the slide's 3 columns
 PW = 800                                          # panel width
-PX = [0, 800, 1600]                               # panel left edges
+PX = [0, PW + GAP, 2 * (PW + GAP)]                # panel left edges
+CW, CH = 3 * PW + 2 * GAP, 820
 Y_TITLE = 70
 FS_T = 38
 PALE = "#c8c8c8"
@@ -164,7 +166,8 @@ def draw(k):
         panel_remember(c)
     for x in (PX[1], PX[2]):
         if (x == PX[1] and k >= 2) or (x == PX[2] and k >= 3):
-            c.ax.plot([x, x], [40, CH - 40], color="#e2e2e2", lw=2, zorder=0)
+            xs = x - GAP / 2                       # the separator in the middle of the gap
+            c.ax.plot([xs, xs], [40, CH - 40], color="#e2e2e2", lw=2, zorder=0)
     return c
 
 

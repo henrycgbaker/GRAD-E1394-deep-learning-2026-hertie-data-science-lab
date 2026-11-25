@@ -7,7 +7,7 @@ step, and a small italic example:
   4 chat model, LLM · + scale, and the task written as text
   5 agents · + tools, and acting on the output
 Muted session tags in a header band (S5 over steps 1-3, S8 over 4, S9 over 5), each segment revealed with its step.
-From frame 1 on, a thin ochre bar spans the full width underneath: "underneath every step: predict the next token"
+(The ochre "underneath every step: predict the next token" bar was removed; the slide text carries it.)
 (ochre: the next-token head).
   -1..-5  steps 1..k
   -6      + a side branch down from step 1: reuse what it learned (classify, tag, embed, fine-tune), no generation
@@ -75,8 +75,7 @@ BHS = [52 + 62 + (len(a) - 1) * L_A + 64 + (len(e) - 1) * L_E + 46 for _, a, e i
 Y_LINK = 56                                          # links join the boxes level with the names
 Y_BOT1 = TOP5 + 4 * RISE + BHS[0]                    # bottom of step 1
 BR_Y0, BR_Y1 = Y_BOT1 + 86, Y_BOT1 + 86 + 140        # the side branch box
-Y_BAR = BR_Y1 + 66
-CH = int(Y_BAR + 104)
+CH = int(BR_Y1 + 40)                                 # the 'underneath every step' bar was removed
 
 
 def step_box(i):
@@ -129,10 +128,6 @@ def branch(c):
 
 def draw(k):
     c = Canvas(CW, CH)
-    # the common ground: a thin bar under everything, from frame 1 on
-    c.ax.add_patch(Rectangle((X0, Y_BAR - 7), CW - 2 * X0, 14, fc=OCHRE, ec="none", zorder=2))
-    c.text(CW / 2, Y_BAR + 50, r"$\mathrm{underneath\ every\ step}\text{:}\ \mathbf{predict\ the\ next\ token}$",
-           fs=27, color=INK)
     tags(c, min(k, 5))
     for i in range(min(k, 5)):
         step(c, i)

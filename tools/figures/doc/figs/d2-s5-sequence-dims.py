@@ -1,7 +1,8 @@
 """d2-s5-sequence-dims: an observation is an ordered list of tokens, each a 1 x d row; stacked in order they are
 X (T x d). Same sentence and grey rows as d2-s5-lm-token-observation (d = 10). Click-through frames, one canvas:
   -1  the words as a sentence, left to right, ending ... <eos>
-  -2  + the index under each word: x_1 ... x_5, ..., x_T (the last token is the end-of-sequence token)
+  -2  + the index under each word: x_1 ... x_5, ..., x_T (the last token is the end-of-sequence token), and under
+      them an underbrace: 'an observation'
   -3  the same tokens stacked vertically: five rows, a vertical ellipsis, then <eos> as x_T
   -4  + each token's embedding row, labelled 1 x d
   -5  + the arrow and the stacked matrix X, T x d
@@ -34,6 +35,20 @@ def row(c, x, y, vals):
         c.ax.add_patch(Rectangle((x + j * S, y), S, S, fc=(v, v, v), ec="#8a8a8a", lw=1.3, zorder=2))
 
 
+def underbrace(c, x0, x1, y, h=26, col=INK, lw=2.4):
+    """a curly brace under [x0, x1] at height y (y grows downwards), tip pointing down"""
+    t = np.linspace(0, 1, 60)
+    q = h / 2
+    xm = (x0 + x1) / 2
+    for a, b, sgn in ((x0, xm, 1), (x1, xm, -1)):
+        # each half: a quarter turn down from the end, a straight run, a quarter turn into the tip
+        xs = np.concatenate([a + sgn * q * np.sin(t * np.pi / 2), np.linspace(a + sgn * q, b - sgn * q, 2),
+                             b - sgn * q + sgn * q * np.sin(t * np.pi / 2)])
+        ys = np.concatenate([y + q * (1 - np.cos(t * np.pi / 2)), [y + q, y + q],
+                             y + q + q * (1 - np.cos(t * np.pi / 2))])
+        c.ax.plot(xs, ys, color=col, lw=lw, solid_capstyle="round", zorder=3)
+
+
 def word(w):
     return rf"${w}$" if w.startswith("\\") else W(w)
 
@@ -51,6 +66,8 @@ def draw(k):
                 c.text(xs[i], 335, rf"$\mathbf{{x}}_{{{i + 1}}}$", fs=30, color=BLUE)
             c.text(xs[5], 335, r"$\ldots$", fs=30, color=BLUE)
             c.text(xs[6], 335, r"$\mathbf{x}_T$", fs=30, color=BLUE)
+            underbrace(c, xs[0] - 50, xs[6] + 70, 372)      # the whole list x_1 ... x_T is one observation
+            c.text((xs[0] - 50 + xs[6] + 70) / 2, 452, W("an observation"), fs=30, color=INK)
         return c
     # k >= 3: the tokens stacked vertically
     idx = [r"\mathbf{x}_1", r"\mathbf{x}_2", r"\mathbf{x}_3", r"\mathbf{x}_4", r"\mathbf{x}_5", None, r"\mathbf{x}_T"]

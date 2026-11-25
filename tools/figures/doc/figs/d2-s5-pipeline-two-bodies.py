@@ -6,6 +6,7 @@ Frames on one canvas (same pixels), for the S5 "Day 2 in one figure" build and t
   d2-s5-pipeline-two-bodies-input.png    input lit (text, ids, X), the rest greyed
   d2-s5-pipeline-two-bodies-body.png     the body lit (both alternatives)
   d2-s5-pipeline-two-bodies-head.png     the head and next-token probabilities lit
+  d2-s5-pipeline-two-bodies-s5.png       the full S5: input and head lit together, the body greyed
 d2-s6-pipeline.py is unchanged."""
 import importlib.util
 import os
@@ -76,13 +77,13 @@ def body(c, lit):
 
 def draw(which=None):
     stages = {None: None, "input": Stages(("tokenise", "embed")), "body": Stages(("body",)),
-              "head": Stages(("head",))}[which]
+              "head": Stages(("head",)), "s5": Stages(("tokenise", "embed", "head"))}[which]
     c = pipe.draw(stages)
     H = 780
     c.ax.set_ylim(H, TOP)
     c.fig.set_size_inches(3060 / 150, (H - TOP) / 150)
     body(c, which in (None, "body"))
-    lit = lambda w: which in (None, w)                                       # noqa: E731
+    lit = lambda w: which in (None, w) or (which == "s5" and w in ("input", "head"))   # noqa: E731
     brace(c, 40, 1290, 30, W("input: a static representation"), INK if lit("input") else LIGHT)
     brace(c, XB0, XB1 + 20, 30, W("body"), INK if lit("body") else LIGHT)
     brace(c, 2110, 3020, 30, W("head"), INK if lit("head") else LIGHT)
@@ -91,5 +92,5 @@ def draw(which=None):
 
 if __name__ == "__main__":
     draw().save("d2-s5-pipeline-two-bodies", OUT)
-    for w in ("input", "body", "head"):
+    for w in ("input", "body", "head", "s5"):
         draw(w).save(f"d2-s5-pipeline-two-bodies-{w}", OUT)
