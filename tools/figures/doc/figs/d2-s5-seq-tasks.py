@@ -1,5 +1,5 @@
 """d2-s5-seq-tasks: the five sequence tasks of d2-s5-seq-task-shapes, in that figure's order (classification,
-tagging, generation, sequence to sequence, forecasting / next step; the S6 table rows follow it), with the TASK TYPE
+tagging, captioning, sequence to sequence, forecasting / next step; the S6 table rows follow it), with the TASK TYPE
 written under each diagram (above its example), so the figure's labels are the keys of the table's rows.
 Frames -1..-5: tasks 1..k, the newest in colour, earlier ones greyed; -6: all in colour, seq2seq and next-step boxed
 under one overbrace, "where Day 2 is heading" (as in d2-s5-seq-task-shapes). Reuses that script's drawing code.
@@ -17,7 +17,7 @@ OLD = os.environ.get("ORDER_TABLE") == "1"
 NAME = "d2-s5-seq-tasks-v1" if OLD else "d2-s5-seq-tasks-v2"
 ORDER = [0, 1, 4, 2, 3] if OLD else [0, 1, 2, 3, 4]
 TASK = {"many-to-one": "classification", "many-to-many": "tagging", "next-step": "forecasting",
-        "one-to-many": "generation", "seq2seq": "sequence\\ to\\ sequence"}
+        "one-to-many": "captioning", "seq2seq": "sequence\\ to\\ sequence"}
 st.PANELS = [st.PANELS[i] for i in ORDER]
 st.WIDTHS = [(len(p[3]) - 1) * st.D + 2 * st.RH + 2 * st.PAD for p in st.PANELS]
 st.X_LEFT = [(st.CW - sum(st.WIDTHS) - st.GAP * 4) / 2]
