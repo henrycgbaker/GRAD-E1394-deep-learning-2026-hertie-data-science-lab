@@ -36,7 +36,7 @@ By the end of this session you understand:
 ::: {.column width="50%"}
 
 - **C · Recurrent Units & Layers**
-  - Still a neuron; one step, in numbers; shapes & PyTorch
+  - Still a neuron; one step as matrix products; shapes & PyTorch
 - **D · The Whole Model**
   - Outputs by shape; generating a new sequence; training a recurrent model
   - Read, then write: the encoder-decoder; teacher forcing; the bottleneck; the body without a head
@@ -872,7 +872,7 @@ A 3,000-token speech, $d = 300$, and 1,000 hidden units:
 # C · Recurrent Units & Layers
 
 - Still a neuron
-- One step, in numbers
+- One step as matrix products
 - Shapes & PyTorch
 
 
@@ -925,7 +925,7 @@ $$
 
 **Where it is used:**
 
-- **The hidden state of an RNN**: unlike a ReLU tanh products are bounded, however many steps it runs (RNNs end up deep, as every step is a layer)
+- **The hidden state of an RNN**: unlike ReLU, tanh keeps the state bounded, however many steps it runs (RNNs end up deep, as every step is a layer)
 - Inside LSTM and GRU cells
 - Rarely in feedforward hidden layers today (saturates & computationally expensive → ReLU)
 
@@ -1664,7 +1664,7 @@ The outer dimensions give the result: $(1 \times (d+1))((d+1) \times d_h) = 1 \t
 - The same row against all $d_h$ weight columns at once. The bias $b_h$ is folded into $W_{xh}$ (the extra row), so $x_t$ gets a trailing $1$.
 - The order of operations: the two products and the add come first, giving $z_t$; only then $\tanh$ gives $h_t$; $o_t = h_t W_{hy}$ reads the state out.
 - **Sum first, then squash.** The two products and the bias are added into one pre-activation $z_t$, and $\tanh$ is applied once, to $z_t$: one activation per unit, not one per product. Formally, $z_t, h_t \in \mathbb{R}^{1 \times d_h}$, each entry of $h_t$ in $(-1, 1)$.
-- **Conformable products.** A product $AB$ needs the inner dimensions to match (columns of $A$ = rows of $B$); the result has the outer dimensions. $(1 \times d)(d \times d_h)$ and $(1 \times d_h)(d_h \times d_h)$ both give $1 \times d_h$, so the two products, $b_h$, $z_t$ and $h_t$ all have one shape and can be added.
+- **Conformable products.** A product $AB$ needs the inner dimensions to match (columns of $A$ = rows of $B$); the result has the outer dimensions. $(1 \times (d+1))((d+1) \times d_h)$ and $(1 \times d_h)(d_h \times d_h)$ both give $1 \times d_h$, so the two products, $z_t$ and $h_t$ all have one shape and can be added.
 - **In parallel.** The animation fills the cells one at a time for reading; a GPU computes all the dot products, and both products, at once. Only the sum waits for both, and only the next step waits for $h_t$.
 - **The same step with real numbers, the bias kept separate** ($d = 3$, $d_h = 4$): $x_t W_{xh}$, then $h_{t-1} W_{hh}$, then $+ b_h$ gives $z_t$, then $\tanh$ gives $h_t$:
 
@@ -2128,11 +2128,11 @@ Put $x_t$ and $h_{t-1}$ side by side, and $W_{xh}$ on top of $W_{hh}$
 
 ::::: {.explanation}
 
-- **Concatenation.** Writing $[x_t, h_{t-1}]$ for the row that puts the two side by side ($1 \times (d + d_h)$) and stacking the weights,
+- **Concatenation.** Writing $[x_t, 1, h_{t-1}]$ for the row that puts the two side by side with the bias's $1$ between them ($1 \times (d + 1 + d_h)$) and stacking the weights, $b_h$ as the last row of $W_{xh}$,
   $$
-  h_t = \tanh\!\left([x_t,\, h_{t-1}]\, W + b_h\right), \qquad W = \begin{bmatrix} W_{xh} \\ W_{hh} \end{bmatrix} \in \mathbb{R}^{(d + d_h) \times d_h}
+  h_t = \tanh\!\left([x_t,\, 1,\, h_{t-1}]\, W\right), \qquad W = \begin{bmatrix} W_{xh} \\ b_h \\ W_{hh} \end{bmatrix} \in \mathbb{R}^{(d + 1 + d_h) \times d_h}
   $$
-  which is exactly $x_t W_{xh} + h_{t-1} W_{hh} + b_h$ inside the $\tanh$: the first $d$ entries of the row meet the first $d$ rows of $W$, the last $d_h$ entries the last $d_h$ rows.
+  which is exactly $x_t W_{xh} + b_h + h_{t-1} W_{hh}$ inside the $\tanh$: the first $d$ entries of the row meet the first $d$ rows of $W$, the $1$ meets $b_h$, the last $d_h$ entries the last $d_h$ rows.
 - **So a recurrent layer is a dense layer** whose input is the new token plus its own previous output. Frameworks often store and compute it this way, as one matrix product per step.
 
 :::::

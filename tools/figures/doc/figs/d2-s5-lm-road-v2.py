@@ -8,7 +8,7 @@ line with the ONE thing added at that step, and a small italic example:
   4 LLM chat-bot · + scale, post-training
   5 agent · + tools, in a loop
 ('the task written as text' is dropped: prompting already works on a base LLM, and is its own point on the slide.)
-Muted session tags in a header band (S5 over steps 1-3, S8 over 4, S9 over 5), each segment revealed with its step.
+Muted session tags in a header band (S5 over steps 1-3, S9 over 4, S10 over 5), each segment revealed with its step.
   -1..-5  steps 1..k
   -6      + a side branch down from step 1: reuse what it learned (classify, tag, embed, fine-tune), no generation
           needed
@@ -44,7 +44,7 @@ STEPS = [
     ("agent", ["+ tools, in a loop"], ["search, run code,", "check, repeat"]),
 ]
 N = len(STEPS)
-SESS = [("S5", 0, 2), ("S8", 3, 3), ("S9", 4, 4)]       # tag, first step, last step
+SESS = [("S5", 0, 2), ("S9", 3, 3), ("S10", 4, 4)]       # tag, first step, last step
 FS_N, FS_A, FS_E = 28, 24, 23                         # name, added line, example
 PAD = 34                                              # inside a box, left and right
 
