@@ -12,7 +12,7 @@ Colours: data grey, W_xh blue, W_hh terracotta, W_hy ochre (each folded-in bias 
 C3 style (c3_style.py): every vector/matrix is a c3 block (square cells, inner grid, thin outer frame, light value
 shading); data greyscale (the stage figures keep their tiny numbers: they are about the arithmetic), learned weights
 in their colour; tanh is the red c3 activation arrow on the matrix side. The network diagrams on the left of the
-stage figures are unchanged.
+stage figures are unchanged. Batch stages (R > 1): the other observations recede behind the network diagram, up and right, paler.
 Folded-in bias (option B): the bias row (b_h as W_xh's last row, b_y as W_hy's last row) is drawn in its weight's
 colour as its own c3 block, detached by a small gap (gap(S) = 12 at S = 44) below the rest of the matrix; the trailing
 1 of the input row ([x_t, 1], [X_t, 1], [h_t, 1]) is a plain data cell detached by the same gap, so the two match.
@@ -210,6 +210,24 @@ def stage(R, U, k, nums=True, conform=False, bias_arrows=False):
     if bias_arrows:                              # no '1' input node: x_t's own D inputs, re-spaced over the same span
         ys_x = [ym - 250 + (i + .5) * 30 * DX / D for i in range(D)]
     NXD = len(ys_x)
+    if R > 1:                                    # a batch: the other observations recede behind, up and right, paler
+        y1g = ys_u[-1] + 110
+        for g in (3, 2, 1):                      # back to front ('k' is the frame: keep it)
+            gx, gy = 19 * g, -19 * g
+            ec = {1: "#a9a9a9", 2: "#c6c6c6", 3: "#dddddd"}[g]
+            for yu in ys_u:                      # edges in their path's colour once lit, faint
+                for ys, col, lit in ((ys_x, BLUE, on(2)), (ys_h, TERRA, on(4))):
+                    for y in ys:
+                        c.ax.plot([XN + gx, XU + gx], [y + gy, yu + gy], color=col if lit else "#ececec", lw=.8,
+                                  alpha=.18 if lit else 1, zorder=.5)
+                for y in ys_o:
+                    c.ax.plot([XU + gx, XO + gx], [yu + gy, y + gy], color=OCHRE if on(8) else "#ececec", lw=.8,
+                              alpha=.2 if on(8) else 1, zorder=.5)
+            for x, ys, r in ((XN, ys_x + ys_h, 14), (XU, ys_u, 34), (XO, ys_o, 22)):
+                for y in ys:
+                    c.ax.add_patch(Circle((x + gx, y + gy), r, fc="white", ec=ec, lw=2.0, zorder=.8))
+            if not bias_arrows:
+                c.ax.add_patch(Circle((XU + gx, y1g + gy), 14, fc="white", ec=ec, lw=1.6, zorder=.8))
     for j in range(U):
         for i, y in enumerate(ys_x):
             bias = i == DX - 1 and not bias_arrows
