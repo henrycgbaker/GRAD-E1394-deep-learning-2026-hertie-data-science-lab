@@ -471,7 +471,7 @@ Standard ways of forcing a sequence into a fixed-size vector:
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-solution-principles-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Three panels, built one per click, with wider gaps between them to line up with the slide's three columns: read in order (tokens one at a time; any length is just more steps); reuse (Day 1: one kernel at every position; Day 2: one update at every step); remember (states h_0 to h_5 carried along the sequence; all read so far goes into h_5)"}
+![](../../assets/figures/doc/figs/d2-s5-solution-principles-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Three panels, built one per click, with wider gaps between them to line up with the slide's three columns: read in order (tokens one at a time; any length is just more steps); reuse (Day 1: one kernel at every position; Day 2: one update at every step); remember (states h_0 to h_5, greyscale, carried along the sequence; all read so far goes into h_5)"}
 
 :::
 
@@ -925,9 +925,9 @@ $$
 
 **Where it is used:**
 
-- **The hidden state of an RNN**: bounded, however many steps it runs
-- Inside LSTM and GRU cells (Part E)
-- Rarely in feedforward hidden layers today (ReLU)
+- **The hidden state of an RNN**: unlike a ReLU tanh products are bounded, however many steps it runs (RNNs end up deep, as every step is a layer)
+- Inside LSTM and GRU cells
+- Rarely in feedforward hidden layers today (saturates & computationally expensive → ReLU)
 
 :::
 
@@ -996,22 +996,25 @@ nn.RNN(d, d_h) # nonlinearity="tanh" by default
 
 ::: {.fragment fragment-index=4}
 
-**Only what feeds the weighted sum changes.** The bias and the activation are the same in all three.
+<div class="hb-space"></div>
+
+**Two inputs, one sum,** one squash
+
+$$
+\begin{aligned}
+z_t &= x_t W_{xh} + h_{t-1} W_{hh} + b_h \\
+    &= [\,x_t,\ h_{t-1}\,]
+       \begin{bmatrix} W_{xh} \\ W_{hh} \end{bmatrix}
+       + b_h \\[0.5em]
+h_t &= \tanh(z_t)
+\end{aligned}
+$$
 
 :::
 
 ::: {.fragment fragment-index=5}
 
-<div class="hb-space"></div>
-
-**Two inputs, one sum**: not two operations per unit, but one weighted sum over two inputs, then one squash
-
-$$
-\begin{aligned}
-z_t &= x_t W_{xh} + h_{t-1} W_{hh} + b_h \\
-&= [\,x_t,\ h_{t-1}\,] \begin{bmatrix} W_{xh} \\ W_{hh} \end{bmatrix} + b_h, \qquad h_t = \tanh(z_t)
-\end{aligned}
-$$
+**Only what feeds the weighted sum changes.** The bias and the activation are the same in all three.
 
 :::
 
@@ -1027,7 +1030,7 @@ $$
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-unit-three-dense-mat.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(a) dense unit in matrix form: the row x (1 x 8) times the weight column w (8 x 1), one arrow into Sigma; + b, z, g = ReLU, h; z = x w + b, h = g(z) under the unit; h is one entry of the layer output row h"}
+![](../../assets/figures/doc/figs/d2-s5-unit-three-dense-mat.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(a) dense unit: the row x (1 x 8) times the weight column w (8 x 1) into Sigma, + b, z, g = ReLU, h; z = x w + b, h = g(z) under the unit; h is one entry of the layer's output row"}
 
 :::
 
@@ -1037,13 +1040,13 @@ $$
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-unit-three-conv-net.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(b) convolutional unit as a network: a small image X with one 3 x 3 window outlined in gold; nine blue wires, one per window cell, run into Sigma through the kernel weights (x W_pq, shared over positions); + b, z, g = ReLU, h; z = sum over p, q of X_pq W_pq + b under the unit; h is one cell of the feature map"}
+![](../../assets/figures/doc/figs/d2-s5-unit-three-conv-net.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(b) convolutional unit as a network: the input X (C x H x W) as three stacked 7 x 7 sheets of nodes in perspective (c = 1, 2, 3), paling out towards the edges; the 3 x 3 window in the middle of each sheet is outlined in gold and only its nodes are wired into Sigma through their kernel weights (x W_cpq), the rest pale grey and unconnected; + b, z, g = ReLU, h; z = sum over c, p, q of X_cpq W_cpq + b; h is one cell of the feature map"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-unit-three-conv-mat.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(b) convolutional unit in matrix form: the same image window star the 3 x 3 kernel W, one arrow into Sigma; + b, z, g = ReLU, h; z = sum over p, q of X_pq W_pq + b under the unit; h is one cell of the feature map"}
+![](../../assets/figures/doc/figs/d2-s5-unit-three-conv-mat.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(b) convolutional unit in matrix form: the image X as three stacked channel grids (C x H x W), the 3 x 3 window outlined in gold on each, star the kernel W as three stacked 3 x 3 grids in blue (C x 3 x 3), into Sigma, + b, z, g = ReLU, h; z = sum over c, p, q of X_cpq W_cpq + b; h is one cell of the feature map"}
 
 :::
 
@@ -1055,13 +1058,13 @@ $$
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-unit-three-rec-net.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(c) recurrent unit as a network: two stacks of input nodes, x_t (x_1 ... x_d) with blue edges x w_xh and h_t-1 (h_1 ... h_d_h) with terracotta edges x w_hh, all into the same Sigma; + b, z, g = tanh, h; z = x_t w_xh + h_t-1 w_hh + b under the unit; h is one entry of the new state h_t"}
+![](../../assets/figures/doc/figs/d2-s5-unit-three-rec-net.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(c) recurrent unit as a network: input nodes x_1 ... x_d (blue weights w_xh) and h_1 ... h_dh of the previous state (terracotta weights w_hh), all wired into the same Sigma; + b, z, g = tanh, h; z = x_t w_xh + h_t-1 w_hh + b; h is one entry of the new state h_t"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-unit-three-rec-mat.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(c) recurrent unit in matrix form: x_t (1 x 8) times the column w_xh, and under it h_t-1 (1 x 6) times the column w_hh, two arrows into Sigma; + b, z, g = tanh, h; z = x_t w_xh + h_t-1 w_hh + b under the unit; h is one entry of the new state h_t"}
+![](../../assets/figures/doc/figs/d2-s5-unit-three-rec-mat.png){.hb-nofit style="height:162px; max-height:none" fig-alt="(c) recurrent unit: x_t (1 x 8) times w_xh plus h_t-1 (1 x 6) times w_hh into Sigma, + b, z, g = tanh, h; z = x_t w_xh + h_t-1 w_hh + b under the unit; h is one entry of the new state h_t"}
 
 :::
 
@@ -1100,47 +1103,39 @@ $$
 
 :::: {.columns .hb-top-align}
 
-::: {.column width="30%"}
+::: {.column width="33%"}
 
 <div class="hb-space"></div>
 
-::: {.hb-li}
+```{=html}
+<ul>
+<li><strong>One step</strong>
+<ul>
+<li>A dense input layer \(x_t \to h_t\)</li>
+<li class="fragment" data-fragment-index="1">A separate output layer \(h_t \to o_t\) that reads the state (\(o_t = h_t W_{hy} + b_y\))</li>
+</ul></li>
+<li class="fragment" data-fragment-index="2"><strong>+ the previous state \(h_{t-1}\)</strong>
+<ul>
+<li class="fragment" data-fragment-index="3">Through \(W_{hh}\)</li>
+</ul></li>
+<li class="fragment" data-fragment-index="4"><strong>One dense layer, two sets of inputs</strong>: \(x_t\) through \(W_{xh}\) and \(h_{t-1}\) through \(W_{hh}\), summed: \(z_t = x_t W_{xh} + h_{t-1} W_{hh} + b_h\)</li>
+<li class="fragment" data-fragment-index="5"><strong>Unrolled</strong> over three steps</li>
+</ul>
+```
 
-- **One step alone**: a dense layer $x_t \to h_t$, and a separate output layer $h_t \to o_t = h_t W_{hy} + b_y$ that reads the state
+::: {.fragment fragment-index=6}
 
-:::
-
-<div class="hb-space"></div>
-
-::: {.fragment .hb-li fragment-index=1}
-
-- **+ the previous state** through $W_{hh}$: a dense layer with two sets of inputs
-
-:::
-
-<div class="hb-space"></div>
-
-::: {.fragment .hb-li fragment-index=2}
-
-- **Unrolled** over three steps
-
-:::
-
-<div class="hb-space"></div>
-
-::: {.fragment .hb-li fragment-index=3}
-
-- **The same $W_{xh}, W_{hh}, W_{hy}$** at every step
+**The same $W_{xh}, W_{hh}, W_{hy}$ (and biases)** at every step
 
 :::
 
 :::
 
-::: {.column width="70%"}
+::: {.column width="67%"}
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-1.png){.hb-nofit style="height:440px" fig-alt="One step alone, a dense layer: inputs x_t (3 nodes) wired by W_xh to four tanh units h_t, wired by W_hy to two outputs o_t"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-sub-a.png){.hb-nofit style="height:413px; max-height:none" fig-alt="One step, the input layer only: inputs x_t (3 nodes) wired by W_xh to four tanh units h_t"}
 
 :::
 
@@ -1148,7 +1143,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-2.png){.hb-nofit style="height:440px" fig-alt="Plus the previous state: the four units of h_t-1 wired by W_hh to the four units of h_t, alongside x_t through W_xh"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-1.png){.hb-nofit style="height:413px; max-height:none" fig-alt="One step alone, a dense layer: inputs x_t (3 nodes) wired by W_xh to four tanh units h_t, wired by W_hy to two outputs o_t"}
 
 :::
 
@@ -1158,7 +1153,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-3.png){.hb-nofit style="height:440px" fig-alt="Unrolled over three steps: x_t-1, x_t, x_t+1 each into their h, the h's chained by W_hh, each h to its o by W_hy"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-sub-c.png){.hb-nofit style="height:413px; max-height:none" fig-alt="Plus the previous state: the four units of h_t-1 beside h_t, not yet wired"}
 
 :::
 
@@ -1166,7 +1161,37 @@ $$
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-4.png){.hb-nofit style="height:440px" fig-alt="The same W_xh, W_hh, W_hy (and biases) at every step: small matrix icons beside every copy are identical"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-sub-d.png){.hb-nofit style="height:413px; max-height:none" fig-alt="Through W_hh: the four units of h_t-1 wired by W_hh to the four units of h_t"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-2.png){.hb-nofit style="height:413px; max-height:none" fig-alt="One dense layer, two sets of inputs: h_t-1 through W_hh and x_t through W_xh into h_t"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-3.png){.hb-nofit style="height:413px; max-height:none" fig-alt="Unrolled over three steps: x_t-1, x_t, x_t+1 each into their h, the h's chained by W_hh, each h to its o by W_hy"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-layer-dependency-4.png){.hb-nofit style="height:413px; max-height:none" fig-alt="The same W_xh, W_hh, W_hy (and biases) at every step: small matrix icons beside every copy are identical"}
 
 :::
 
@@ -1180,10 +1205,10 @@ $$
   $$
   h_t = \tanh\!\left(x_t W_{xh} + h_{t-1} W_{hh} + b_h\right), \qquad o_t = h_t W_{hy} + b_y
   $$
-  - $W_{xh} \in \mathbb{R}^{d \times d_h}$: token to state (blue); $W_{hh} \in \mathbb{R}^{d_h \times d_h}$: state to state (red); $W_{hy} \in \mathbb{R}^{d_h \times d_y}$: state to output (gold);
-  - $b_h \in \mathbb{R}^{1 \times d_h}$, $b_y \in \mathbb{R}^{1 \times d_y}$: one bias per unit, not drawn;
+  - $W_{xh} \in \mathbb{R}^{d \times d_h}$: token to state (blue); $W_{hh} \in \mathbb{R}^{d_h \times d_h}$: state to state (terracotta); $W_{hy} \in \mathbb{R}^{d_h \times d_y}$: state to output (ochre);
+  - $b_h \in \mathbb{R}^{1 \times d_h}$, $b_y \in \mathbb{R}^{1 \times d_y}$: one bias per unit, not drawn as nodes (they sit in the equation under the figure);
   - every $W_{hh}$ edge runs from all of $h_{t-1}$ to all of $h_t$: each new entry can depend on every old one.
-- **Unrolled, it is a deep network** with one layer per token, all layers sharing the same three matrices.
+- **Unrolled, it is a deep network** with one layer per token, all layers sharing the same $W_{xh}, W_{hh}, b_h$ (and every step's read-out the same $W_{hy}, b_y$).
 
 :::::
 
@@ -1197,15 +1222,15 @@ $$
 
 :::::
 
-## One step, in numbers {.hb-card}
+## One step as matrix products {.hb-card}
 
-## One step as matrices: one observation, one hidden unit
+## One observation, one hidden unit *(one step; $t$)*
 
 ### $h_t = \tanh([x_t, 1]\, W_{xh} + h_{t-1} W_{hh})$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-1.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 1 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-1.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 1 of 10"}
 
 :::
 
@@ -1213,7 +1238,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-2.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 2 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-2.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 2 of 10"}
 
 :::
 
@@ -1223,7 +1248,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-3.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 3 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-3.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 3 of 10"}
 
 :::
 
@@ -1233,7 +1258,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-4.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 4 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-4.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 4 of 10"}
 
 :::
 
@@ -1243,7 +1268,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-5.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 5 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-5.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 5 of 10"}
 
 :::
 
@@ -1253,7 +1278,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-6.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 6 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-6.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 6 of 10"}
 
 :::
 
@@ -1263,7 +1288,7 @@ $$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-7.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 7 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-7.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 7 of 10"}
 
 :::
 
@@ -1271,7 +1296,27 @@ $$
 
 ::: {.fragment .replace-in fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage1-8.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 1, frame 8 of 8"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-8.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 8 of 10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-9.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1, frame 9 of 10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage1-num-10.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 1 (animation, 10 frames), tiny numbers in the data cells: x-path over h-path, bias rows folded in (b_h in W_xh; h_t gets a trailing 1 and b_y is W_hy's last row), the bias row detached below, in the weight's colour; z_t, tanh, h_t on the dotted layer line, then [h_t, 1] W_hy = o_t; dimensions"}
 
 :::
 
@@ -1299,7 +1344,7 @@ $[x_t,\ 1]\, W_{xh}$: the token, with the bias folded in as the last row of $W_{
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
+The bias: the trailing $1$ meets the last row of $W_{xh}$, which is $b_h$
 
 :::
 
@@ -1309,7 +1354,7 @@ $+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 ::: {.fragment .fade-out .replaced fragment-index=4}
 
-$= z_t$: the sum, **before** any activation
+$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 :::
 
@@ -1319,7 +1364,7 @@ $= z_t$: the sum, **before** any activation
 
 ::: {.fragment .fade-out .replaced fragment-index=5}
 
-then the squash: $\tanh$, in red
+$= z_t$: the sum, **before** any activation
 
 :::
 
@@ -1329,7 +1374,7 @@ then the squash: $\tanh$, in red
 
 ::: {.fragment .fade-out .replaced fragment-index=6}
 
-$h_t$: the new state, darker
+then the squash: $\tanh$, in red
 
 :::
 
@@ -1339,13 +1384,33 @@ $h_t$: the new state, darker
 
 ::: {.fragment .fade-out .replaced fragment-index=7}
 
-and to read it out: $o_t = h_t W_{hy}$
+$h_t$: the new state (the activation)
 
 :::
 
 :::
 
 ::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced fragment-index=8}
+
+the next layer reads it: $[h_t,\ 1]\, W_{hy}$, $b_y$ folded in likewise
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced fragment-index=9}
+
+$= o_t$: the output
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
 
 Shapes appear only now: the inner sizes match, the outer ones give the result
 
@@ -1360,13 +1425,13 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 :::::
 
-## One step as matrices: one observation, a layer of units
+## One observation, a layer *(one step; $t$)*
 
 ### $h_t = \tanh([x_t, 1]\, W_{xh} + h_{t-1} W_{hh})$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-1.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 1 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-1.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 1 of 12"}
 
 :::
 
@@ -1374,7 +1439,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-2.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 2 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-2.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 2 of 12"}
 
 :::
 
@@ -1384,7 +1449,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-3.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 3 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-3.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 3 of 12"}
 
 :::
 
@@ -1394,7 +1459,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-4.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 4 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-4.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 4 of 12"}
 
 :::
 
@@ -1404,7 +1469,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-5.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 5 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-5.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 5 of 12"}
 
 :::
 
@@ -1414,7 +1479,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-6.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 6 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-6.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 6 of 12"}
 
 :::
 
@@ -1424,7 +1489,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-7.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 7 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-7.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 7 of 12"}
 
 :::
 
@@ -1432,7 +1497,47 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .replace-in fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage2-8.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 2, frame 8 of 8"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-8.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 8 of 12"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-9.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 9 of 12"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-10.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 10 of 12"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=11}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-11.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2, frame 11 of 12"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=11}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage2-num-12.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 2 (animation, 12 frames), tiny numbers in the data cells: one observation, a layer of 6 units; x-path, bias row + NB, the bias row detached below, in the weight's colour; h-path, z_t, tanh, h_t on the dotted layer line, then [h_t, 1] W_hy = o_t (b_y folded in); dimensions; then the inner dimensions ringed and joined, then the outer dimensions ringed with the result's 1 x 6"}
 
 :::
 
@@ -1450,7 +1555,7 @@ Every cell empty: the matrices of one step
 
 ::: {.fragment .fade-out .replaced fragment-index=2}
 
-$[x_t,\ 1]\, W_{xh}$: the token, with the bias folded in as the last row of $W_{xh}$
+$[x_t,\ 1]\, W_{xh}$: the new token's embedding (here *court*), mapped into the state's $d_h$ dimensions
 
 :::
 
@@ -1460,7 +1565,7 @@ $[x_t,\ 1]\, W_{xh}$: the token, with the bias folded in as the last row of $W_{
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
+The bias: the trailing $1$ meets the last row of $W_{xh}$, which is $b_h$
 
 :::
 
@@ -1470,7 +1575,7 @@ $+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 ::: {.fragment .fade-out .replaced fragment-index=4}
 
-$= z_t$: the sum, **before** any activation
+$+\ h_{t-1} W_{hh}$: the old state (after *the*), mapped the same way
 
 :::
 
@@ -1480,7 +1585,7 @@ $= z_t$: the sum, **before** any activation
 
 ::: {.fragment .fade-out .replaced fragment-index=5}
 
-then the squash: $\tanh$, in red
+$= z_t$, the **pre-activation**: products and bias are **added first**, one number per unit
 
 :::
 
@@ -1490,7 +1595,7 @@ then the squash: $\tanh$, in red
 
 ::: {.fragment .fade-out .replaced fragment-index=6}
 
-$h_t$: the new state, darker
+then the squash: $\tanh$, in red, into $(-1, 1)$
 
 :::
 
@@ -1500,7 +1605,7 @@ $h_t$: the new state, darker
 
 ::: {.fragment .fade-out .replaced fragment-index=7}
 
-and to read it out: $o_t = h_t W_{hy}$
+$h_t$: the new state (the **activation**)
 
 :::
 
@@ -1508,7 +1613,47 @@ and to read it out: $o_t = h_t W_{hy}$
 
 ::: {.fragment .replace-in fragment-index=7}
 
-Shapes appear only now: the inner sizes match, the outer ones give the result
+::: {.fragment .fade-out .replaced fragment-index=8}
+
+the next layer reads it: $[h_t,\ 1]\, W_{hy}$, $b_y$ folded in likewise
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced fragment-index=9}
+
+$= o_t$: the output
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced fragment-index=10}
+
+**Dimensions**: $[x_t, 1]$ is $1 \times (d+1)$, $W_{xh}$ is $(d+1) \times d_h$, $h_{t-1}$ is $1 \times d_h$, $W_{hh}$ is $d_h \times d_h$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+::: {.fragment .fade-out .replaced fragment-index=11}
+
+**Conformable**: the inner dimensions must match: $d+1$ with $d+1$, $d_h$ with $d_h$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=11}
+
+The outer dimensions give the result: $(1 \times (d+1))((d+1) \times d_h) = 1 \times d_h$, the same shape as $z_t$ and $h_t$
 
 :::
 
@@ -1518,16 +1663,22 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 - The same row against all $d_h$ weight columns at once. The bias $b_h$ is folded into $W_{xh}$ (the extra row), so $x_t$ gets a trailing $1$.
 - The order of operations: the two products and the add come first, giving $z_t$; only then $\tanh$ gives $h_t$; $o_t = h_t W_{hy}$ reads the state out.
+- **Sum first, then squash.** The two products and the bias are added into one pre-activation $z_t$, and $\tanh$ is applied once, to $z_t$: one activation per unit, not one per product. Formally, $z_t, h_t \in \mathbb{R}^{1 \times d_h}$, each entry of $h_t$ in $(-1, 1)$.
+- **Conformable products.** A product $AB$ needs the inner dimensions to match (columns of $A$ = rows of $B$); the result has the outer dimensions. $(1 \times d)(d \times d_h)$ and $(1 \times d_h)(d_h \times d_h)$ both give $1 \times d_h$, so the two products, $b_h$, $z_t$ and $h_t$ all have one shape and can be added.
+- **In parallel.** The animation fills the cells one at a time for reading; a GPU computes all the dot products, and both products, at once. Only the sum waits for both, and only the next step waits for $h_t$.
+- **The same step with real numbers, the bias kept separate** ($d = 3$, $d_h = 4$): $x_t W_{xh}$, then $h_{t-1} W_{hh}$, then $+ b_h$ gives $z_t$, then $\tanh$ gives $h_t$:
+
+![The step with real numbers ($d = 3$, $d_h = 4$), the bias added as its own row, filled column by column.](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul.gif){fig-alt=\"Animation: x_t W_xh, then h_t-1 W_hh, then + b_h gives z_t, then tanh gives h_t\"}
 
 :::::
 
-## One step as matrices: a batch, one hidden unit
+## A batch, one hidden unit *(one step; $t$)*
 
 ### $h_t = \tanh([x_t, 1]\, W_{xh} + h_{t-1} W_{hh})$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-1.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 1 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-1.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 1 of 10"}
 
 :::
 
@@ -1535,7 +1686,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-2.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 2 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-2.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 2 of 10"}
 
 :::
 
@@ -1545,7 +1696,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-3.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 3 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-3.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 3 of 10"}
 
 :::
 
@@ -1555,7 +1706,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-4.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 4 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-4.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 4 of 10"}
 
 :::
 
@@ -1565,7 +1716,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-5.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 5 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-5.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 5 of 10"}
 
 :::
 
@@ -1575,7 +1726,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-6.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 6 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-6.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 6 of 10"}
 
 :::
 
@@ -1585,7 +1736,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-7.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 7 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-7.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 7 of 10"}
 
 :::
 
@@ -1593,7 +1744,27 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .replace-in fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage3-8.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 3, frame 8 of 8"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-8.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 8 of 10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-9.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3, frame 9 of 10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage3-num-10.png){.hb-nofit style="height:395px; max-height:none" fig-alt="Stage 3 (animation, 10 frames), tiny numbers in the data cells: a batch, one hidden unit; x-path, bias row + NB, the bias row detached below, in the weight's colour; h-path, Z_t, tanh, H_t on the dotted layer line, then [H_t, 1] W_hy = O_t (b_y folded in); dimensions"}
 
 :::
 
@@ -1621,7 +1792,7 @@ $[x_t,\ 1]\, W_{xh}$: the token, with the bias folded in as the last row of $W_{
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
+The bias: the trailing $1$ meets the last row of $W_{xh}$, which is $b_h$
 
 :::
 
@@ -1631,7 +1802,7 @@ $+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 ::: {.fragment .fade-out .replaced fragment-index=4}
 
-$= z_t$: the sum, **before** any activation
+$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 :::
 
@@ -1641,7 +1812,7 @@ $= z_t$: the sum, **before** any activation
 
 ::: {.fragment .fade-out .replaced fragment-index=5}
 
-then the squash: $\tanh$, in red
+$= z_t$: the sum, **before** any activation
 
 :::
 
@@ -1651,7 +1822,7 @@ then the squash: $\tanh$, in red
 
 ::: {.fragment .fade-out .replaced fragment-index=6}
 
-$h_t$: the new state, darker
+then the squash: $\tanh$, in red
 
 :::
 
@@ -1661,13 +1832,33 @@ $h_t$: the new state, darker
 
 ::: {.fragment .fade-out .replaced fragment-index=7}
 
-and to read it out: $o_t = h_t W_{hy}$
+$h_t$: the new state (the activation)
 
 :::
 
 :::
 
 ::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced fragment-index=8}
+
+the next layer reads it: $[h_t,\ 1]\, W_{hy}$, $b_y$ folded in likewise
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced fragment-index=9}
+
+$= o_t$: the output
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
 
 Shapes appear only now: the inner sizes match, the outer ones give the result
 
@@ -1682,13 +1873,13 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 :::::
 
-## One step as matrices: a batch, a layer
+## A batch, a layer *(one step; $t$)*
 
 ### $h_t = \tanh([x_t, 1]\, W_{xh} + h_{t-1} W_{hh})$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-1.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 1 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-1.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 1 of 10"}
 
 :::
 
@@ -1696,7 +1887,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-2.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 2 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-2.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 2 of 10"}
 
 :::
 
@@ -1706,7 +1897,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-3.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 3 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-3.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 3 of 10"}
 
 :::
 
@@ -1716,7 +1907,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-4.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 4 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-4.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 4 of 10"}
 
 :::
 
@@ -1726,7 +1917,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-5.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 5 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-5.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 5 of 10"}
 
 :::
 
@@ -1736,7 +1927,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-6.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 6 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-6.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 6 of 10"}
 
 :::
 
@@ -1746,7 +1937,7 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-7.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 7 of 8"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-7.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 7 of 10"}
 
 :::
 
@@ -1754,7 +1945,27 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 ::: {.fragment .replace-in fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stage4-8.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Stage 4, frame 8 of 8"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-8.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 8 of 10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-9.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4, frame 9 of 10"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-stacked-stage4-num-10.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Stage 4 (animation, 10 frames), tiny numbers in the data cells: a batch, a layer; x-path, bias row + NB, the bias row detached below, in the weight's colour; h-path, Z_t, tanh, H_t on the dotted layer line, then [H_t, 1] W_hy = O_t (b_y folded in); dimensions"}
 
 :::
 
@@ -1782,7 +1993,7 @@ $[x_t,\ 1]\, W_{xh}$: the token, with the bias folded in as the last row of $W_{
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
+The bias: the trailing $1$ meets the last row of $W_{xh}$, which is $b_h$
 
 :::
 
@@ -1792,7 +2003,7 @@ $+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 ::: {.fragment .fade-out .replaced fragment-index=4}
 
-$= z_t$: the sum, **before** any activation
+$+\ h_{t-1} W_{hh}$: the old state through the recurrent weights
 
 :::
 
@@ -1802,7 +2013,7 @@ $= z_t$: the sum, **before** any activation
 
 ::: {.fragment .fade-out .replaced fragment-index=5}
 
-then the squash: $\tanh$, in red
+$= z_t$: the sum, **before** any activation
 
 :::
 
@@ -1812,7 +2023,7 @@ then the squash: $\tanh$, in red
 
 ::: {.fragment .fade-out .replaced fragment-index=6}
 
-$h_t$: the new state, darker
+then the squash: $\tanh$, in red
 
 :::
 
@@ -1822,13 +2033,33 @@ $h_t$: the new state, darker
 
 ::: {.fragment .fade-out .replaced fragment-index=7}
 
-and to read it out: $o_t = h_t W_{hy}$
+$h_t$: the new state (the activation)
 
 :::
 
 :::
 
 ::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced fragment-index=8}
+
+the next layer reads it: $[h_t,\ 1]\, W_{hy}$, $b_y$ folded in likewise
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced fragment-index=9}
+
+$= o_t$: the output
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
 
 Shapes appear only now: the inner sizes match, the outer ones give the result
 
@@ -1843,452 +2074,27 @@ Shapes appear only now: the inner sizes match, the outer ones give the result
 
 :::::
 
-<!-- CHOOSE (audit item 1): A = the step with real numbers (d = 3, d_h = 4), matrices only, product by product, ending on the single-matrix view; B = today's network + matrices build, cells shaded by value without numbers (d = 10, d_h = 6), then dimensions and conformability rings; C = the network beside the matrices with real numbers (d = 3, d_h = 4), each click lights the edges / units of the matrix step it computes. Keep one, delete the other two. The .explanation block sits only under B so the handout is not tripled: keep it with whichever option survives (its 'build on the slide' bullet describes B). -->
-
-## One step as matrix multiplication · option A (before today)
-
-### $h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-1.png){.hb-nofit style="height:450px" fig-alt="The inputs: x_t, the embedding of court (1 x 3), next to W_xh (3 x 4); h_t-1, the state after the (1 x 4), next to W_hh (4 x 4); the bias b_h (1 x 4); z_t and h_t still empty"}
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-2.png){.hb-nofit style="height:450px" fig-alt="x_t W_xh = (1.31, -0.78, -0.41, 1.24): x_t and W_xh outlined"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-3.png){.hb-nofit style="height:450px" fig-alt="h_t-1 W_hh = (-0.27, 0.19, 0.24, 0.00): h_t-1 and W_hh outlined"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-4.png){.hb-nofit style="height:450px" fig-alt="Plus b_h: z_t = (1.14, -0.79, -0.17, 1.34)"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-5.png){.hb-nofit style="height:450px" fig-alt="tanh of each entry: h_t = (0.81, -0.66, -0.17, 0.87)"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=5}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul-concat.png){.hb-nofit style="height:410px" fig-alt="The same step as one dense layer: [x_t, h_t-1] (1 x 7) times W (7 x 4, W_xh stacked on W_hh) plus b_h gives z_t; tanh gives h_t"}
-
-:::
-
-<div class="hb-space"></div>
-
-::: {style="min-height:2.6em"}
-
-::: {.fragment .fade-out .replaced fragment-index=1}
-
-**Inputs**: $x_t$ = the embedding of *court* ($1 \times 3$); $h_{t-1}$ = the state after *the* ($1 \times 4$)
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced fragment-index=2}
-
-$x_t W_{xh}$: the new token, mapped into the state's 4 dimensions
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced fragment-index=3}
-
-$h_{t-1} W_{hh}$: the old state, mapped the same way
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced fragment-index=4}
-
-$+\, b_h$: one bias per unit. The sum is $z_t$, the pre-activation
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-::: {.fragment .fade-out .replaced fragment-index=5}
-
-$\tanh$ squashes each entry into $(-1, 1)$: $h_t$, the new state
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=5}
-
-**One dense layer** on $[x_t, h_{t-1}]$ ($1 \times 7$): one weight matrix, $(d + d_h) \times d_h$
-
-:::
-
-:::
-
-## One step as matrix multiplication · option B (today)
-
-### $h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-1.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Network diagram (x_t: 10 nodes, h_t-1: 6 nodes, 6 units h_t) and the matrices of one step, every cell an empty placeholder"}
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-2.png){.hb-nofit style="height:440px; max-height:none" fig-alt="x_t, the embedding of the new token (1 x 10), filled in"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-3.png){.hb-nofit style="height:440px; max-height:none" fig-alt="W_xh (10 x 6, blue) filled; x_t W_xh filled; blue edges in the diagram"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-4.png){.hb-nofit style="height:440px; max-height:none" fig-alt="h_t-1 (1 x 6) and W_hh (6 x 6, terracotta) filled; h_t-1 W_hh filled; terracotta edges"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-5.png){.hb-nofit style="height:440px; max-height:none" fig-alt="The bias b_h filled; the two big plus signs ringed: the three vectors are added"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=5}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-6.png){.hb-nofit style="height:440px; max-height:none" fig-alt="= z_t, the pre-activation, filled"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=6}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-7.png){.hb-nofit style="height:440px; max-height:none" fig-alt="A red tanh arrow to h_t, the activation, filled darker; the units in the diagram filled"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=7}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-8.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Dimensions under every block: 1 x 10, 10 x 6, 1 x 6, 6 x 6, z_t and h_t 1 x 6"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=8}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-9.png){.hb-nofit style="height:440px; max-height:none" fig-alt="Conformable: the inner dimensions (10 and 10, 6 and 6) ringed in red and joined by dotted lines"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=9}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-10.png){.hb-nofit style="height:440px; max-height:none" fig-alt="The outer dimensions ringed: 1 from x_t and 6 from W_xh give z_t, 1 x 6"}
-
-:::
-
-<div class="hb-space"></div>
-
-::: {style="min-height:2.6em"}
-
-::: {.fragment .fade-out .replaced fragment-index=1}
-
-One step of the layer, as matrices: **every cell still empty**
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced fragment-index=2}
-
-$x_t$: the new token's embedding (here *court*)
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced fragment-index=3}
-
-$x_t W_{xh}$: the new token, mapped into the state's $d_h$ dimensions
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced fragment-index=4}
-
-$h_{t-1} W_{hh}$: the old state (after *the*), mapped the same way
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-::: {.fragment .fade-out .replaced fragment-index=5}
-
-$+\, b_h$: the two products and the bias are **added first**, before any activation
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=5}
-
-::: {.fragment .fade-out .replaced fragment-index=6}
-
-$= z_t$, the **pre-activation**: one number per unit
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=6}
-
-::: {.fragment .fade-out .replaced fragment-index=7}
-
-$\tanh$ squashes each entry into $(-1, 1)$: $h_t$, the new state (the **activation**)
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=7}
-
-::: {.fragment .fade-out .replaced fragment-index=8}
-
-**Dimensions**: $x_t$ is $1 \times d$, $W_{xh}$ is $d \times d_h$, $h_{t-1}$ is $1 \times d_h$, $W_{hh}$ is $d_h \times d_h$
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=8}
-
-::: {.fragment .fade-out .replaced fragment-index=9}
-
-**Conformable**: the inner dimensions must match: $d$ with $d$, $d_h$ with $d_h$
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=9}
-
-The outer dimensions give the result: $(1 \times d)(d \times d_h) = 1 \times d_h$, the same shape as $b_h$, $z_t$ and $h_t$
-
-:::
-
-:::
-
-::::: {.explanation}
-
-- **Read it as in the matrix form of the forward pass.** Rows are observations: $x_t$ and $h_{t-1}$ are row vectors, and each product's inner dimensions match ($1 \times 3$ times $3 \times 4$; $1 \times 4$ times $4 \times 4$), so both land in the state's 4 dimensions and can be added.
-- **Two products, a bias and a squash.** Formally:
-  $$
-  z_t = x_t W_{xh} + h_{t-1} W_{hh} + b_h, \qquad h_t = \tanh(z_t)
-  $$
-  - $z_t \in \mathbb{R}^{1 \times d_h}$: the pre-activation, one number per unit;
-  - $h_t \in \mathbb{R}^{1 \times d_h}$: the new state, each entry in $(-1, 1)$.
-- **How many weight matrices, and what shape?** One. Stack $W_{xh}$ on top of $W_{hh}$ and the step is a single dense layer on the concatenated input:
-  $$
-  h_t = \tanh\!\left([x_t,\, h_{t-1}]\, W + b_h\right), \qquad W = \begin{bmatrix} W_{xh} \\ W_{hh} \end{bmatrix} \in \mathbb{R}^{(d + d_h) \times d_h}
-  $$
-
-![The step with real numbers ($d = 3$, $d_h = 4$), filled column by column.](../../assets/figures/doc/figs/d2-s5-rnn-step-matmul.gif){fig-alt="Animation: x_t W_xh, then h_t-1 W_hh, then + b_h gives z_t, then tanh gives h_t"}
-- **The build on the slide** follows Day 1's matrix form of the forward pass: the network on the left, the same step as matrix products on the right, $d = 10$ and $d_h = 6$, cells shaded by value. Every cell starts empty and fills in as its quantity is computed; the dimensions come last.
-- **Sum first, then squash.** The two products and the bias are added into one pre-activation $z_t$, and $\tanh$ is applied once, to $z_t$: there is one activation per unit, not one per product.
-- **Conformable products.** A product $AB$ needs the inner dimensions to match (columns of $A$ = rows of $B$); the result has the outer dimensions. $(1 \times d)(d \times d_h)$ and $(1 \times d_h)(d_h \times d_h)$ both give $1 \times d_h$, so the two products, $b_h$, $z_t$ and $h_t$ all have one shape and can be added.
-- **In parallel.** The animation fills the cells one at a time for reading; a GPU computes all the dot products, and both products, at once. Only the sum waits for both, and only the next step waits for $h_t$.
-- **The build as one animation**:
-
-![The step built click by click.](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build.gif){fig-alt="Animation: the build of one RNN step, from empty cells to h_t, then dimensions and the conformable inner and outer dimensions ringed"}
-
-:::::
-
-## One step as matrix multiplication · option C (network + matrices)
-
-### $h_t = \tanh(x_t W_{xh} + h_{t-1} W_{hh} + b_h)$
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-net-1.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Network (3 x_t nodes with values 0.9, -0.6, 0.7 and 4 h_t-1 nodes with values -0.06, -0.02, 0.47, -0.23, faint edges to 4 empty units) beside the matrices: x_t, W_xh (3 x 4), h_t-1, W_hh (4 x 4) and b_h filled with numbers; the products, z_t and h_t empty"}
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-net-2.png){.hb-nofit style="height:400px; max-height:none" fig-alt="x_t W_xh = (1.31, -0.78, -0.41, 1.24): x_t, W_xh and the product outlined; in the network the blue edges from the x_t nodes are lit"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-net-3.png){.hb-nofit style="height:400px; max-height:none" fig-alt="h_t-1 W_hh = (-0.27, 0.19, 0.24, 0.00): h_t-1, W_hh and the product outlined; the terracotta edges from the h_t-1 nodes are lit"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-net-4.png){.hb-nofit style="height:400px; max-height:none" fig-alt="Plus b_h: z_t = (1.14, -0.79, -0.17, 1.34); in the network each unit shows Sigma, its bias stub and its z"}
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-net-5.png){.hb-nofit style="height:400px; max-height:none" fig-alt="tanh of each entry: h_t = (0.81, -0.66, -0.17, 0.87); the units show the tanh icon and their h"}
-
-:::
-
-<div class="hb-space"></div>
-
-::: {style="min-height:2.6em"}
-
-::: {.fragment .fade-out .replaced fragment-index=1}
-
-**Inputs**: $x_t$ = the embedding of *court* ($1 \times 3$); $h_{t-1}$ = the state after *the* ($1 \times 4$)
-
-:::
-
-::: {.fragment .replace-in fragment-index=1}
-
-::: {.fragment .fade-out .replaced fragment-index=2}
-
-$x_t W_{xh}$: the new token, mapped into the state's 4 dimensions: the **blue** edges
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=2}
-
-::: {.fragment .fade-out .replaced fragment-index=3}
-
-$h_{t-1} W_{hh}$: the old state, mapped the same way: the **terracotta** edges
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=3}
-
-::: {.fragment .fade-out .replaced fragment-index=4}
-
-$+\, b_h$: one bias per unit. The sum is $z_t$, the pre-activation of each unit
-
-:::
-
-:::
-
-::: {.fragment .replace-in fragment-index=4}
-
-$\tanh$ squashes each entry into $(-1, 1)$: $h_t$, the new state
-
-:::
-
-:::
-
 ## One step as matrix multiplication
 
 ### How many weight matrices? One
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-concat-1.png){.hb-nofit style="height:400px; max-height:none" fig-alt="[x_t, h_t-1] (1 x 16), x_t and h_t-1 side by side, times W (16 x 6): W_xh (blue) stacked on W_hh (terracotta), + b_h = z_t, tanh, h_t"}
+![](../../assets/figures/d2-s5-rnn-matmul-stacked-concat-1-crop.png){.hb-nofit style="height:380px; max-height:none" fig-alt="One weight matrix, frame 1: [x_t, 1] and h_t-1 side by side times W_xh (its last row the bias b_h, the bias row detached below, in the weight's colour) stacked on W_hh, = z_t, tanh, h_t"}
 
 :::
 
 ::: {.fragment .replace-in fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-concat-2.png){.hb-nofit style="height:400px; max-height:none" fig-alt="The same, fully joined and colourless: one row of 16 and one 16 x 6 matrix; coloured braces mark which part was x_t and h_t-1, and which rows were W_xh and W_hh"}
+![](../../assets/figures/d2-s5-rnn-matmul-stacked-concat-2-crop.png){.hb-nofit style="height:380px; max-height:none" fig-alt="One weight matrix (animation, 2 frames), in the C3 style (light grey data cells, blank): frame 1, [x_t, 1] and h_t-1 side by side times W_xh (its last row the bias b_h, the bias row detached below, in the weight's colour) stacked on W_hh, = z_t, tanh, h_t; frame 2 the same fully joined: one row 1 x 17 and one colourless 17 x 6 matrix W, braces marking which part was [x_t, 1] and h_t-1, and which rows were W_xh and W_hh"}
 
 :::
 
-[One dense layer on $[x_t, h_{t-1}]$ ($1 \times (d + d_h)$): one weight matrix, $(d + d_h) \times d_h$]{.hb-caption}
+::: {.fragment fragment-index=1}
+
+[One dense layer on $[x_t, 1, h_{t-1}]$ ($1 \times (d + 1 + d_h)$): one weight matrix, $(d + 1 + d_h) \times d_h$, its row $d + 1$ the bias $b_h$.]{.hb-caption}
+
+:::
 
 <div class="hb-space"></div>
 
@@ -2331,13 +2137,13 @@ Put $x_t$ and $h_{t-1}$ side by side, and $W_{xh}$ on top of $W_{hh}$
 
 :::::
 
-## One step as matrix multiplication
+## The output head
 
-### Reading a prediction: $\hat{y}_t = \mathrm{softmax}(h_t W_{hy} + b_y)$
+### Same state, different heads: width and activation follow the output
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-out-1.png){.hb-nofit style="height:300px; max-height:none" fig-alt="h_t filled; W_hy, b_y, o_t and y-hat_t still empty"}
+![](../../assets/figures/doc/figs/d2-s5-output-heads-0.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Same state, different heads: all three heads"}
 
 :::
 
@@ -2345,7 +2151,7 @@ Put $x_t$ and $h_{t-1}$ side by side, and $W_{xh}$ on top of $W_{hh}$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-out-2.png){.hb-nofit style="height:300px; max-height:none" fig-alt="h_t times W_hy (ochre) plus b_y gives o_t, the logits, one per vocabulary word"}
+![](../../assets/figures/doc/figs/d2-s5-output-heads-1.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Same state, different heads: the body only"}
 
 :::
 
@@ -2355,7 +2161,7 @@ Put $x_t$ and $h_{t-1}$ side by side, and $W_{xh}$ on top of $W_{hh}$
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-out-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="A red softmax arrow down to y-hat_t: probabilities over the toy vocabulary; overturned 0.54 outlined"}
+![](../../assets/figures/doc/figs/d2-s5-output-heads-2.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Same state, different heads: the regression head"}
 
 :::
 
@@ -2363,7 +2169,17 @@ Put $x_t$ and $h_{t-1}$ side by side, and $W_{xh}$ on top of $W_{hh}$
 
 ::: {.fragment .replace-in fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-out-4.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Dimensions: h_t 1 x 6, W_hy 6 x V, b_y and o_t and y-hat_t 1 x V"}
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-output-heads-3.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Same state, different heads: the yes/no head"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s5-output-heads-4.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Same state, different heads (animation, 5 frames), after Day 1's three-heads figure: three panels, each the same recurrent body (x_t in, h_t with h_t-1 coming in, blue and terracotta) and a different ochre head on top. Regression: identity, width 1, y-hat_t in R, e.g. next hour's demand (GW). Yes/no: sigmoid, width 1, P(y = 1), e.g. is the review positive? One of K: softmax, width K, p_1 ... p_K (sum = 1), e.g. the next word (K = V). Frames: everything; the body only; then each head in turn"}
 
 :::
 
@@ -2373,7 +2189,7 @@ Put $x_t$ and $h_{t-1}$ side by side, and $W_{xh}$ on top of $W_{hh}$
 
 ::: {.fragment .fade-out .replaced fragment-index=1}
 
-The new state $h_t$ is the layer's output; a prediction is read from it by the 🧠 head
+One recurrent layer, three possible heads on top of $h_t$
 
 :::
 
@@ -2381,7 +2197,7 @@ The new state $h_t$ is the layer's output; a prediction is read from it by the �
 
 ::: {.fragment .fade-out .replaced fragment-index=2}
 
-$o_t = h_t W_{hy} + b_y$: one **logit** per vocabulary word, a dense layer with no activation of its own
+The body is the same in all three: $x_t$ and $h_{t-1}$ in, $h_t$ out
 
 :::
 
@@ -2391,7 +2207,7 @@ $o_t = h_t W_{hy} + b_y$: one **logit** per vocabulary word, a dense layer with 
 
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
-The non-linearity of the head is the **softmax**: logits → probabilities $\hat{y}_t$ over the vocabulary
+**Regression**: width 1, no squash (identity): a number, e.g. next hour's demand
 
 :::
 
@@ -2399,34 +2215,43 @@ The non-linearity of the head is the **softmax**: logits → probabilities $\hat
 
 ::: {.fragment .replace-in fragment-index=3}
 
-$h_t$ is $1 \times d_h$, $W_{hy}$ is $d_h \times V$: one probability per word, $1 \times V$
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+**Yes/no**: width 1, sigmoid: $P(y = 1)$, e.g. is the review positive?
 
 :::
 
 :::
 
-::: {.fragment .hb-li fragment-index=4}
+::: {.fragment .replace-in fragment-index=4}
 
-- **One activation only**: the softmax, on the whole row; the dense part has none
+**One of K**: width $K$, softmax: $p_1 \dots p_K$, summing to 1; for the next word $K = V$, one probability per word
+
+:::
 
 :::
 
 ::: {.fragment .hb-li fragment-index=5}
 
-- **The same $W_{hy}, b_y$ at every step**, shared over time like $W_{xh}, W_{hh}$
+- **The same $W_{hy}$ at every step** ($b_y$ folded in), shared over time like $W_{xh}, W_{hh}$
+
+:::
+
+::: {.fragment .hb-li fragment-index=6}
+
+- **Which steps get a head**, every step or only the last, depends on the task: next, *Outputs by shape*
 
 :::
 
 ::::: {.explanation}
 
-- **The output layer.** From the state, the head computes one score per word of the vocabulary (the logits) with a dense layer, then turns them into probabilities with the softmax of Day 1:
-  $$
-  o_t = h_t W_{hy} + b_y, \qquad \hat{y}_t = \mathrm{softmax}(o_t), \qquad \hat{y}_{t,i} = \frac{e^{o_{t,i}}}{\sum_{j=1}^{V} e^{o_{t,j}}}
-  $$
-- **Is there no activation here?** There is, but only one: the softmax, applied to the whole row. The dense part has none, as in every classification head.
+- **The head is a dense layer plus one squash.** $o_t = [h_t,\ 1]\, W_{hy}$ ($b_y$ its last row) gives the logits; the head's activation turns them into the output: identity, sigmoid or softmax. The dense part has no activation of its own.
+- **Width and activation follow from what the output is.** A number (demand, a price): one unit, identity, trained with squared error. A yes/no (sentiment, fraud): one unit, sigmoid, cross-entropy. One of $K$ (the next word, a tag per word): $K$ units, softmax, cross-entropy. For a language model $K = V$, often tens of thousands of words, so the head is easily the largest matrix in a small RNN.
+- **Softmax over the vocabulary.** $\hat{y}_t = \mathrm{softmax}(o_t)$: exponentiate each logit and divide by the sum, giving a probability distribution over the words in $V$. Choosing a word from it (the most likely one, or sampling) comes with the generation loop later.
 - **The same at every step**: $W_{hy}$ and $b_y$ are shared over time like $W_{xh}$ and $W_{hh}$.
 
 :::::
+
 
 ## The hidden state
 
@@ -2500,7 +2325,7 @@ $h_t$ is $1 \times d_h$, $W_{hy}$ is $d_h \times V$: one probability per word, $
 
 ::: {.fragment .replace-in fragment-index=7}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-long-tight.png){.hb-nofit style="height:440px" fig-alt="5 tokens go into h_5, 1 x 4; 50 tokens (schematic) go into h_50, also 1 x 4: any length in, always 4 numbers out"}
+![](../../assets/figures/doc/figs/d2-s5-rnn-hidden-state-run-long.png){.hb-nofit style="height:440px" fig-alt="5 tokens go into h_5, 1 x 4; 50 tokens (schematic) go into h_50, also 1 x 4: any length in, always 4 numbers out; states in light greyscale"}
 
 :::
 
@@ -2600,7 +2425,7 @@ $h_0 = 0$: nothing read yet
 - **Its entries are not human labels.** No slot means "subject" or "negation". The weights are trained so that the state keeps whatever the loss needs: for a topic classifier, the topic; for a next-word model, what helps guess the next word.
 - **Same word, different state.** Both *the*s enter with the same vector; the states after them differ because the state before them did. This is how a recurrent layer gives a token a context, which the embedding lookup cannot.
 
-![The two *the*s: the same input vector, two different states.](../../assets/figures/doc/figs/d2-s5-same-word-different-state.png){fig-alt="x_1 = x_4 = (0.3, 0.5, -0.4) for the two 'the's; their states as bar charts: h_1 = (-0.06, -0.02, 0.47, -0.23) and h_4 = (0.13, -0.10, 0.57, -0.07), not equal"}
+![The two *the*s: the same input vector, two different states.](../../assets/figures/doc/figs/d2-s5-same-word-different-state.gif){fig-alt="x_1 = x_4 = (0.3, 0.5, -0.4) for the two 'the's, cells on the greyscale data scale; their states as bar charts in greyscale: h_1 = (-0.06, -0.02, 0.47, -0.23) and h_4 = (0.13, -0.10, 0.57, -0.07), not equal"}
 - **Fixed size.** Five tokens or fifty, the summary is $d_h$ numbers. That is what makes the layer work for any length, and it is also its weak point.
 
 :::::
@@ -2624,7 +2449,7 @@ Stack $N$ sentences: $X$ is $(N, T, d)$; at step $t$ take the slice $X_t$, one r
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-batch-1.png){.hb-nofit style="height:250px; max-height:none" fig-alt="The step for a batch, one row filled: row i of X_t (sentence i's token at step t) and of H_t-1, the weights, and row i of H_t; the other rows empty"}
+![](../../assets/figures/d2-s5-rnn-matmul-stacked-batch-1-crop.png){.hb-nofit style="height:320px; max-height:none" fig-alt="The step for a batch, one row filled: row i of X_t (sentence i's token at step t) and of H_t-1, the weights, and row i of H_t; the other rows empty"}
 
 :::
 
@@ -2632,7 +2457,7 @@ Stack $N$ sentences: $X$ is $(N, T, d)$; at step $t$ take the slice $X_t$, one r
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-batch-2.png){.hb-nofit style="height:250px; max-height:none" fig-alt="All rows filled: X_t (n x 10) times W_xh plus H_t-1 (n x 6) times W_hh plus b_h, tanh, gives H_t (n x 6)"}
+![](../../assets/figures/d2-s5-rnn-matmul-stacked-batch-2-crop.png){.hb-nofit style="height:320px; max-height:none" fig-alt="All rows filled: X_t (n x 10) times W_xh plus H_t-1 (n x 6) times W_hh plus b_h, tanh, gives H_t (n x 6)"}
 
 :::
 
@@ -2640,7 +2465,7 @@ Stack $N$ sentences: $X$ is $(N, T, d)$; at step $t$ take the slice $X_t$, one r
 
 ::: {.fragment .replace-in fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-rnn-matmul-build-batch-3.png){.hb-nofit style="height:250px; max-height:none" fig-alt="The same with dimensions: n x 10, 10 x 6, n x 6, 6 x 6, 1 x 6, n x 6"}
+![](../../assets/figures/d2-s5-rnn-matmul-stacked-batch-3-crop.png){.hb-nofit style="height:320px; max-height:none" fig-alt="Batch step stacked (animation, 3 frames): X_t times W_xh on top, H_t-1 times W_hh beneath, products X_t W_xh and H_t-1 W_hh, + b_h, a brace into tanh, H_t; row i boxed throughout; one row filled, then every row, then dimensions n x 10, 10 x 6, n x 6, 6 x 6, 1 x 6, n x 6"}
 
 :::
 
@@ -2843,7 +2668,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-1.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Classification (many-to-one): one output from the last state; speech to topic"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-v2-1.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Many-to-one: one output from the last state; classification, speech to topic"}
 
 :::
 
@@ -2851,7 +2676,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-2.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Tagging (many-to-many): an output from every state"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-v2-2.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Many-to-many: one output per step; tagging"}
 
 :::
 
@@ -2861,7 +2686,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-3.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Forecasting (next step): the output at step t is x_t+1"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-v2-3.png){.hb-nofit style="height:345px; max-height:none" fig-alt="One-to-many: one input, a sequence out; generation, photo to caption"}
 
 :::
 
@@ -2871,7 +2696,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-4.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Generation (one-to-many): one input, a sequence out; photo to caption"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-v2-4.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Seq2seq: an encoder reads, a decoder writes; the court overturned the ban to das Gericht hob das Verbot auf"}
 
 :::
 
@@ -2881,7 +2706,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-5.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Sequence to sequence: an encoder reads, a decoder writes; the court overturned the ban to das Gericht hob das Verbot auf"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-v2-5.png){.hb-nofit style="height:345px; max-height:none" fig-alt="Next-step: predict the next value; forecasting"}
 
 :::
 
@@ -2889,7 +2714,7 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 ::: {.fragment .replace-in fragment-index=5}
 
-![](../../assets/figures/doc/figs/d2-s5-seq-tasks-6.png){.hb-nofit style="height:345px; max-height:none" fig-alt="All five in colour, sequence to sequence boxed: Day 2's focus"}
+![](../../assets/figures/doc/figs/d2-s5-seq-tasks-v2-6.png){.hb-nofit style="height:345px; max-height:none" fig-alt="All five in colour, sequence to sequence and forecasting / next step boxed under one brace: where Day 2 is heading"}
 
 :::
 
@@ -2900,11 +2725,11 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::: {.fragment .fade-out .replaced fragment-index=1}
 
 ```{=html}
-<table class="hb-assume" style="font-size:.85em">
+<table class="hb-assume" style="font-size:.85em; width:100%">
 <colgroup><col style="width:24%"><col style="width:24%"><col style="width:22%"><col style="width:30%"></colgroup>
 <thead><tr><th>Task</th><th>What it returns</th><th>Read from</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>Classification</strong><br><span style="color:#777">many-to-one</span></td><td>one label for the whole sequence</td><td>\(h_T\)</td><td>topic of a speech; sentiment of a post; is this ruling about asylum?</td></tr>
+<tr><td><strong>Classification</strong><br><span style="color:#777">many-to-one</span></td><td>one label for the whole sequence</td><td>\(h_T\)</td><td>• topic of a speech<br>• sentiment of a post<br>• is this ruling about asylum?</td></tr>
 </tbody>
 </table>
 ```
@@ -2916,11 +2741,11 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::: {.fragment .fade-out .replaced fragment-index=2}
 
 ```{=html}
-<table class="hb-assume" style="font-size:.85em">
+<table class="hb-assume" style="font-size:.85em; width:100%">
 <colgroup><col style="width:24%"><col style="width:24%"><col style="width:22%"><col style="width:30%"></colgroup>
 <thead><tr><th>Task</th><th>What it returns</th><th>Read from</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>Tagging</strong><br><span style="color:#777">many-to-many</span></td><td>one label per element</td><td>every \(h_t\)</td><td>party of each speaker turn; names and dates in a ruling; stance of each sentence</td></tr>
+<tr><td><strong>Tagging</strong><br><span style="color:#777">many-to-many</span></td><td>one label per element</td><td>every \(h_t\)</td><td>• party of each speaker turn<br>• names and dates in a ruling<br>• stance of each sentence</td></tr>
 </tbody>
 </table>
 ```
@@ -2934,11 +2759,11 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::: {.fragment .fade-out .replaced fragment-index=3}
 
 ```{=html}
-<table class="hb-assume" style="font-size:.85em">
+<table class="hb-assume" style="font-size:.85em; width:100%">
 <colgroup><col style="width:24%"><col style="width:24%"><col style="width:22%"><col style="width:30%"></colgroup>
 <thead><tr><th>Task</th><th>What it returns</th><th>Read from</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>Forecasting / next step</strong><br><span style="color:#777">many-to-many, shifted</span></td><td>the next value or token</td><td>every \(h_t\), targets shifted by one</td><td>tomorrow's electricity load; the next word in a search query; next month's claims</td></tr>
+<tr><td><strong>Generation</strong><br><span style="color:#777">one-to-many</span></td><td>a sequence from one input</td><td>a chain started from one input</td><td>• photo to caption<br>• a series from a scenario<br>• seed word to a sentence</td></tr>
 </tbody>
 </table>
 ```
@@ -2952,11 +2777,11 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::: {.fragment .fade-out .replaced fragment-index=4}
 
 ```{=html}
-<table class="hb-assume" style="font-size:.85em">
+<table class="hb-assume" style="font-size:.85em; width:100%">
 <colgroup><col style="width:24%"><col style="width:24%"><col style="width:22%"><col style="width:30%"></colgroup>
 <thead><tr><th>Task</th><th>What it returns</th><th>Read from</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>Generation</strong><br><span style="color:#777">one-to-many</span></td><td>a sequence from one input</td><td>a chain started from one input</td><td>photo to caption; a series from a scenario; a seed word to a sentence</td></tr>
+<tr><td><strong>Sequence to sequence</strong><br><span style="color:#777">many-to-many, own length</span></td><td>a new sequence of length \(T'\)</td><td>an encoder's state, then a decoder</td><td>• translation<br>• summarising a debate<br>• question to answer</td></tr>
 </tbody>
 </table>
 ```
@@ -2968,11 +2793,11 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ::: {.fragment .replace-in fragment-index=4}
 
 ```{=html}
-<table class="hb-assume" style="font-size:.85em">
+<table class="hb-assume" style="font-size:.85em; width:100%">
 <colgroup><col style="width:24%"><col style="width:24%"><col style="width:22%"><col style="width:30%"></colgroup>
 <thead><tr><th>Task</th><th>What it returns</th><th>Read from</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>Sequence to sequence</strong><br><span style="color:#777">many-to-many, own length</span></td><td>a new sequence of length \(T'\)</td><td>an encoder's state, then a decoder</td><td>translation; summarising a debate; question to answer</td></tr>
+<tr><td><strong>Forecasting / next step</strong><br><span style="color:#777">many-to-many, shifted</span></td><td>the next value or token</td><td>every \(h_t\), targets shifted by one</td><td>• tomorrow's electricity load<br>• the next word in a search query<br>• next month's claims</td></tr>
 </tbody>
 </table>
 ```
@@ -2986,15 +2811,15 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ### Outputs by shape
 
 ```{=html}
-<table class="hb-assume" style="font-size:.85em">
+<table class="hb-assume" style="font-size:.85em; width:100%">
 <colgroup><col style="width:24%"><col style="width:24%"><col style="width:22%"><col style="width:30%"></colgroup>
 <thead><tr><th>Task</th><th>What it returns</th><th>Read from</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>Classification</strong><br><span style="color:#777">many-to-one</span></td><td>one label for the whole sequence</td><td>\(h_T\)</td><td>topic of a speech; sentiment of a post; is this ruling about asylum?</td></tr>
-<tr><td><strong>Tagging</strong><br><span style="color:#777">many-to-many</span></td><td>one label per element</td><td>every \(h_t\)</td><td>party of each speaker turn; names and dates in a ruling; stance of each sentence</td></tr>
-<tr><td><strong>Forecasting / next step</strong><br><span style="color:#777">many-to-many, shifted</span></td><td>the next value or token</td><td>every \(h_t\), targets shifted by one</td><td>tomorrow's electricity load; the next word in a search query; next month's claims</td></tr>
-<tr><td><strong>Generation</strong><br><span style="color:#777">one-to-many</span></td><td>a sequence from one input</td><td>a chain started from one input</td><td>photo to caption; a series from a scenario; a seed word to a sentence</td></tr>
-<tr><td><strong>Sequence to sequence</strong><br><span style="color:#777">many-to-many, own length</span></td><td>a new sequence of length \(T'\)</td><td>an encoder's state, then a decoder</td><td>translation; summarising a debate; question to answer</td></tr>
+<tr><td><strong>Classification</strong><br><span style="color:#777">many-to-one</span></td><td>one label for the whole sequence</td><td>\(h_T\)</td><td>• topic of a speech<br>• sentiment of a post<br>• is this ruling about asylum?</td></tr>
+<tr><td><strong>Tagging</strong><br><span style="color:#777">many-to-many</span></td><td>one label per element</td><td>every \(h_t\)</td><td>• party of each speaker turn<br>• names and dates in a ruling<br>• stance of each sentence</td></tr>
+<tr><td><strong>Generation</strong><br><span style="color:#777">one-to-many</span></td><td>a sequence from one input</td><td>a chain started from one input</td><td>• photo to caption<br>• a series from a scenario<br>• seed word to a sentence</td></tr>
+<tr><td><strong>Sequence to sequence</strong><br><span style="color:#777">many-to-many, own length</span></td><td>a new sequence of length \(T'\)</td><td>an encoder's state, then a decoder</td><td>• translation<br>• summarising a debate<br>• question to answer</td></tr>
+<tr><td><strong>Forecasting / next step</strong><br><span style="color:#777">many-to-many, shifted</span></td><td>the next value or token</td><td>every \(h_t\), targets shifted by one</td><td>• tomorrow's electricity load<br>• the next word in a search query<br>• next month's claims</td></tr>
 </tbody>
 </table>
 ```
@@ -3013,11 +2838,11 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 - **The research question decides the output.** A thesis question usually maps onto one of these shapes, and the shape decides what the head reads from the states:
 
-| Task | What it returns | Read from | Policy example |
+| Task | What it returns | Read from | Policy examples |
 | --- | --- | --- | --- |
-| **classification** | one label for the whole sequence | $h_T$ | the topic of a speech |
-| **tagging** | one label per element | every $h_t$ | the party of each speaker turn |
-| **forecasting** / next-step prediction | the next value(s) | every $h_t$, targets shifted | tomorrow's electricity load; the next word in a search query |
+| **Classification** many-to-one | one label for the whole sequence | $h_T$ | • topic of a speech |
+| **Tagging** many-to-many | one label per element | every $h_t$ | • party of each speaker turn |
+| **Forecasting / next step** many-to-many, shifted | the next value(s) | every $h_t$, targets shifted | • tomorrow's electricity load<br>• the next word in a search query |
 
 - **Two more shapes** complete the picture: one input to a sequence (a photo to a caption, not covered here) and a sequence to a new sequence of its own length (translation).
 
@@ -3034,12 +2859,12 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 ```{=html}
 <table class="hb-assume" style="font-size:.9em">
 <colgroup><col style="width:24%"><col style="width:34%"><col style="width:42%"></colgroup>
-<thead><tr><th>Task</th><th>What it returns</th><th>Policy example</th></tr></thead>
+<thead><tr><th>Task</th><th>What it returns</th><th>Policy examples</th></tr></thead>
 <tbody>
-<tr><td><strong>clustering</strong></td><td>groups of similar sequences</td><td>k-means on daily load profiles of industrial customers</td></tr>
-<tr class="fragment" data-fragment-index="1"><td><strong>pattern matching</strong> / querying</td><td>where a given shape occurs</td><td>every week whose consumption looks like a known heatwave week</td></tr>
-<tr class="fragment" data-fragment-index="2"><td><strong>anomaly detection</strong></td><td>the subsequence least like the rest (a <em>discord</em>)</td><td>a meter-tampering episode; an unusual spike in procurement spending</td></tr>
-<tr class="fragment" data-fragment-index="3"><td><strong>motif detection</strong></td><td>subsequences that recur</td><td>the recurring daily commuting pattern in mobility counts</td></tr>
+<tr><td><strong>Clustering</strong></td><td>groups of similar sequences</td><td>• k-means on daily load profiles of industrial customers</td></tr>
+<tr class="fragment" data-fragment-index="1"><td><strong>Pattern matching</strong> / querying</td><td>where a given shape occurs</td><td>• every week whose consumption looks like a known heatwave week</td></tr>
+<tr class="fragment" data-fragment-index="2"><td><strong>Anomaly detection</strong></td><td>the subsequence least like the rest (a <em>discord</em>)</td><td>• a meter-tampering episode<br>• an unusual spike in procurement spending</td></tr>
+<tr class="fragment" data-fragment-index="3"><td><strong>Motif detection</strong></td><td>subsequences that recur</td><td>• the recurring daily commuting pattern in mobility counts</td></tr>
 </tbody>
 </table>
 ```
@@ -3059,12 +2884,12 @@ A vanilla RNN reads 50-dimensional word vectors into a 128-dimensional state. Ho
 
 **Clustering, matching, anomaly and motif detection**
 
-| Task | What it returns | Policy example |
-| --- | --- | --- |
-| **clustering** | groups of similar sequences | k-means on daily load profiles of industrial customers |
-| **pattern matching** / querying | where a given shape occurs | find every week whose consumption looks like a known heatwave week |
-| **anomaly detection** | the subsequence least like the rest (a *discord*) | a meter-tampering episode; an unusual spike in procurement spending |
-| **motif detection** | subsequences that recur | the recurring daily commuting pattern in mobility counts |
+| Task | What it returns | What we'd use | Policy examples |
+| --- | --- | --- | --- |
+| **Clustering** | groups of similar sequences | • encoder vectors ($h_T$, or the mean of the $h_t$), then k-means<br>• classical: DTW distances, then hierarchical clustering | • k-means on daily load profiles of industrial customers |
+| **Pattern matching** / querying | where a given shape occurs | • the windows whose encoder vectors are nearest the query's (cosine)<br>• classical: DTW or matrix-profile distance to the query | • find every week whose consumption looks like a known heatwave week |
+| **Anomaly detection** | the subsequence least like the rest (a *discord*) | • reconstruction or forecast error of a trained model, above a threshold<br>• classical: matrix profile, the window farthest from its nearest neighbour | • a meter-tampering episode<br>• an unusual spike in procurement spending |
+| **Motif detection** | subsequences that recur | • pairs of windows whose encoder vectors nearly coincide<br>• classical: matrix profile, the window closest to its nearest neighbour | • the recurring daily commuting pattern in mobility counts |
 
 - Deep Learning is most often used for the supervised tasks on the slide;
 - Clustering, matching and anomaly detection are usually done on learned representations (for example, the encoder states of this session) or with classical time-series methods.
@@ -5058,7 +4883,7 @@ $h_t = (1 - z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t$: a blend of the old stat
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
 
-![](../../assets/figures/doc/figs/d2-s5-streaming-state-alt-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Another hour: state after hour 950, forecast 53.9 GW; last forecast 56.3, actual 54.6"}
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-alt-3.png){.hb-nofit style="height:300px; max-height:none" fig-alt="Another hour: state after hour 950 on the greyscale data scale, forecast 53.9 GW; last forecast 56.3, actual 54.6"}
 
 :::
 
@@ -5126,7 +4951,7 @@ $h_t = (1 - z_t) \odot h_{t-1} + z_t \odot \tilde{h}_t$: a blend of the old stat
 
 ::: {.fragment .replace-in fragment-index=9}
 
-![](../../assets/figures/doc/figs/d2-s5-streaming-state-7.png){.hb-nofit style="height:300px; max-height:none" fig-alt="t = 1000: still one state of 4 numbers, overwritten each step; keeping every reading needs 1000 numbers and growing"}
+![](../../assets/figures/doc/figs/d2-s5-streaming-state-7.png){.hb-nofit style="height:300px; max-height:none" fig-alt="t = 1000: still one state of 4 numbers (greyscale), overwritten each step; keeping every reading needs 1000 numbers and growing"}
 
 :::
 
