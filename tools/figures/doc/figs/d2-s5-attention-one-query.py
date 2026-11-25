@@ -5,9 +5,13 @@ The five encoder states of "the court overturned the ban" are the keys AND the v
 projections yet).  Frames: query and keys -> q . k_j for j = 1..5 (element products, then the sum) -> divide by
 sqrt(d_k) -> e^(.) -> divide by the sum: weights alpha_j (sum to 1) -> the values -> each value times its
 weight -> summed into the context c_3.
-Grammar shared with the whole attention family: query BLUE on the left, keys OCHRE along the top (one column per
-source word = K^T), weights PLUM, values TEAL, output grey on the right.
+Grammar shared with the whole attention family: query on the left, keys along the top (one column per
+source word = K^T), weights PLUM, values below, output on the right; since 2026-11-25 every data cell (q, keys, values,
+scores, products, context) is on the grey value scale (0 mid grey, negatives lighter, positives darker).
 Numbers: d2_s5_attn_common.ENC / DEC (shared with d2-s5-attention-per-step, where this is step 3).
+2026-11-25 C3 restyle (c3_style.py): square cells, mid-dark grid, thin near-black frame round every vector / scalar,
+light value shading (data greyscale; e^(.) on the nonnegative scale). No glows: keys and values here are the encoder
+states h_j themselves (no W_K, W_V yet). The weight bars stay plum (a bar chart).
 Writes d2-s5-attention-one-query-1..12.png, d2-s5-attention-one-query.gif, d2-s5-attention-one-query.png."""
 import os
 import sys
@@ -15,6 +19,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
+from matplotlib.patches import Rectangle
+from c3_style import shade as c3shade, GRID as C3GRID, FRAME as C3FRAME
 from d2_s5_attn_common import (Anim, tup, SRC, ENC, DEC, QC, KC, VC, AC, INK, MUTED, DARK, OUTG, W, it, num, pnum, cell, ghost,
                                frame_box, matrix, progress, softmax, tint, blend_white, DIMTXT)
 
@@ -30,40 +36,76 @@ cvec = AV.sum(0)
 EXSUM = ex.round(2).sum()   # the sum of the numbers shown
 assert a.argmax() == 2 and a.min() > 0.03
 
-WD, HT = 2400, 1560
+WD, HT = 2400, 2030
 CX = [880 + 250 * j for j in range(5)]
-VW, VH = 140, 58                 # one vector entry
-SW, SH = 160, 60                # one scalar cell
+VW = VH = 100                    # one vector entry (C3: square)
+SW = SH = 100                   # one scalar cell (C3: square)
 Y_TAG, Y_WORD = 36, 98
-Y_K, Y_SC, Y_SS, Y_EX, Y_BASE, Y_V, Y_AV = 140, 372, 448, 524, 900, 944, 1150
+Y_K, Y_SC, Y_SS, Y_EX, Y_BASE, Y_V, Y_AV = 140, 490, 620, 750, 1170, 1210, 1550
 BAR_W, BAR_SCALE = 130, 520
 LX = 310                        # labels of the score rows end here (left of the query)
 LX2 = 880 - 140 / 2 - 40        # labels of the other rows end here (left of the first column)
-QX, QW = 330, 110               # query cells start here
+QX, QW = 330, 100               # query cells start here
 XC = 2245                       # context column
 XS = 1985                       # the sums (Sigma) to the right of the rows
-FN = 23                         # numbers in cells
-Y_BAND, Y_PROG = 1424, 1478
+FN = 18                         # numbers in cells
+Y_BAND, Y_PROG = 1920, 1972
 STEPS = ["query and keys", "scores", "scale", "softmax", "weigh values", "sum"]
 
 
-def vcol(c, x, y, v, color, t=0.32, nd=1, dim=False, shown=True, fs=FN):
+def dgrey(v, vmax):
+    """Data cells (C3): grey by v / max|v| of its matrix (c3_style.shade)."""
+    return _hex(c3shade(float(np.clip(v / (vmax or 1.0), -1, 1))))
+
+
+def pgrey(p, pmax):
+    """Nonnegative data (here e^(.)), C3 prob scale: p / max."""
+    return _hex(c3shade(float(np.clip(p / (pmax or 1.0), 0, 1)), prob=True))
+
+
+def _hex(rgb):
+    return "#%02x%02x%02x" % tuple(round(255 * t) for t in rgb)
+
+
+def c3frame(c, x, y, w, h, dim=False):
+    c.ax.add_patch(Rectangle((x, y), w, h, fc="none", ec="#cfcfcf" if dim else C3FRAME, lw=1.9, zorder=4,
+                             joinstyle="miter"))
+
+
+def dmat(c, x, y, M, cw, ch, vmax, nd=1, fs=17, dim=False):
+    """A data matrix (or slice; vmax = max |v| of the whole matrix) on the soft grey scale, ink numbers."""
+    M = np.atleast_2d(M)
+    for i in range(M.shape[0]):
+        for j in range(M.shape[1]):
+            fc = dgrey(M[i, j], vmax)
+            cell(c, x + j * cw, y + i * ch, cw, ch, blend_white(fc, 0.55) if dim else fc,
+                 ec="#d8d8d8" if dim else C3GRID)
+            c.text(x + (j + .5) * cw, y + (i + .5) * ch, num(M[i, j], nd), fs=fs, color=DIMTXT if dim else INK, z=6)
+    c3frame(c, x, y, M.shape[1] * cw, M.shape[0] * ch, dim)
+
+
+MKV = float(np.abs(ENC).max())  # max |v| of the keys / values (one matrix, ENC)
+
+
+def vcol(c, x, y, v, color, t=0.32, nd=1, dim=False, shown=True, fs=FN, vmax=None):
     if not shown:
         for k in range(len(v)):
             ghost(c, x - VW / 2, y + k * VH, VW, VH)
         return
-    matrix(c, x - VW / 2, y, np.array(v)[:, None], VW, VH, color=color, t=t, nd=nd, dim=dim, fs=fs)
+    dmat(c, x - VW / 2, y, np.array(v)[:, None], VW, VH, vmax or MKV, nd=nd, dim=dim, fs=fs)
 
 
-def scal(c, x, y, v, nd=2, shown=True, dim=False, color=None, t=0.0, fs=FN):
+def scal(c, x, y, v, nd=2, shown=True, dim=False, color=None, t=0.0, fs=FN, vmax=1.0, pos=False):
     if not shown:
         ghost(c, x - SW / 2, y, SW, SH)
         return
-    fc = tint(color, t) if color else "#efefef"
+    fc = tint(color, t) if color else (pgrey(v, vmax) if pos else dgrey(v, vmax))   # scores: data, soft grey
     if dim:
         fc = blend_white(fc, 0.55)
-    cell(c, x - SW / 2, y, SW, SH, fc, ec="#c4c4c4" if dim else "#8a8a8a")
-    c.text(x, y + SH / 2, num(v, nd), fs=fs, color=DIMTXT if dim else INK, z=7)
+    tc = INK
+    cell(c, x - SW / 2, y, SW, SH, fc, ec="none")
+    c3frame(c, x - SW / 2, y, SW, SH, dim)
+    c.text(x, y + SH / 2, num(v, nd), fs=fs, color=DIMTXT if dim else tc, z=7)
 
 
 def label(c, y, s, sub=None, color=INK, dim=False, x=None):
@@ -96,7 +138,7 @@ def draw(c, step, j=None, show=0):
         vcol(c, x, Y_K, K[jj], KC, dim=kd)
     # query
     qd = "q" not in act
-    matrix(c, QX, Y_SC + SH / 2 - VH / 2, q[None, :], QW, VH, color=QC, t=0.38, dim=qd, fs=FN)
+    dmat(c, QX, Y_SC + SH / 2 - VH / 2, q[None, :], QW, VH, float(np.abs(q).max()), dim=qd, fs=FN)
     c.text(QX + 1.5 * QW, Y_SC - 30, r"$q = s_2$", fs=26, color=DIMTXT if qd else QC)
     c.text(QX + 1.5 * QW, Y_SC - 76, W("decoder, before") + " " + it("hob"), fs=21,
            color=DIMTXT if qd else MUTED)
@@ -104,13 +146,13 @@ def draw(c, step, j=None, show=0):
     label(c, Y_SC + SH / 2, r"$q \cdot k_j$", dim="sc" not in act and show >= 1)
     nsc = (j + 1 if show == 1 else 5) if show >= 1 else 0
     for jj, x in enumerate(CX):
-        scal(c, x, Y_SC, s[jj], shown=jj < nsc, dim="sc" not in act)
+        scal(c, x, Y_SC, s[jj], shown=jj < nsc, dim="sc" not in act, vmax=float(np.abs(s).max()))
     label(c, Y_SS + SH / 2, r"$\div \sqrt{d_k}$", dim="ss" not in act and show >= 2)
     for jj, x in enumerate(CX):
-        scal(c, x, Y_SS, st[jj], shown=show >= 2, dim="ss" not in act)
+        scal(c, x, Y_SS, st[jj], shown=show >= 2, dim="ss" not in act, vmax=float(np.abs(st).max()))
     label(c, Y_EX + SH / 2, r"$e^{(\cdot)}$", dim="ex" not in act and show >= 3)
     for jj, x in enumerate(CX):
-        scal(c, x, Y_EX, ex[jj], shown=show >= 3, dim="ex" not in act)
+        scal(c, x, Y_EX, ex[jj], shown=show >= 3, dim="ex" not in act, vmax=float(ex.max()), pos=True)
     if show >= 3:
         c.text(XS, Y_EX + SH / 2, rf"$\Sigma = {EXSUM:.2f}$", fs=24, color=DIMTXT if "ex" not in act else DARK,
                ha="left")
@@ -138,14 +180,13 @@ def draw(c, step, j=None, show=0):
     label(c, Y_AV + 1.5 * VH, r"$\alpha_j\, v_j$", dim=avd, x=LX2)
     for jj, x in enumerate(CX):
         if show >= 6:
-            matrix(c, x - VW / 2, Y_AV, AV[jj][:, None], VW, VH, fills=lambda i, k, jj=jj: tint(VC, 0.1 + 0.8 * a[jj]),
-                   nd=2, dim=avd, fs=FN, txtcol=INK)
+            dmat(c, x - VW / 2, Y_AV, AV[jj][:, None], VW, VH, float(np.abs(AV).max()), nd=2, dim=avd, fs=FN)
         else:
             vcol(c, x, Y_AV, V[jj], VC, shown=False)
     # context
     if show >= 7:
         c.text((CX[-1] + VW / 2 + XC - VW / 2) / 2, Y_AV + 1.5 * VH - 4, r"$\Sigma_j \rightarrow$", fs=28, color=DARK)
-        matrix(c, XC - VW / 2, Y_AV, cvec[:, None], VW, VH, color="#999999", fills=lambda i, k: OUTG, nd=2, fs=FN)
+        dmat(c, XC - VW / 2, Y_AV, cvec[:, None], VW, VH, float(np.abs(cvec).max()), nd=2, fs=FN)
         frame_box(c, XC - VW / 2, Y_AV, VW, 3 * VH, color=INK, lw=4)
         c.text(XC, Y_AV - 36, r"$c_3$", fs=28)
         c.text(XC, Y_AV + 3 * VH + 34, W("context for") + " " + it("hob"), fs=21, color=MUTED)

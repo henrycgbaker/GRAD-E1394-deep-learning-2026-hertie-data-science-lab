@@ -62,8 +62,8 @@ def xvec(c, p):
     x0 = PX[p] + PW / 2 - 1.5 * XS + 40
     c.text(x0 - 20, Y_X, rf"$x_{{{1 if p == 0 else 4}}} =$", fs=30, ha="right")
     for j, v in enumerate(X_THE):
-        c.ax.add_patch(Rectangle((x0 + j * XS, Y_X - 38), XS, 76, fc="#d6d6d6", ec="#8a8a8a", lw=1.6, zorder=3))
-        c.text(x0 + (j + .5) * XS, Y_X, rf"${v:.1f}$", fs=26, z=6)
+        c.ax.add_patch(Rectangle((x0 + j * XS, Y_X - 38), XS, 76, fc=HSR.hcell(X_THE[j]), ec="#8a8a8a", lw=1.6, zorder=3))
+        c.text(x0 + (j + .5) * XS, Y_X, rf"${v:.1f}$", fs=26, z=6, color=HSR.ink(v))
 
 
 def bars(c, p, h, ghost=None):

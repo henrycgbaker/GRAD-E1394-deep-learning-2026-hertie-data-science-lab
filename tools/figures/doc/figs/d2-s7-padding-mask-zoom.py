@@ -11,7 +11,10 @@ Frames (one canvas, 2000 x 1456 ~ 604 x 440; every persisting row stays on the s
   -3  one query row (the): its scores S, and S + M with -inf on the [PAD] keys
   -4  softmax: e^-inf = 0, so both [PAD] keys get weight 0 and the row still sums to 1
   -5  every query row gets the same M: the full 9 x 9 weights as a heat grid (no numbers), [PAD] columns 0 in every row
-Colours (S6 grammar): data grey, masked cells hatched pale grey, attention weights plum tints."""
+Colours (S6 grammar): data grey, masked cells hatched pale grey, attention weights plum tints.
+C3 style (c3_style): every row is a C3 vector with square cells (so the canvas is taller than the old 604 x 440 slot:
+2000 x 1710 after the crop), numbers kept (the figure is about them); the A row and the frame-5 grid are grey
+non-negative data with a plum glow (decision 1b); the frame-5 grid has square cells of its own with its own key labels."""
 import sys
 import os
 import importlib.util
@@ -19,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, DATA, C_A, tint, W, T, arr, snap, write_gif, num, softmax, rows1
+from c3_style import block, glow
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("pm", os.path.join(HERE, "d2-s7-padding-mask.py"))
@@ -32,11 +36,11 @@ UNMASKED = rows1(softmax(SC[ROW][None]))[0]         # what the [PAD] keys would 
 MASKC, FAINT = pm.MASKC, pm.FAINT
 hatch, tok = pm.hatch, pm.tok
 
-CW, CH = 2000, 1456
-X0, S = 430, 170                                    # first column's left edge, column width
-RH = 84                                             # row height
+CW, CH = 2000, 1800
+X0, S = 430, 150                                    # first column's left edge, column width (= row height: square)
+RH = S                                              # row height
 Y_TOK = 352                                         # token labels (rotated) sit above this
-ROWS = {"ids": 370, "mask": 470, "M": 600, "S": 750, "SM": 850, "A": 1000}
+ROWS = {"ids": 370, "mask": 530, "M": 720, "S": 920, "SM": 1080, "A": 1290}
 LX = X0 - 22                                        # row labels, right-aligned
 FS = 30                                             # cell numbers
 FL = 27                                             # row labels
@@ -50,13 +54,14 @@ def col(j):
     return X0 + j * S
 
 
-def cell(c, j, y, fc, text, color=INK, ec="#9a9a9a", bold=False, fs=FS):
-    if PADK[j] and fc is None:
-        hatch(c, col(j) + 3, y + 3, S - 6, RH - 6)
-    else:
-        c.ax.add_patch(Rectangle((col(j) + 3, y + 3), S - 6, RH - 6, fc=fc, ec=ec, lw=1.8, zorder=3))
-    lab = rf"$\mathbf{{{text}}}$" if bold else text
-    c.text(col(j) + S / 2, y + RH / 2, lab, fs=fs, color=color, z=8)
+def vec(c, y, vals, texts, prob=False, color=INK, bold=False, fs=FS, scale=None):
+    """One C3 row vector (square cells) with its numbers; [PAD] keys hatched over."""
+    block(c, X0, y, np.atleast_2d(vals), S=S, prob=prob, scale=scale)
+    for j in range(n):
+        if PADK[j]:
+            hatch(c, col(j) + 3, y + 3, S - 6, RH - 6, border=False)
+        lab = rf"$\mathbf{{{texts[j]}}}$" if bold else texts[j]
+        c.text(col(j) + S / 2, y + RH / 2, lab, fs=fs, color=color(j) if callable(color) else color, z=8)
 
 
 def label(c, key, s, color=MUTED):
@@ -73,16 +78,15 @@ def tokens(c):
 def ids_mask(c):
     label(c, "ids", r"$\mathrm{input\_ids}$")
     label(c, "mask", r"$\mathrm{attention\_mask}$")
-    for j in range(n):
-        cell(c, j, ROWS["ids"], None if PADK[j] else DATA, rf"${IDS[j]}$", color=DARK if PADK[j] else INK, fs=26)
-        cell(c, j, ROWS["mask"], None if PADK[j] else "white", f"{MASK[j]}", bold=True)
+    vec(c, ROWS["ids"], np.zeros(n), [rf"${v}$" for v in IDS], prob=True, fs=26,
+        color=lambda j: DARK if PADK[j] else INK)
+    vec(c, ROWS["mask"], 0.3 * np.array(MASK, float), [f"{v}" for v in MASK], prob=True, bold=True, scale=1)
 
 
 def m_row(c):
     label(c, "M", r"$M$", color=INK)
-    for j in range(n):
-        cell(c, j, ROWS["M"], MASKC if PADK[j] else "white", r"$-\infty$" if PADK[j] else r"$0$",
-             color="#7a7a7a" if PADK[j] else INK)
+    vec(c, ROWS["M"], np.zeros(n), [r"$-\infty$" if PADK[j] else r"$0$" for j in range(n)], prob=True,
+        color=lambda j: "#7a7a7a" if PADK[j] else INK)
     # 1 -> 0, 0 -> -inf: small arrows from the mask row into M, one real key and one padding key
     for j in (0, 7):
         arr(c, (col(j) + S / 2, ROWS["mask"] + RH + 2), (col(j) + S / 2, ROWS["M"] - 2), color="#8a8a8a", lw=2.6, head=18)
@@ -91,41 +95,41 @@ def m_row(c):
 def s_rows(c):
     label(c, "S", T("$S$ of $\\mathit{the}$"), color=INK)
     label(c, "SM", r"$S + M$", color=INK)
+    m = float(np.abs(SC[ROW]).max())
+    block(c, X0, ROWS["S"], SC[ROW][None], S=S)
     for j in range(n):
-        cell(c, j, ROWS["S"], DATA, num(SC[ROW, j], 1))
-        if PADK[j]:
-            cell(c, j, ROWS["SM"], None, r"$-\infty$", color="#7a7a7a")
-        else:
-            cell(c, j, ROWS["SM"], DATA, num(SC[ROW, j], 1))
+        c.text(col(j) + S / 2, ROWS["S"] + RH / 2, num(SC[ROW, j], 1), fs=FS, z=8)
+    vec(c, ROWS["SM"], SC[ROW], [r"$-\infty$" if PADK[j] else num(SC[ROW, j], 1) for j in range(n)], scale=m,
+        color=lambda j: "#7a7a7a" if PADK[j] else INK)
 
 
 def a_row(c):
     label(c, "A", r"$\mathrm{softmax}$", color=C_A)
-    for j in range(n):
-        v = A[ROW, j]
-        if PADK[j]:
-            cell(c, j, ROWS["A"], None, r"$\mathbf{0}$")
-        else:
-            cell(c, j, ROWS["A"], heatc(v), num(v, 2), color="white" if v > .5 else INK, ec="white")
-    y = ROWS["A"] + RH + 58
+    glow(c, X0, ROWS["A"], n * S, RH, C_A)
+    vec(c, ROWS["A"], A[ROW], [r"$\mathbf{0}$" if PADK[j] else num(A[ROW, j], 2) for j in range(n)], prob=True)
+    y = ROWS["A"] + RH + 62
     c.text(X0, y, T("sum $= 1.00$"), fs=29, ha="left", color=INK)
 
 
 def grid(c):
-    """Frame 5: every query row, the same mask. Unnumbered heat grid, query 'the' outlined."""
-    y0, rh = ROWS["S"] - 30, 64
+    """Frame 5: every query row, the same mask. Unnumbered C3 grid (square cells, its own key labels), query 'the'
+    outlined, a plum glow (attention weights)."""
+    g = 70
+    x0, y0 = X0, ROWS["S"] + 170
+    for j, w in enumerate(TOK):
+        c.ax.text(x0 + (j + .5) * g - 6, y0 - 26, tok(w), fontsize=19, ha="left", va="bottom", rotation=50,
+                  rotation_mode="anchor", color=FAINT if PADK[j] else MUTED, zorder=7)
+    glow(c, x0, y0, n * g, n * g, C_A)
+    block(c, x0, y0, A, S=g, prob=True)
     for i, w in enumerate(TOK):
-        c.text(LX, y0 + (i + .5) * rh, tok(w), fs=26, ha="right", color=FAINT if PADK[i] else INK)
+        c.text(x0 - 30, y0 + (i + .5) * g, tok(w), fs=24, ha="right", color=FAINT if PADK[i] else INK)
+        if PADK[i]:
+            c.ax.add_patch(Rectangle((x0, y0 + i * g), n * g, g, fc="white", ec="none", alpha=.5, zorder=3))
         for j in range(n):
-            x, y = col(j), y0 + i * rh
             if PADK[j]:
-                hatch(c, x + 2, y + 2, S - 4, rh - 4)
-            else:
-                v = A[i, j]
-                fc = tint(C_A, .04 + .45 * v) if PADK[i] else heatc(v)
-                c.ax.add_patch(Rectangle((x, y), S, rh, fc=fc, ec="white", lw=3, zorder=2))
-    c.ax.add_patch(Rectangle((X0, y0 + ROW * rh), n * S, rh, fc="none", ec=INK, lw=3.2, zorder=6))
-    c.text(X0 + n * S / 2, y0 + n * rh + 50, r"$A$", fs=30, color=C_A)
+                hatch(c, x0 + j * g + 2, y0 + i * g + 2, g - 4, g - 4, border=False)
+    c.ax.add_patch(Rectangle((x0, y0 + ROW * g), n * g, g, fc="none", ec=INK, lw=3.2, zorder=6))
+    c.text(x0 + n * g / 2, y0 + n * g + 50, r"$A$", fs=30, color=C_A)
 
 
 CAPS = ["text 1, padded to $n = 9$: [PAD] has id 0, mask 0",

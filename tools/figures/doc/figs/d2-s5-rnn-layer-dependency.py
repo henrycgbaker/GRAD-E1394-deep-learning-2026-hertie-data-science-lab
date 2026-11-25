@@ -8,7 +8,11 @@ Frames -1..-4:
   2 + the recurrent inputs: h_{t-1} feeds h_t through W_hh, a dense layer with two sets of inputs
   3 unrolled to three steps (stubs from h_{t-2} and to h_{t+2})
   4 the same three weight matrices at every step (small copies of W_xh, W_hh, W_hy next to each fan)
-The equation underneath builds with the picture; biases b_h, b_y live there."""
+The equation underneath builds with the picture; biases b_h, b_y live there.
+Sub-frames for the slide's finer click build (same canvas; -sub-a, -sub-c, -sub-d):
+  a  x_t -> h_t only (the output layer not yet drawn)
+  c  frame 2's nodes, h_{t-1} present but not yet wired (no W_hh)
+  d  frame 2 wired through W_hh, the note without ": a dense layer with two sets of inputs"""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -112,8 +116,14 @@ def stub(c, xa, xb, ghost_side):
             c.ax.plot([a[0], b[0]], [a[1], b[1]], color=tint(TERRA, 0.4), lw=1.6, zorder=1, ls=(0, (4, 3)))
 
 
-def equation(c, k):
+def equation(c, k, sub=None):
     y = CH - 70
+    if sub == "a":
+        c.text(CW / 2, y, r"$\mathbf{h}_t = \tanh(\mathbf{x}_t\,\mathbf{W}_{xh} + \mathbf{b}_h)$", fs=34)
+        c.text(CW / 2, 60, r"$\mathrm{one\ step\ alone:\ a\ dense\ layer}$", fs=32, color=INK)
+        return
+    if sub in ("c", "d"):
+        k = 1 if sub == "c" else 2
     if k == 1:
         s = (r"$\mathbf{h}_t = \tanh(\mathbf{x}_t\,\mathbf{W}_{xh} + \mathbf{b}_h),\qquad "
              r"\mathbf{o}_t = \mathbf{h}_t\,\mathbf{W}_{hy} + \mathbf{b}_y$")
@@ -126,7 +136,25 @@ def equation(c, k):
             3: r"$\mathrm{unrolled\ over\ three\ steps}$",
             4: r"$\mathrm{the\ same\ }\mathbf{W}_{xh},\ \mathbf{W}_{hh},\ \mathbf{W}_{hy}\mathrm{\ (and\ biases)\ at"
                r"\ every\ step}$"}[k]
+    if sub in ("c", "d"):
+        note = r"$\mathrm{+\ the\ previous\ state}$"
     c.text(CW / 2, 60, note, fs=32, color=INK)
+
+
+def draw_sub(sub):
+    c = Canvas(CW, CH)
+    if sub == "a":
+        step_fans(c, 1, o=False, hh=False)
+        step_nodes(c, 1, which=("x", "h"))
+        X = XS[1]
+        c.text(X - DXI - 150, YX - 120, r"$\mathbf{W}_{xh}$", fs=30, color=BLUE)
+    else:
+        step_fans(c, 1, hh=(sub == "d"))
+        step_nodes(c, 0, which=("h",))
+        step_nodes(c, 1)
+        labels(c, 1, hh=(sub == "d"))
+    equation(c, 2, sub)
+    return c
 
 
 def draw(k):
@@ -169,3 +197,5 @@ if __name__ == "__main__":
     q = [f.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in frames]
     q[0].save(f"{OUT}/d2-s5-rnn-layer-dependency.gif", save_all=True, append_images=q[1:],
               duration=[2400, 2600, 2600, 4200], loop=0, optimize=True)
+    for sub in ("a", "c", "d"):
+        snap(draw_sub(sub), f"d2-s5-rnn-layer-dependency-sub-{sub}")

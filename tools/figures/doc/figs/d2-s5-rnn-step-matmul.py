@@ -10,7 +10,10 @@ strip underneath), ending on the single-matrix view.
 Also: -concat.png  [x_t, h_{t-1}] (1 x 7) times the stacked W (7 x 4): one dense layer whose input is token + state.
       -batch.png   the batch version, shapes only: X_t (n x 3), H_{t-1} (n x 4) -> H_t (n x 4).
 Colours: data and activations grey; W_xh blue, W_hh terracotta; the bias b_h neutral grey (it belongs to
-neither product); only tanh red."""
+neither product); only tanh red.
+C3 style (c3_style.py): every vector/matrix is a c3 block (square cells, inner grid, thin outer frame, light value
+shading; data greyscale, W_xh blue, W_hh terracotta, b_h neutral grey); the numbers stay (the figure is the
+arithmetic); tanh is the red c3 activation arrow."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -20,6 +23,8 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from PIL import Image
 from d2_common import Canvas, OUT, ACT, BLUE, TERRA, MUTED, INK, tint
+from c3_2b import GLOW_PRODUCTS, SUF, pglow, ncol
+from c3_style import block as c3block, activation, shade as c3shade, GRID as C3GRID, FRAME as C3FRAME
 
 # ---------------------------------------------------------------- the numbers (shared with d2-s5-rnn-hidden-state-run)
 W_XH = np.array([[0.8, -0.5, 0.3, 0.6],
@@ -48,9 +53,9 @@ P1, P2, Z, HT = step(X, H1)
 
 # ---------------------------------------------------------------- style
 S, GAP = 100, 26
-XG, HG, ZG = "#d6d6d6", "#bdbdbd", "#d6d6d6"
-WB, WT = tint(BLUE, 0.32), tint(TERRA, 0.32)
-BC, WBIAS = MUTED, tint(MUTED, 0.2)        # the bias: neutral grey, not the colour of either weight
+XG = HG = ZG = None                       # C3: data blocks are greyscale (c3 shading)
+WB, WT = BLUE, TERRA                      # C3: a weight block is drawn in its colour
+BC = WBIAS = MUTED                        # the bias: neutral grey, not the colour of either weight
 DARK = "#555555"
 FS = 17                                   # numbers in cells
 
@@ -60,18 +65,29 @@ def num(v, dec=2):
     return "$" + s.replace("-", "-") + "$"
 
 
-def cells(c, x0, y0, vals, fc, dec=2, show=None, ec="#8a8a8a", fs=FS, ghost_all=False):
-    """vals: 2-D array. show(i, j) -> bool: filled with its number; otherwise a ghost cell."""
+def cells(c, x0, y0, vals, fc, dec=2, show=None, ec=None, fs=FS, ghost_all=False, s=None):
+    """A c3 block with its numbers. fc: None for data (greyscale) or the weight's colour. show(i, j) -> bool: the
+    cell is filled (c3 shade + number); otherwise a dashed placeholder. The outer frame appears once every cell is
+    filled."""
+    s = s or S
     vals = np.atleast_2d(vals)
+    m = np.abs(vals).max() or 1.0
+    allon = True
     for i in range(vals.shape[0]):
         for j in range(vals.shape[1]):
             on = (not ghost_all) and (show is None or show(i, j))
+            allon &= on
             if on:
-                c.ax.add_patch(Rectangle((x0 + j * S, y0 + i * S), S, S, fc=fc, ec=ec, lw=1.6, zorder=2))
-                c.text(x0 + (j + 0.5) * S, y0 + (i + 0.5) * S, num(vals[i, j], dec), fs=fs, color=INK, z=6)
+                c.ax.add_patch(Rectangle((x0 + j * s, y0 + i * s), s, s, fc=c3shade(vals[i, j] / m, fc),
+                                         ec=fc or C3GRID, lw=1.6, zorder=2))
+                if dec is not None:
+                    c.text(x0 + (j + 0.5) * s, y0 + (i + 0.5) * s, num(vals[i, j], dec), fs=fs, color=INK, z=6)
             else:
-                c.ax.add_patch(Rectangle((x0 + j * S, y0 + i * S), S, S, fc="#fbfbfb", ec="#dddddd", lw=1.2,
+                c.ax.add_patch(Rectangle((x0 + j * s, y0 + i * s), s, s, fc="white", ec="#c9c9c9", lw=1.2,
                                          ls=(0, (3, 3)), zorder=2))
+    if allon:
+        c.ax.add_patch(Rectangle((x0, y0), vals.shape[1] * s, vals.shape[0] * s, fc="none", ec=fc or C3FRAME,
+                                 lw=1.9, zorder=4, joinstyle="miter"))
 
 
 def box(c, x0, y0, rows, cols, color, lw=4.5, z=5):
@@ -151,20 +167,22 @@ def draw(st, band=False):
     op(c, XP - 65, YH + S / 2, r"$=$")
     # ---- addition column
     n1, n2, nz, nh = st.get("p1", 0), st.get("p2", 0), st.get("z", 0), st.get("h", 0)
+    if n1 >= 4: pglow(c, XP, YX, 4 * S, S, BLUE)       # 2b: x_t W_xh and h_{t-1} W_hh are products of named weights
+    if n2 >= 4: pglow(c, XP, YH, 4 * S, S, TERRA)
     cells(c, XP, YX, P1[None], ZG, show=lambda i, j: j < n1)
     cells(c, XP, YH, P2[None], ZG, show=lambda i, j: j < n2)
     cells(c, XP, YB, B_H[None], WBIAS, dec=1)
     c.ax.plot([XP - 70, XP + 4 * S + 10], [YRULE, YRULE], color=DARK, lw=2.6, zorder=3)
     cells(c, XP, YZ, Z[None], ZG, show=lambda i, j: j < nz)
-    lx = XP + 4 * S + 26
-    c.text(lx, YX + S / 2, r"$\mathbf{x}_t\mathbf{W}_{xh}$", fs=27, ha="left", color=DARK)
-    c.text(lx, YH + S / 2, r"$+\ \mathbf{h}_{t-1}\mathbf{W}_{hh}$", fs=27, ha="left", color=DARK)
+    lx = XP + 4 * S + 26 + (14 if GLOW_PRODUCTS else 0)
+    c.text(lx, YX + S / 2, r"$\mathbf{x}_t\mathbf{W}_{xh}$", fs=27, ha="left", color=ncol(BLUE))
+    c.text(lx, YH + S / 2, r"$+\ \mathbf{h}_{t-1}\mathbf{W}_{hh}$", fs=27, ha="left", color=ncol(TERRA))
     c.text(lx, YB + S / 2, r"$+\ \mathbf{b}_h$", fs=27, ha="left", color=BC)
     c.text(XP + 2 * S, YZ + S + 40, r"$\mathbf{z}_t\ \ \ 1 \times 4$", fs=26, color=DARK)
     # ---- tanh, h_t
     ax0, ax1 = XP + 4 * S + 40, XT - 40
-    c.text((ax0 + ax1) / 2, YZ + S / 2, r"$\longrightarrow$", fs=40, color=DARK)
-    c.text((ax0 + ax1) / 2, YZ + S / 2 - 50, r"$\tanh$", fs=30, color=ACT)
+    activation(c, ax0, ax1, YZ + S / 2, "")                    # the c3 arrow; its name a little higher (fs 28)
+    c.text((ax0 + ax1) / 2, YZ + S / 2 - 46, r"$\tanh$", fs=28, color=ACT)
     cells(c, XT, YZ, HT[None], HG, show=lambda i, j: j < nh)
     c.text(XT + 2 * S, YZ + S + 40, r"$\mathbf{h}_t\ \ \ 1 \times 4$", fs=26, color=DARK)
     # ---- highlights
@@ -247,11 +265,8 @@ def draw_concat(ch=1060):
     xr = 80
     yr = y0 + 3 * S2 + GAP / 2 - S2 / 2                       # the row sits on the seam between the two blocks
     xcat = np.concatenate([X, H1])
-    for j in range(7):
-        xx = xr + j * S2 + (GAP if j >= 3 else 0)
-        fc = XG if j < 3 else HG
-        c.ax.add_patch(Rectangle((xx, yr), S2, S2, fc=fc, ec="#8a8a8a", lw=1.6, zorder=2))
-        c.text(xx + S2 / 2, yr + S2 / 2, num(xcat[j], 1 if j < 3 else 2), fs=FS, z=6)
+    cells(c, xr, yr, X[None], XG, dec=1)                       # x_t and h_{t-1} side by side, GAP apart
+    cells(c, xr + 3 * S2 + GAP, yr, H1[None], HG)
     c.text(xr + 1.5 * S2, yr - 40, r"$\mathbf{x}_t$", fs=30)
     c.text(xr + 3 * S2 + GAP + 2 * S2, yr - 40, r"$\mathbf{h}_{t-1}$", fs=30)
     c.text(xr + 3.5 * S2 + GAP / 2, yr + S2 + 44, r"$[\mathbf{x}_t,\ \mathbf{h}_{t-1}]\ \ \ 1 \times 7$", fs=26,
@@ -272,8 +287,9 @@ def draw_concat(ch=1060):
     cells(c, xz, yr, Z[None], ZG)
     c.text(xz + 2 * S2, yr - 40, r"$\mathbf{z}_t$", fs=30)
     yh = yr + S2 + 170
-    c.text(xz + 2 * S2, (yr + S2 + yh) / 2, r"$\downarrow$", fs=40, color=DARK)
-    c.text(xz + 2 * S2 + 34, (yr + S2 + yh) / 2, r"$\tanh$", fs=28, color=ACT, ha="left")
+    c.ax.annotate("", xy=(xz + 2 * S2, yh - 25), xytext=(xz + 2 * S2, yr + S2 + 25),    # the c3 activation, downwards
+                  arrowprops=dict(arrowstyle="-|>", color=ACT, lw=3.6, mutation_scale=28), zorder=4)
+    c.text(xz + 2 * S2 + 30, (yr + S2 + yh) / 2, r"$\tanh$", fs=28, color=ACT, ha="left")
     cells(c, xz, yh, HT[None], HG)
     c.text(xz + 2 * S2, yh + S2 + 40, r"$\mathbf{h}_t\ \ \ 1 \times 4$", fs=26, color=DARK)
     c.text(CW / 2, y0 + 800, r"$\mathrm{one\ dense\ layer\ whose\ input\ is\ the\ new\ token\ plus\ the\ old\ state}$",
@@ -291,13 +307,8 @@ def draw_batch():
     I = 2
 
     def ghost(x0, y0, rows, cols, fc=None, hl_row=None, col=INK):
-        for i in range(rows):
-            for j in range(cols):
-                if fc:
-                    c.ax.add_patch(Rectangle((x0 + j * s, y0 + i * s), s, s, fc=fc, ec="#8a8a8a", lw=1.4, zorder=2))
-                else:
-                    c.ax.add_patch(Rectangle((x0 + j * s, y0 + i * s), s, s, fc="#fbfbfb", ec="#cfcfcf", lw=1.2,
-                                             ls=(0, (3, 3)), zorder=2))
+        """Shapes only: a blank c3 block (uniform light shade), data grey or the weight's colour."""
+        c3block(c, x0, y0, np.zeros((rows, cols)), weight=fc, S=s)
         if hl_row is not None:
             c.ax.add_patch(Rectangle((x0, y0 + hl_row * s), cols * s, s, fc="none", ec=col, lw=3.5, zorder=5))
 
@@ -306,19 +317,18 @@ def draw_batch():
         c.text(x0 + cols * s / 2, ytop + 5 * s + 60, shape, fs=24, color=MUTED)
 
     yX = yc - n * s / 2
-    x = 140
+    x = 80
     ghost(x, yX, n, 3, XG, I, DARK); lab(x, 3, yX, 5, r"$\mathbf{X}_t$", r"$n \times 3$")
-    x += 3 * s + 90; op(c, x - 45, yc, r"$\times$")
+    x += 3 * s + 100; op(c, x - 50, yc, r"$\times$")
     ghost(x, yc - 1.5 * s, 3, 4, WB); lab(x, 4, yc - 1.5 * s, 3, r"$\mathbf{W}_{xh}$", r"$3 \times 4$", BLUE)
-    x += 4 * s + 90; op(c, x - 45, yc, r"$+$")
+    x += 4 * s + 100; op(c, x - 50, yc, r"$+$")
     ghost(x, yX, n, 4, HG, I, DARK); lab(x, 4, yX, 5, r"$\mathbf{H}_{t-1}$", r"$n \times 4$")
-    x += 4 * s + 90; op(c, x - 45, yc, r"$\times$")
+    x += 4 * s + 100; op(c, x - 50, yc, r"$\times$")
     ghost(x, yc - 2 * s, 4, 4, WT); lab(x, 4, yc - 2 * s, 4, r"$\mathbf{W}_{hh}$", r"$4 \times 4$", TERRA)
-    x += 4 * s + 90; op(c, x - 45, yc, r"$+$")
+    x += 4 * s + 100; op(c, x - 50, yc, r"$+$")
     ghost(x, yc - s / 2, 1, 4, WBIAS); lab(x, 4, yc - s / 2, 1, r"$\mathbf{b}_h$", r"$1 \times 4$", BC)
-    x += 4 * s + 150
-    c.text(x - 75, yc, r"$\longrightarrow$", fs=36, color=DARK)
-    c.text(x - 75, yc - 46, r"$\tanh$", fs=26, color=ACT)
+    x += 4 * s + 195
+    activation(c, x - 165, x - 30, yc, r"$\tanh$", fs=24)
     ghost(x, yX, n, 4, HG, I, DARK); lab(x, 4, yX, 5, r"$\mathbf{H}_t$", r"$n \times 4$")
     c.text(x + 4 * s + 24, yX + (I + 0.5) * s, r"$\mathrm{row}\ i\mathrm{:\ sentence}\ i\mathrm{\ at\ step}\ t$",
            fs=24, ha="left", color=DARK)
@@ -329,12 +339,12 @@ def draw_batch():
 
 if __name__ == "__main__":
     check()
-    draw(KEYS[-1]).save("d2-s5-rnn-step-matmul", OUT)
-    draw_concat().save("d2-s5-rnn-step-matmul-concat", OUT)
-    draw_batch().save("d2-s5-rnn-step-matmul-batch", OUT)
+    draw(KEYS[-1]).save("d2-s5-rnn-step-matmul" + SUF, OUT)
+    draw_concat().save("d2-s5-rnn-step-matmul-concat" + SUF, OUT)
+    draw_batch().save("d2-s5-rnn-step-matmul-batch" + SUF, OUT)
     frames, durs = [], []
     for k, st in enumerate(KEYS, 1):
-        snap(draw(st), f"d2-s5-rnn-step-matmul-{k}")
+        snap(draw(st), f"d2-s5-rnn-step-matmul-{k}{SUF}")
         im = snap(draw(st, band=True))
         if k == 1:
             frames.append(im); durs.append(1800)
@@ -360,5 +370,5 @@ if __name__ == "__main__":
             frames.append(snap(draw(dict(p1=4, p2=4, z=4, h=4, focus="h", strip=s), band=True))); durs.append(2200)
             frames.append(im); durs.append(1600)
     frames.append(snap(draw_concat(CH + BAND))); durs.append(4000)
-    write_gif(frames, durs, "d2-s5-rnn-step-matmul.gif")
+    write_gif(frames, durs, f"d2-s5-rnn-step-matmul{SUF}.gif")
     print("h_{t-1} =", H1, " p1 =", P1, " p2 =", P2, " z =", Z, " h_t =", HT)

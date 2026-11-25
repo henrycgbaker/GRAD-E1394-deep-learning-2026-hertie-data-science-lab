@@ -12,9 +12,11 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 import numpy as np
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_E, tint, W, T, arr, cells, outline, snap,
                           write_gif, VOCAB, E_TOY, SENT, IDS, num)
+from c3_style import block, highlight
+from c3_2b import SUF, LIFT, pglow, ncol
 
-S = 92                                         # E and X cells
-SO = 60                                        # width of a one-hot column
+S = 92                                         # E, X and (C3: square cells) O cells
+SO = S                                         # width of a one-hot column
 n, V, d = 5, 8, 4
 O = np.zeros((n, V))
 O[np.arange(n), IDS] = 1
@@ -31,11 +33,13 @@ def tok(w):
 
 def frame(k):
     """k = 0: E only; 1..5: tokens 1..k done (token k current); 6: all, no current."""
-    CW, CH = 2200, 1230
+    xo = 430
+    xe = xo + V * SO + 95 + 195                # C3 spacing: ~95 for x, then room for E's word labels on its left
+    xx = xe + d * S + 135
+    CW, CH = xx + d * S + 70, 1230
     c = Canvas(CW, CH)
     cur = k - 1 if 1 <= k <= 5 else None
     done = min(k, 5)
-    xo, xe, xx = 430, 1220, 1740
     # ---- tokens and ids
     for i, w in enumerate(SENT):
         col = INK if i < done else "#b5b5b5"
@@ -43,32 +47,30 @@ def frame(k):
         c.text(xo - 30, YX + (i + .5) * S, rf"${IDS[i]}$", fs=22, ha="right", color=col)
     c.text(xo - 30, YX - 34, W("id"), fs=20, color=MUTED, ha="right")
     # ---- O, one-hot rows
-    cells(c, xo, YX, O, SO, lambda i, j, v: "#555555" if v else DATA_LT, fs=20,
-          fmt=lambda v: f"${int(v)}$", color=lambda i, j, v: "white" if v else "#8a8a8a",
-          show=lambda i, j: i < done, Sy=S)
+    rows(c, xo, YX, O, done, prob=True, ints=True)
     for j, w in enumerate(VOCAB):
         c.ax.text(xo + (j + .5) * SO - 6, YX - 12, tok(w), fontsize=18, ha="left", va="bottom", rotation=55,
                   rotation_mode="anchor", color=MUTED, zorder=7)
     if cur is not None:
-        outline(c, xo, YX + cur * S, 1, V, SO, color=INK, lw=4.5, Sy=S)
+        highlight(c, xo, YX + cur * S, 1, V, S=S, color=INK)
     c.text(xo + V * SO / 2, YX + n * S + 40, r"$O\ \ \ n \times |\mathcal{V}|$", fs=24, color=INK)
     c.text(xo + V * SO / 2, YX + n * S + 82, W("one-hot rows"), fs=20, color=MUTED)
-    c.text(xo + V * SO + 50, YC, r"$\times$", fs=32, color=DARK)
+    c.text(xo + V * SO + 95 / 2 + 5, YC, r"$\times$", fs=32, color=DARK)
     # ---- E with its vocabulary rows
-    cells(c, xe, YE, E_TOY, S, EF, fs=19, dec=1, ec="white", lw=2.5)
-    outline(c, xe, YE, V, d, S, color=C_E, lw=3)
+    block(c, xe, YE, E_TOY, weight=C_E, nums=True, S=S, fs=19, scale=1.0)     # C3: learned weight, numbers kept
     for j, w in enumerate(VOCAB):
         c.text(xe - 14, YE + (j + .5) * S, tok(w), fs=19, ha="right", color=MUTED)
         c.text(xe + d * S + 14, YE + (j + .5) * S, rf"${j}$", fs=18, ha="left", color="#a0a0a0")
     if cur is not None:
-        outline(c, xe, YE + IDS[cur] * S, 1, d, S, color=INK, lw=4.5)
+        highlight(c, xe, YE + IDS[cur] * S, 1, d, S=S, color=INK)
     c.text(xe + d * S / 2, YE - 40, r"$E\ \ \ |\mathcal{V}| \times d$", fs=24, color=C_E)
-    c.text(xe + d * S + 74, YC, r"$=$", fs=32, color=DARK)
+    c.text(xe + d * S + 135 / 2 + 12, YC, r"$=$", fs=32, color=DARK)
     # ---- X
-    cells(c, xx, YX, X, S, DATA, fs=19, dec=1, show=lambda i, j: i < done)
+    if done: pglow(c, xx, YX, d * S, done * S, C_E)          # 2b: X = O E is the product of the table E
+    rows(c, xx, YX, X, done)
     if cur is not None:
-        outline(c, xx, YX + cur * S, 1, d, S, color=INK, lw=4.5)
-    c.text(xx + d * S / 2, YX - 40, r"$X$", fs=26)
+        highlight(c, xx, YX + cur * S, 1, d, S=S, color=INK)
+    c.text(xx + d * S / 2, YX - 40 - (LIFT if done else 0), r"$X$", fs=26, color=ncol(C_E, INK) if done else INK)
     c.text(xx + d * S / 2, YX + n * S + 40, r"$n \times d$", fs=22, color=MUTED)
     # ---- caption / the sum for the current token's first entry
     yS = CH - 150
@@ -81,6 +83,20 @@ def frame(k):
 
 
 DATA_LT = "#f1f1f1"
+
+
+def rows(c, x0, y0, vals, done, prob=False, ints=False):
+    """C3 (c3_style) data block whose first `done` rows are computed; the rest are dashed placeholders."""
+    R, C = vals.shape
+    if done < R:
+        block(c, x0, y0 + done * S, vals[done:], S=S, show=False)
+    if done:
+        block(c, x0, y0, vals[:done], S=S, prob=prob, nums=not ints, fs=19, scale=None if prob else 1.0)
+        if ints:
+            for i in range(done):
+                for j in range(C):
+                    c.text(x0 + (j + .5) * S, y0 + (i + .5) * S, f"{int(vals[i, j])}", fs=19,
+                           color=INK if vals[i, j] else "#8a8a8a", z=7)
 
 
 def table():
@@ -99,17 +115,17 @@ def table():
         arr(c, (xi + 55, y), (xe - 12, ye + (IDS[i] + .5) * S), color="#8a8a8a", lw=2.6, head=20)
         arr(c, (xe + d * S + 260, ye + (IDS[i] + .5) * S), (xx - 14, y), color="#8a8a8a", lw=2.6, head=20)
     c.text(xi, yx - 44, W("id"), fs=20, color=MUTED)
-    cells(c, xe, ye, E_TOY, S, EF, fs=19, dec=1, ec="white", lw=2.5)
-    outline(c, xe, ye, V, d, S, color=C_E, lw=3)
+    block(c, xe, ye, E_TOY, weight=C_E, nums=True, S=S, fs=19, scale=1.0)       # C3
     for j, w in enumerate(VOCAB):
         on = j in IDS
         c.text(xe + d * S + 14, ye + (j + .5) * S, rf"${j}\ \ $" + tok(w), fs=20, ha="left",
                color=INK if on else "#a8a8a8")
         if on:
-            outline(c, xe, ye + j * S, 1, d, S, color=INK, lw=3.5)
+            highlight(c, xe, ye + j * S, 1, d, S=S, color=INK, lw=3.5)
     c.text(xe + d * S / 2, ye - 44, r"$E\ \ \ |\mathcal{V}| \times d = 8 \times 4$", fs=24, color=C_E)
-    cells(c, xx, yx, X, S, DATA, fs=19, dec=1)
-    c.text(xx + d * S / 2, yx - 44, r"$X = E[\mathrm{ids}]$", fs=26)
+    pglow(c, xx, yx, d * S, n * S, C_E)                                          # 2b
+    block(c, xx, yx, X, nums=True, S=S, fs=19, scale=1.0)                       # C3: data, grey
+    c.text(xx + d * S / 2, yx - 44 - LIFT, r"$X = E[\mathrm{ids}]$", fs=26, color=ncol(C_E, INK))
     c.text(xx + d * S / 2, yx + n * S + 44, r"$n \times d = 5 \times 4$", fs=22, color=MUTED)
     return c
 
@@ -130,7 +146,7 @@ table = _crop(table, 60)
 
 
 if __name__ == "__main__":
-    name = "d2-s6-embedding-lookup"
+    name = "d2-s6-embedding-lookup" + SUF
     table().save(f"{name}-table", OUT)
     frames, durs = [], []
     for k in range(7):

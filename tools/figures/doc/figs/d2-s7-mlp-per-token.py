@@ -10,14 +10,18 @@ with a break (and W1, W2 the same way). No title or sentence in the figure: the 
 d2-s7-mlp-per-token-alt: the contrast as a picture: attention (left) draws a line from every row to every row,
   weighted by real weights (head 1 of d2-s6-multi-head, thickness and tint = weight); the MLP (right) has five
   parallel lanes through one shared network.
-Colours (S6 grammar): MLP sage, attention plum, data grey; the GELU label red (the activation, as on Day 1)."""
+Colours (S6 grammar): MLP sage, attention plum, data grey; the GELU label red (the activation, as on Day 1).
+C3 style (c3_style.block) for the main build: square cells, data grey with light shading, W1 and W2 in the FFN colour,
+broken matrices drawn as two C3 pieces; the worked row keeps its numbers; dimensions symbolic only."""
 import sys
 from math import erf, sqrt
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, ACT, C_MLP, C_ATT, tint, W, T, arr, line, cells,
-                          outline, snap, write_gif, softmax, rows1, r2, rbox, E_TOY, IDS, SENT, X0_TOY)
+                          outline, snap, write_gif, softmax, rows1, r2, num, rbox, E_TOY, IDS, SENT, X0_TOY)
+from c3_style import block
+from c3_2b import GLOW_PRODUCTS, SUF, LIFT, pglow, ncol
 
 X = E_TOY[IDS]
 rng = np.random.default_rng(11)
@@ -28,9 +32,9 @@ HID = gelu(X @ W1)
 Y = r2(HID @ W2)
 ROW = 1
 
-CW, CH = 3020, 760
-R = 80                                   # row height of X, the hidden rows and the output
-SX, SY_ = 112, 112                       # column widths: X (and the hidden rows: same cells), output
+CW, CH = 3150, 960
+R = 116                                  # row height of X, the hidden rows and the output
+SX, SY_ = 116, 116                       # column widths: X (and the hidden rows: same cells), output
 G = 34                                   # weight cell
 SHOW = [0, 1, 2, 3, 4, 5, 14, 15]        # the 4d = 16 hidden columns drawn: the first six, a break, the last two
 BRK = 46                                 # width of the break
@@ -68,25 +72,25 @@ def brk(c, xb, ytop, h):
     c.text(xb, ytop + h / 2, r"$\cdots$", fs=28, color="#6a6a6a", z=9)
 
 
-def wide(c, x0, y0, vals, w, h, fc, rows, on=None):
-    """A matrix with 16 columns drawn as SHOW with a break; vals rows x 16."""
-    for i in range(rows):
-        for jj, j in enumerate(SHOW):
-            x = xpos(x0, jj, w)
-            if on is not None and not on(i, j):
-                c.ax.add_patch(Rectangle((x, y0 + i * h), w, h, fc="#fbfbfb", ec="#dddddd", lw=1.2, ls=(0, (3, 3)),
-                                         zorder=2))
-                continue
-            c.ax.add_patch(Rectangle((x, y0 + i * h), w, h, fc=fc(vals[i, j]), ec="white", lw=1.2, zorder=2))
-    brk(c, x0 + 6 * w + BRK / 2, y0, rows * h)
+def wide(c, x0, y0, vals, w, rows, weight=None, on=None):
+    """A matrix with 16 columns drawn as SHOW (two C3 pieces) with a break; vals rows x 16.
+    on: the one row drawn (the others are dashed placeholders), or None for all rows."""
+    m = float(np.abs(vals).max())
+    for cols, xs in ((SHOW[:6], x0), (SHOW[6:], x0 + 6 * w + BRK)):
+        sub = vals[:rows][:, cols]
+        if on is None:
+            block(c, xs, y0, sub, weight=weight, S=w, scale=m)
+        else:
+            block(c, xs, y0, sub, S=w, show=False)
+            block(c, xs, y0 + on * w, sub[on:on + 1], weight=weight, S=w, scale=m, z=4)
+    brk(c, x0 + 6 * w + BRK / 2, y0, rows * w)
 
 
-def tall(c, x0, y0, vals, w, fc):
-    """W2 (16 x 4) drawn as SHOW rows with a break."""
-    for ii, i in enumerate(SHOW):
-        y = y0 + ii * w + (BRK if ii >= 6 else 0)
-        for j in range(4):
-            c.ax.add_patch(Rectangle((x0 + j * w, y), w, w, fc=fc(vals[i, j]), ec="white", lw=1, zorder=2))
+def tall(c, x0, y0, vals, w, weight):
+    """W2 (16 x 4) drawn as SHOW rows (two C3 pieces) with a break."""
+    m = float(np.abs(vals).max())
+    block(c, x0, y0, vals[SHOW[:6]], weight=weight, S=w, scale=m)
+    block(c, x0, y0 + 6 * w + BRK, vals[SHOW[6:]], weight=weight, S=w, scale=m)
     yb = y0 + 6 * w + BRK / 2
     for x in (x0, x0 + 4 * w):
         for dy in (-7, 7):
@@ -94,12 +98,26 @@ def tall(c, x0, y0, vals, w, fc):
     c.text(x0 + 2 * w, yb, r"$\vdots$", fs=26, color="#6a6a6a", z=9)
 
 
+def c3data(c, x0, y0, vals, S, dec, row=None, fs=24):
+    """A C3 data block with its numbers; row: draw only that row (the rest dashed placeholders)."""
+    if row is None:
+        block(c, x0, y0, vals, S=S)
+        rows = range(vals.shape[0])
+    else:
+        block(c, x0, y0, vals, S=S, show=False)
+        block(c, x0, y0 + row * S, vals[row:row + 1], S=S, scale=float(np.abs(vals).max()), z=4)
+        rows = [row]
+    for i in rows:
+        for j in range(vals.shape[1]):
+            c.text(x0 + (j + .5) * S, y0 + (i + .5) * S, num(vals[i, j], dec), fs=fs, z=9)
+
+
 def draw(k):
     """k = 1 one row; 2 every row. No title or sentence in the figure: the slide carries them."""
     c = Canvas(CW, CH)
-    on = (lambda i, j: i == ROW) if k == 1 else None
+    on = ROW if k == 1 else None
     yc = Y0 + 2.5 * R
-    cells(c, XX, Y0, X, SX, DATA, dec=1, fs=24, Sy=R, ec="#8a8a8a", show=on)
+    c3data(c, XX, Y0, X, SX, 1, row=on)
     for i, w in enumerate(SENT):
         c.text(XX - 16, Y0 + (i + .5) * R, tok(w), fs=26, ha="right", color=INK if (k == 2 or i == ROW) else "#b0b0b0")
     c.text(XX + 2 * SX, Y0 - 45, r"$X$", fs=32)
@@ -107,40 +125,40 @@ def draw(k):
     # x W1 (d x 4d)
     c.text(XW1 - 52, yc, r"$\times$", fs=32, color=DARK)
     yw1 = yc - 2 * G
-    wide(c, XW1, yw1, W1, G, G, wtint, 4)
-    for x0, x1 in ((XW1, XW1 + 6 * G), (XW1 + 6 * G + BRK, XW1 + 8 * G + BRK)):
-        c.ax.add_patch(Rectangle((x0, yw1), x1 - x0, 4 * G, fc="none", ec=C_MLP, lw=3, zorder=6))
+    wide(c, XW1, yw1, W1, G, 4, weight=C_MLP)
     wmid = XW1 + (8 * G + BRK) / 2
-    c.text(wmid, yw1 - 40, r"$W_1$", fs=32, color=C_MLP)
+    c.text(wmid, yw1 - 52, r"$W_1$", fs=32, color=C_MLP)
     c.text(wmid, yw1 + 4 * G + 38, r"$d \times 4d$", fs=26, color=MUTED)
     # = GELU(X W1), n x 4d, same cells as X
     c.text(XH - 55, yc, r"$=$", fs=32, color=DARK)
-    wide(c, XH, Y0, HID, SX, R, htint, 5, on=on)
+    gy, gh = (Y0, 5 * R) if on is None else (Y0 + on * R, R)           # 2b: the hidden rows come from X W1
+    pglow(c, XH, gy, 6 * SX, gh, C_MLP, z=3)
+    pglow(c, XH + 6 * SX + BRK, gy, 2 * SX, gh, C_MLP, z=3)
+    wide(c, XH, Y0, HID, SX, 5, on=on)
     hmid = XH + (8 * SX + BRK) / 2
-    c.text(hmid - 4, Y0 - 45, r"$\mathrm{GELU}$", fs=30, color=ACT, ha="right")
-    c.text(hmid - 4, Y0 - 45, r"$(XW_1)$", fs=30, ha="left")
+    c.text(hmid - 4, Y0 - 45 - LIFT, r"$\mathrm{GELU}$", fs=30, color=ACT, ha="right")
+    c.text(hmid - 4, Y0 - 45 - LIFT, r"$(XW_1)$", fs=30, ha="left", color=ncol(C_MLP, INK))
     c.text(hmid, Y0 + 5 * R + 40, r"$n \times 4d$", fs=26, color=MUTED)
     # x W2 (4d x d)
     c.text(XW2 - 52, yc, r"$\times$", fs=32, color=DARK)
     yw2 = yc - (8 * G + BRK) / 2
-    tall(c, XW2, yw2, W2, G, wtint)
-    for y0_, y1_ in ((yw2, yw2 + 6 * G), (yw2 + 6 * G + BRK, yw2 + 8 * G + BRK)):
-        c.ax.add_patch(Rectangle((XW2, y0_), 4 * G, y1_ - y0_, fc="none", ec=C_MLP, lw=3, zorder=6))
+    tall(c, XW2, yw2, W2, G, C_MLP)
     c.text(XW2 + 2 * G, yw2 - 40, r"$W_2$", fs=32, color=C_MLP)
     c.text(XW2 + 2 * G, yw2 + 8 * G + BRK + 38, r"$4d \times d$", fs=26, color=MUTED)
     # = FFN(X)
     c.text(XY - 55, yc, r"$=$", fs=32, color=DARK)
-    cells(c, XY, Y0, Y, SY_, DATA, fs=24, Sy=R, ec="#8a8a8a", show=on)
-    c.text(XY + 2 * SY_, Y0 - 45, r"$\mathrm{FFN}(X)$", fs=32)
+    pglow(c, XY, gy, 4 * SY_, gh, C_MLP, z=3)                     # 2b: FFN(X) = hidden W2
+    c3data(c, XY, Y0, Y, SY_, 2, row=on, fs=22)
+    c.text(XY + 2 * SY_, Y0 - 45 - LIFT, r"$\mathrm{FFN}(X)$", fs=32, color=ncol(C_MLP, INK))
     c.text(XY + 2 * SY_, Y0 + 5 * R + 40, r"$n \times d$", fs=26, color=MUTED)
     rows = [ROW] if k == 1 else range(5)
     for i in rows:                                       # the row being worked on, outlined in each matrix
         for x0, w in ((XX, 4 * SX), (XH, 8 * SX + BRK), (XY, 4 * SY_)):
             outline(c, x0, Y0 + i * R, 1, 1, w, color=INK if k == 1 else "#5a5a5a", lw=4 if k == 1 else 2.6, z=8, Sy=R)
     if k == 1:
-        c.text(XX + 2 * SX, Y0 + 5 * R + 95, r"$1 \times 4$", fs=26, color=DARK)
-        c.text(hmid, Y0 + 5 * R + 95, r"$1 \times 16$", fs=26, color=DARK)
-        c.text(XY + 2 * SY_, Y0 + 5 * R + 95, r"$1 \times 4$", fs=26, color=DARK)
+        c.text(XX + 2 * SX, Y0 + 5 * R + 95, r"$1 \times d$", fs=26, color=DARK)
+        c.text(hmid, Y0 + 5 * R + 95, r"$1 \times 4d$", fs=26, color=DARK)
+        c.text(XY + 2 * SY_, Y0 + 5 * R + 95, r"$1 \times d$", fs=26, color=DARK)
     return c
 
 
@@ -179,7 +197,7 @@ def draw_alt():
 
 
 if __name__ == "__main__":
-    name = "d2-s7-mlp-per-token"
+    name = "d2-s7-mlp-per-token" + SUF
     frames = [snap(draw(1), f"{name}-1"), snap(draw(2), f"{name}-2")]
     draw(2).save(name, OUT)
     write_gif(frames, [3200, 5000], f"{name}.gif")

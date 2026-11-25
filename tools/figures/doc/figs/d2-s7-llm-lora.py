@@ -9,6 +9,8 @@ Cell shades are real seeded numbers: W0 ~ N(0, 1) in grey; the full fine-tuning 
 and the LoRA factors A, B in blue. The adapted matrix W is drawn as W0's grey with a blue wash whose
 strength is |change| / max|change|, so full fine-tuning changes every cell independently while A B
 gives a rank-2 (plaid) pattern.
+C3 style (c3_style.block, 2026-11-25): every matrix here is a learned weight, so each is a weight block in its
+colour (W0 grey, dW / A / B blue, faded once merged; W a grey-to-blue blend per cell); placeholders dashed.
 
 Frames: 1 full fine-tuning  2 freeze W0  3 add A and B (B = 0, so W = W0)  4 train A and B  5 merge.
 Outputs: d2-s7-llm-lora-1.png ... -5.png, .gif, and the static .png/.svg (= last frame)."""
@@ -18,6 +20,7 @@ import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s9_frames import render_cropped
 from d2_s7_llm_common import Canvas, BLUE, INK, MUTED, GHOST, txt, rbox, progress, render, tint
+from c3_style import block
 
 NAME = "d2-s7-llm-lora"
 D, R = 8, 2                       # drawn
@@ -75,10 +78,35 @@ def ghost_grid(c, x0, y0, rows, cols):
                                      ls=(0, (3, 3)), zorder=2))
 
 
-def adapted(delta):
-    """W0's grey with a blue wash proportional to |delta|."""
-    m = np.abs(delta).max() if np.abs(delta).max() > 0 else 1
-    return [[mixhex(grey(W0[i, j]), BLUE, 0.85 * abs(delta[i, j]) / m) for j in range(D)] for i in range(D)]
+WGREY = "#7a7a7a"                  # W0's colour: a learned weight, grey because it is frozen/pretrained
+
+
+def hexmix(c1, c2, a):
+    """Blend two hex colours (a = share of c2) and return hex, so it can be passed to c3_style.block as a weight."""
+    h1 = np.array([int(c1[i:i + 2], 16) for i in (1, 3, 5)])
+    h2 = np.array([int(c2[i:i + 2], 16) for i in (1, 3, 5)])
+    r = np.rint((1 - a) * h1 + a * h2).astype(int)
+    return "#%02x%02x%02x" % tuple(r)
+
+
+def faded(hexcol, t=0.35):
+    return hexmix("#ffffff", hexcol, t)
+
+
+def adapted_block(c, x0, y0, delta):
+    """The adapted weight W in C3 style: each cell is W0's grey tint, washed toward blue by |delta| / max|delta|;
+    one grid colour and one outer frame (grey when W = W0, a grey-blue blend once W has moved)."""
+    m = np.abs(delta).max()
+    moved = m > 0
+    edge = hexmix(WGREY, BLUE, 0.5) if moved else WGREY
+    for i in range(D):
+        for j in range(D):
+            a = abs(delta[i, j]) / m if moved else 0.0
+            v = abs(W0[i, j]) / 2.2 * (1 - 0.5 * a) + 0.6 * a    # a moved cell reads a little stronger
+            block(c, x0 + j * S, y0 + i * S, [[v]], weight=hexmix(WGREY, BLUE, a), S=S, scale=1.0,
+                  edge=edge, frame_lw=1.6)
+    c.ax.add_patch(Rectangle((x0, y0), D * S, D * S, fc="none", ec=edge, lw=1.9, zorder=4, joinstyle="miter"))
+    return D * S, D * S
 
 
 def label(c, x, w, top, shape, sub=None, col=INK, scol=MUTED):
@@ -147,45 +175,29 @@ def draw(k):
     # the matrices and their labels only: the title, the "drawn small" key, the counts panel, the forward-pass
     # line and the notes are slide text (Henry, 2026-11-23: a click must not change text inside and below)
 
-    # W0
-    w0c = [[grey(W0[i, j]) for j in range(D)] for i in range(D)]
-    w, h = cells(c, X_W0, YT, w0c)
-    if k == 0:
-        frame_rect(c, X_W0, YT, w, h, "#7a7a7a", lw=3.5)
-        label(c, X_W0, w, r"$W_0$", r"$d \times d$", "pretrained")
-    else:
-        frame_rect(c, X_W0, YT, w, h, "#7a7a7a", lw=3.5)
-        label(c, X_W0, w, r"$W_0$", r"$d \times d$", "frozen")
+    # W0: a learned weight (pretrained, then frozen), grey
+    w, h = block(c, X_W0, YT, W0, weight=WGREY, S=S, scale=2.2)
+    label(c, X_W0, w, r"$W_0$", r"$d \times d$", "pretrained" if k == 0 else "frozen")
     txt(c, X_W0 + w + 70, YT + h / 2, r"$+$", fs=44, color="#555555")
 
     # the update
     if k == 0:
-        wd, hd = cells(c, X_UP, YT, [[blue(dW[i, j] / 0.3 * 0.55) for j in range(D)] for i in range(D)])
-        frame_rect(c, X_UP, YT, wd, hd, BLUE)
+        wd, hd = block(c, X_UP, YT, dW, weight=BLUE, S=S, scale=0.9)
         label(c, X_UP, wd, r"$\Delta W$", r"$d \times d$", "trained", col=BLUE, scol=BLUE)
     elif k == 1:
-        ghost_grid(c, X_UP, YT, D, D)
+        block(c, X_UP, YT, np.zeros((D, D)), S=S, show=False)
         label(c, X_UP, D * S, r"$\Delta W\ ?$", r"$d \times d$", "not trained", col=GHOST, scol=GHOST)
     else:
         merged = k == 4
-        ca = [[blue(A[i, j]) for j in range(R)] for i in range(D)]
-        if k == 2:
-            cb = [["white"] * D for _ in range(R)]
-        else:
-            cb = [[blue(B_tr[i, j]) for j in range(D)] for i in range(R)]
-        if merged:
-            ca = [[tint(col, 0.35) for col in row] for row in ca]
-            cb = [[tint(col, 0.35) if col != "white" else col for col in row] for row in cb]
-        ec_ = tint(BLUE, 0.35) if merged else BLUE
-        wa, ha = cells(c, X_UP, YT, ca, ec=ec_ if k == 2 else "white")
-        frame_rect(c, X_UP, YT, wa, ha, ec_)
-        wb, hb = cells(c, X_B, YT, cb, ec=tint(BLUE, 0.5) if k == 2 else "white")
-        frame_rect(c, X_B, YT, wb, hb, ec_)
+        wc = faded(BLUE) if merged else BLUE
+        wa, ha = block(c, X_UP, YT, A, weight=wc, S=S, scale=1.3)
+        Bv = np.zeros((R, D)) if k == 2 else B_tr
+        wb, hb = block(c, X_B, YT, Bv, weight=wc, S=S, scale=1.3)
         if k == 2:
             for i in range(R):
                 for j in range(D):
                     txt(c, X_B + j * S + S / 2, YT + i * S + S / 2, r"$0$", fs=20, color=BLUE)
-        lc = ec_
+        lc = wc
         txt(c, X_UP + wa / 2, YT - 60, r"$A$", fs=36, color=lc)
         txt(c, X_UP + wa / 2, YT + D * S + 55, r"$d \times r$", fs=26, color=lc)
         txt(c, X_B + wb / 2, YT - 60, r"$B$", fs=36, color=lc)
@@ -195,14 +207,13 @@ def draw(k):
         txt(c, X_UP + wa / 2, YT + D * S + 105, {2: "random", 3: "trained", 4: ""}[k], fs=23, color=lc)
     txt(c, X_RES - 70, YT + D * S / 2, r"$=$", fs=44, color="#555555")
 
-    # the adapted matrix
+    # the adapted matrix W (a weight: W0's grey washed with blue where it moved)
     if k == 1:
-        ghost_grid(c, X_RES, YT, D, D)
+        block(c, X_RES, YT, np.zeros((D, D)), S=S, show=False)
         label(c, X_RES, D * S, r"$W$", r"$d \times d$", None, col=GHOST, scol=GHOST)
     else:
         delta = {0: dW, 2: np.zeros_like(W0), 3: AB, 4: AB}[k]
-        wr, hr = cells(c, X_RES, YT, adapted(delta))
-        frame_rect(c, X_RES, YT, wr, hr, INK, lw=5 if k == 4 else 4)
+        wr, hr = adapted_block(c, X_RES, YT, delta)
         sub = {0: "every cell changed", 2: r"$= W_0$" + " at step 0", 3: "every cell moves, via " + r"$A, B$",
                4: "merged: an ordinary matrix"}[k]
         label(c, X_RES, wr, r"$W$", r"$d \times d$", sub)

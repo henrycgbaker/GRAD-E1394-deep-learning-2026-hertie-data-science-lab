@@ -15,12 +15,15 @@ weights in plum tints (0 white, 1 full plum), as in the S6 attention figures.
                                Computed once with `--recompute` (needs the cached model; HF_HUB_OFFLINE=1) and written
                                below, rounded to 2 decimals, so the normal build does not need the model. Choosing the
                                best head of 144 on one sentence is a selection: the caption says so.
-Serves S7 E "What the heads learn, and what they do not tell you"."""
+Serves S7 E "What the heads learn, and what they do not tell you".
+C3 style (c3_style): each map is a grey C3 block of non-negative data (attention weights) with a plum glow (decision
+1b); no colour key bar (C3: no in-figure keys); the it -> ban highlight boxes kept."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, C_A, tint, W, T, rows1, outline
+from c3_style import block, glow
 
 TOK = ["[CLS]", "the", "court", "overturned", "the", "ban", "because", "it", "was", "unlawful", "[SEP]"]
 n = len(TOK)
@@ -134,30 +137,27 @@ def tok(w):
     return W(w.replace("[", "{[}").replace("]", "{]}")) if w.startswith("[") else rf"$\mathit{{{w}}}$"
 
 
-CW, CH = 3000, 1330
+CW, CH = 3090, 1250
 S = 58
-XP = [300 + k * (n * S + 38) for k in range(4)]   # panel left edges
+XP = [300 + k * (n * S + 64) for k in range(4)]   # panel left edges
 Y0 = 270
 
 
 def panel(c, x0, A, title, sub, labels_left, hl=None):
-    for i in range(n):
-        for j in range(n):
-            c.ax.add_patch(Rectangle((x0 + j * S, Y0 + i * S), S, S, fc=tint(C_A, .03 + .95 * min(1, A[i, j])),
-                                     ec="white", lw=1.2, zorder=2))
-    outline(c, x0, Y0, n, n, S, color="#9a9a9a", lw=2)
+    glow(c, x0, Y0, n * S, n * S, C_A)
+    block(c, x0, Y0, np.clip(A, 0, 1), S=S, prob=True)
     if hl:
         i, j = hl
-        outline(c, x0, Y0 + i * S, 1, n, S, color=DARK, lw=2.6, z=7)
+        outline(c, x0, Y0 + i * S, 1, n, S, color=C_A, lw=4.5, z=7)          # one token's weights: a plum row box (C3)
         outline(c, x0 + j * S, Y0 + i * S, 1, 1, S, color=INK, lw=4.5, z=8)
-    c.text(x0 + n * S / 2, Y0 - 95, title, fs=30)
+    c.text(x0 + n * S / 2, Y0 - 112, title, fs=30)
     if sub:
-        c.text(x0 + n * S / 2, Y0 - 42, T(sub), fs=27, color=MUTED)
+        c.text(x0 + n * S / 2, Y0 - 60, T(sub), fs=27, color=MUTED)
     for k, w in enumerate(TOK):
-        c.ax.text(x0 + (k + .5) * S, Y0 + n * S + 12, tok(w), fontsize=27, ha="center", va="top", rotation=90,
+        c.ax.text(x0 + (k + .5) * S, Y0 + n * S + 28, tok(w), fontsize=27, ha="center", va="top", rotation=90,
                   color=MUTED, zorder=7)
         if labels_left:
-            c.text(x0 - 14, Y0 + (k + .5) * S, tok(w), fs=27, ha="right")
+            c.text(x0 - 30, Y0 + (k + .5) * S, tok(w), fs=27, ha="right")
 
 
 def legend(c, x, y):
@@ -173,7 +173,6 @@ def figure(mats, titles, subs, foot):
     c = Canvas(CW, CH)
     for k, (x0, A, t, s) in enumerate(zip(XP, mats, titles, subs)):
         panel(c, x0, A, t, s, labels_left=k == 0, hl=(IT, BAN) if k == 2 else None)
-    legend(c, 300, CH - 70)
     # `foot` (the sentence that used to run across the top) is on the slide, under the figure
     return c
 

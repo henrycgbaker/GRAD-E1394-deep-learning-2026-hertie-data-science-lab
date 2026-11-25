@@ -6,9 +6,15 @@ One running example throughout: "the court overturned the ban because it was unl
 numbers, queries / keys / values of d_k = d_v = 4 (so sqrt(d_k) = 2). Tokens are rows everywhere (row convention).
 Figures hold only the diagram and its labels: no titles, no step strips; the slide text says what each click does.
 
-Look (as s1-matmul-v4): data (X, scores S, outputs Z) grey by value; Q blue, K ochre, V teal, weights A plum, each
-tinted by value; an empty cell is white with a dashed outline and fills in on its click; the softmax is red (the
-non-linearity); a matrix carries its name above (black) and, on the last click only, its dimensions below.
+Look (2026-11-25, C3 rollout: c3_style.py): square cells, mid-dark inner grid, thin near-black outer frame, light
+value shading. Every matrix here is data, so greyscale: X, S, products, Z on the signed scale (normalised by the
+whole matrix's max |v|), the attention weights A (and alpha_it, a row of A) on the nonnegative prob scale.
+Q, K, V (and their rows q_it, k_ban) get a soft glow in the colour of W_Q (blue), W_K (ochre), W_V (teal); A gets a
+plum glow (it comes out of data flowing through at inference time); their names sit in the glow colour, lifted
+clear of the halo. A plum row box on A marks token 'it' where the figure is about one token's weights. Numbers stay
+(these figures are about the arithmetic). An empty cell is a dashed placeholder that fills in on its click; the
+softmax is red (the non-linearity); a matrix carries its name above (black) and, on the last click only, its
+dimensions below.
 
 Outputs (d2-s6-c-*.png; each slide's frames share one canvas)
   idea-1..4      the sentence; 'it' picked out; one weight per word (dotted lines word -> bar); the blend strip
@@ -34,6 +40,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, FancyArrowPatch, FancyBboxPatch
 from nn_style import Canvas, BLUE, TEAL, PLUM, OCHRE, MUTED
+import c3_style
+from c3_style import block, glow, shade as c3shade, GRID as C3GRID, FRAME as C3FRAME
 
 OUT = os.path.dirname(os.path.abspath(__file__))
 INK, DARK, RED = "#111111", "#555555", "#b3302f"
@@ -87,16 +95,22 @@ def shade(base, lo, hi):
 
 
 GREYC = "#8c8c8c"
-fX = shade(GREYC, X.min(), X.max())
-fQ = shade(BLUE, Q.min(), Q.max())
-fK = shade(OCHRE, K.min(), K.max())
-fV = shade(TEAL, V.min(), V.max())
-fS = shade(GREYC, S.min(), S.max())
-fZ = shade(GREYC, Z.min(), Z.max())
 
 
-def fA(v):
-    return mix("#f7f7f7", PLUM, 0.06 + 0.85 * v / A.max())
+def dg(M):
+    """Data cells (C3): grey, signed scale normalised by the whole matrix's max |v| (c3_style.shade)."""
+    return ("d", float(np.max(np.abs(M))) or 1.0)
+
+
+# every data matrix (X, Q, K, V, scores, products, Z) on the signed grey scale; A on the nonnegative (prob) scale
+fX, fQ, fK, fV, fS, fZ = dg(X), dg(Q), dg(K), dg(V), dg(S), dg(Z)
+fA = ("p", None)
+
+
+def cellfill(fill, v):
+    if fill[0] == "p":
+        return c3shade(float(v), prob=True)
+    return c3shade(float(np.clip(v / fill[1], -1, 1)))
 
 
 # ---------------------------------------------------------------- drawing helpers
@@ -104,25 +118,42 @@ def it(w):
     return rf"$\mathit{{{w}}}$"
 
 
-def mat(c, x, y, M, S_, fill, show=True, dec=1, fs=17, ec="#8a8a8a", numbers=True, fade=False, Sy=None):
-    """M: array; fill(v) -> colour; show: bool or f(i, j) -> bool (False = empty white cell, dashed)."""
-    Sy = Sy or S_
+def mat(c, x, y, M, S_, fill, show=True, dec=1, fs=17, ec=None, numbers=True, fade=False, Sy=None, glowc=None):
+    """One C3 block (square cells of side S_; Sy is ignored). fill = dg(M) or fA. show: bool or f(i, j) -> bool
+    (False = dashed placeholder, not computed yet). glowc: halo in a weight's colour (Q, K, V, A). fade: pale ghost."""
     M = np.atleast_2d(M)
-    for i in range(M.shape[0]):
-        for j in range(M.shape[1]):
-            on = show(i, j) if callable(show) else show
-            if not on:
-                c.ax.add_patch(Rectangle((x + j * S_, y + i * Sy), S_, Sy, fc="white", ec="#cfcfcf", lw=1.3,
-                                         ls=(0, (3, 3)), zorder=2))
-                continue
-            fc = fill(M[i, j]) if callable(fill) else fill
-            if fade:
-                fc = mix(fc, "#ffffff", 0.75)
-            c.ax.add_patch(Rectangle((x + j * S_, y + i * Sy), S_, Sy, fc=fc, ec=LIGHT if fade else ec, lw=1.5,
-                                     zorder=2))
-            if numbers:
-                c.text(x + (j + .5) * S_, y + (i + .5) * Sy, fmt(M[i, j], dec), fs=fs,
-                       color=LIGHTTXT if fade else INK, z=5)
+    R, C = M.shape
+    if fade:
+        for i in range(R):
+            for j in range(C):
+                c.ax.add_patch(Rectangle((x + j * S_, y + i * S_), S_, S_, fc=mix(
+                    "#%02x%02x%02x" % tuple(round(255 * t) for t in cellfill(fill, M[i, j])), "#ffffff", 0.7),
+                    ec=LIGHT, lw=1.4, zorder=2))
+        c.ax.add_patch(Rectangle((x, y), C * S_, R * S_, fc="none", ec=LIGHT, lw=1.9, zorder=4))
+        return
+    full = show is True or (callable(show) and all(show(i, j) for i in range(R) for j in range(C)))
+    none = show is False or (callable(show) and not any(show(i, j) for i in range(R) for j in range(C)))
+    if glowc and not none:
+        glow(c, x, y, C * S_, R * S_, glowc)
+    if full or none:
+        prob = fill[0] == "p"
+        block(c, x, y, M, S=S_, show=not none, prob=prob, scale=None if prob else fill[1])
+    else:                                       # partly computed: C3 cells where shown, placeholders elsewhere
+        for i in range(R):
+            for j in range(C):
+                if show(i, j):
+                    c.ax.add_patch(Rectangle((x + j * S_, y + i * S_), S_, S_, fc=cellfill(fill, M[i, j]),
+                                             ec=C3GRID, lw=1.6, zorder=2))
+                else:
+                    c.ax.add_patch(Rectangle((x + j * S_, y + i * S_), S_, S_, fc="white", ec="#c9c9c9", lw=1.2,
+                                             ls=(0, (3, 3)), zorder=2))
+        c.ax.add_patch(Rectangle((x, y), C * S_, R * S_, fc="none", ec=C3FRAME, lw=1.9, zorder=4,
+                                 joinstyle="miter"))
+    if numbers:
+        for i in range(R):
+            for j in range(C):
+                if show is True or (callable(show) and show(i, j)):
+                    c.text(x + (j + .5) * S_, y + (i + .5) * S_, fmt(M[i, j], dec), fs=fs, color=INK, z=5)
 
 
 def box(c, x, y, rows, cols, S_, color=INK, lw=4.2, z=6, ls="-", Sy=None):
@@ -221,8 +252,8 @@ def idea(stage):
 
 # ---------------------------------------------------------------- 2 the vectors
 def vectors(stage):
-    Sx, Sy = 64, 44
-    W_, H_ = 2150, 860
+    Sx = Sy = 68                                         # C3: square cells
+    W_, H_ = 2150, 1000
     c = Canvas(W_, H_)
     y0 = 300
     xX = 250
@@ -230,27 +261,24 @@ def vectors(stage):
     xK = xQ + dk * Sx + 150
     xV = xK + dk * Sx + 150
     words_left(c, xX - 18, y0, Sy)
-    mat(c, xX, y0, X, Sx, fX, fs=15, Sy=Sy)
+    mat(c, xX, y0, X, Sx, fX, fs=13, Sy=Sy)
     name(c, xX + d * Sx / 2, y0 - 45, r"$\mathbf{X}$")
     for k, (xm, M, f, col, nm, Wn) in enumerate(((xQ, Q, fQ, BLUE, r"$\mathbf{Q}$", r"$\mathbf{W}_Q$"),
                                                 (xK, K, fK, OCHRE, r"$\mathbf{K}$", r"$\mathbf{W}_K$"),
                                                 (xV, V, fV, TEAL, r"$\mathbf{V}$", r"$\mathbf{W}_V$"))):
         on = stage >= k + 2
-        mat(c, xm, y0, M, Sx, f, show=on, fs=15, Sy=Sy)
-        name(c, xm + dk * Sx / 2, y0 - 45, nm, color=col if on else LIGHTTXT)
+        mat(c, xm, y0, M, Sx, f, show=on, fs=13, Sy=Sy, glowc=col)
+        name(c, xm + dk * Sx / 2, y0 - 63, nm, color=col if on else LIGHTTXT)
         if on and stage < 5:                                   # X -> this matrix, through its learned W
-            p, q = (xX + d * Sx / 2 + 40 * k, y0 - 80), (xm + dk * Sx / 2, y0 - 80)
+            p, q = (xX + d * Sx / 2 + 40 * k, y0 - 105), (xm + dk * Sx / 2, y0 - 105)
             rad = -2 * (70 + 35 * k) / (q[0] - p[0])         # every arc rises 70-140 px, whatever its length
             arrow(c, p, q, color=col, lw=5, head=30, rad=rad, alpha=0.45)
             mx = (p[0] + q[0]) / 2
-            my = y0 - 80 + rad * (q[0] - p[0]) / 2
+            my = y0 - 105 + rad * (q[0] - p[0]) / 2
             g = 9
             gx, gy = mx - 2 * g - 30, my - 4 * g
             c.ax.add_patch(Rectangle((gx - 4, gy - 4), 4 * g + 8, 8 * g + 8, fc="white", ec="none", zorder=7))
-            for i in range(8):
-                for j in range(4):
-                    c.ax.add_patch(Rectangle((gx + j * g, gy + i * g), g, g, fc=mix("#ffffff", col, 0.55),
-                                             ec="white", lw=0.8, zorder=8))
+            block(c, gx, gy, (WQ, WK, WV)[k], weight=col, S=g, grid_lw=0.6, frame_lw=1.1, z=8)   # learned W (C3)
             c.text(gx + 4 * g + 10, my, Wn, fs=24, color=col, ha="left", z=9)
     if stage >= 5:
         for xm, w, col in ((xX, d, DARK), (xQ, dk, BLUE), (xK, dk, OCHRE), (xV, dk, TEAL)):
@@ -264,9 +292,8 @@ def vectors(stage):
 
 # ---------------------------------------------------------------- 3 score: q_it K^T = s_it
 def score(stage):
-    Sx, Sy = 92, 62
-    Sxs = 118                                  # the s_it cells: wide enough for two decimals and a sign
-    W_, H_ = 2760, 720
+    Sx = Sy = 92                                         # C3: square cells
+    W_, H_ = 2560, 800
     c = Canvas(W_, H_)
     yK = 300
     yc = yK + dk * Sy / 2
@@ -274,34 +301,33 @@ def score(stage):
     xK = xq + dk * Sx + 130
     xs = xK + n * Sx + 130
     yN = 70
-    mat(c, xq, yc - Sy / 2, Q[IT:IT + 1], Sx, fQ, fs=19, Sy=Sy)
-    box(c, xq, yc - Sy / 2, 1, dk, Sx, color=BLUE, Sy=Sy)
+    mat(c, xq, yc - Sy / 2, Q[IT:IT + 1], Sx, fQ, fs=18, Sy=Sy, glowc=BLUE)      # a row of Q: blue glow
     name(c, xq + dk * Sx / 2, yN, r"$\mathbf{q}_{it}$", color=BLUE)
     c.text(xq + dk * Sx + 65, yc, r"$\times$", fs=34, color=DARK)
-    mat(c, xK, yK, K.T, Sx, fK, fs=19, Sy=Sy)
-    words_top(c, xK, yK - 10, Sx, color=OCHRE)
+    mat(c, xK, yK, K.T, Sx, fK, fs=18, Sy=Sy, glowc=OCHRE)
+    words_top(c, xK, yK - 22, Sx, color=OCHRE)
     name(c, xK + n * Sx / 2, yN, r"$\mathbf{K}^{\top}$", color=OCHRE)
     c.text(xK + n * Sx + 65, yc, r"$=$", fs=34, color=DARK)
     show = (lambda i, j: False) if stage == 1 else ((lambda i, j: j == BAN) if stage == 2 else True)
-    mat(c, xs, yc - Sy / 2, S[IT:IT + 1], Sxs, fS, show=show, dec=2, fs=18, Sy=Sy)
-    words_top(c, xs, yc - Sy / 2 - 10, Sxs, color=OCHRE)
-    name(c, xs + n * Sxs / 2, yN, r"$\mathbf{s}_{it}$")
+    mat(c, xs, yc - Sy / 2, S[IT:IT + 1], Sx, fS, show=show, dec=2, fs=15, Sy=Sy)
+    words_top(c, xs, yc - Sy / 2 - 10, Sx, color=OCHRE)
+    name(c, xs + n * Sx / 2, yN, r"$\mathbf{s}_{it}$")
     if stage >= 2:
         box(c, xK + BAN * Sx, yK, dk, 1, Sx, color=OCHRE, lw=5, Sy=Sy)
-        box(c, xs + BAN * Sxs, yc - Sy / 2, 1, 1, Sxs, color=INK, lw=4.5, Sy=Sy)
+        box(c, xs + BAN * Sx, yc - Sy / 2, 1, 1, Sx, color=INK, lw=4.5, Sy=Sy)
     if stage == 3:
         yd = yK + dk * Sy + 55
         dims(c, xq + dk * Sx / 2, yd, r"$1 \times d_k$")
         dims(c, xK + n * Sx / 2, yd, r"$d_k \times n$")
-        dims(c, xs + n * Sxs / 2, yd, r"$1 \times n$")
+        dims(c, xs + n * Sx / 2, yd, r"$1 \times n$")
     save(c, f"d2-s6-c-score-{stage}", W_, H_)
 
 
 # ---------------------------------------------------------------- 4 one dot product, element by element
 def dot(stage):
     """stage 0: q_it and k_ban; 1..4: product l; 5: the sum."""
-    Sx, Sy = 104, 72
-    W_, H_ = 1750, 820
+    Sx = Sy = 96                                         # C3: square cells
+    W_, H_ = 1750, 940
     c = Canvas(W_, H_)
     yk = 140
     yc = yk + dk * Sy / 2
@@ -309,17 +335,15 @@ def dot(stage):
     xk = xq + dk * Sx + 140
     xs = xk + Sx + 140
     q, k = Q[IT], K[BAN]
-    mat(c, xq, yc - Sy / 2, q[None], Sx, fQ, fs=24, Sy=Sy)
-    box(c, xq, yc - Sy / 2, 1, dk, Sx, color=BLUE, Sy=Sy)
-    c.text(xq - 22, yc, r"$\mathbf{q}_{it}$", fs=32, color=BLUE, ha="right")
+    mat(c, xq, yc - Sy / 2, q[None], Sx, fQ, fs=21, Sy=Sy, glowc=BLUE)
+    c.text(xq - 36, yc, r"$\mathbf{q}_{it}$", fs=32, color=BLUE, ha="right")
     c.text(xq + dk * Sx + 70, yc, r"$\times$", fs=36, color=DARK)
-    mat(c, xk, yk, k[:, None], Sx, fK, fs=24, Sy=Sy)
-    box(c, xk, yk, dk, 1, Sx, color=OCHRE, Sy=Sy)
-    c.text(xk + Sx + 22, yk + Sy * 0.5, r"$\mathbf{k}_{ban}^{\top}$", fs=32, color=OCHRE, ha="left")
+    mat(c, xk, yk, k[:, None], Sx, fK, fs=21, Sy=Sy, glowc=OCHRE)
+    c.text(xk + Sx + 36, yk + Sy * 0.5, r"$\mathbf{k}_{ban}^{\top}$", fs=32, color=OCHRE, ha="left")
     c.text(xk + Sx + 90, yc, r"$=$", fs=36, color=DARK)
     xs = xk + Sx + 160
     done = stage >= 5
-    mat(c, xs, yc - Sy / 2, np.array([[q @ k]]), Sx, fS, show=done, dec=2, fs=24, Sy=Sy)
+    mat(c, xs, yc - Sy / 2, np.array([[q @ k]]), Sx, fS, show=done, dec=2, fs=20, Sy=Sy)
     c.text(xs + Sx + 22, yc, r"$s_{it,\,ban}$", fs=30, color=INK, ha="left")
     if 1 <= stage <= 4:
         j = stage - 1
@@ -332,8 +356,8 @@ def dot(stage):
         on = j < stage
         x = xs0 + j * (P + G)
         cur = j == stage - 1 and stage <= 4
-        c.ax.add_patch(Rectangle((x, ys), P, 80, fc=mix("#ffffff", BLUE, 0.15) if on else "white",
-                                 ec=INK if cur else ("#8a8a8a" if on else "#cfcfcf"), lw=4 if cur else 1.5,
+        c.ax.add_patch(Rectangle((x, ys), P, 80, fc=cellfill(dg(q * k), q[j] * k[j]) if on else "white",
+                                 ec=INK if cur else (C3FRAME if on else "#cfcfcf"), lw=4 if cur else 1.9,
                                  ls="-" if on else (0, (3, 3)), zorder=3))
         if on:
             c.text(x + P / 2, ys + 40, fmt(q[j] * k[j], 2), fs=26)
@@ -348,48 +372,48 @@ def dot(stage):
 
 # ---------------------------------------------------------------- 5 weights: scale, softmax
 def weights(stage):
-    Sx, Sy = 126, 80
-    W_, H_ = 1700, 840
+    Sx = Sy = 126                                        # C3: square cells
+    W_, H_ = 1700, 1000
     c = Canvas(W_, H_)
     x0 = 330
-    ys = [200, 430, 660]
+    ys = [200, 200 + Sy + 150, 200 + 2 * (Sy + 150)]
     words_top(c, x0, ys[0] - 12, Sx, color=OCHRE, fs=24)
-    rows = [(S[IT], fS, r"$\mathbf{s}_{it}$"), (ST[IT], shade(GREYC, ST.min(), ST.max()),
+    rows = [(S[IT], fS, r"$\mathbf{s}_{it}$"), (ST[IT], dg(ST),
                                                 r"$\mathbf{s}_{it} / \sqrt{d_k}$"), (A[IT], fA, r"$\boldsymbol{\alpha}_{it}$")]
     for k, (row, f, lab) in enumerate(rows):
         on = stage >= k + 1
-        mat(c, x0, ys[k], row[None], Sx, f, show=on, dec=2, fs=22, Sy=Sy)
-        c.text(x0 - 25, ys[k] + Sy / 2, lab, fs=30, color=(PLUM if k == 2 else INK) if on else LIGHTTXT, ha="right")
+        mat(c, x0, ys[k], row[None], Sx, f, show=on, dec=2, fs=20, Sy=Sy, glowc=PLUM if k == 2 else None)
+        c.text(x0 - 38, ys[k] + Sy / 2, lab, fs=30, color=(PLUM if k == 2 else INK) if on else LIGHTTXT, ha="right")
     for k, (lab, col) in enumerate(((r"$\div \sqrt{d_k} = \div 2$", DARK), (r"$\mathrm{softmax}$", RED))):
         on = stage >= k + 2
         xa = x0 + n * Sx / 2
         arrow(c, (xa, ys[k] + Sy + 12), (xa, ys[k + 1] - 12), color="#4a4a4a" if on else LIGHT, lw=3.4)
         c.text(xa + 25, (ys[k] + Sy + ys[k + 1]) / 2, lab, fs=28, color=col if on else LIGHTTXT, ha="left")
     if stage >= 3:
-        c.text(x0 + n * Sx + 25, ys[2] + Sy / 2, r"$\Sigma = 1$", fs=28, color=PLUM, ha="left")
+        c.text(x0 + n * Sx + 38, ys[2] + Sy / 2, r"$\Sigma = 1$", fs=28, color=PLUM, ha="left")
         box(c, x0 + BAN * Sx, ys[2], 1, 1, Sx, color=INK, lw=4.5, Sy=Sy)
     save(c, f"d2-s6-c-weights-{stage}", W_, H_)
 
 
 # ---------------------------------------------------------------- 6 blend: alpha_j v_j, summed
 def blend(stage):
-    Sx, Sy = 92, 50
-    W_, H_ = 1900, 880
+    Sx = Sy = 80                                         # C3: square cells
+    W_, H_ = 1900, 1180
     c = Canvas(W_, H_)
     y0 = 130
     xa = 270
     xv = xa + Sx + 120
     xw = xv + dk * Sx + 170
-    words_left(c, xa - 18, y0, Sy, color=TEAL)
-    mat(c, xa, y0, A[IT][:, None], Sx, fA, dec=2, fs=17, Sy=Sy)
-    name(c, xa + Sx / 2, y0 - 45, r"$\boldsymbol{\alpha}_{it}$", color=PLUM)
+    words_left(c, xa - 32, y0, Sy, color=TEAL)
+    mat(c, xa, y0, A[IT][:, None], Sx, fA, dec=2, fs=15, Sy=Sy, glowc=PLUM)     # a row of A: plum glow
+    name(c, xa + Sx / 2, y0 - 63, r"$\boldsymbol{\alpha}_{it}$", color=PLUM)
     c.text(xa + Sx + 60, y0 + n * Sy / 2, r"$\times$", fs=32, color=DARK)
-    mat(c, xv, y0, V, Sx, fV, fs=17, Sy=Sy)
-    name(c, xv + dk * Sx / 2, y0 - 45, r"$\mathbf{V}$", color=TEAL)
+    mat(c, xv, y0, V, Sx, fV, fs=15, Sy=Sy, glowc=TEAL)
+    name(c, xv + dk * Sx / 2, y0 - 63, r"$\mathbf{V}$", color=TEAL)
     c.text(xv + dk * Sx + 85, y0 + n * Sy / 2, r"$\longrightarrow$", fs=32, color=DARK)
     WV_ = A[IT][:, None] * V
-    fW = shade(TEAL, WV_.min(), WV_.max())
-    mat(c, xw, y0, WV_, Sx, fW, show=stage >= 2, dec=2, fs=17, Sy=Sy)
+    fW = dg(WV_)
+    mat(c, xw, y0, WV_, Sx, fW, show=stage >= 2, dec=2, fs=14, Sy=Sy)
     name(c, xw + dk * Sx / 2, y0 - 45, r"$\alpha_{j}\,\mathbf{v}_{j}$", color=TEAL if stage >= 2 else LIGHTTXT)
     box(c, xa, y0 + BAN * Sy, 1, 1, Sx, color=INK, lw=4, Sy=Sy)
     box(c, xv, y0 + BAN * Sy, 1, dk, Sx, color=TEAL, lw=4, Sy=Sy)
@@ -400,7 +424,7 @@ def blend(stage):
           color="#4a4a4a" if stage >= 3 else LIGHT, lw=3.4)
     c.text(xw + dk * Sx / 2 + 25, y0 + n * Sy + 62, r"$\Sigma_j$", fs=28, color=DARK if stage >= 3 else LIGHTTXT,
            ha="left")
-    mat(c, xw, yz, Z[IT][None], Sx, fZ, show=stage >= 3, dec=2, fs=17, Sy=Sy)
+    mat(c, xw, yz, Z[IT][None], Sx, fZ, show=stage >= 3, dec=2, fs=14, Sy=Sy)
     c.text(xw - 22, yz + Sy / 2, r"$\mathbf{z}_{it}$", fs=30, color=INK if stage >= 3 else LIGHTTXT, ha="right")
     if stage >= 3:
         box(c, xw, yz, 1, dk, Sx, color=INK, lw=4.5, Sy=Sy)
@@ -413,19 +437,19 @@ def blend(stage):
 
 # ---------------------------------------------------------------- 7 why three roles: raw vs projected scores
 def roles(stage):
-    Sx, Sy = 126, 80
-    W_, H_ = 1800, 600
+    Sx = Sy = 126                                        # C3: square cells
+    W_, H_ = 1800, 680
     c = Canvas(W_, H_)
     x0 = 330
-    ys = [220, 430]
+    ys = [220, 220 + Sy + 140]
     words_top(c, x0, ys[0] - 12, Sx, fs=24)
-    fr = shade(GREYC, RAW.min(), RAW.max())
-    mat(c, x0, ys[0], RAW[None], Sx, fr, dec=2, fs=22, Sy=Sy)
+    fr = dg(RAW)
+    mat(c, x0, ys[0], RAW[None], Sx, fr, dec=2, fs=20, Sy=Sy)
     c.text(x0 - 25, ys[0] + Sy / 2, r"$\mathbf{x}_{it}\,\mathbf{X}^{\top}$", fs=30, ha="right")
     if stage >= 2:
         box(c, x0 + IT * Sx, ys[0], 1, 1, Sx, color=INK, lw=4.5, Sy=Sy)
     on = stage >= 3
-    mat(c, x0, ys[1], S[IT][None], Sx, fS, show=on, dec=2, fs=22, Sy=Sy)
+    mat(c, x0, ys[1], S[IT][None], Sx, fS, show=on, dec=2, fs=20, Sy=Sy)
     c.text(x0 - 25, ys[1] + Sy / 2, r"$\mathbf{q}_{it}\,\mathbf{K}^{\top}$", fs=30, color=INK if on else LIGHTTXT,
            ha="right")
     if on:
@@ -434,23 +458,23 @@ def roles(stage):
 
 
 # ---------------------------------------------------------------- 8 every token at once (one product per slide)
-SX8, SY8, Y8, YN8 = 74, 46, 300, 60
+SX8, SY8, Y8, YN8 = 74, 74, 300, 60                 # C3: square cells
 
 
 def qk(stage):
     Sx, Sy, y0 = SX8, SY8, Y8
-    W_, H_ = 2200, 830
+    W_, H_ = 2240, 1060
     c = Canvas(W_, H_)
-    xq = 230
+    xq = 250
     xk = xq + dk * Sx + 110
     xs = xk + n * Sx + 110
     yk = y0 + (n - dk) * Sy / 2
-    words_left(c, xq - 16, y0, Sy, color=BLUE, fs=22)
-    mat(c, xq, y0, Q, Sx, fQ, fs=15, Sy=Sy)
+    words_left(c, xq - 30, y0, Sy, color=BLUE, fs=22)
+    mat(c, xq, y0, Q, Sx, fQ, fs=15, Sy=Sy, glowc=BLUE)
     name(c, xq + dk * Sx / 2, YN8, r"$\mathbf{Q}$", color=BLUE)
     c.text(xq + dk * Sx + 55, y0 + n * Sy / 2, r"$\times$", fs=32, color=DARK)
-    mat(c, xk, yk, K.T, Sx, fK, fs=15, Sy=Sy)
-    words_top(c, xk, yk - 8, Sx, color=OCHRE, fs=20)
+    mat(c, xk, yk, K.T, Sx, fK, fs=15, Sy=Sy, glowc=OCHRE)
+    words_top(c, xk, yk - 22, Sx, color=OCHRE, fs=20)
     name(c, xk + n * Sx / 2, YN8, r"$\mathbf{K}^{\top}$", color=OCHRE)
     c.text(xk + n * Sx + 55, y0 + n * Sy / 2, r"$=$", fs=32, color=DARK)
     mat(c, xs, y0, S, Sx, fS, show=(lambda i, j: i == IT) if stage == 1 else True, dec=2, fs=13, Sy=Sy)
@@ -468,7 +492,7 @@ def qk(stage):
 
 def smax(stage):
     Sx, Sy, y0 = SX8, SY8, Y8
-    W_, H_ = 2200, 830
+    W_, H_ = 2200, 1060
     c = Canvas(W_, H_)
     xs = 230
     xa = xs + n * Sx + 360
@@ -479,18 +503,19 @@ def smax(stage):
     xm = xs + n * Sx + 180
     yc = y0 + n * Sy / 2
     arrow(c, (xs + n * Sx + 35, yc), (xa - 35, yc), lw=3.6)
-    c.text(xm, yc - 95, r"$\div \sqrt{d_k}$", fs=28, color=DARK)
+    c.text(xm, yc - 110, r"$\div \sqrt{d_k}$", fs=28, color=DARK)
     c.text(xm, yc - 40, r"$\mathrm{softmax}$", fs=28, color=RED)
     c.text(xm, yc + 40, r"$\mathrm{row\ by\ row}$", fs=22, color=MUTED)
     show = (lambda i, j: False) if stage == 1 else ((lambda i, j: i == IT) if stage == 2 else True)
-    mat(c, xa, y0, A, Sx, fA, show=show, dec=2, fs=13, Sy=Sy)
-    words_top(c, xa, y0 - 8, Sx, color=OCHRE, fs=20)
+    mat(c, xa, y0, A, Sx, fA, show=show, dec=2, fs=13, Sy=Sy, glowc=PLUM)       # A: prob grey, plum glow (1b)
+    words_top(c, xa, y0 - 22, Sx, color=OCHRE, fs=20)
     name(c, xa + n * Sx / 2, YN8, r"$\mathbf{A}$", color=PLUM)
-    if stage >= 2:
+    if stage == 2:                                # one token's weights: row 'it' (plum box on A)
         box(c, xs, y0 + IT * Sy, 1, n, Sx, Sy=Sy)
-        box(c, xa, y0 + IT * Sy, 1, n, Sx, Sy=Sy)
+        box(c, xa, y0 + IT * Sy, 1, n, Sx, color=PLUM, Sy=Sy)
+    if stage >= 2:
         for i in (range(n) if stage >= 3 else [IT]):
-            c.text(xa + n * Sx + 14, y0 + (i + .5) * Sy, r"$\Sigma = 1$", fs=19, color=PLUM, ha="left")
+            c.text(xa + n * Sx + 28, y0 + (i + .5) * Sy, r"$\Sigma = 1$", fs=19, color=PLUM, ha="left")
     if stage >= 3:
         yd = y0 + n * Sy + 45
         dims(c, xs + n * Sx / 2, yd, r"$n \times n$")
@@ -503,10 +528,10 @@ def heatmap():
     W_, H_ = 1260, 1060
     c = Canvas(W_, H_)
     x0, y0 = 390, 230
-    words_left(c, x0 - 16, y0, Sc, fs=26)
-    words_top(c, x0, y0 - 10, Sc, fs=26, color=OCHRE)
-    mat(c, x0, y0, A, Sc, fA, dec=2, fs=18, ec="white")
-    box(c, x0, y0 + IT * Sc, 1, n, Sc, lw=4.5)
+    words_left(c, x0 - 30, y0, Sc, fs=26)
+    words_top(c, x0, y0 - 24, Sc, fs=26, color=OCHRE)
+    mat(c, x0, y0, A, Sc, fA, dec=2, fs=16, glowc=PLUM)                           # A: prob grey, plum glow (1b)
+    box(c, x0, y0 + IT * Sc, 1, n, Sc, color=PLUM, lw=4.5)                          # one token's weights: 'it'
     c.text(x0 + n * Sc / 2, y0 + n * Sc + 50, r"$\mathrm{keys:\ who\ is\ looked\ at}$", fs=26, color=MUTED)
     c.ax.text(45, y0 + n * Sc / 2, r"$\mathrm{queries:\ who\ asks}$", fontsize=26, color=MUTED, rotation=90,
               ha="center", va="center")
@@ -515,17 +540,17 @@ def heatmap():
 
 def av(stage):
     Sx, Sy, y0 = SX8, SY8, Y8
-    W_, H_ = 2200, 830
+    W_, H_ = 2200, 1060
     c = Canvas(W_, H_)
     xa = 230
     xv = xa + n * Sx + 110
     xz = xv + dk * Sx + 130
     words_left(c, xa - 16, y0, Sy, fs=22)
-    mat(c, xa, y0, A, Sx, fA, dec=2, fs=13, Sy=Sy)
-    words_top(c, xa, y0 - 8, Sx, color=OCHRE, fs=20)
+    mat(c, xa, y0, A, Sx, fA, dec=2, fs=13, Sy=Sy, glowc=PLUM)                  # A: prob grey, plum glow (1b)
+    words_top(c, xa, y0 - 22, Sx, color=OCHRE, fs=20)
     name(c, xa + n * Sx / 2, YN8, r"$\mathbf{A}$", color=PLUM)
     c.text(xa + n * Sx + 55, y0 + n * Sy / 2, r"$\times$", fs=32, color=DARK)
-    mat(c, xv, y0, V, Sx, fV, fs=15, Sy=Sy)
+    mat(c, xv, y0, V, Sx, fV, fs=15, Sy=Sy, glowc=TEAL)
     words_left(c, xv - 10, y0, Sy, color=TEAL, fs=17, rows=[])
     name(c, xv + dk * Sx / 2, YN8, r"$\mathbf{V}$", color=TEAL)
     c.text(xv + dk * Sx + 65, y0 + n * Sy / 2, r"$=$", fs=32, color=DARK)
@@ -536,8 +561,8 @@ def av(stage):
         if stage >= 3 or (stage == 2 and i == IT):
             c.text(xz + dk * Sx + 14, y0 + (i + .5) * Sy, rf"$\mathbf{{z}}_{{\mathit{{{SENT[i]}}}}}$", fs=20,
                    ha="left")
-    if stage >= 2:
-        box(c, xa, y0 + IT * Sy, 1, n, Sx, Sy=Sy)
+    if stage == 2:                                # one token's weights: row 'it' (plum box on A)
+        box(c, xa, y0 + IT * Sy, 1, n, Sx, color=PLUM, Sy=Sy)
         box(c, xz, y0 + IT * Sy, 1, dk, Sx, Sy=Sy)
     if stage >= 3:
         yd = y0 + n * Sy + 45
@@ -551,12 +576,12 @@ def av(stage):
 def flow(stage):
     """1 X; 2 Q, K, V (arrows through W); 3 S; 4 A; 5 Z; 6 X and Z, rows carried through, dims and meanings."""
     Sc = 40
-    W_, H_ = 2680, 1180
+    W_, H_ = 2620, 1180
     c = Canvas(W_, H_)
     yb = 640                                      # top of the row band
     xX = 230
     xQ = xX + d * Sc + 200
-    xS = xQ + dk * Sc + 250
+    xS = xQ + dk * Sc + 190
     xA = xS + n * Sc + 240
     xZ = xA + n * Sc + 190
     yK = yb - 50 - dk * Sc
@@ -569,28 +594,28 @@ def flow(stage):
     c.ax.plot([xX + d * Sc + 100] * 2, [yV - 40, yb + n * Sc + 140], color="#bbbbbb", lw=2, ls=(0, (4, 4)),
               zorder=1)
     qkv = stage >= 2
-    mat(c, xQ, yb, Q, Sc, fQ, show=qkv, numbers=False, fade=fade_rest)
-    mat(c, xS, yK, K.T, Sc, fK, show=qkv, numbers=False, fade=fade_rest)
-    mat(c, xZ, yV, V, Sc, fV, show=qkv, numbers=False, fade=fade_rest)
+    mat(c, xQ, yb, Q, Sc, fQ, show=qkv, numbers=False, fade=fade_rest, glowc=BLUE)
+    mat(c, xS, yK, K.T, Sc, fK, show=qkv, numbers=False, fade=fade_rest, glowc=OCHRE)
+    mat(c, xZ, yV, V, Sc, fV, show=qkv, numbers=False, fade=fade_rest, glowc=TEAL)
     nc = lambda col: (LIGHTTXT if (not qkv or fade_rest) else col)          # noqa: E731
     name(c, xQ + dk * Sc / 2, yb + n * Sc + 45, r"$\mathbf{Q}$", color=nc(BLUE))
     name(c, xS - 55, yK + dk * Sc / 2, r"$\mathbf{K}^{\top}$", color=nc(OCHRE))
-    name(c, xZ + dk * Sc / 2, yV - 35, r"$\mathbf{V}$", color=nc(TEAL))
+    name(c, xZ + dk * Sc / 2, yV - 53, r"$\mathbf{V}$", color=nc(TEAL))
     if qkv:
         for i in range(n):
-            c.text(xQ + dk * Sc + 10, yb + (i + .5) * Sc, it(SENT[i]), fs=19, color=nc(BLUE), ha="left")
-            c.text(xZ + dk * Sc + 10, yV + (i + .5) * Sc, it(SENT[i]), fs=19, color=nc(TEAL), ha="left")
-        words_top(c, xS, yK - 6, Sc, color=nc(OCHRE), fs=18, rot=90)
+            c.text(xQ + dk * Sc + 24, yb + (i + .5) * Sc, it(SENT[i]), fs=19, color=nc(BLUE), ha="left")
+            c.text(xZ + dk * Sc + 24, yV + (i + .5) * Sc, it(SENT[i]), fs=19, color=nc(TEAL), ha="left")
+        words_top(c, xS, yK - 20, Sc, color=nc(OCHRE), fs=19)
     if stage == 2:                                # X -> Q, K, V through the learned W's (translucent)
         src = (xX + d * Sc + 4, yb + n * Sc / 2)
         arrow(c, src, (xQ - 8, yb + n * Sc / 2), color=BLUE, lw=7, head=36, alpha=0.4, z=9)
         arrow(c, (xX + d * Sc / 2, yb - 10), (xS - 110, yK + dk * Sc / 2), color=OCHRE, lw=7, head=36,
               rad=-0.2, alpha=0.4, z=9)
         arrow(c, (xX + d * Sc / 2 - 60, yb - 10), (xZ - 20, yV + n * Sc / 2), color=TEAL, lw=7, head=36,
-              rad=-0.33, alpha=0.4, z=9)
+              rad=-0.25, alpha=0.4, z=9)
         c.text(xX + d * Sc + 75, yb + n * Sc / 2 - 34, r"$\mathbf{W}_Q$", fs=26, color=BLUE, z=10)
         c.text(xS - 260, yK - 40, r"$\mathbf{W}_K$", fs=26, color=OCHRE, z=10)
-        c.text(xS + 80, yV - 75, r"$\mathbf{W}_V$", fs=26, color=TEAL, z=10)
+        c.text(xS + 80, yV - 10, r"$\mathbf{W}_V$", fs=26, color=TEAL, z=10)
     sOn = stage >= 3
     mat(c, xS, yb, S, Sc, fS, show=sOn, numbers=False, fade=fade_rest)
     name(c, xS + n * Sc / 2, yb + n * Sc + 45, r"$\mathbf{S} = \mathbf{Q}\mathbf{K}^{\top}$",
@@ -600,9 +625,9 @@ def flow(stage):
     xm = xS + n * Sc + 120
     arrow(c, (xS + n * Sc + 25, yb + n * Sc / 2), (xA - 25, yb + n * Sc / 2), color="#4a4a4a" if on_ else LIGHT,
           lw=3.4)
-    c.text(xm, yb + n * Sc / 2 - 100, r"$\div \sqrt{d_k}$", fs=24, color=DARK if on_ else LIGHTTXT)
+    c.text(xm, yb + n * Sc / 2 - 85, r"$\div \sqrt{d_k}$", fs=24, color=DARK if on_ else LIGHTTXT)
     c.text(xm, yb + n * Sc / 2 - 38, r"$\mathrm{softmax}$", fs=24, color=RED if on_ else LIGHTTXT)
-    mat(c, xA, yb, A, Sc, fA, show=aOn, numbers=False, fade=fade_rest)
+    mat(c, xA, yb, A, Sc, fA, show=aOn, numbers=False, fade=fade_rest, glowc=PLUM)
     name(c, xA + n * Sc / 2, yb + n * Sc + 45, r"$\mathbf{A}$", color=PLUM if (aOn and not fade_rest) else LIGHTTXT)
     zOn = stage >= 5
     mat(c, xZ, yb, Z, Sc, fZ, show=zOn, numbers=False)
@@ -638,7 +663,7 @@ def bank():
     rb = np.random.default_rng(3)
     xb = np.round(rb.uniform(-1, 1, 8), 1)
     z1, z2 = np.round(rb.uniform(-1, 1, 4), 2), np.round(rb.uniform(-1, 1, 4), 2)
-    f8 = shade(GREYC, -1, 1)
+    f8 = dg(np.concatenate([xb, z1, z2]))
     for k, (sent, z) in enumerate(((r"$\mathit{the\ river}\ \mathbf{bank}$", z1),
                                    (r"$\mathit{the}\ \mathbf{bank}\ \mathit{loan}$", z2))):
         y = 150 + 200 * k

@@ -8,13 +8,25 @@ below; Y = softmax(Q K^T / 2) V.
   -3  add P (sinusoidal, the 2017 formula at d = 4) to each row first: the court rows now differ
   d2-s6-order-blind-sinusoid.png  the sinusoidal P for d = 64, positions 0-59, as a heat map with positions 3 and 30
                                   picked out and drawn as curves (build on d2-s6-positional-encoding.py)
-Colours: data grey; E rows blue-tinted only in their name; P terracotta; the rows to compare outlined in black."""
+Colours: data grey; E rows blue-tinted only in their name; P terracotta; the rows to compare outlined in black.
+C3 style (c3_style.block) for the three frames: square cells, light value shading, numbers kept (the figure compares
+them); P keeps its terracotta as a coloured block. The sinusoid heat map is unchanged."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_E, C_P, C_A, BLUE, TERRA, tint, W, T, arr, cells,
                           outline, snap, write_gif, softmax, r2, num, E_TOY, VOCAB, sinusoid)
+from c3_style import block
+from c3_2b import SUF, LIFT, pglow
+
+
+def c3cells(c, x0, y0, vals, S, dec=2, fs=20, weight=None):
+    """A C3 block with its numbers (this figure compares the numbers)."""
+    block(c, x0, y0, vals, weight=weight, S=S)
+    for i in range(vals.shape[0]):
+        for j in range(vals.shape[1]):
+            c.text(x0 + (j + .5) * S, y0 + (i + .5) * S, num(vals[i, j], dec), fs=fs, z=8)
 
 S1 = ["the", "court", "overturned", "the", "ban"]
 S2 = ["the", "ban", "overturned", "the", "court"]
@@ -32,10 +44,10 @@ def E_of(sent):
     return E_TOY[[VOCAB.index(w) for w in sent]]
 
 
-S = 96
-CW, CH = 2400, 1520
-XL, XP, XY = 330, 840, 1700               # E[ids], P, Y
-YR = [230, 950]                           # top of each sentence's matrices
+S = 112
+CW, CH = 2400, 1620
+XL, XP, XY = 330, 980, 1800               # E[ids], P, Y
+YR = [230, 990]                           # top of each sentence's matrices
 
 
 def tok(w):
@@ -57,20 +69,21 @@ def draw(k):
         Y = attn(Xin)
         c.text(XL - 210, y0 - 52, T(" ".join(sent).replace("court", "$\\mathbf{court}$")), fs=24, ha="left")
         for i, w in enumerate(sent):
-            c.text(XL - 16, y0 + (i + .5) * S, tok(w), fs=21, ha="right")
-        cells(c, XL, y0, X, S, DATA, fs=20, dec=1)
-        c.text(XL + 2 * S, y0 + 5 * S + 34, r"$E[\mathrm{ids}]$", fs=22, color=C_E)
+            c.text(XL - 16 - LIFT // 3, y0 + (i + .5) * S, tok(w), fs=21, ha="right")
+        pglow(c, XL, y0, 4 * S, 5 * S, C_E)                        # 2b: X = E[ids] is the product of the table E
+        c3cells(c, XL, y0, X, S, dec=1, fs=20)
+        c.text(XL + 2 * S, y0 + 5 * S + 34 + LIFT // 2, r"$E[\mathrm{ids}]$", fs=22, color=C_E)
         ic = sent.index("court")
         if k == 2:
-            c.text(XL + 4 * S + 50, y0 + 2.5 * S, r"$+$", fs=30, color=DARK)
-            cells(c, XP, y0, P, S, tint(C_P, .3), fs=19)
+            c.text((XL + 4 * S + XP) / 2 - 18, y0 + 2.5 * S, r"$+$", fs=30, color=DARK)
+            c3cells(c, XP, y0, P, S, fs=19, weight=C_P)
             c.text(XP + 2 * S, y0 + 5 * S + 34, r"$P$" + W(" (position)"), fs=22, color=C_P)
             for i in range(5):
                 c.text(XP - 10, y0 + (i + .5) * S, rf"${i}$", fs=17, color="#a0a0a0", ha="right")
         xa0 = (XP + 4 * S + 30) if k == 2 else (XL + 4 * S + 30)
         arr(c, (xa0, y0 + 2.5 * S), (XY - 30, y0 + 2.5 * S), color="#6a6a6a", lw=3.4, head=24)
         c.text((xa0 + XY) / 2, y0 + 2.5 * S - 36, W("self-attention"), fs=21, color=C_A)
-        cells(c, XY, y0, Y, S, DATA, fs=19)
+        c3cells(c, XY, y0, Y, S, fs=19)
         c.text(XY + 2 * S, y0 + 5 * S + 34, r"$Y$", fs=22)
         if k >= 1:
             outline(c, XY, y0 + ic * S, 1, 4, S, color=INK, lw=4.5)
@@ -133,7 +146,7 @@ sinusoid_figure = _crop(sinusoid_figure, 80, 1120)
 
 
 if __name__ == "__main__":
-    name = "d2-s6-order-blind"
+    name = "d2-s6-order-blind" + SUF
     frames = [snap(draw(k), f"{name}-{k + 1}") for k in range(3)]
     draw(2).save(name, OUT)
     write_gif(frames, [3000, 3500, 5000], f"{name}.gif")

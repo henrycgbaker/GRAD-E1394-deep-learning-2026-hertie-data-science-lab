@@ -3,7 +3,8 @@
 Left, fine-tuning: gradient steps on labelled examples change W (blue wash, the LoRA-figure grammar: frozen grey,
 trained blue); every later call uses the changed W. Right, in-context learning: W stays grey and fixed; the examples
 are extra tokens in the input, and the answer position's attention reaches back to them (plum lines, width ~
-weight); the next call without them is back to the zero-shot answer.
+weight); the next call without them is back to the zero-shot answer. The attention weights are data: a C3 column
+vector in greyscale (0 light, 1 dark) with a plum glow; W is drawn with c3_style.block (frozen grey, trained blue).
 
 Task, prompts and answer probabilities are those of d2-s7-llm-context-window (zero-shot: economy 0.41,
 welfare 0.33, ...; few-shot with 3 examples: welfare 0.71, ...), shortened to fit. The attention weights from the
@@ -19,6 +20,7 @@ from matplotlib.patches import Rectangle, FancyArrowPatch
 from d2_s8_figtools import render_trim
 from d2_s7_llm_common import (Canvas, INK, MUTED, BLUE, PLUM, OCHRE, GHOST, txt, rbox, arr, hbars, render,
                               tint, width)
+from c3_style import block, glow
 
 NAME = "d2-s8-in-context-vs-fine-tune"
 rng = np.random.default_rng(7)
@@ -39,18 +41,13 @@ CW, CH = 2900, 1400
 STEPS = ["fine-tuning", "in-context: few-shot", "next call: no examples"]
 
 
+FROZEN = "#6a6a6a"                # frozen weights: grey (the LoRA-figure grammar); trained weights: blue
+
+
 def grid(c, x0, y0, S, trained, frozen=False):
-    for i in range(6):
-        for j in range(6):
-            g = 0.93 - 0.5 * (np.tanh(W0[i, j]) + 1) / 2
-            fc = (g, g, g)
-            if trained:
-                t = min(1, DW[i, j] / 0.6)
-                b = np.array([int(BLUE[k:k + 2], 16) / 255 for k in (1, 3, 5)])
-                fc = tuple((1 - 0.65 * t) * np.array(fc) + 0.65 * t * b)
-            c.ax.add_patch(Rectangle((x0 + j * S, y0 + i * S), S, S, fc=fc, ec="white", lw=1.6, zorder=3))
-    c.ax.add_patch(Rectangle((x0, y0), 6 * S, 6 * S, fc="none", ec=BLUE if trained else "#6a6a6a", lw=3.4,
-                             zorder=4))
+    """W in the C3 style: a learned weight, so coloured cells (blue once trained, grey while frozen)."""
+    vals = np.tanh(W0 + (DW if trained else 0))
+    block(c, x0, y0, vals, weight=BLUE if trained else FROZEN, S=S)
 
 
 def lines_box(c, x0, y0, rows, w, lh=58, fs=22, dim=False, tx=175):
@@ -109,17 +106,22 @@ def right(c, f):
     rbox(c, x0, ya - 32, bw, 64, ec=OCHRE, fc=tint(OCHRE, 0.15), lw=2.6, r=12)
     txt(c, x0 + 22, ya, "model:", fs=FS - 2, ha="left", color=OCHRE)
     txt(c, x0 + 195, ya, "the answer is written here", fs=FS, ha="left", color=MUTED)
-    # attention from the answer position: one plum cell per line (S6 grammar), the weight printed
+    # attention from the answer position: the weights A are data (greyscale, C3) with a plum glow (decision 1b);
+    # one cell per prompt line, the cells joined into one column vector, the weight printed to its right
     xw = x0 + bw + 15
-    txt(c, xw + 55, 250, "attention", fs=22, color=PLUM)
-    for y, (_, _, w) in zip(ys, rows):
-        c.ax.add_patch(Rectangle((xw, y - lh / 2 + 3), 110, lh - 6, fc=tint(PLUM, 0.12 + 0.85 * min(1, w / 0.7)),
-                                 ec="white", lw=1.5, zorder=3))
-        txt(c, xw + 55, y, f"{w:.2f}", fs=22, color="white" if w >= 0.3 else INK)
-    arr(c, (xw + 55, ya - 36), (xw + 55, ys[-1] + lh / 2), color=PLUM, lw=3, head=20)
+    sq = lh
+    xq = xw + 10 + sq / 2                                    # column centre
+    a = np.array([w for *_, w in rows])[:, None]
+    y_top = ys[0] - sq / 2
+    glow(c, xq - sq / 2, y_top, sq, sq * len(rows), PLUM)
+    block(c, xq - sq / 2, y_top, a, S=sq, prob=True)
+    for y, w in zip(ys, a[:, 0]):
+        txt(c, xq + sq / 2 + 14, y, f"{w:.2f}", fs=20, ha="left", color=INK)
+    txt(c, xq + 45, y_top - 46, "attention", fs=22, color=PLUM)
+    arr(c, (xq, ya - 36), (xq, ys[-1] + sq / 2 + 22), color=PLUM, lw=3, head=20)
     txt(c, x0, ya + 66, "attention from the answer position", fs=22, ha="left", color=PLUM)
     # frozen weights: same place in both frames
-    gx, gy, gs = 2685, 330, 30
+    gx, gy, gs = 2705, 330, 30
     grid(c, gx, gy, gs, trained=False)
     txt(c, gx + 3 * gs, gy + 230, r"$W$ frozen", fs=25)
     # the answer

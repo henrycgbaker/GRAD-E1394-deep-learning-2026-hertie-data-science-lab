@@ -61,18 +61,25 @@ def causal_steps(cm):
     S, n = cm.S, cm.n
 
     def nomask(full):
+        """2026-11-25 C3 (as d2-s6-causal-mask's a_block): A grey on the nonnegative scale with a plum glow (1b)."""
+        from c3_style import block, glow, ACT as C_ACT
         c = Relabel(cm.CW, cm.CH)
         cm.scores(c, masked=False)
-        arr(c, (cm.XS + n * S + 40, cm.Y0 + 2.5 * S), (cm.XA - 275, cm.Y0 + 2.5 * S), color="#6a6a6a", lw=3.6,
+        arr(c, (cm.XS + n * S + 40, cm.Y0 + 2.5 * S), (cm.XA - 345, cm.Y0 + 2.5 * S), color=C_ACT, lw=3.6,
             head=26)
         c.text((cm.XS + n * S + cm.XA) / 2 - 90, cm.Y0 + 2.5 * S - 40, W("softmax") + r"$\ $" + W("row by row"),
-               fs=22, color=cm.DARK)
-        cm.cells(c, cm.XA, cm.Y0, cm.A_NOMASK, S, lambda i, j, v: tint(cm.C_A, .06 + .9 * v), fs=17,
-                 color=lambda i, j, v: "white" if v > .5 else cm.INK, ec="white", lw=3,
-                 show=lambda i, j: full)
-        cm.axes_labels(c, cm.XA, cm.Y0)
-        c.text(cm.XA + n * S / 2, cm.Y0 + n * S + 45, r"$A = \mathrm{softmax}(S)$", fs=26, color=cm.C_A)
-        c.text(cm.XA + n * S / 2, cm.Y0 + n * S + 92, W("rows sum to 1"), fs=21, color=cm.MUTED)
+               fs=22, color=C_ACT)
+        if full:
+            glow(c, cm.XA, cm.Y0, n * S, n * S, cm.C_A)
+        block(c, cm.XA, cm.Y0, cm.A_NOMASK, S=S, prob=True, show=full)
+        if full:
+            for i in range(n):
+                for j in range(n):
+                    c.text(cm.XA + (j + .5) * S, cm.Y0 + (i + .5) * S, cm.num(cm.A_NOMASK[i, j], 2), fs=17,
+                           color=cm.INK, z=8)
+        cm.axes_labels(c, cm.XA, cm.Y0, lift=18)
+        c.text(cm.XA + n * S / 2, cm.Y0 + n * S + 52, r"$A = \mathrm{softmax}(S)$", fs=26, color=cm.C_A)
+        c.text(cm.XA + n * S / 2, cm.Y0 + n * S + 99, W("rows sum to 1"), fs=21, color=cm.MUTED)
         return c
 
     frames = [nomask(False), nomask(True)] + [cm.draw(k) for k in range(1, 8)]

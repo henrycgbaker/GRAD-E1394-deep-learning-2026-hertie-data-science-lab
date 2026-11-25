@@ -19,7 +19,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from matplotlib.patches import Rectangle
 from d2_s9_frames import render_cropped
-from d2_s7_llm_common import INK, MUTED, OCHRE, BLUE, txt, rbox, arr, progress, render, tint
+from matplotlib.colors import to_rgba
+from d2_s7_llm_common import INK, MUTED, OCHRE, BLUE, BAR, txt, rbox, arr, progress, render, tint
 
 _spec = importlib.util.spec_from_file_location("d2_s6_pipeline", os.path.join(os.path.dirname(os.path.abspath(
     __file__)), "d2-s6-pipeline.py"))
@@ -78,9 +79,34 @@ def overlay(c, k):
         txt(c, 2110, 640, "vectors", fs=21, color=BLUE, ha="left", z=9)
 
 
+def grey_data(c):
+    """Data is greyscale (Henry, 2026-11-25): local override of the S6 figure's coloured data (d2-s6-pipeline.py
+    itself is unchanged). The vectors X: 0 = mid grey, negatives lighter, positives darker (the glyph's shades
+    0.15..0.85 read as -1..1); the next-token probabilities: plain grey bars. Weights (blocks, head, P) keep
+    their colours."""
+    xcols = {}
+    for i in range(pipe.XV.shape[0]):
+        for j in range(pipe.XV.shape[1]):
+            v = max(-1.0, min(1.0, (pipe.XV[i, j] - 0.5) * 2))
+            g = 0.55 - 0.40 * v
+            xcols[to_rgba(tint(pipe.C_E, 0.15 + 0.6 * pipe.XV[i, j]))] = (g, g, g, 1.0)
+    bar = to_rgba(tint(pipe.C_HEAD, 0.75))
+    for p in c.ax.patches:
+        if not isinstance(p, Rectangle):
+            continue
+        fc = tuple(p.get_facecolor())
+        if fc in xcols:
+            p.set_facecolor(xcols[fc])
+        elif fc == bar:
+            p.set_facecolor(BAR)
+        elif tuple(p.get_edgecolor()) == to_rgba(pipe.C_E) and fc[3] == 0:
+            p.set_edgecolor(INK)                     # the X frame: ink, not the embedding colour
+
+
 def draw(f):
     stage = OPTS[f - 1][5] if f <= 5 else None
     c = pipe.draw(stage)
+    grey_data(c)
     for t in c.ax.texts:                         # S9 term: inside a block the MLP is the feed-forward network
         if "MLP" in t.get_text():                # (local relabel; the S6 figure itself is unchanged)
             t.set_text(t.get_text().replace("MLP", "FFN"))

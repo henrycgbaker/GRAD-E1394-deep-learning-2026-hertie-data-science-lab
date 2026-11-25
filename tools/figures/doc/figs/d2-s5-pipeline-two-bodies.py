@@ -7,7 +7,10 @@ Frames on one canvas (same pixels), for the S5 "Day 2 in one figure" build and t
   d2-s5-pipeline-two-bodies-body.png     the body lit (both alternatives)
   d2-s5-pipeline-two-bodies-head.png     the head and next-token probabilities lit
   d2-s5-pipeline-two-bodies-s5.png       the full S5: input and head lit together, the body greyed
-d2-s6-pipeline.py is unchanged."""
+d2-s6-pipeline.py is unchanged.
+Data are greyscale (vectors X in the C3 style, drawn so by d2-s6-pipeline itself; next-token probability bars plain grey #c8c8c8);
+learned weights keep their colours (P, the body, the linear/softmax head). Done here by greyscale(), which recolours
+the patches pipe.draw() made, so d2-s6-pipeline.py stays as it is."""
 import importlib.util
 import os
 import sys
@@ -75,10 +78,39 @@ def body(c, lit):
     c.text(XB0 + 330, YC + 98, r"$\times N$", fs=24, color=INK if lit else LIGHT, ha="left", z=Z + 5)
 
 
+BAR_GREY = "#c8c8c8"                          # next-token probability bars (data: greyscale)
+
+
+def gval(v):
+    g = 0.72 - 0.20 * float(np.clip(v, -1, 1))
+    return (g, g, g)
+
+
+def greyscale(c):
+    """Recolour the data glyphs pipe.draw() drew in colour: the cells of X (and its border) and the probability bars."""
+    from matplotlib.colors import to_rgba, same_color
+    S, xx, yx = 50, 960, pipe.YC - 100
+    xbar = None
+    for p in c.ax.patches:
+        if not isinstance(p, Rectangle):
+            continue
+        x, y = p.get_xy()
+        w, h = p.get_width(), p.get_height()
+        fc = p.get_facecolor()
+        if abs(w - S) < 1e-6 and abs(h - S) < 1e-6 and xx - 1 <= x <= xx + 5 * S + 1 and yx - 1 <= y <= yx + 3 * S + 1:
+            pass                    # C3: d2-s6-pipeline now draws X grey itself (c3_style.block); leave its shading
+        elif abs(w - 6 * S) < 1e-6 and abs(h - 4 * S) < 1e-6 and abs(x - xx) < 1e-6:
+            if same_color(p.get_edgecolor(), pipe.C_E):
+                p.set_edgecolor(INK)
+        elif abs(h - 34) < 1e-6 and fc[3] > 0 and not same_color(fc, pipe.LIGHT_FILL):
+            p.set_facecolor(BAR_GREY)
+    return c
+
+
 def draw(which=None):
     stages = {None: None, "input": Stages(("tokenise", "embed")), "body": Stages(("body",)),
               "head": Stages(("head",)), "s5": Stages(("tokenise", "embed", "head"))}[which]
-    c = pipe.draw(stages)
+    c = greyscale(pipe.draw(stages))
     H = 780
     c.ax.set_ylim(H, TOP)
     c.fig.set_size_inches(3060 / 150, (H - TOP) / 150)

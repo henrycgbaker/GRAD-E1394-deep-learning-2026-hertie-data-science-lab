@@ -16,6 +16,7 @@ import numpy as np
 from matplotlib.patches import Rectangle
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 from d2_s6_common import Canvas, OUT, INK, MUTED, DARK, BLUE, W, rbox, arr, snap, write_gif, VOCAB, SENT, IDS
+from c3_style import block, FRAME
 
 NAME = "d2-s5-tokenise"
 CW, CH = 2380, 1000
@@ -43,7 +44,7 @@ def widths():
 
 
 _rng = np.random.default_rng(11)
-EMB = {j: [0.88 - 0.55 * abs(_rng.uniform(-1, 1)) for _ in range(D)] for j in range(len(VOCAB))}
+EMB = {j: [_rng.uniform(-1, 1) for _ in range(D)] for j in range(len(VOCAB))}     # values; C3 shades them
 
 WW = widths()
 BW = [w + PAD for w in WW]
@@ -108,19 +109,18 @@ def draw(k):
         y0 = Y_EMB - 2.5 * SX
         arr(c, (X1 + 175, Y_EMB), (XX - 30, Y_EMB), color="#808080", lw=2.5, head=26)
         for t, j in enumerate(IDS):
-            emb_row(c, XX, y0 + t * SX, SX, j)
+            emb_row(c, XX, y0 + t * SX, SX, j, frame_lw=1.6)
             c.text(XX + D * SX + 14, y0 + t * SX + SX / 2, rf"$\mathbf{{x}}_{{{t + 1}}}$", fs=22, color=BLUE,
                    ha="left")
-        c.ax.add_patch(Rectangle((XX, y0), D * SX, 5 * SX, fc="none", ec=INK, lw=2.5, zorder=4))
+        c.ax.add_patch(Rectangle((XX, y0), D * SX, 5 * SX, fc="none", ec=FRAME, lw=1.9, zorder=4, joinstyle="miter"))
         c.text(XX + D * SX / 2, y0 - 40, r"$\mathbf{X}$", fs=34, color=INK)
         c.text(XX + D * SX / 2, y0 + 5 * SX + 36, r"$T \times d$", fs=26, color=MUTED)
     return c
 
 
-def emb_row(c, x, y, s, j):
-    """The embedding row of vocabulary id j: d grey cells, the same greys every time j is looked up."""
-    for col, v in enumerate(EMB[j]):
-        c.ax.add_patch(Rectangle((x + col * s, y), s, s, fc=(v, v, v), ec="#8a8a8a", lw=1.2, zorder=2))
+def emb_row(c, x, y, s, j, frame_lw=1.9):
+    """The embedding row of vocabulary id j: d grey data cells (C3, c3_style), the same every time j is looked up."""
+    block(c, x, y, [EMB[j]], S=s, scale=1.0, frame_lw=frame_lw)
 
 
 if __name__ == "__main__":

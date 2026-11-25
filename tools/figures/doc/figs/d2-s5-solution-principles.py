@@ -9,7 +9,9 @@
 Panels are PW wide with GAP between them (separators centred in the gaps).
 d2-s5-solution-principles.gif plays them; d2-s5-solution-principles.png = frame 3.
 build.py does not see the import of d2-s5-rnn-hidden-state-run.py (a hyphenated script loaded by path): rebuild this
-one too after changing that script."""
+one too after changing that script.
+C3 style (c3_style.py): the states in -3 are c3 data blocks (square cells, greyscale light shading on a fixed
+-1..1 scale, blank). The read and reuse panels (chips, the Day 1 image, the update icons) are unchanged."""
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,6 +20,7 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Rectangle, FancyBboxPatch, Polygon
+from c3_style import block as c3block
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, W, rbox, arr, snap, write_gif, BLUE, TERRA, OCHRE,
                           SENT)
 
@@ -136,16 +139,15 @@ def panel_reuse(c):
 def panel_remember(c):
     p0 = PX[2]
     title(c, 2, "remember")
-    s, sw, dx = 62, 70, 128
+    s = sw = 66                                   # C3: square cells
+    dx = 128
     y0 = 250
     x0 = p0 + PW / 2 - 2.5 * dx
     for t in range(6):
         x = x0 + t * dx
-        for i in range(4):
-            c.ax.add_patch(Rectangle((x - sw / 2, y0 + i * s), sw, s, fc=HSR.hcell(HSR.HS[t][i]), ec="#8a8a8a",
-                                     lw=1.6, zorder=3))
-        c.ax.add_patch(Rectangle((x - sw / 2, y0), sw, 4 * s, fc="none", ec=INK if t == 5 else "#8a8a8a",
-                                 lw=4 if t == 5 else 1.6, zorder=4))
+        c3block(c, x - sw / 2, y0, np.asarray(HSR.HS[t])[:, None], S=s, scale=1.0, z=3)
+        if t == 5:
+            c.ax.add_patch(Rectangle((x - sw / 2, y0), sw, 4 * s, fc="none", ec=INK, lw=4, zorder=6))
         c.text(x, y0 - 40, rf"$h_{t}$", fs=28)
         if t:
             arr(c, (x - dx + sw / 2 + 6, y0 + 2 * s), (x - sw / 2 - 8, y0 + 2 * s), color=TERRA, lw=3.6, head=22)

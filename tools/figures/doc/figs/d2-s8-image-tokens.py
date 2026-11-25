@@ -1,12 +1,12 @@
-"""S9 E.3 "Images become tokens too": a second input lane into the d2-s6 pipeline.
+"""S8 E.3 "Images become tokens too": a second input lane into the d2-s6 pipeline.
 
 Image lane (top): the Day 1 EuroSAT tile (s4-eurosat-highway-1.jpg, top-left 63 x 63 px, cut into 3 x 3 patches as
-in s4-vit-v2) -> a vision encoder (a ViT, S8) gives one vector per patch -> a learned linear map W turns each into
+in s4-vit-v2) -> a vision encoder (a ViT, S7) gives one vector per patch -> a learned linear map W turns each into
 a vector of the LLM's width d -> the 9 image tokens enter X as rows in front of the text tokens.
 Text lane (bottom): the d2-s6-pipeline grammar (text -> tokens -> X -> blocks x N -> head), with the question
 "What land use is shown?"; the same decoder then writes the answer, "A highway through fields." (illustrative).
-Colours as in d2-s6: E rows blue, position terracotta, attention plum, feed-forward (FFN, the MLP) sage, head ochre;
-image tokens teal. The block's MLP is labelled FFN, the term used inside a transformer block.
+Colours as in d2-s6: position terracotta, attention plum, feed-forward (FFN, the MLP) sage, head ochre; the image
+tokens' labels teal. Data (the patch vectors, the image tokens, X) is greyscale and P terracotta, drawn with c3_style.block (C3); the learned W keeps blue. The block's MLP is labelled FFN, the term used inside a transformer block.
 Real systems (e.g. LLaVA, Liu et al. 2023: a CLIP ViT vision encoder and a projection into the language model) cut
 an image into hundreds of patches; no token count is printed here because none was verified from a primary source.
 X's cell shades are seeded random numbers (illustrative, not values).
@@ -23,19 +23,23 @@ from matplotlib.patches import Rectangle
 from d2_s6_common import (Canvas, OUT, INK, MUTED, LIGHT, LIGHT_FILL, C_E, C_P, C_ATT, C_MLP, C_HEAD, TEAL, tint, W,
                           rbox, arr, line, plus, cells)
 from d2_s8_figtools import render_trim
+from c3_style import block
+from c3_2b import SUF, pglow, ncol
 
-NAME = "d2-s8-image-tokens"
+NAME = "d2-s8-image-tokens" + SUF
 TILE = np.array(Image.open(os.path.join(OUT, "s4-eurosat-highway-1.jpg")).convert("RGB"))[:63, :63]
 TEXT = ["What", "land", "use", "is", "shown", "?"]
 rng = np.random.default_rng(6)
 XT = rng.uniform(0.15, 0.85, (6, 6))
 XI = rng.uniform(0.15, 0.85, (9, 6))
 VI = rng.uniform(0.15, 0.85, (9, 4))
+PV = rng.normal(0, 1, (4, 6))                # P's cell shades (learned, illustrative)
 CW, CH = 3060, 1300
 YC = 860                                     # the text lane
 YI = 250                                     # the image lane
 S_X = 24                                     # X row height
-XX0, XY0 = 960, YC - 7.5 * S_X               # X: 15 rows (9 image + 6 text) x 6 columns of 40
+XX0, XY0 = 960, YC - 7.5 * S_X               # X's old slot: 15 rows (9 image + 6 text), 240 wide
+XC0 = XX0 + 120 - 3 * S_X                    # X's cells are square (S_X), centred in that slot
 STEPS = ["cut into patches", "vision encoder", "project to width d", "splice into X"]
 
 
@@ -45,10 +49,17 @@ def patch(c, r, q, x0, y0, S):
     c.ax.add_patch(Rectangle((x0, y0), S, S, fc="none", ec=INK, lw=2.0, zorder=5))
 
 
-def vec(c, x, y, vals, col, S=22, vertical=True):
-    for k, v in enumerate(vals):
-        xx, yy = (x, y + k * S) if vertical else (x + k * S, y)
-        c.ax.add_patch(Rectangle((xx, yy), S, S, fc=tint(col, 0.15 + 0.7 * v), ec="white", lw=1.2, zorder=4))
+def grey(v):
+    """Data is greyscale: v in [0.15, 0.85] (illustrative) -> signed 2v - 1; 0 mid grey, negative lighter,
+    positive darker."""
+    g = 0.55 - 0.40 * float(np.clip(2 * v - 1, -1, 1))
+    return (g, g, g)
+
+
+def vec(c, x, y, vals, col=None, S=22, vertical=True):
+    """One data vector in the C3 style (c3_style.block): greyscale, square cells, values v -> signed 2v - 1."""
+    v = 2 * np.asarray(vals) - 1
+    block(c, x, y, v[:, None] if vertical else v[None], S=S, scale=1.0)
 
 
 def text_lane(c, on, splice):
@@ -67,33 +78,39 @@ def text_lane(c, on, splice):
         rbox(c, 660, YC - 2.5 * 52 + 52 * k, 150, 44, W(t) if t != "?" else r"$?$", ec=g("#9a9a9a"),
              fc="#f1f1f1" if on else LIGHT_FILL, lw=2.4, fs=22, r=8, color=ink)
     c.text(660, YC - 210, W("tokens"), fs=26, color=lab)
-    arr(c, (750, YC), (XX0 - 12, YC), color=g("#4a4a4a"), lw=4, head=28)
+    arr(c, (750, YC), (XC0 - 12, YC), color=g("#4a4a4a"), lw=4, head=28)
     c.text(850, YC - 36, W("embed"), fs=22, color=lab)
-    # X: 9 image slots on top, 6 text rows below
-    for i in range(9):
-        for j in range(6):
-            if splice:
-                fc, ec = tint(TEAL, 0.15 + 0.7 * XI[i, j]), "white"
-            else:
-                fc, ec = "#fbfbfb", "#dddddd"
-            c.ax.add_patch(Rectangle((XX0 + j * 40, XY0 + i * S_X), 40, S_X, fc=fc, ec=ec, lw=1.4, zorder=3,
-                                     ls="-" if splice else (0, (3, 3))))
-    for i in range(6):
-        for j in range(6):
-            c.ax.add_patch(Rectangle((XX0 + j * 40, XY0 + (9 + i) * S_X), 40, S_X,
-                                     fc=tint(C_E, 0.15 + 0.6 * XT[i, j]) if on else LIGHT_FILL, ec="white", lw=1.4,
-                                     zorder=3))
-    c.ax.add_patch(Rectangle((XX0, XY0), 240, 15 * S_X, fc="none", ec=g(C_E), lw=3.2, zorder=5))
+    # X: 9 image slots on top, 6 text rows below (C3: data, greyscale)
+    if on and splice:
+        block(c, XC0, XY0, 2 * np.vstack([XI, XT]) - 1, S=S_X, scale=1.0)
+    elif on:
+        block(c, XC0, XY0, np.zeros((9, 6)), S=S_X, show=False)
+        block(c, XC0, XY0 + 9 * S_X, 2 * XT - 1, S=S_X, scale=1.0)
+    else:
+        for i in range(9):
+            for j in range(6):
+                c.ax.add_patch(Rectangle((XC0 + j * S_X, XY0 + i * S_X), S_X, S_X, fc="#fbfbfb", ec="#dddddd",
+                                         lw=1.4, zorder=3, ls=(0, (3, 3))))
+        for i in range(6):
+            for j in range(6):
+                c.ax.add_patch(Rectangle((XC0 + j * S_X, XY0 + (9 + i) * S_X), S_X, S_X, fc=LIGHT_FILL, ec="white",
+                                         lw=1.4, zorder=3))
+        c.ax.add_patch(Rectangle((XC0, XY0), 6 * S_X, 15 * S_X, fc="none", ec=LIGHT, lw=3.2, zorder=5))
     c.text(XX0 + 70, XY0 + 15 * S_X + 40, W("vectors") + r"$\ X$", fs=26, color=lab)
     if splice:
-        c.text(XX0 + 256, XY0 + 2.5 * S_X, W("image"), fs=22, color=TEAL, ha="left")
-        c.text(XX0 + 256, XY0 + 2.5 * S_X + 34, W("tokens"), fs=22, color=TEAL, ha="left")
+        xbk = XC0 + 6 * S_X + 12                     # a teal bracket marks the 9 image rows (the cells are grey)
+        c.ax.plot([xbk - 6, xbk, xbk, xbk - 6], [XY0 + 2, XY0 + 2, XY0 + 9 * S_X - 2, XY0 + 9 * S_X - 2],
+                  color=TEAL, lw=3, zorder=5, solid_joinstyle="miter")
+        c.text(xbk + 14, XY0 + 2.5 * S_X, W("image"), fs=22, color=TEAL, ha="left")
+        c.text(xbk + 14, XY0 + 2.5 * S_X + 34, W("tokens"), fs=22, color=TEAL, ha="left")
     # + P, blocks, head
     xp = XX0 + 240 + 80
-    line(c, (XX0 + 246, YC), (xp - 30, YC), color=g("#4a4a4a"), lw=4)
+    line(c, (XC0 + 6 * S_X + 6, YC), (xp - 30, YC), color=g("#4a4a4a"), lw=4)
     plus(c, xp, YC, r=30, color=ink, lw=3.6)
-    cells(c, xp - 3 * 26, YC + 120, (4, 6), 26, (lambda i, j, v: tint(C_P, 0.45)) if on else LIGHT_FILL,
-          ec="white", lw=2)
+    if on:                                       # P: learned, so it keeps its terracotta (C3 weight block)
+        block(c, xp - 3 * 26, YC + 120, np.tanh(PV), weight=C_P, S=26)
+    else:
+        cells(c, xp - 3 * 26, YC + 120, (4, 6), 26, LIGHT_FILL, ec="white", lw=2)
     arr(c, (xp, YC + 114), (xp, YC + 34), color=g(C_P), lw=3.6, head=24)
     c.text(xp + 3 * 26 + 18, YC + 172, r"$P$", fs=28, color=ink, ha="left")
     xb0, xb1 = 1470, 2010
@@ -138,10 +155,9 @@ def image_lane(c, f):
         arr(c, (xs[-1] + 76, YI), (1150, YI), color="#4a4a4a", lw=4, head=26)
         rbox(c, 1320, YI, 320, 170, ec=TEAL, fc=tint(TEAL, 0.12), lw=4, r=18)
         c.text(1320, YI - 25, W("vision encoder"), fs=24)
-        c.text(1320, YI + 28, W("a ViT (S8)"), fs=22, color=MUTED)
+        c.text(1320, YI + 28, W("a ViT (S7)"), fs=22, color=MUTED)
         arr(c, (1488, YI), (1560, YI), color="#4a4a4a", lw=4, head=26)
-        for k in range(9):
-            vec(c, 1575 + 28 * k, YI - 44, VI[k], "#7a7a7a")
+        block(c, 1575, YI - 52, (2 * VI - 1).T, S=26, scale=1.0)       # one column per patch (C3, data)
         c.text(1575 + 126, YI + 92, W("one vector per patch"), fs=22, color=MUTED)
     if f >= 3:
         arr(c, (1840, YI), (1885, YI), color="#4a4a4a", lw=4, head=26)
@@ -149,9 +165,9 @@ def image_lane(c, f):
         c.text(2010, YI - 22, W("linear") + r"$\ W$", fs=24)
         c.text(2010, YI + 26, W("to width") + r"$\ d$", fs=21, color=MUTED)
         arr(c, (2128, YI), (2180, YI), color="#4a4a4a", lw=4, head=26)
-        for k in range(9):
-            vec(c, 2190 + 28 * k, YI - 66, XI[k], TEAL)
-        c.text(2190 + 126, YI + 112, W("9 image tokens, width") + r"$\ d$", fs=22, color=TEAL)
+        pglow(c, 2190, YI - 78, 9 * 26, 6 * 26, C_E)                    # 2b: the image tokens are the product of the projection W
+        block(c, 2190, YI - 78, (2 * XI - 1).T, S=26, scale=1.0)       # one column per image token
+        c.text(2190 + 126, YI + 112 + (10 if SUF else 0), W("9 image tokens, width") + r"$\ d$", fs=22, color=ncol(C_E, TEAL))
     if f >= 4:                                       # into X, in front of the text rows
         xe = 2190 + 126
         c.ax.plot([xe, xe, XX0 + 120], [YI + 175, 500, 500], color=TEAL, lw=4, zorder=2, solid_joinstyle="miter")

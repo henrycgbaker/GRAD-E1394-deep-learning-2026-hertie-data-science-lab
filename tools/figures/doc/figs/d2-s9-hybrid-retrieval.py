@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Circle, Rectangle, Wedge
 from d2_s9_frames import render_cropped
-from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, GHOST, BF, TT, txt, rbox, arr, progress, render,
+from d2_s7_llm_common import (Canvas, INK, MUTED, OCHRE, BLUE, GHOST, DARK, BF, TT, txt, rbox, arr, progress, render,
                               tint, width)
 
 _spec = importlib.util.spec_from_file_location(
@@ -125,7 +125,7 @@ def column(c, k, title, sub, scores, order, fmt, on=True, missing=()):
         hit = r < K
         ans = i == ANS
         absent = i in missing
-        col = OCHRE if hit else "#d4d4d4"
+        col = rag.SCORE_HIT if hit else rag.SCORE_OTHER              # scores are data: greyscale (2026-11-25)
         txt(c, xb - 14, y, IDS[i], fs=24, ha="right", fam=BF if ans else "cmr10", color=INK if ans or hit else "#666666")
         if scores[i] > 0:
             c.ax.add_patch(Rectangle((xb, y - 17), L * scores[i] / smax, 34, fc=col, ec=INK if ans else "none",
@@ -185,14 +185,14 @@ def draw_alt(f):
     for i, (cid, _p, _t, deg) in enumerate(CHUNKS):
         p = polar(R, deg)
         hit = i in top
-        col = OCHRE if hit else tint(OCHRE, 0.5)
+        col = rag.VEC_HIT if hit else rag.VEC_OTHER  # embeddings are data: greyscale (2026-11-25)
         c.ax.plot([PX, p[0]], [PY, p[1]], color=col, lw=4.4 if hit else 2.4, zorder=3, solid_capstyle="round")
         c.ax.add_patch(Circle(p, 13 if hit else 10, fc=col, ec="white", lw=1.5, zorder=4))
         lab = rag.LBL.get(i, deg)
         txt(c, *polar(R + 50, lab), cid, fs=24, fam=BF if i == ANS or hit else "cmr10",
             color=INK if i == ANS or hit else "#777777")
-    arr(c, (PX, PY), polar(R, Q_DEG), color=BLUE, lw=5.2, head=34, z=5)
-    txt(c, *polar(R + 50, Q_DEG), r"$q$", fs=32, color=BLUE)
+    arr(c, (PX, PY), polar(R, Q_DEG), color=INK, lw=5.2, head=34, z=5)
+    txt(c, *polar(R + 50, Q_DEG), r"$q$", fs=32, color=INK)
     yy = PY + R + 95
     for r_, i in enumerate(R_DENSE[:3]):
         txt(c, PX - 200 + r_ * 210, yy, f"{IDS[i]}  {DENSE[i]:.2f}", fs=23,

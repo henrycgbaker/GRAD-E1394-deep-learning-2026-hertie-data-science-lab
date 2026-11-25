@@ -10,8 +10,9 @@ Frames 7-8 (what RAG does not fix): "Is the 45% cut conditional?" lands next to 
 words (c1, c2); the chunk that answers it (c4, "depends on international finance") scores low and is never
 retrieved, so the model gives a fluent, cited, wrong answer.
 
-Colours: query BLUE and chunk vectors OCHRE, as Q and K in the attention figures (retrieval is a hard
-top-k over query-key dot products); the model TEAL; produced text OCHRE-edged, as in the generation loop.
+Colours: the embeddings (query q, chunk vectors c) and the cosine bars are data, so greyscale (q ink, retrieved
+chunks darker); the question's text BLUE; retrieved chunks' text OCHRE; the model TEAL; produced text
+OCHRE-edged, as in the generation loop.
 
 Outputs: d2-s7-llm-rag-pipeline-1.png ... -8.png, .gif, and the static .png/.svg (= frame 6, the success)."""
 import sys
@@ -19,7 +20,7 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 import numpy as np
 from matplotlib.patches import Circle, Rectangle
 from d2_s9_frames import render_cropped
-from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, OCHRE, BLUE, TEAL, GHOST, BF, TT, txt, rbox, model_box, arr,
+from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, OCHRE, BLUE, TEAL, GHOST, DARK, BF, TT, txt, rbox, model_box, arr,
                               progress, render, tint)
 
 NAME = "d2-s7-llm-rag-pipeline"
@@ -37,6 +38,10 @@ QUERIES = [("Does the plan mention\ncoastal adaptation?", 150),
 ANSWERS = ["Yes: coastal defences along the\ndelta [c5] and mangrove restoration\non 3,000 ha of coastline [c6].",
            "No. The plan commits to a firm\n45% cut in emissions by 2030 [c1]."]
 K = 2
+# data passing through the network (the embeddings q, c and their cosine scores) is greyscale (Henry, 2026-11-25);
+# OCHRE stays for retrieved text (a concept), BLUE for the question's text
+VEC_HIT, VEC_OTHER = "#8c8c8c", "#d2d2d2"     # softer (Henry: suggestive, not literal)
+SCORE_HIT, SCORE_OTHER = "#8c8c8c", "#e0e0e0"
 
 
 def unit(deg):
@@ -111,7 +116,7 @@ def draw(f):
             p = polar(R, CHUNKS[i][3])
             hit = i in top
             miss = answer_chunk == i and f >= 7
-            col = OCHRE if hit else tint(OCHRE, 0.55)
+            col = VEC_HIT if hit else VEC_OTHER              # embeddings are data: greyscale
             c.ax.plot([PX, p[0]], [PY, p[1]], color=col, lw=4.4 if hit else 2.2, zorder=3, solid_capstyle="round")
             c.ax.add_patch(Circle(p, 13 if hit else 10, fc=col, ec="white", lw=1.5, zorder=4))
             txt(c, *polar(R + 46, LBL.get(i, CHUNKS[i][3])), cid, fs=23, fam=BF if hit or miss else "cmr10",
@@ -121,9 +126,9 @@ def draw(f):
         rbox(c, BX0 + 110, 45, BX1 - BX0 - 220, 120, ec=BLUE, fc=tint(BLUE, 0.10), lw=3.6, r=14)
         txt(c, (BX0 + BX1) / 2, 105, qtext, fs=23, linespacing=1.3)
         if qi == 1:                                          # the first question, faded
-            arr(c, (PX, PY), polar(R, QUERIES[0][1]), color=tint(BLUE, 0.3), lw=3, head=22, z=4)
-        arr(c, (PX, PY), polar(R, qdeg), color=BLUE, lw=5.2, head=34, z=5)
-        txt(c, *polar(R + 46, qdeg), r"$q$", fs=32, color=BLUE)
+            arr(c, (PX, PY), polar(R, QUERIES[0][1]), color=VEC_OTHER, lw=3, head=22, z=4)
+        arr(c, (PX, PY), polar(R, qdeg), color=INK, lw=5.2, head=34, z=5)
+        txt(c, *polar(R + 46, qdeg), r"$q$", fs=32, color=INK)
 
     # ---------------- similarity list under the plot
     if f >= 4:
@@ -135,7 +140,7 @@ def draw(f):
             s_ = S[qi, i]
             hit = i in top
             miss = answer_chunk == i
-            col = OCHRE if hit else "#d4d4d4"
+            col = SCORE_HIT if hit else SCORE_OTHER                # the scores are data: greyscale
             x_a, x_b = sorted([ZX, ZX + HALF * s_])
             c.ax.add_patch(Rectangle((x_a, yy - 14), max(x_b - x_a, 2), 28, fc=col, ec="none", zorder=3))
             txt(c, ZX - HALF - 26, yy, CHUNKS[i][0], fs=21, ha="right",

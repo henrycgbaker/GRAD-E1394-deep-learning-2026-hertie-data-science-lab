@@ -20,6 +20,7 @@ sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(_
 import numpy as np
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, LIGHT, LIGHT_FILL, DATA, C_E, C_P, C_ATT, C_MLP, C_HEAD, C_RES,
                           tint, W, rbox, arr, line, plus, cells)
+from c3_style import block, shade
 
 IDS = [1169, 5342, 16542, 25884]
 NEXT = [(" on", 0.169), (".", 0.131), (" in", 0.123), (",", 0.123), (" last", 0.071)]
@@ -28,6 +29,18 @@ rng = np.random.default_rng(6)
 XV = rng.uniform(0.15, 0.85, (4, 6))          # cell shading of the X glyph (illustrative, not values)
 PV = rng.uniform(0.15, 0.85, (4, 6))
 YC = 400
+
+
+XVAL = np.clip((2 * XV - 1) / 0.7, -1, 1)     # X glyph shading read as values in [-1, 1]
+PVAL = np.clip((2 * PV - 1) / 0.7, -1, 1)
+
+
+def xgrey(u):
+    """X glyph cell: data, greyscale in the C3 style (c3_style.shade). u in [0.15, 0.85] read as v = (2u - 1) / 0.7."""
+    return shade(float(np.clip((2 * u - 1) / 0.7, -1, 1)))
+
+
+BAR_G = "#c8c8c8"          # 2026-11-25: next-token probabilities are data: plain grey bars (none is picked here)
 
 
 def draw(stage=None, shapes=False):
@@ -68,9 +81,11 @@ def draw(stage=None, shapes=False):
     # ---- 3 vectors X (rows of E)
     S = 50
     xx, yx = 960, YC - 2 * S
-    fx = (lambda i, j, v: tint(C_E, 0.15 + 0.6 * XV[i, j])) if on("embed") else LIGHT_FILL
-    cells(c, xx, yx, (4, 6), S, fx, ec="white" if on("embed") else "#e2e2e2", lw=2.5)
-    c.ax.add_patch(Rectangle((xx, yx), 6 * S, 4 * S, fc="none", ec=fade(C_E, "embed"), lw=3.6, zorder=5))
+    if on("embed"):                                                           # X is data: greyscale (C3)
+        block(c, xx, yx, XVAL, S=S, scale=1.0)
+    else:
+        cells(c, xx, yx, (4, 6), S, LIGHT_FILL, ec="#e2e2e2", lw=2.5)
+        c.ax.add_patch(Rectangle((xx, yx), 6 * S, 4 * S, fc="none", ec=LIGHT, lw=1.9, zorder=5))
     c.text(xx + 3 * S, YL, W("vectors") + r"$\ X$", fs=FL, color=lab("embed"))
 
     # ---- + position (P comes up from below into a plus on the line)
@@ -78,10 +93,11 @@ def draw(stage=None, shapes=False):
     line(c, (xx + 6 * S + 6, YC), (xp - 30, YC), color=fade("#4a4a4a", "embed"), lw=4)
     Sp = 26
     yp = YC + 150
-    cells(c, xp - 3 * Sp, yp, (4, 6), Sp, (lambda i, j, v: tint(C_P, 0.15 + 0.6 * PV[i, j])) if on("position")
-          else LIGHT_FILL, ec="white" if on("position") else "#e2e2e2", lw=2)
-    c.ax.add_patch(Rectangle((xp - 3 * Sp, yp), 6 * Sp, 4 * Sp, fc="none", ec=fade(C_P, "position"), lw=3.0,
-                             zorder=5))
+    if on("position"):                                                        # P: learned, terracotta (C3)
+        block(c, xp - 3 * Sp, yp, PVAL, weight=C_P, S=Sp, scale=1.0, grid_lw=1.2, frame_lw=1.6)
+    else:
+        cells(c, xp - 3 * Sp, yp, (4, 6), Sp, LIGHT_FILL, ec="#e2e2e2", lw=1.2)
+        c.ax.add_patch(Rectangle((xp - 3 * Sp, yp), 6 * Sp, 4 * Sp, fc="none", ec=LIGHT, lw=1.6, zorder=5))
     arr(c, (xp, yp - 6), (xp, YC + 34), color=fade(C_P, "position"), lw=3.6, head=24)
     plus(c, xp, YC, r=30, color=fade(INK, "position"), lw=3.6)
     c.text(xp + 3 * Sp + 18, yp + 2 * Sp - 24, r"$P$", fs=28, color=txt("position"), ha="left")
@@ -125,7 +141,7 @@ def draw(stage=None, shapes=False):
         y = YC - 2 * 62 + 62 * k
         rbox(c, xw, y, 90, 48, ec=fade("#9a9a9a", "head"), fc="#f1f1f1" if on("head") else LIGHT_FILL, lw=2.2, r=8)
         c.text(xw, y, W(w.strip()), fs=23, color=txt("head"))
-        c.ax.add_patch(Rectangle((xbar, y - 17), L * p / 0.17, 34, fc=tint(C_HEAD, 0.75) if on("head") else LIGHT_FILL,
+        c.ax.add_patch(Rectangle((xbar, y - 17), L * p / 0.17, 34, fc=BAR_G if on("head") else LIGHT_FILL,
                                  ec="none" if on("head") else "#e2e2e2", zorder=3))
         c.text(xbar + L * p / 0.17 + 12, y, rf"${p:.2f}$", fs=20, color=lab("head"), ha="left")
     c.text(xw + 120, YL, W("next token"), fs=FL, color=lab("head"))
@@ -172,12 +188,14 @@ def badge(stage=None):
     arr(c, (252, y), (292, y), color=fade("#555555", "embed"), lw=4, head=20)
     # X
     s = 25
-    for i in range(4):
-        for j in range(4):
-            c.ax.add_patch(Rectangle((300 + j * s, y - 2 * s + i * s), s, s,
-                                     fc=tint(C_E, 0.2 + 0.55 * XV[i, j]) if on("embed") else "#ededed",
-                                     ec="white", lw=2, zorder=3))
-    c.ax.add_patch(Rectangle((300, y - 2 * s), 4 * s, 4 * s, fc="none", ec=fade(C_E, "embed"), lw=3.5, zorder=4))
+    if on("embed"):                                                           # X: C3 data block
+        block(c, 300, y - 2 * s, XVAL[:, :4], S=s, scale=1.0, grid_lw=1.4, frame_lw=2.2)
+    else:
+        for i in range(4):
+            for j in range(4):
+                c.ax.add_patch(Rectangle((300 + j * s, y - 2 * s + i * s), s, s, fc="#ededed", ec="#d4d4d4",
+                                         lw=1.4, zorder=3))
+        c.ax.add_patch(Rectangle((300, y - 2 * s), 4 * s, 4 * s, fc="none", ec="#d4d4d4", lw=2.2, zorder=4))
     # + P
     plus(c, 432, y, r=17, color=fade(INK, "position"), lw=3.5)
     c.ax.add_patch(Rectangle((418, y + 32), 28, 40, fc=tint(C_P, 0.55) if on("position") else "#ededed",
@@ -201,7 +219,7 @@ def badge(stage=None):
     # bars
     for k, p in enumerate((.17, .13, .12, .07)):
         c.ax.add_patch(Rectangle((872, y - 52 + 28 * k), 110 * p / .17, 20,
-                                 fc=tint(C_HEAD, 0.8) if on("head") else "#e2e2e2", ec="none", zorder=3))
+                                 fc=BAR_G if on("head") else "#e2e2e2", ec="none", zorder=3))
     return c
 
 

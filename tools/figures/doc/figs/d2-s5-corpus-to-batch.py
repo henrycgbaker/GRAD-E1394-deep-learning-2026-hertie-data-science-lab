@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle, FancyBboxPatch
 from d2_s6_common import Canvas, OUT, INK, MUTED, OCHRE, tint, W, arr, snap, write_gif
+from c3_style import block, GRID, FRAME
 
 NAME = "d2-s5-corpus-to-batch"
 SENTS = [["the", "court", "overturned", "the", "ban"], ["the", "minister", "resigned", "unexpectedly"],
@@ -59,15 +60,12 @@ def label(c, y, s, on=True):
 
 
 def matrix(c, x, y, rows, s, pad=0, S=34, z=3):
-    for t in range(rows + pad):
-        if t < rows:
-            for j in range(D):
-                g = 0.88 - 0.55 * abs(emb(SENTS[s][t])[j])
-                c.ax.add_patch(Rectangle((x + j * S, y + t * S), S, S, fc=(g, g, g), ec="#8a8a8a", lw=1.0, zorder=z))
-        else:
-            c.ax.add_patch(Rectangle((x, y + t * S), D * S, S, fc="white", ec="#9a9a9a", lw=1.2, hatch="///",
-                                     zorder=z))
-    c.ax.add_patch(Rectangle((x, y), D * S, (rows + pad) * S, fc="none", ec=INK, lw=2.4, zorder=z + 0.5))
+    """C3 (c3_style): the real rows a grey data block; pad rows hatched; one frame round the whole."""
+    block(c, x, y, np.array([emb(SENTS[s][t]) for t in range(rows)]), S=S, scale=1.0, z=z)
+    for t in range(rows, rows + pad):
+        c.ax.add_patch(Rectangle((x, y + t * S), D * S, S, fc="white", ec=GRID, lw=1.6, hatch="///", zorder=z))
+    c.ax.add_patch(Rectangle((x, y), D * S, (rows + pad) * S, fc="none", ec=FRAME, lw=1.9, zorder=z + 2.5,
+                             joinstyle="miter"))
 
 
 def draw(k):
@@ -121,7 +119,7 @@ def draw(k):
         arr(c, (X0 + 500, Y_OBS + 5 * S + 20), (X0 + 500, Y_BAT - 10), color=GREY_ARR, lw=2.6, head=20)
         for s in reversed(range(N)):                     # sequence 1 in front
             x, y = bx + s * offx, by - s * offy
-            z = 3 + 2 * (N - s)                            # each layer above the one behind it
+            z = 3 + 4 * (N - s)                            # each layer above the one behind it (C3 frame at z + 2.5)
             c.ax.add_patch(Rectangle((x, y), D * S, T * S, fc="white", ec="none", zorder=z - 0.1))
             matrix(c, x, y, len(SENTS[s]), s, pad=T - len(SENTS[s]), z=z)
         xt = bx + D * S + 2 * offx + 40
@@ -131,13 +129,13 @@ def draw(k):
     if k >= 5:
         mx, my, ms = X0 + 850, by - 10, 40
         c.text(mx + T * ms / 2, my - 34, W("mask"), fs=24, color=INK)
+        M = np.array([[1.0 if t < len(SENTS[s]) else 0.0 for t in range(T)] for s in range(N)])
+        block(c, mx, my, M, S=ms, prob=True, z=3)                   # C3: the mask is data (0/1), grey
         for s in range(N):
             for t in range(T):
                 real = t < len(SENTS[s])
-                c.ax.add_patch(Rectangle((mx + t * ms, my + s * ms), ms, ms, fc="#ececec" if real else "white",
-                                         ec="#9a9a9a", lw=1.2, zorder=3))
                 c.text(mx + t * ms + ms / 2, my + s * ms + ms / 2, rf"${int(real)}$", fs=20,
-                       color=INK if real else MUTED)
+                       color=INK if real else MUTED, z=8)
         c.text(mx + T * ms / 2, my + N * ms + 32, r"$N \times T$", fs=20, color=MUTED)
     return c
 

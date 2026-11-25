@@ -85,7 +85,7 @@ def draw(f):
             arr(c, (XC[j], Y_IN - 36), (XC[j], MY1 + 8), color="#8a8a8a", lw=3.0, head=22)
             arr(c, (XC[j], MY0 - 6), (XC[j], Y_CH0 + 6 * RH + 34), color=TEAL, lw=3.0, head=22)
             hbars(c, XC[j] - 195, Y_CH0, VOCAB, P[j], L=270, rh=RH, bh=34, fs=21, vfs=16, label_w=135,
-                  mark=TI[j] if f >= 4 else None, values=False)
+                  mark=TI[j] if f >= 4 else None, mark_color="#8c8c8c", values=False)   # data: soft greyscale
     # p of the true token, and -log p
     if f >= 3:                                   # computed rows: empty white cells until their click
         txt(c, LX, Y_P, r"$p(\mathrm{target})$", fs=24, ha="left", color=MUTED)

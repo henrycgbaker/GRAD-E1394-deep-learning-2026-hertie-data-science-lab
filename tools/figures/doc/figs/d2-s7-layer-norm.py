@@ -15,13 +15,27 @@ d2-s7-layer-norm-rows (one canvas, 3 frames): -1 layer norm over the whole X, on
      scaled by 0.05, 1, 12, 0.4, 40); after layer norm every row has spread 1.
 d2-s7-layer-norm-alt: the same idea as distributions: 6 token rows of d = 64 numbers (fixed seed, rows of very
   different offset and scale) as dot strips, before (axis -40..40) and after layer norm (axis -4..4).
-Colours (S6 grammar): data grey, layer norm grey (gamma, beta in grey-outlined cells); no part colour is needed."""
+Colours (S6 grammar): data grey, layer norm grey (gamma, beta in grey-outlined cells); no part colour is needed.
+C3 style (c3_style.block): square cells, light value shading; the worked numbers are kept (the figure is about the
+arithmetic); gamma and beta are learned, so they are drawn as weights in their existing grey; dimensions symbolic."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, tint, W, T, arr, line, cells, outline, snap,
                           write_gif, num, r2, E_TOY, IDS, SENT)
+from c3_style import block
+
+
+def c3cells(c, x0, y0, vals, S, dec=2, fs=24, color=INK, fmt=None, weight=None, z=2):
+    """A C3 block (square cells) with its numbers written in (this figure is about the arithmetic)."""
+    vals = np.atleast_2d(np.asarray(vals, float))
+    block(c, x0, y0, vals, weight=weight, S=S, z=z)
+    for i in range(vals.shape[0]):
+        for j in range(vals.shape[1]):
+            v = vals[i, j]
+            col = color(i, j, v) if callable(color) else color
+            c.text(x0 + (j + .5) * S, y0 + (i + .5) * S, fmt(v) if fmt else num(v, dec), fs=fs, color=col, z=z + 6)
 
 X = E_TOY[IDS]                                   # 5 x 4
 ROW = 1                                          # "court"
@@ -36,10 +50,10 @@ XH_ALL = r2((X - MUS[:, None]) / SDS[:, None])
 
 GREYN = "#8a8a8a"
 WFILL = "#f7f7f7"
-CW, CH = 2400, 1110
-SX, SY = 108, 86                                  # X cells
+CW, CH = 2400, 1330
+SX = SY = 108                                     # X cells (square)
 X0, Y0 = 300, 190
-SR, SRY = 150, 100                                # row cells on the right
+SR = SRY = 132                                   # row cells on the right (square)
 XR = 960                                          # row cells: left edge
 YR1, YR2 = 140, 490                               # top of the x and x_hat rows
 YG = 750                                          # top of the gamma / beta / y rows
@@ -75,17 +89,16 @@ def mark(c, y, mu, sd, mu_lab, sd_lab):
 
 
 def matrix_X(c, k, row=ROW):
-    cells(c, X0, Y0, X, SX, DATA, dec=1, fs=24, ec="#8a8a8a", Sy=SY,
-          color=lambda i, j, v: INK if i == row else "#7a7a7a")
+    c3cells(c, X0, Y0, X, SX, dec=1, fs=24, color=lambda i, j, v: INK if i == row else "#7a7a7a")
     for i, w in enumerate(SENT):
         c.text(X0 - 16, Y0 + (i + .5) * SY, tok(w), fs=26, ha="right", color=INK if i == row else "#6a6a6a")
     outline(c, X0, Y0 + row * SY, 1, 4, SX, color=INK, lw=5, z=8, Sy=SY)
     c.text(X0 + 2 * SX, Y0 - 45, r"$X$", fs=32)
-    c.text(X0 + 2 * SX, Y0 + 5 * SY + 40, r"$n \times d = 5 \times 4$", fs=25, color=MUTED)
+    c.text(X0 + 2 * SX, Y0 + 5 * SY + 40, r"$n \times d$", fs=25, color=MUTED)
 
 
-def vec(c, y0, vals, name, fc=DATA, ec="#8a8a8a", dec=2, sy=SRY, fs=26, lw=2):
-    cells(c, XR, y0, np.atleast_2d(vals), SR, fc, dec=dec, fs=fs, ec=ec, lw=lw, Sy=sy)
+def vec(c, y0, vals, name, weight=None, dec=2, sy=SRY, fs=26):
+    c3cells(c, XR, y0, vals, sy, dec=dec, fs=fs, weight=weight)
     c.text(XR - 22, y0 + sy / 2, name, fs=31, ha="right")
 
 
@@ -122,12 +135,12 @@ def draw(k, row=ROW):
             arr(c, (nl_x(a), yl1 + 14), (nl_x(b), yl2 - 16), color="#b0b0b0", lw=2.2, head=16, z=3,
                 ls=(0, (4, 3)))
     if k >= 4:
-        sy = 78
-        vec(c, YG, GAM, r"$\gamma$", fc=WFILL, ec=GREYN, dec=1, sy=sy, fs=25, lw=2.8)
-        vec(c, YG + sy + 14, BET, r"$\beta$", fc=WFILL, ec=GREYN, dec=1, sy=sy, fs=25, lw=2.8)
+        sy = SR
+        vec(c, YG, GAM, r"$\gamma$", weight=GREYN, dec=1, sy=sy, fs=26)
+        vec(c, YG + sy + 14, BET, r"$\beta$", weight=GREYN, dec=1, sy=sy, fs=25)
         vec(c, YG + 2 * sy + 52, Y, r"$y$", sy=sy, fs=25)
-        line(c, (XR, YG + 2 * sy + 33), (XR + 4 * SR, YG + 2 * sy + 33), color=DARK, lw=2.4)
-        c.text(XR + 4 * SR + 30, YG + 2.5 * sy + 52, r"$y = \gamma \odot \hat{x} + \beta$", fs=26, color=DARK,
+        line(c, (XR, YG + 2 * sy + 33), (XR + 4 * sy, YG + 2 * sy + 33), color=DARK, lw=2.4)
+        c.text(XR + 4 * sy + 30, YG + 2.5 * sy + 52, r"$y = \gamma \odot \hat{x} + \beta$", fs=26, color=DARK,
                ha="left")
     return c
 
@@ -142,11 +155,11 @@ H_N = r2((H - H_MU[:, None]) / H_SD[:, None])
 C_MU, C_SD = X.mean(0), X.std(0)
 X_BN = r2((X - C_MU) / C_SD)
 
-CW2, CH2 = 2400, 760
-SM, SMY = 135, 92
+CW2, CH2 = 2400, 900
+SM = SMY = 132
 XL, YT = 290, 140                     # left matrix
 XS_ = XL + 4 * SM                     # stats columns start
-XRM = 1500                            # right matrix
+XRM = 1560                            # right matrix
 FAINT = "#9a9a9a"
 
 
@@ -155,7 +168,7 @@ def draw_rows(k):
     c = Canvas(CW2, CH2)
     M = H if k == 2 else X
     fmt = (lambda v: num(v, 2 if abs(v) < 1 else 1)) if k == 2 else (lambda v: num(v, 1))
-    cells(c, XL, YT, M, SM, DATA, fs=24, ec="#8a8a8a", Sy=SMY, fmt=fmt)
+    c3cells(c, XL, YT, M, SM, fs=23, fmt=fmt)
     for i, w in enumerate(SENT):
         c.text(XL - 16, YT + (i + .5) * SMY, tok(w), fs=26, ha="right")
     c.text(XL + 2 * SM, YT - 45, r"$H$" if k == 2 else r"$X$", fs=32)
@@ -183,7 +196,7 @@ def draw_rows(k):
             c.text(XL + (j + .5) * SM, YT + 5 * SMY + 110, num(C_SD[j], 2), fs=24, color=DARK)
         out, oname, osub = X_BN, r"$\mathrm{BN}(X)$", None
     arr(c, (XS_ + 340, YT + 2.5 * SMY), (XRM - 40, YT + 2.5 * SMY), color="#6a6a6a", lw=3.6, head=26)
-    cells(c, XRM, YT, out, SM, DATA, fs=24, ec="#8a8a8a", Sy=SMY)
+    c3cells(c, XRM, YT, out, SM, fs=23)
     c.text(XRM + 2 * SM, YT - 45, oname, fs=32)
     return c
 

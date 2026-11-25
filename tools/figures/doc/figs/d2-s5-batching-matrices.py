@@ -21,6 +21,7 @@ sys.path.insert(0, HERE)
 import numpy as np
 from matplotlib.patches import Rectangle, FancyArrowPatch
 from d2_s6_common import Canvas, OUT, INK, MUTED, OCHRE, TEAL, SAGE, TERRA, PLUM, BLUE, tint, W, snap, write_gif
+from c3_style import block, GRID, FRAME
 TCOL = TERRA                                          # frame 5: T, the first slice and its words (orange)
 SEQ_COL = [OCHRE, TEAL, PLUM]                         # teal and sage were too close
 PADY = "#f2dc6b"                                      # the padding overlay (yellow)
@@ -45,17 +46,14 @@ def emb(w):
 def matrix(c, x, y, s, pad, z=3, faded=False, words=True, hi=None, ec=INK, lw=2.4, hic=OCHRE, pady=False, padmap=False, wcol=INK):
     sent = SENTS[s]
     rows = len(sent) + pad
+    block(c, x, y, np.array([emb(w) for w in sent]), S=S, scale=1.0, z=z)     # C3: grey data rows
     for t in range(rows):
         if t < len(sent):
-            for j, v in enumerate(emb(sent[t])):
-                g = 0.88 - 0.55 * abs(v)
-                c.ax.add_patch(Rectangle((x + j * S, y + t * S), S, S, fc=(g, g, g), ec="#8a8a8a", lw=1.0,
-                                         zorder=z))
             if words:
                 c.text(x - 12, y + (t + .5) * S, W(sent[t], it=True), fs=20, ha="right", color=wcol)
         else:
-            c.ax.add_patch(Rectangle((x, y + t * S), D * S, S, fc="#d4d4d4" if faded else "white", ec="#9a9a9a",
-                                     lw=1.2, hatch="///", zorder=z))
+            c.ax.add_patch(Rectangle((x, y + t * S), D * S, S, fc="#d4d4d4" if faded else "white", ec=GRID,
+                                     lw=1.6, hatch="///", zorder=z))
             if pady:
                 c.ax.add_patch(Rectangle((x, y + t * S), D * S, S, fc=PADY, ec="none", alpha=0.6, zorder=z + .2))
             if padmap and (s, t) in PADCOL:
@@ -66,9 +64,11 @@ def matrix(c, x, y, s, pad, z=3, faded=False, words=True, hi=None, ec=INK, lw=2.
                                          zorder=z + .9))
             if words:
                 c.text(x - 12, y + (t + .5) * S, r"$\langle\mathrm{pad}\rangle$", fs=20, ha="right", color=MUTED)
-    c.ax.add_patch(Rectangle((x, y), D * S, rows * S, fc="none", ec=ec, lw=lw, zorder=z + .5))
+    if ec == INK and lw == 2.4:                       # the plain C3 frame; coloured frames are key-idea boxes
+        ec, lw = FRAME, 1.9
+    c.ax.add_patch(Rectangle((x, y), D * S, rows * S, fc="none", ec=ec, lw=lw, zorder=z + 2.6, joinstyle="miter"))
     if hi is not None:
-        c.ax.add_patch(Rectangle((x - 4, y + hi * S - 4), D * S + 8, S + 8, fc="none", ec=hic, lw=4.5, zorder=z + .8))
+        c.ax.add_patch(Rectangle((x - 4, y + hi * S - 4), D * S + 8, S + 8, fc="none", ec=hic, lw=4.5, zorder=z + 2.8))
     return rows
 
 
@@ -87,7 +87,7 @@ def stack(c, k):
     bx, by, ox, oy = 600, 290, 90, -70
     for s in reversed(range(N)):                       # sequence 1 in front
         x, y = bx + s * ox, by + s * oy
-        z = 3 + 2 * (N - s)
+        z = 3 + 4 * (N - s)                            # C3 block draws its frame at z + 2: leave room per layer
         c.ax.add_patch(Rectangle((x, y), D * S, T * S, fc="white", ec="none", zorder=z - .1))
         col = k == 4                                   # sequence colours on frame 4 only; each frame shows one idea
         tcol = k == 5 and s == 0                       # frame 5: the first slice, its words and T in orange
@@ -114,17 +114,19 @@ def stack(c, k):
     if k >= 7:                                         # the mask, N x T
         mx, my, ms = 1420, 230, 56
         c.text(mx + T * ms / 2, my - 44, W("mask"), fs=24, color=INK)
+        M = np.array([[1.0 if t < len(SENTS[s]) else 0.0 for t in range(T)] for s in range(N)])
+        block(c, mx, my, M, S=ms, prob=True, z=3)                  # C3: the mask is data (0/1), grey
         for s in range(N):
             c.text(mx - 16, my + (s + .5) * ms, rf"$\mathrm{{seq}}\ {s + 1}$", fs=17, ha="right", color=MUTED)
             for t in range(T):
                 real = t < len(SENTS[s])
-                c.ax.add_patch(Rectangle((mx + t * ms, my + s * ms), ms, ms, fc="#ececec" if real else tint(PADCOL[(s, t)], 0.45),
-                                         ec="#9a9a9a", lw=1.2, zorder=3))
-                if not real:
+                if not real:                               # each 0 tinted in its pad row's colour, as before
+                    c.ax.add_patch(Rectangle((mx + t * ms + 1, my + s * ms + 1), ms - 2, ms - 2,
+                                             fc=tint(PADCOL[(s, t)], 0.45), ec="none", zorder=3.5))
                     c.ax.add_patch(Rectangle((mx + t * ms + 2, my + s * ms + 2), ms - 4, ms - 4, fc="none",
-                                             ec=PADCOL[(s, t)], lw=3.6, zorder=4))
+                                             ec=PADCOL[(s, t)], lw=3.6, zorder=6))
                 c.text(mx + t * ms + ms / 2, my + s * ms + ms / 2, rf"${int(real)}$", fs=20,
-                       color=INK if real else MUTED)
+                       color=INK if real else MUTED, z=8)
         for t in range(T):
             c.text(mx + (t + .5) * ms, my + N * ms + 24, rf"${t + 1}$", fs=16, color=MUTED)
         c.text(mx + T * ms / 2, my + N * ms + 60, r"$N \times T\ \ (\mathrm{position}\ t \rightarrow)$", fs=19,

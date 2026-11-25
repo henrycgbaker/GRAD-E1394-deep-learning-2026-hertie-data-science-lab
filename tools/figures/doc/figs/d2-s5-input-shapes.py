@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s6_common import Canvas, OUT, INK, MUTED, OCHRE, W, snap, write_gif
+from c3_style import block
 
 NAME = "d2-s5-input-shapes"
 S = 34
@@ -24,12 +25,9 @@ rng = np.random.default_rng(7)
 
 
 def grid(c, x, y, rows, cols, z=3, ec=INK, lw=2.4):
+    """C3 (c3_style) grey data block; it draws its frame at z + 2, so stacked layers step z by 3 or more."""
     c.ax.add_patch(Rectangle((x, y), cols * S, rows * S, fc="white", ec="none", zorder=z - .2))
-    for i in range(rows):
-        for j in range(cols):
-            g = 0.88 - 0.55 * abs(rng.uniform(-1, 1))
-            c.ax.add_patch(Rectangle((x + j * S, y + i * S), S, S, fc=(g, g, g), ec="#8a8a8a", lw=1.0, zorder=z))
-    c.ax.add_patch(Rectangle((x, y), cols * S, rows * S, fc="none", ec=ec, lw=lw, zorder=z + .5))
+    block(c, x, y, rng.uniform(-1, 1, (rows, cols)), S=S, scale=1.0, z=z)
 
 
 def box(c, x, y, w, h, z):
@@ -45,9 +43,9 @@ def image(c, x, y, z, hi=False):
     """C = 3 channels of an H x W = 4 x 4 grid, back to front; returns its bounding box."""
     ox, oy = 30, -24
     for ch in reversed(range(3)):
-        grid(c, x + ch * ox, y + ch * oy, 4, 4, z=z + (2 - ch) * .3)
+        grid(c, x + ch * ox, y + ch * oy, 4, 4, z=z + (2 - ch) * 3)
     if hi:
-        box(c, x, y + 2 * oy, 4 * S + 2 * ox, 4 * S - 2 * oy, z + 2)
+        box(c, x, y + 2 * oy, 4 * S + 2 * ox, 4 * S - 2 * oy, z + 9)
     return x, y + 2 * oy, x + 4 * S + 2 * ox, y + 4 * S
 
 
@@ -69,7 +67,7 @@ def draw(k):
     if k >= 2:
         yb = ROWS[0] - 10
         grid(c, X_BAT, yb, 4, 6)
-        box(c, X_BAT, yb, 6 * S, S, 6)
+        box(c, X_BAT, yb, 6 * S, S, 7)
         labels(c, X_BAT + 3 * S, yb, yb + 4 * S, r"$\mathbf{X}$", r"$N \times d$")
 
     # image: C x H x W; the batch stacks N images, N x C x H x W
@@ -90,8 +88,8 @@ def draw(k):
     if k >= 2:
         bx, by, ox, oy = X_BAT, ROWS[2] + 40, 60, -30
         for n in reversed(range(3)):
-            grid(c, bx + n * ox, by + n * oy, 5, 6, z=3 + (2 - n) * 2)
-        box(c, bx, by, 6 * S, 5 * S, 9)
+            grid(c, bx + n * ox, by + n * oy, 5, 6, z=3 + (2 - n) * 3)
+        box(c, bx, by, 6 * S, 5 * S, 12)
         labels(c, bx + (6 * S + 2 * ox) / 2, by + 2 * oy, by + 5 * S, r"$\mathbf{X}$", r"$N \times T \times d$")
     return c
 

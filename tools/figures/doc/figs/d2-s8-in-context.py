@@ -17,6 +17,7 @@ from matplotlib.patches import Rectangle, FancyArrowPatch
 from d2_s7_llm_common import (Canvas, OUT, INK, MUTED, PLUM, OCHRE, SAGE, GHOST, txt, rbox, arr, hbars, model_box,
                               render, tint, width)
 from d2_s8_figtools import render_trim
+from c3_style import block
 
 NAME = "d2-s8-in-context"
 rng = np.random.default_rng(7)
@@ -54,12 +55,8 @@ def frozen_model(c, y):
     txt(c, MX0 + MW / 2, y - 52, "model", fs=28, z=9)
     S = 18
     gx, gy = MX0 + MW / 2 - 2.5 * S, y + 30
-    for i in range(5):
-        for j in range(5):
-            g = 0.9 - 0.5 * (np.tanh(W0[i, j]) + 1) / 2
-            c.ax.add_patch(Rectangle((gx + j * S, gy + i * S - 2 * S), S, S, fc=(g, g, g), ec="white", lw=1.2,
-                                     zorder=8))
-    c.ax.add_patch(Rectangle((gx, gy - 2 * S), 5 * S, 5 * S, fc="none", ec="#6a6a6a", lw=2.4, zorder=9))
+    # W in the C3 style (c3_style.block): a learned weight, frozen, so grey as in d2-s8-in-context-vs-fine-tune
+    block(c, gx, gy - 2 * S, np.tanh(W0), weight="#6a6a6a", S=S, z=8, grid_lw=1.2, frame_lw=1.9)
 
 
 def row(c, y, rows, probs, label):

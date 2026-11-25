@@ -2,11 +2,14 @@
 same size in all three), then the growth as a curve: attention scores per head and layer (n^2) against the steps
 of a recurrence (n), on a log scale from n = 1 to 4,096.
 Frames -1..-4: n = 8 (with a zoom so its 64 cells are visible) | + n = 64 | + n = 512 | + the curve.
-Colours: attention weights plum (as everywhere in S5/S6), the recurrence terracotta (W_hh in S5)."""
+Colours: attention weights plum (as everywhere in S5/S6), the recurrence terracotta (W_hh in S5).
+2026-11-25 C3 restyle (c3_style.py): the weight tables A are data, so grey (nonnegative scale) in a thin near-black
+frame with a plum glow (decision 1b); the n = 8 zoom is a C3 block. The growth curve keeps its plum line (a plot)."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
+from c3_style import block, glow, shade as c3shade, FRAME as C3FRAME
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, C_A, TERRA, tint, W, T, snap, write_gif)
 
 CW, CH = 2700, 1300
@@ -17,7 +20,9 @@ XSQ = {8: 120, 64: 330, 512: 560}
 
 def square(c, n, x):
     side = n * U
-    c.ax.add_patch(Rectangle((x, BASE - side), side, side, fc=tint(C_A, .45), ec=C_A, lw=2, zorder=3))
+    glow(c, x, BASE - side, side, side, C_A, n=5, step=2.2)
+    c.ax.add_patch(Rectangle((x, BASE - side), side, side, fc=c3shade(0.25, prob=True), ec=C3FRAME, lw=1.9,
+                             zorder=3, joinstyle="miter"))
     lab = {8: r"$64$", 64: r"$4{,}096$", 512: r"$262{,}144$"}[n]
     c.text(x + side / 2, BASE + 42, rf"$n = {n}$", fs=27)
     c.text(x + side / 2, BASE + 90, lab, fs=24, color=MUTED)
@@ -28,15 +33,14 @@ def draw(k):
     square(c, 8, XSQ[8])
     # zoom of n = 8 so its cells show
     zx, zy, zs = 60, 520, 26
-    for i in range(8):
-        for j in range(8):
-            c.ax.add_patch(Rectangle((zx + j * zs, zy + i * zs), zs, zs, fc=tint(C_A, .45), ec="white", lw=1.5,
-                                     zorder=3))
+    A8 = np.random.default_rng(8).dirichlet(np.ones(8) * 0.8, 8)          # illustrative weights, rows sum to 1
+    glow(c, zx, zy, 8 * zs, 8 * zs, C_A)
+    block(c, zx, zy, A8 / A8.max(), S=zs, prob=True, grid_lw=1.2)
     s8 = 8 * U
     for (ax_, ay), (bx, by) in (((zx, zy + 8 * zs), (XSQ[8], BASE - s8)),
                                 ((zx + 8 * zs, zy + 8 * zs), (XSQ[8] + s8, BASE - s8))):
         c.ax.plot([ax_, bx], [ay, by], color="#9a9a9a", lw=1.6, ls=(0, (4, 4)), zorder=2)
-    c.text(zx + 4 * zs, zy - 34, W("zoomed in"), fs=22, color=MUTED)
+    c.text(zx + 4 * zs, zy - 48, W("zoomed in"), fs=22, color=MUTED)
     if k >= 1:
         square(c, 64, XSQ[64])
     if k >= 2:

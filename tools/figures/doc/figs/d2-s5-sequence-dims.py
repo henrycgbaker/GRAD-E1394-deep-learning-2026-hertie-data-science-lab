@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 from matplotlib.patches import Rectangle, FancyArrowPatch
 from d2_s6_common import Canvas, OUT, INK, MUTED, BLUE, W, SENT
+from c3_style import block, FRAME
 
 NAME = "d2-s5-sequence-dims"
 D, S = 10, 40
@@ -24,15 +25,15 @@ LX, RX = 330, 1170                                  # left of the token rows, le
 
 
 def greys():
-    rng = np.random.default_rng(11)                 # same draw as d2-s5-lm-token-observation
-    g = [[0.88 - 0.55 * abs(rng.uniform(-1, 1)) for _ in range(D)] for _ in SENT]
-    g.append([0.88 - 0.55 * abs(rng.uniform(-1, 1)) for _ in range(D)])
+    """token rows as values in [-1, 1] (same draw as d2-s5-lm-token-observation); C3 shades them lightly"""
+    rng = np.random.default_rng(11)
+    g = [[rng.uniform(-1, 1) for _ in range(D)] for _ in SENT]
+    g.append([rng.uniform(-1, 1) for _ in range(D)])
     return g
 
 
-def row(c, x, y, vals):
-    for j, v in enumerate(vals):
-        c.ax.add_patch(Rectangle((x + j * S, y), S, S, fc=(v, v, v), ec="#8a8a8a", lw=1.3, zorder=2))
+def row(c, x, y, vals, frame_lw=1.9):
+    block(c, x, y, [vals], S=S, scale=1.0, frame_lw=frame_lw)      # C3: grey data row (c3_style)
 
 
 def underbrace(c, x0, x1, y, h=26, col=INK, lw=2.4):
@@ -94,8 +95,8 @@ def draw(k):
             if vals is None:
                 c.text(RX + D * S / 2, y0 + t * S + S / 2, r"$\vdots$", fs=26, color=INK)
             else:
-                row(c, RX, y0 + t * S, vals)
-        c.ax.add_patch(Rectangle((RX, y0), D * S, 7 * S, fc="none", ec=INK, lw=2.5, zorder=4))
+                row(c, RX, y0 + t * S, vals, frame_lw=1.6)
+        c.ax.add_patch(Rectangle((RX, y0), D * S, 7 * S, fc="none", ec=FRAME, lw=1.9, zorder=4, joinstyle="miter"))
         c.text(RX + D * S / 2, y0 - 42, r"$\mathbf{X}$", fs=34, color=INK)
         c.text(RX + D * S / 2, y0 + 7 * S + 38, r"$T \times d$", fs=26, color=MUTED)
     return c

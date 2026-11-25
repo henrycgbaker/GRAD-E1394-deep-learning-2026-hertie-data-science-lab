@@ -31,8 +31,12 @@ def code(c, x, y, s, ha="center", color=DARK):
     c.ax.text(x, y, s, ha=ha, va="center", color=color, family="DejaVu Sans Mono", fontsize=24, zorder=8)
 
 
+Q1_FC = "#a0a0a0"     # head 1's slice of Q, picked out (data: greyscale)
+
+
 def slice_fc(k):
-    return tint(C_Q, .75) if k == 0 else tint(C_Q, .22 if k % 2 else .42)
+    # Q is data: greyscale (head 1 picked out darker), as the side-by-side heads in row 2
+    return Q1_FC if k == 0 else (DATA if k % 2 else "#c8c8c8")
 
 
 def matrix(c, x, y, w, rows, fc, ec="white"):
@@ -59,13 +63,13 @@ def row1(c, k):
         c.text(xw + sw / 2, Y1 + n * RH + 92, W("unchanged"), fs=25, color=C_Q)
     # Q
     if k == 1:
-        matrix(c, XQ, Y1, H * SW, n, tint(C_Q, .35))
+        matrix(c, XQ, Y1, H * SW, n, DATA)
         c.text(XQ + H * SW / 2, Y1 + n * RH + 42, r"$n \times 768$", fs=25, color=MUTED)
     else:
         for h in range(H):
             matrix(c, XQ + h * SW, Y1, SW, n, slice_fc(h))
             c.ax.plot([XQ + h * SW] * 2, [Y1 - 6, Y1 + n * RH + 6], color="white", lw=6, zorder=4)
-            c.text(XQ + (h + .5) * SW, Y1 - 30, rf"${h + 1}$", fs=25, color=C_Q if h == 0 else MUTED)
+            c.text(XQ + (h + .5) * SW, Y1 - 30, rf"${h + 1}$", fs=25, color=INK if h == 0 else MUTED)
             c.text(XQ + (h + .5) * SW, Y1 + n * RH + 36, r"$64$", fs=23, color=MUTED)
         c.text(XQ - 10, Y1 - 30, W("head"), fs=25, ha="right", color=MUTED)
         code(c, XQ + H * SW / 2, Y1 + n * RH + 100, "q.view(b, n, 12, 64)")
@@ -85,11 +89,11 @@ def pile(c, x, y, w, fc_front, fc_back, label=None, dx=17, dy=-13, inner=None):
 
 def row2(c, k):
     xp = 200
-    x_end = pile(c, xp, Y2, SW, tint(C_Q, .75), tint(C_Q, .3),
+    x_end = pile(c, xp, Y2, SW, Q1_FC, DATA,
                  inner=lambda xs, ys: [c.ax.plot([xs, xs + SW], [ys + i * RH] * 2, color="white", lw=1.6, zorder=21)
                                        for i in range(1, n)])
     xc = (xp + x_end) / 2
-    c.text(xp + SW / 2, Y2 + n * RH + 42, r"$Q_1$" + W(" of head 1"), fs=25, color=C_Q)
+    c.text(xp + SW / 2, Y2 + n * RH + 42, r"$Q_1$" + W(" of head 1"), fs=25, color=INK)
     c.text(xc, Y2 - 265, W("one") + r"$\ n \times 64\ $" + W("per head"), fs=26)
     code(c, xc, Y2 - 212, ".transpose(1, 2)")
     arr(c, (XQ + 40, Y1 + n * RH + 135), (xc + 20, Y2 - 310), color="#7a7a7a", lw=3, head=22, rad=-.12)

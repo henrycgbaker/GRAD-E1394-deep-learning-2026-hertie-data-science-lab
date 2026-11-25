@@ -18,13 +18,17 @@ Frames (one canvas):
   -alt (separate canvas): one query row (the first "the") as horizontal bars: score, + M, e^(s+M), weight; and,
        computed from the same row, what goes wrong without -inf: unmasked the [PAD] keys take 0.28 of the weight,
        and zeroing them after the softmax leaves a row that sums to 0.72.
-Colours (S6 grammar): data grey, masked cells pale grey with -inf, attention weights plum tints."""
+Colours (S6 grammar): data grey, masked cells pale grey with -inf, attention weights plum tints.
+C3 style (c3_style) for frames -2..-4: square C3 blocks; S + M grey with its numbers (the figure is about them), A grey
+as non-negative data with a plum glow (decision 1b) and its numbers; the attention_mask and M rows and the three mask
+grids are C3 data blocks with the masked cells hatched. Frame -1 (the tokeniser's table) and -alt are unchanged."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, DATA, C_A, tint, W, T, arr, cells, outline, snap, write_gif,
                           softmax, rows1, num, r2, E_TOY, VOCAB, sinusoid)
+from c3_style import block, glow
 
 TOK1 = ["[CLS]", "the", "court", "overturned", "the", "ban", "[SEP]", "[PAD]", "[PAD]"]
 TOK2 = ["[CLS]", "the", "bun", "##des", "##tag", "overturned", "the", "ban", "[SEP]"]
@@ -43,11 +47,11 @@ M_ROW = np.where(PADK, -np.inf, 0.0)
 A = rows1(softmax(SC + M_ROW[None, :]))
 PADQ = PADK.copy()
 
-CW, CH = 2600, 1770
+CW, CH = 2600, 1960
 S = 118
 XS, XA = 280, 280 + 9 * S + 140   # scores, weights: left edges
-Y0 = 545                           # top of both matrices
-YMASK, YM = 165, 237               # attention_mask row, M row (cell tops)
+Y0 = 700                           # top of both matrices
+YMASK, YM = 190, 320               # attention_mask row, M row (cell tops; C3 square cells)
 MASKC = "#f0f0f0"
 FAINT = "#b5b5b5"
 FS = 24                            # numbers in cells (canvas 2600 wide -> minimum 24)
@@ -64,14 +68,15 @@ def tok(w, color=INK):
     return rf"$\mathit{{{w}}}$"
 
 
-def hatch(c, x, y, w, h, z=3, fc=MASKC):
+def hatch(c, x, y, w, h, z=3, fc=MASKC, border=True):
     c.ax.add_patch(Rectangle((x, y), w, h, fc=fc, ec="#d2d2d2", lw=0, hatch="//", zorder=z))
-    c.ax.add_patch(Rectangle((x, y), w, h, fc="none", ec="white", lw=3, zorder=z + 1))
+    if border:
+        c.ax.add_patch(Rectangle((x, y), w, h, fc="none", ec="white", lw=3, zorder=z + 1))
 
 
-def key_labels(c, x0, y0):
+def key_labels(c, x0, y0, lift=0):
     for j, w in enumerate(TOK1):
-        c.ax.text(x0 + (j + .5) * S - 8, y0 - 14, tok(w), fontsize=24, ha="left", va="bottom", rotation=50,
+        c.ax.text(x0 + (j + .5) * S - 8, y0 - 14 - lift, tok(w), fontsize=24, ha="left", va="bottom", rotation=50,
                   rotation_mode="anchor", color=FAINT if PADK[j] else MUTED, zorder=7)
 
 
@@ -81,41 +86,41 @@ def query_labels(c, x0, y0):
 
 
 def mask_rows(c, x0, show_m):
-    """attention_mask row of text 1 above the key columns, and M (0 / -inf) under it."""
+    """attention_mask row of text 1 above the key columns, and M (0 / -inf) under it: two C3 data vectors."""
     c.text(x0, YMASK - 30, AM + T(" of text 1"), fs=24, ha="left", color=MUTED)
+    block(c, x0, YMASK, 0.3 * MASK1[None].astype(float), S=S, prob=True, scale=1)
     for j in range(n):
         if PADK[j]:
-            hatch(c, x0 + j * S, YMASK, S, 60)
-        else:
-            c.ax.add_patch(Rectangle((x0 + j * S, YMASK), S, 60, fc="white", ec="#bdbdbd", lw=1.5, zorder=3))
-        c.text(x0 + (j + .5) * S, YMASK + 30, rf"$\mathbf{{{MASK1[j]}}}$", fs=26, z=8)
+            hatch(c, x0 + j * S + 2, YMASK + 2, S - 4, S - 4, z=3, border=False)
+        c.text(x0 + (j + .5) * S, YMASK + S / 2, rf"$\mathbf{{{MASK1[j]}}}$", fs=26, z=8)
     if show_m:
-        c.text(x0 - 16, YM + 30, r"$M$", fs=28, ha="right")
+        c.text(x0 - 16, YM + S / 2, r"$M$", fs=28, ha="right")
+        block(c, x0, YM, np.zeros((1, n)), S=S, prob=True, scale=1)
         for j in range(n):
-            c.ax.add_patch(Rectangle((x0 + j * S, YM), S, 60, fc=MASKC if PADK[j] else "white", ec="#bdbdbd", lw=1.5,
-                                     zorder=3))
-            c.text(x0 + (j + .5) * S, YM + 30, r"$-\infty$" if PADK[j] else r"$0$", fs=25,
+            if PADK[j]:
+                hatch(c, x0 + j * S + 2, YM + 2, S - 4, S - 4, z=3, border=False)
+            c.text(x0 + (j + .5) * S, YM + S / 2, r"$-\infty$" if PADK[j] else r"$0$", fs=25,
                    color="#8a8a8a" if PADK[j] else INK, z=8)
-        for j in (6, 7):                        # 1 -> 0, 0 -> -inf: the rule, once
-            pass
 
 
-def grid(c, x0, vals, fc, color, fmt):
-    """n x n cells; padding-key columns hatched with their own label (fmt(None))."""
+def grid(c, x0, vals, color, fmt, prob=False):
+    """n x n C3 block; padding-key columns hatched with their own label (fmt(None)); padding query rows faded."""
+    v = np.where(np.isfinite(vals), vals, 0.0)
+    block(c, x0, Y0, v, S=S, prob=prob, scale=None if prob else float(np.abs(v[~PADQ][:, ~PADK]).max()))
     for i in range(n):
+        if PADQ[i]:                                   # nothing downstream reads these rows: fade them
+            c.ax.add_patch(Rectangle((x0, Y0 + i * S), n * S, S, fc="white", ec="none", alpha=.5, zorder=3))
         for j in range(n):
             x, y = x0 + j * S, Y0 + i * S
             if PADK[j]:
-                hatch(c, x + 1.5, y + 1.5, S - 3, S - 3, z=3)
+                hatch(c, x + 2, y + 2, S - 4, S - 4, z=3, border=False)
                 c.text(x + S / 2, y + S / 2, fmt(None), fs=FS, color=color(i, j, None), z=7)
             else:
-                c.ax.add_patch(Rectangle((x, y), S, S, fc=fc(i, j, vals[i, j]), ec="white", lw=3, zorder=2))
                 c.text(x + S / 2, y + S / 2, fmt(vals[i, j]), fs=FS, color=color(i, j, vals[i, j]), z=7)
 
 
 def scores(c):
-    grid(c, XS, SC, lambda i, j, v: tint("#d9d9d9", .45) if PADQ[i] else DATA,
-         lambda i, j, v: "#8a8a8a" if v is None else (FAINT if PADQ[i] else INK),
+    grid(c, XS, SC, lambda i, j, v: "#8a8a8a" if v is None else (FAINT if PADQ[i] else INK),
          lambda v: r"$-\infty$" if v is None else num(v, 1))
     query_labels(c, XS, Y0)
     key_labels(c, XS, Y0)
@@ -123,12 +128,11 @@ def scores(c):
 
 
 def weights(c):
-    grid(c, XA, A, lambda i, j, v: tint(C_A, .04 + .45 * v) if PADQ[i] else tint(C_A, .06 + .9 * v),
-         lambda i, j, v: (FAINT if PADQ[i] else INK) if v is None else
-         (FAINT if PADQ[i] else ("white" if v > .5 else INK)),
-         lambda v: r"$\mathbf{0}$" if v is None else num(v, 2))
-    key_labels(c, XA, Y0)
-    c.text(XA + n * S / 2, Y0 + n * S + 42, r"$A = \mathrm{softmax}(S + M)$", fs=30, color=C_A)
+    glow(c, XA, Y0, n * S, n * S, C_A)
+    grid(c, XA, A, lambda i, j, v: (FAINT if PADQ[i] else INK),
+         lambda v: r"$\mathbf{0}$" if v is None else num(v, 2), prob=True)
+    key_labels(c, XA, Y0, lift=18)
+    c.text(XA + n * S / 2, Y0 + n * S + 50, r"$A = \mathrm{softmax}(S + M)$", fs=30, color=C_A)
 
 
 def batch_frame(c):
@@ -159,14 +163,11 @@ def batch_frame(c):
 
 
 def mini_mask(c, x0, y0, s, masked, title, sub):
+    block(c, x0, y0, np.zeros((n, n)), S=s, prob=True, scale=1)
     for i in range(n):
         for j in range(n):
-            m = masked[i, j]
-            c.ax.add_patch(Rectangle((x0 + j * s, y0 + i * s), s, s, fc=MASKC if m else "white", ec="#bdbdbd", lw=1.2,
-                                     zorder=3))
-            if m:
-                hatch(c, x0 + j * s + 1, y0 + i * s + 1, s - 2, s - 2, z=4)
-    outline(c, x0, y0, n, n, s, color="#8a8a8a", lw=2.5)
+            if masked[i, j]:
+                hatch(c, x0 + j * s + 2, y0 + i * s + 2, s - 4, s - 4, z=3, border=False)
     c.text(x0 + n * s / 2, y0 - 60, W(title, bf=True), fs=29)
 
 
@@ -202,12 +203,11 @@ def draw(k):
     arr(c, (XS + n * S + 30, Y0 + 4.5 * S), (XA - 30, Y0 + 4.5 * S), color="#6a6a6a", lw=3.6, head=26)
     if k >= 2:
         weights(c)
-        c.text(XA + n * S / 2, Y0 + n * S + 92, T("$A$"),
-               fs=24, color=MUTED)
+        c.text(XA + n * S / 2, Y0 + n * S + 108, T("$n \\times n$"), fs=24, color=MUTED)
     else:
-        cells(c, XA, Y0, (n, n), S, "white", show=lambda i, j: False)
+        block(c, XA, Y0, np.zeros((n, n)), S=S, show=False)
         key_labels(c, XA, Y0)
-    c.text(XS + n * S / 2, Y0 + n * S + 92, T("$n \\times n = 9 \\times 9$"), fs=24, color=MUTED)
+    c.text(XS + n * S / 2, Y0 + n * S + 92, T("$n \\times n$"), fs=24, color=MUTED)
     return c
 
 

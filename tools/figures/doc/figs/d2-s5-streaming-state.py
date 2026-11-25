@@ -11,13 +11,16 @@ d2-s5-streaming-state-alt-1..3 (+ .gif, .png = frame 3): the same RNN with a lin
   before "now" (hours 900..947, then 948, 949), the one-step-ahead forecast as a hollow point; each frame the forecast
   hour arrives and the next forecast is made from the updated state.
 Colours: readings and states grey/black, the state on the plum-white-sage scale of d2-s5-rnn-hidden-state-run;
-W_xh blue, W_hh terracotta (the loop), the readout W_hy ochre."""
+W_xh blue, W_hh terracotta (the loop), the readout W_hy ochre.
+C3 style (c3_style.py): the state h_t is a c3 data block (1 x 4 square cells, greyscale light shading on a fixed
+-1..1 scale, blank cells: decision 3a). The cell node, the reading tape and the memory bars are unchanged."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Rectangle, FancyArrowPatch
+from c3_style import block as c3block
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, W, rbox, arr, snap, write_gif, BLUE, TERRA, OCHRE, PLUM,
                           SAGE)
 
@@ -51,15 +54,20 @@ DIV = LinearSegmentedColormap.from_list("plum-white-sage", [PLUM, "white", SAGE]
 
 
 def hcell(v):
-    return DIV(0.5 + 0.5 * float(np.clip(v, -1, 1)))
+    """Data (the state) in greyscale: 0 = mid grey, negative lighter, positive darker; weights keep colours."""
+    g = 0.55 - 0.40 * float(np.clip(v, -1, 1))
+    return (g, g, g)
 
 
-def state_strip(c, x0, y, h, S=150, Sy=84, fs=27, hl=True):
-    for j, v in enumerate(h):
-        c.ax.add_patch(Rectangle((x0 + j * S, y - Sy / 2), S, Sy, fc=hcell(v), ec="#8a8a8a", lw=1.6, zorder=3))
-        c.text(x0 + (j + .5) * S, y, rf"${v:.2f}$", fs=fs, z=6)
+SQ = 96                                             # C3: square state cells
+
+
+def state_strip(c, x0, y, h, S=SQ, hl=True):
+    """The state as a c3 data block, 1 x 4, centred on y (blank cells); returns its centre x."""
+    c3block(c, x0, y - S / 2, np.asarray(h)[None], S=S, scale=1.0)
     if hl:
-        c.ax.add_patch(Rectangle((x0, y - Sy / 2), 4 * S, Sy, fc="none", ec=INK, lw=4.2, zorder=5))
+        c.ax.add_patch(Rectangle((x0, y - S / 2), 4 * S, S, fc="none", ec=INK, lw=4.2, zorder=5))
+    return x0 + 2 * S
 
 
 def cell(c, x, y, r=74):
@@ -114,9 +122,9 @@ def draw(k):
     # the state, overwritten each step
     xs = XC + 170
     arr(c, (XC + 80, Y_CELL), (xs - 10, Y_CELL), color="#8a8a8a", lw=3.4, head=24)
-    state_strip(c, xs, Y_CELL, H[t])
-    c.text(xs + 300, Y_CELL - 82, rf"$h_{{{t}}}$", fs=32)
-    c.text(xs + 300, Y_CELL + 86, W("one state, overwritten each step"), fs=26, color=DARK)
+    xc_ = state_strip(c, xs, Y_CELL, H[t])
+    c.text(xc_, Y_CELL - 96, rf"$h_{{{t}}}$", fs=32)
+    c.text(xs, Y_CELL + 96, W("one state, overwritten each step"), fs=26, color=DARK, ha="left")
     # memory: constant vs growing
     xm, ym, u = 1640, 210, 48
     c.text(xm, ym - 110, W("memory", bf=True), fs=28, ha="left")
@@ -183,15 +191,16 @@ def draw_alt(k):
     c.text(px(now + 1, now) + 34, py(f) + 6, rf"$\hat{{x}}_{{t+1}}$", fs=28, color=INK, ha="left")
     # the state that made it
     xs, ys = 1600, 300
-    c.text(xs, ys - 120, rf"$h_t$" + W(" after hour ") + rf"${now + 1}$", fs=27, ha="left")
-    state_strip(c, xs, ys - 40, H[now + 1], S=150, Sy=84, fs=27)
-    c.text(xs + 300, ys + 50, W("4 numbers, whatever t"), fs=24, color=DARK)
-    arr(c, (xs + 300, ys + 100), (xs + 300, ys + 200), color=OCHRE, lw=4, head=26)
-    c.text(xs + 330, ys + 150, r"$W_{hy}$", fs=28, color=OCHRE, ha="left")
-    c.text(xs + 300, ys + 250, rf"$\hat{{x}}_{{t+1}} = {f:.1f}\ \mathrm{{GW}}$", fs=30)
+    c.text(xs + 100 + 2 * SQ, ys - 120, rf"$h_t$" + W(" after hour ") + rf"${now + 1}$", fs=27)
+    xs += 100                                       # the narrower square-cell block, centred as before
+    xc_ = state_strip(c, xs, ys - 40, H[now + 1])
+    c.text(xc_, ys + 50, W("4 numbers, whatever t"), fs=24, color=DARK)
+    arr(c, (xc_, ys + 100), (xc_, ys + 200), color=OCHRE, lw=4, head=26)
+    c.text(xc_ + 30, ys + 150, r"$W_{hy}$", fs=28, color=OCHRE, ha="left")
+    c.text(xc_, ys + 250, rf"$\hat{{x}}_{{t+1}} = {f:.1f}\ \mathrm{{GW}}$", fs=30)
     if k > 1:
         prev = forecast(now)
-        c.text(xs + 300, ys + 340, W("last forecast ") + rf"${prev:.1f}$" + W(", actual ") + rf"${LOAD[now]:.1f}$",
+        c.text(xc_, ys + 340, W("last forecast ") + rf"${prev:.1f}$" + W(", actual ") + rf"${LOAD[now]:.1f}$",
                fs=24, color=DARK)
     c.text(CWA - 30, CHA - 60, W("test error ") + rf"${RMSE:.1f}$" + W(" GW; last hour as forecast: ") +
            rf"${RMSE_NAIVE:.1f}$", fs=22, color=MUTED, ha="right")

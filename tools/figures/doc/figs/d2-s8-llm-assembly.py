@@ -1,16 +1,18 @@
-"""S9 A.1 "Every part is one you have met": an LLM = decoder wiring + next-token objective + scale + post-training.
+"""S8 A.1 "Every part is one you have met": an LLM = decoder wiring + next-token objective + scale + post-training.
 
 The d2-s6-pipeline figure, drawn by that script's own draw() so every pixel of the pipeline is identical, with
 Day 2's earlier pictures landing on it in miniature, one session per frame:
   1  the pipeline, plain (same pixels as d2-s6-pipeline; the canvas only grows downwards)
-  2  S6: the read-then-write chain in miniature; it lands on the feed-back loop (next token appended, run again)
-  3  S7: the causal attention matrix in miniature (the lower-triangular weights of d2-s6-causal-mask); it lands on
+  2  S5: the read-then-write chain in miniature; it lands on the feed-back loop (next token appended, run again)
+  3  S6: the causal attention matrix in miniature (the lower-triangular weights of d2-s6-causal-mask); it lands on
      the attention box
-  4  S8: the block stack in miniature; S8 chips land on the tokeniser, the blocks x N and the head
+  4  S7: the block stack in miniature; S7 chips land on the tokeniser, the blocks x N and the head
      (decoder-only wiring, next-token objective)
   5  two tags outside the pipeline: "x scale" above the blocks, "+ post-training" above the head
-The miniatures are glyphs (no numbers) except the S7 triangle, whose shades are the attention weights printed in
+The miniatures are glyphs (no numbers) except the S6 triangle, whose shades are the attention weights printed in
 d2-s6-causal-mask (rows 1..5 of A = softmax(S + M)).
+Data (X, the attention weights, the next-token probabilities) is greyscale; learned weights keep their colours (C3 style,
+c3_style.block; the attention weights A get a plum glow).
 
 Outputs
   d2-s8-llm-assembly-1..5.png, .gif, .png/.svg (= frame 5)   canvas 3060 x 1200: the pipeline at the same pixels as
@@ -31,6 +33,14 @@ _spec = importlib.util.spec_from_file_location("d2_s6_pipeline", os.path.join(os
                                                                              "d2-s6-pipeline.py"))
 PIPE = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(PIPE)
+
+# Data passing through the network is greyscale, learned weights keep their colours: d2-s6-pipeline.py now draws X,
+# P and the next-token bars in the C3 style itself (c3_style), so this figure no longer re-colours them. The
+# miniatures below use c3_style.block too.
+from c3_style import block, glow
+
+DATA_BAR = "#c8c8c8"                                 # the pipeline's next-token bar grey (BAR_G)
+
 
 NAME = "d2-s8-llm-assembly"
 CW, CH_FULL, CH_ALT = 3060, 1200, 780
@@ -71,7 +81,7 @@ def tag(c, x, y, s, col):
 
 
 def loop(c):
-    """S6: the next token goes back into the text, and the model runs again."""
+    """S5: the next token goes back into the text, and the model runs again."""
     c.ax.plot([P_BARS[0], P_BARS[0], P_TEXT[0]], [P_BARS[1], Y_LOOP, Y_LOOP], color=INK, lw=4.2, zorder=6,
               solid_joinstyle="miter", solid_capstyle="butt")
     arr(c, (P_TEXT[0], Y_LOOP + 2), (P_TEXT[0], P_TEXT[1] + 8), color=INK, lw=4.2, head=28, z=6)
@@ -81,9 +91,9 @@ def loop(c):
 
 # ---------------------------------------------------------------- the miniatures (cards below the pipeline)
 CARD_Y0, CARD_H = 830, 330
-CARDS = {"S6": (60, 900), "S7": (1080, 1920), "S8": (2100, 3000)}
-TITLES = {"S6": "next token, fed back", "S7": "attention with a causal mask",
-          "S8": "decoder only, next-token head"}
+CARDS = {"S5": (60, 900), "S6": (1080, 1920), "S7": (2100, 3000)}
+TITLES = {"S5": "next token, fed back", "S6": "attention with a causal mask",
+          "S7": "decoder only, next-token head"}
 
 
 def card(c, s):
@@ -93,7 +103,7 @@ def card(c, s):
     c.ax.text(x0 + 140, CARD_Y0 + 50, W(TITLES[s]), fontsize=23, color=INK,
               ha="left", va="center", zorder=7)
     gx0, gy0 = x0 + 40, CARD_Y0 + 100                 # glyph area
-    {"S6": mini_rnn, "S7": mini_causal, "S8": mini_blocks}[s](c, gx0, gy0, x1 - x0 - 80, CARD_H - 120)
+    {"S5": mini_rnn, "S6": mini_causal, "S7": mini_blocks}[s](c, gx0, gy0, x1 - x0 - 80, CARD_H - 120)
 
 
 def mini_rnn(c, x0, y0, w, h):
@@ -103,10 +113,8 @@ def mini_rnn(c, x0, y0, w, h):
     ys, yi, yo = y0 + h / 2 + 10, y0 + h - 12, y0 + 18
     rng = np.random.default_rng(3)
     for k, x in enumerate(xs):
-        for j in range(4):
-            g = 0.35 + 0.55 * rng.random()
-            c.ax.add_patch(Rectangle((x - 2 * S + j * S, ys - S / 2), S, S, fc=(g, g, g), ec="#9a9a9a", lw=1.2,
-                                     zorder=5))
+        block(c, x - 2 * S, ys - S / 2, rng.uniform(-1, 1, (1, 4)), S=S, scale=1.0, z=5, grid_lw=1.0,
+              frame_lw=1.6)                                    # the state h: data, C3 greyscale
         rb(c, x - 26, yi - 15, 52, 30, ec="#9a9a9a", fc="white", lw=2, r=6, z=5)
         arr(c, (x, yi - 17), (x, ys + S / 2 + 4), color=BLUE, lw=3, head=16, z=4)
         if k:
@@ -119,17 +127,16 @@ def mini_rnn(c, x0, y0, w, h):
 
 
 def mini_causal(c, x0, y0, w, h):
-    """The 5 x 5 causal attention weights: lower triangle in plum tints, the future blank."""
+    """The 5 x 5 causal attention weights A in the C3 style: data, greyscale (0 light, 1 dark; the masked future
+    left blank white), with A's plum glow (decision 1b)."""
     S = 40
     gx = x0 + w / 2 - 2.5 * S
-    for i in range(5):
-        for j in range(5):
-            if j <= i:
-                fc, ec = tint(C_ATT, 0.12 + 0.8 * A_CAUSAL[i, j]), "white"
-            else:
-                fc, ec = "#f4f4f4", "#e0e0e0"
-            c.ax.add_patch(Rectangle((gx + j * S, y0 + i * S), S, S, fc=fc, ec=ec, lw=1.6, zorder=5))
-    c.ax.add_patch(Rectangle((gx, y0), 5 * S, 5 * S, fc="none", ec=C_ATT, lw=2.6, zorder=6))
+    glow(c, gx, y0, 5 * S, 5 * S, PLUM, z=4)
+    block(c, gx, y0, A_CAUSAL, S=S, prob=True, z=5)
+    for i in range(5):                                       # the masked future: blank white cells
+        for j in range(i + 1, 5):
+            c.ax.add_patch(Rectangle((gx + j * S + 1.2, y0 + i * S + 1.2), S - 2.4, S - 2.4, fc="white", ec="none",
+                                     zorder=5.5))
     # ("each position sees only itself and the past" is said on the slide, not in the figure)
 
 
@@ -150,7 +157,7 @@ def mini_blocks(c, x0, y0, w, h):
     arr(c, (xs[-1] + 54, ym), (xh - 30, ym), color="#4a4a4a", lw=3, head=16, z=4)
     rb(c, xh - 26, ym - 40, 52, 80, ec=OCHRE, fc=tint(OCHRE, 0.35), lw=2.6, r=8, z=5)
     for k, p in enumerate((1.0, 0.6, 0.35)):
-        c.ax.add_patch(Rectangle((xh + 44, ym - 34 + 24 * k), 70 * p, 16, fc=tint(OCHRE, 0.8), ec="none", zorder=5))
+        c.ax.add_patch(Rectangle((xh + 44, ym - 34 + 24 * k), 70 * p, 16, fc=DATA_BAR, ec="none", zorder=5))
     c.ax.text((xs[0] + xs[-1]) / 2, ym + 78, r"$\times N$", fontsize=24, color=INK, ha="center", va="center")
 
 
@@ -164,18 +171,18 @@ def draw(k, alt=False):
     c.fig.canvas.draw()
     if k >= 2:
         loop(c)
-        chip(c, 1500, Y_LOOP, "S6")
+        chip(c, 1500, Y_LOOP, "S5")
+        if not alt:
+            card(c, "S5")
+    if k >= 3:
+        chip(c, P_ATT[0] - 70, P_ATT[1], "S6")
         if not alt:
             card(c, "S6")
-    if k >= 3:
-        chip(c, P_ATT[0] - 70, P_ATT[1], "S7")
-        if not alt:
-            card(c, "S7")
     if k >= 4:
         for p in (P_TOK, P_BLOCKS, P_HEAD):
-            chip(c, *p, "S8")
+            chip(c, *p, "S7")
         if not alt:
-            card(c, "S8")
+            card(c, "S7")
     if k >= 5:
         tag(c, 1762, 46, r"$\times$ scale", TEAL)
         tag(c, 2560, 46, "+ post-training", PLUM)

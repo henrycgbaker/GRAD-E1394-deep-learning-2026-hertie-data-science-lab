@@ -5,7 +5,11 @@ the n x m shapes).  Q, K picked by search so the rounded weights sum to 1 and ev
 and of the output O sit on the same line: the rows stay "one per query" all the way through; only what they are
 written in changes (first one column per key, then one column per value feature).  K^T sits above the scores
 (entry (i, j) = q_i . k_j is where row i meets column j), V sits above O (o_ic = row i of A . column c of V).
-Colours: Q blue, K ochre, V teal, A plum tints, scores and outputs grey.
+Colours: names Q blue, K ochre, V teal; A plum tints; every data cell (Q, K, V, scores, outputs) on the grey value
+scale (2026-11-25: each matrix / its max |v|, g = 0.72 - 0.20 v; numbers ink).
+2026-11-25 C3 restyle (c3_style.py): square cells (the scaled scores too), mid-dark grid, thin near-black frame,
+light value shading; Q, K, V grey with a glow in the colour of W_Q, W_K, W_V (blue, ochre, teal); A grey on the
+nonnegative scale with a plum glow; numbers kept (the figure is the arithmetic).
 Writes stills d2-s5-attention-matmul-1..N.png, GIFs d2-s5-attention-matmul.gif (all), -scores.gif, -softmax.gif,
 -output.gif (the three stages, like s1-matmul-v4's three GIFs) and the static d2-s5-attention-matmul.png."""
 import os
@@ -14,6 +18,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
+from matplotlib.patches import Rectangle
+from c3_style import glow, shade as c3shade, GRID as C3GRID, FRAME as C3FRAME
 from d2_s5_attn_common import (Anim, QC, KC, VC, AC, INK, MUTED, DARK, OUTG, W, num, tup, ghost, cell, frame_box,
                                matrix, progress, softmax, wfill, wtext, arr, tint)
 
@@ -35,17 +41,49 @@ CS = 104                                  # cell size
 BY = 540                                  # top of the query band (Q, scores, A, O share rows)
 QX = 210
 SX = QX + dk * CS + 80
-TW = 124                                  # the scaled scores get wider cells (2 decimals)
+TW = CS                                   # C3: square cells for the scaled scores too
 TX = SX + 4 * CS + 230
 AX = TX + 4 * TW + 240
-OX = AX + 4 * CS + 165
-KY = BY - 40 - dk * CS
-VY = BY - 40 - m * CS
+OX = AX + 4 * CS + 205
+KY = BY - 56 - dk * CS
+VY = BY - 56 - m * CS
 WD, HT = 2920, 1200
-LAB_Y = BY + n * CS + 46
+LAB_Y = BY + n * CS + 62
 WORK_X, WORK_Y = (SX + 4 * CS + OX) / 2, 78        # worked sums: above the scores, right of K^T, left of V
 SC_EX = (2, 3)                                      # the cell used as the scaling example
 STEPS = ["Q, K, V", "scores QKᵀ", "scale", "softmax, row by row", "weights × V"]
+
+
+def dgrey(v, vmax):
+    """Data cells are grey (2026-11-25, softened): v / max|v| of its matrix, g = 0.72 - 0.20 v (0.52 .. 0.92)."""
+    g = 0.72 - 0.20 * float(np.clip(v / (vmax or 1.0), -1, 1))
+    return "#%02x%02x%02x" % ((round(g * 255),) * 3)
+
+
+def dmatrix(c, x, y, M, cw, ch=None, nd=1, fs=17, shown=None, glowc=None, prob=False):
+    """A C3 data block (grey, its own max |v|; prob: nonnegative scale), dashed placeholders where not shown yet,
+    thin near-black frame, ink numbers; glowc: a halo in the colour of the W that made it (or plum for A)."""
+    ch = ch or cw
+    M = np.atleast_2d(M)
+    R, C = M.shape
+    vmax = float(np.abs(M).max()) or 1.0
+    if glowc and (shown is None or len(shown)):
+        glow(c, x, y, C * cw, R * ch, glowc)
+    for i in range(R):
+        for j in range(C):
+            if shown is not None and (i, j) not in shown:
+                c.ax.add_patch(Rectangle((x + j * cw, y + i * ch), cw, ch, fc="white", ec="#c9c9c9", lw=1.2,
+                                         ls=(0, (3, 3)), zorder=2))
+            else:
+                fc = c3shade(M[i, j], prob=True) if prob else c3shade(float(np.clip(M[i, j] / vmax, -1, 1)))
+                c.ax.add_patch(Rectangle((x + j * cw, y + i * ch), cw, ch, fc=fc, ec=C3GRID, lw=1.6, zorder=2))
+    if shown is None or len(shown):
+        c.ax.add_patch(Rectangle((x, y), C * cw, R * ch, fc="none", ec=C3FRAME, lw=1.9, zorder=4,
+                                 joinstyle="miter"))
+    for i in range(M.shape[0]):
+        for j in range(M.shape[1]):
+            if shown is None or (i, j) in shown:
+                c.text(x + (j + .5) * cw, y + (i + .5) * ch, num(M[i, j], nd), fs=fs, z=6)
 
 
 def ints(M):
@@ -68,44 +106,44 @@ def draw(c, step, st):
         c.ax.add_patch(__import__("matplotlib.patches", fromlist=["Rectangle"]).Rectangle(
             (QX - 120, BY + i * CS - 8), OX + dv * CS + 200 - QX, CS + 16, fc="#f1eef3", ec="none", zorder=1))
     # Q
-    matrix(c, QX, BY, ints(Q), CS, color=QC, t=0.3, nd=0, fs=26)
+    dmatrix(c, QX, BY, ints(Q), CS, nd=0, fs=26, glowc=QC)
     for i in range(n):
-        c.text(QX - 22, BY + (i + 0.5) * CS, rf"$\mathbf{{q}}_{i + 1}$", fs=27, color=QC, ha="right")
+        c.text(QX - 34, BY + (i + 0.5) * CS, rf"$\mathbf{{q}}_{i + 1}$", fs=27, color=QC, ha="right")
     below(c, QX, dk * CS, r"$\mathbf{Q}$", r"$n \times d_k = 3 \times 2$", "one row per query", QC)
     # K^T
-    matrix(c, SX, KY, ints(K.T), CS, color=KC, t=0.32, nd=0, fs=26)
+    dmatrix(c, SX, KY, ints(K.T), CS, nd=0, fs=26, glowc=KC)
     for j in range(m):
-        c.text(SX + (j + 0.5) * CS, KY - 28, rf"$\mathbf{{k}}_{j + 1}$", fs=27, color=KC)
+        c.text(SX + (j + 0.5) * CS, KY - 42, rf"$\mathbf{{k}}_{j + 1}$", fs=27, color=KC)
     c.text(SX - 30, KY + 0.35 * CS, r"$\mathbf{K}^{\top}$", fs=31, color=KC, ha="right")
     c.text(SX - 30, KY + 1.05 * CS, r"$d_k \times m = 2 \times 4$", fs=24, color=MUTED, ha="right")
     c.text(SX - 30, KY + 1.6 * CS, W("one column per key"), fs=23, color=MUTED, ha="right")
     # V
-    matrix(c, OX, VY, ints(V), CS, color=VC, t=0.32, nd=0, fs=26)
+    dmatrix(c, OX, VY, ints(V), CS, nd=0, fs=26, glowc=VC)
     for j in range(m):
-        c.text(OX - 20, VY + (j + 0.5) * CS, rf"$\mathbf{{v}}_{j + 1}$", fs=27, color=VC, ha="right")
-    c.text(OX + dv * CS + 30, VY + 2 * CS, r"$\mathbf{V}$", fs=31, color=VC, ha="left")
+        c.text(OX - 32, VY + (j + 0.5) * CS, rf"$\mathbf{{v}}_{j + 1}$", fs=27, color=VC, ha="right")
+    c.text(OX + dv * CS + 40, VY + 2 * CS, r"$\mathbf{V}$", fs=31, color=VC, ha="left")
     c.text(OX - 135, VY + 2.45 * CS, r"$m \times d_v = 4 \times 2$", fs=24, color=MUTED, ha="right")
     c.text(OX - 135, VY + 3.0 * CS, W("one row per key"), fs=23, color=MUTED, ha="right")
     # scores
-    matrix(c, SX, BY, ints(S), CS, fills=lambda i, j: "#ececec", nd=0, fs=26, shown=s_fill)
+    dmatrix(c, SX, BY, ints(S), CS, nd=0, fs=26, shown=s_fill)
     below(c, SX, 4 * CS, r"$\mathbf{Q}\mathbf{K}^{\top}$", r"$n \times m = 3 \times 4$", "query vs key")
     # scaled
-    matrix(c, TX, BY, ST, TW, CS, fills=lambda i, j: "#ececec", nd=2, fs=19.5,
+    dmatrix(c, TX, BY, ST, TW, CS, nd=2, fs=17,
            shown={(i, j) for i in range(n) for j in range(m)} if st.get("t") else set())
     below(c, TX, 4 * TW, r"$\mathbf{Q}\mathbf{K}^{\top} / \sqrt{d_k}$", r"$3 \times 4$", "rescaled")
     arr(c, (SX + 4 * CS + 25, BY + 1.5 * CS), (TX - 25, BY + 1.5 * CS), color="#808080")
     c.text((SX + 4 * CS + TX) / 2, BY + 1.5 * CS - 46, r"$\div \sqrt{2}$", fs=28, color=DARK)
     # weights A
-    matrix(c, AX, BY, A, CS, fills=lambda i, j: wfill(A[i, j], 0.75), nd=2, fs=19.5,
-           shown={(i, j) for i in a_rows for j in range(m)}, txtcol=INK)
+    dmatrix(c, AX, BY, A, CS, nd=2, fs=19.5, shown={(i, j) for i in a_rows for j in range(m)}, glowc=AC,
+            prob=True)                                   # A: prob grey, plum glow (1b)
     for i in a_rows:                                     # row sums
-        c.text(AX + 4 * CS + 18, BY + (i + 0.5) * CS, r"$\Sigma = 1$", fs=23, color=AC, ha="left")
+        c.text(AX + 4 * CS + 30, BY + (i + 0.5) * CS, r"$\Sigma = 1$", fs=23, color=AC, ha="left")
     below(c, AX, 4 * CS, W("weights") + r" $\mathbf{A}$", r"$n \times m = 3 \times 4$", "who looks at whom", AC)
     arr(c, (TX + 4 * TW + 25, BY + 1.5 * CS), (AX - 25, BY + 1.5 * CS), color="#808080")
     c.text((TX + 4 * TW + AX) / 2, BY + 1.5 * CS - 46, W("softmax"), fs=26, color=DARK)
     c.text((TX + 4 * TW + AX) / 2, BY + 1.5 * CS + 46, W("each row"), fs=23, color=MUTED)
     # output
-    matrix(c, OX, BY, O, CS, fills=lambda i, j: OUTG, nd=2, fs=19.5, shown=o_fill)
+    dmatrix(c, OX, BY, O, CS, nd=2, fs=19.5, shown=o_fill)
     for i in range(n):
         c.text(OX + dv * CS + 22, BY + (i + 0.5) * CS, rf"$\mathbf{{o}}_{i + 1}$", fs=27, ha="left")
     below(c, OX, dv * CS, r"$\mathbf{O} = \mathbf{A}\mathbf{V}$", r"$n \times d_v = 3 \times 2$",

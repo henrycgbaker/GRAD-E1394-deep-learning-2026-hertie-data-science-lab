@@ -1,12 +1,14 @@
 """d2-s5-rnn-hidden-state-run: what the hidden state is. The cell of d2-s5-rnn-step-matmul (same W_xh, W_hh, b_h, same
 3-number embeddings, d_h = 4) run over "the court overturned the ban", h_0 = 0.
 Tokens along the bottom with their embeddings x_t (grey, 3 numbers); h_0..h_5 as columns of 4 cells on a diverging
-scale (plum < 0 < sage, white = 0, numbers printed), each new column computed from the previous column (W_hh,
+greyscale heat map (0 = mid grey, -1 light, +1 dark, square cells, numbers printed; x_t on the same scale), each new column computed from the previous column (W_hh,
 terracotta) and the new token (W_xh, blue). Every number is computed here, rounding to 2 decimals at each step exactly
 as d2-s5-rnn-step-matmul does (its h_{t-1} and h_t are h_1 and h_2 here).
 Frames -1..-7: h_0 = 0 | read "the" -> h_1 | ... | read "ban" -> h_5 | h_5 = the whole sentence in 4 numbers.
 Note: "the" appears twice with the same embedding, but h_1 and h_4 differ: the state carries what came before.
-Also -long.png: 5 tokens -> h_5 and (schematic) 50 tokens -> h_50, both ending in 4 numbers."""
+Also -long.png: 5 tokens -> h_5 and (schematic) 50 tokens -> h_50, both ending in 4 numbers.
+C3 style (c3_style.py): every state / embedding column is a c3 data block (greyscale, light shading on one fixed
+-1..1 scale, ink numbers kept: the figure is about the arithmetic). hcell / ink stay for the scripts importing them."""
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
@@ -17,6 +19,7 @@ from matplotlib.patches import Rectangle
 from matplotlib.colors import LinearSegmentedColormap
 from PIL import Image
 from d2_common import Canvas, OUT, BLUE, TERRA, PLUM, SAGE, MUTED, INK, tint
+from c3_style import block as c3block
 
 # ---------------------------------------------------------------- numbers: identical to d2-s5-rnn-step-matmul.py
 W_XH = np.array([[0.8, -0.5, 0.3, 0.6],
@@ -45,10 +48,10 @@ T = len(TOKENS)
 
 # ---------------------------------------------------------------- style
 DIV = LinearSegmentedColormap.from_list("plum-white-sage", [PLUM, "white", SAGE])
-S, SW, SE, SEW = 86, 124, 66, 86        # state cell height / width, embedding cell height / width
+S, SW, SE, SEW = 104, 104, 84, 84       # square cells: state, embedding
 XG = "#d6d6d6"
 DARK = "#555555"
-CW, CH = 2400, 1180
+CW, CH = 2400, 1250
 X0, DX = 210, 400                      # centre of column h_0, spacing
 YH = 170                               # top of the state columns
 YE = YH + 4 * S + 150                  # top of the embedding columns
@@ -61,30 +64,37 @@ def hcol(t):
 
 
 def hcell(v):
-    return DIV(0.5 + 0.5 * float(np.clip(v, -1, 1)))
+    """Data heat map in greyscale, 0 = mid grey, -1 light, +1 dark (weights keep the colours)."""
+    g = 0.55 - 0.40 * float(np.clip(v, -1, 1))
+    return (g, g, g)
+
+
+def ink(v):
+    return "white" if 0.55 - 0.40 * float(np.clip(v, -1, 1)) < 0.42 else INK
+
+
+def c3col(c, x0, y0, vals, s, dec=2, fs=16, show=True):
+    """C3: one state / embedding column as a c3 data block (greyscale, light shading on a fixed -1..1 scale so
+    columns compare), its numbers kept in ink (this figure is about the arithmetic)."""
+    vals = np.asarray(vals, float)
+    c3block(c, x0, y0, vals[:, None], S=s, scale=1.0, show=show)
+    if show:
+        for i, v in enumerate(vals):
+            c.text(x0 + s / 2, y0 + (i + 0.5) * s, f"${v:.{dec}f}$", fs=fs, color=INK, z=6)
 
 
 def state(c, t, vals, on, hl=False):
     x0 = hcol(t) - SW / 2
-    for i in range(4):
-        if on:
-            c.ax.add_patch(Rectangle((x0, YH + i * S), SW, S, fc=hcell(vals[i]), ec="#8a8a8a", lw=1.6, zorder=2))
-            c.text(x0 + SW / 2, YH + (i + 0.5) * S, f"${vals[i]:.2f}$", fs=20, color=INK, z=6)
-        else:
-            c.ax.add_patch(Rectangle((x0, YH + i * S), SW, S, fc="#fbfbfb", ec="#dddddd", lw=1.2, ls=(0, (3, 3)),
-                                     zorder=2))
+    c3col(c, x0, YH, vals, S, show=on)
     if hl:
         c.ax.add_patch(Rectangle((x0, YH), SW, 4 * S, fc="none", ec=INK, lw=4.5, zorder=5))
-    c.text(hcol(t), YH - 46, rf"$\mathbf{{h}}_{{{t}}}$", fs=32, color=INK if on else "#bbbbbb")
+    c.text(hcol(t), YH - 62, rf"$\mathbf{{h}}_{{{t}}}$", fs=32, color=INK if on else "#bbbbbb")
 
 
 def emb(c, t, on=True, hl=False):
     x0 = hcol(t) - SEW / 2
     v = EMB[TOKENS[t - 1]]
-    for i in range(3):
-        c.ax.add_patch(Rectangle((x0, YE + i * SE), SEW, SE, fc=XG if on else "#f2f2f2",
-                                 ec="#8a8a8a" if on else "#d4d4d4", lw=1.4, zorder=2))
-        c.text(x0 + SEW / 2, YE + (i + 0.5) * SE, f"${v[i]:.1f}$", fs=18, color=INK if on else "#b0b0b0", z=6)
+    c3col(c, x0, YE, v, SE, dec=1, show=on)
     if hl:
         c.ax.add_patch(Rectangle((x0, YE), SEW, 3 * SE, fc="none", ec=INK, lw=4, zorder=5))
     c.text(hcol(t), YTOK, rf"$\mathit{{{TOKENS[t - 1]}}}$", fs=32 if on else 30, color=INK if on else "#9a9a9a")
@@ -126,7 +136,6 @@ def draw(k):
         arrows(c, t, "now" if t == k else ("done" if t < k else None))
     c.text(hcol(0), YE + 1.5 * SE, r"$\mathbf{h}_0 = \mathbf{0}$", fs=24, color=DARK)
     c.text(hcol(0), YE + 1.5 * SE + 50, r"$\mathrm{nothing\ read\ yet}$", fs=20, color=MUTED)
-    key(c, 80, CH - 95)
     if k == T + 1:
         xa, xb = hcol(1) - 60, hcol(T) + 60
         c.ax.plot([xa, xa, xb, xb], [YBR - 18, YBR, YBR, YBR - 18], color=INK, lw=2.6, zorder=6)
@@ -152,7 +161,7 @@ H50 = [0.58, -0.31, 0.12, -0.74]          # illustrative state after 50 tokens (
 def draw_long():
     c = Canvas(CW, CH)
     xh = CW - 330                      # the state column, right
-    rows = [(150, TOKENS, HS[-1], r"$\mathbf{h}_5$"), (650, None, None, r"$\mathbf{h}_{50}$")]
+    rows = [(130, TOKENS, HS[-1], r"$\mathbf{h}_5$"), (690, None, None, r"$\mathbf{h}_{50}$")]
     for y0, toks, h, lab in rows:
         ymid = y0 + 2 * S
         x = 110
@@ -174,16 +183,8 @@ def draw_long():
             c.text(110, ymid - 90, r"$50\ \mathrm{tokens\ (schematic)}$", fs=26, color=MUTED, ha="left")
         xe = xh - SW / 2 - 50
         c.arrow((x + 10, ymid), (xe, ymid), 0, 0, color=TERRA, lw=4.5, head=28, gap=0)
-        for i in range(4):
-            if h is not None:
-                c.ax.add_patch(Rectangle((xh - SW / 2, y0 + i * S), SW, S, fc=hcell(h[i]), ec="#8a8a8a", lw=1.6,
-                                         zorder=2))
-                c.text(xh, y0 + (i + 0.5) * S, f"${h[i]:.2f}$", fs=20, z=6)
-            else:
-                c.ax.add_patch(Rectangle((xh - SW / 2, y0 + i * S), SW, S, fc=hcell(H50[i]), ec="#8a8a8a", lw=1.6,
-                                         zorder=2))                  # coloured like h_5: the same kind of thing
-                c.text(xh, y0 + (i + 0.5) * S, f"${H50[i]:.2f}$", fs=20, z=6)
-        c.text(xh, y0 - 46, lab, fs=32)
+        c3col(c, xh - SW / 2, y0, h if h is not None else H50, S)   # h_50 drawn like h_5: the same kind of thing
+        c.text(xh, y0 - 62, lab, fs=32)
         c.text(xh + SW / 2 + 24, ymid, r"$1 \times 4$", fs=24, color=MUTED, ha="left")
     return c
 

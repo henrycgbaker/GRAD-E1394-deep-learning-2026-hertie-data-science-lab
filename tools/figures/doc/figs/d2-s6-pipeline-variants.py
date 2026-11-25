@@ -16,6 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from matplotlib.patches import Rectangle, Circle
+from c3_style import block
 from d2_s6_common import OUT, INK, MUTED, LIGHT, LIGHT_FILL, C_ATT, C_P, TERRA, ACT, tint, W, rbox, arr, line, plus
 
 spec = importlib.util.spec_from_file_location("pipe", os.path.join(HERE, "d2-s6-pipeline.py"))
@@ -88,9 +89,7 @@ def block_p():
     xp = 960 + 6 * S + 80
     yp = YC + 150
     white(c, xp - 3 * Sp - 4, yp - 4, xp + 3 * Sp + 190, yp + 4 * Sp + 60)
-    cells(c, xp - 3 * Sp, yp, (4, 6), Sp, lambda i, j, v: tint(C_P, 0.15 + 0.6 * pipe.PV[i, j]), ec="white", lw=2,
-          z=Z)
-    c.ax.add_patch(Rectangle((xp - 3 * Sp, yp), 6 * Sp, 4 * Sp, fc="none", ec=C_P, lw=3.0, zorder=Z + 1))
+    block(c, xp - 3 * Sp, yp, pipe.PVAL, weight=C_P, S=Sp, scale=1.0, grid_lw=1.2, frame_lw=1.6, z=Z)   # C3
     arr(c, (xp, yp - 6), (xp, YC + 34), color=C_P, lw=3.6, head=24, z=Z)
     plus(c, xp, YC, r=30, color=INK, lw=3.6, z=Z + 1)
     c.text(xp + 3 * Sp + 18, yp + 2 * Sp - 24, r"$P$", fs=28, ha="left", z=Z + 2)
@@ -109,16 +108,14 @@ def position_zoom():
     c = Canvas(920, 620)
     S, Sp = 60, 34
     xx, yx = 40, 150
-    cells(c, xx, yx, (4, 6), S, lambda i, j, v: tint(C_E, 0.15 + 0.6 * pipe.XV[i, j]), ec="white", lw=2.5)
-    c.ax.add_patch(Rectangle((xx, yx), 6 * S, 4 * S, fc="none", ec=C_E, lw=4, zorder=5))
+    block(c, xx, yx, pipe.XVAL, S=S, scale=1.0)                    # X is data: C3 grey block, as in pipe
     c.text(xx + 3 * S, yx - 50, W("vectors") + r"$\ X$", fs=28, color=MUTED)
     yc = yx + 2 * S
     xp = xx + 6 * S + 150
     line(c, (xx + 6 * S + 6, yc), (xp - 36, yc), color="#4a4a4a", lw=4.5)
     arr(c, (xp + 36, yc), (xp + 150, yc), color="#4a4a4a", lw=4.5, head=30)
     yp = yc + 150
-    cells(c, xp - 3 * Sp, yp, (4, 6), Sp, lambda i, j, v: tint(C_P, 0.15 + 0.6 * pipe.PV[i, j]), ec="white", lw=2)
-    c.ax.add_patch(Rectangle((xp - 3 * Sp, yp), 6 * Sp, 4 * Sp, fc="none", ec=C_P, lw=3.6, zorder=5))
+    block(c, xp - 3 * Sp, yp, pipe.PVAL, weight=C_P, S=Sp, scale=1.0, grid_lw=1.3, frame_lw=1.8)   # P learned (C3)
     arr(c, (xp, yp - 6), (xp, yc + 40), color=C_P, lw=4.2, head=28)
     plus(c, xp, yc, r=36, color=INK, lw=4.2)
     c.text(xp + 3 * Sp + 20, yp + 2 * Sp - 26, r"$P$", fs=32, ha="left")
