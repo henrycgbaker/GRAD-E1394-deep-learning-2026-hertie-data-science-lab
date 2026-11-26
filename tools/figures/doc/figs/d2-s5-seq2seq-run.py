@@ -6,7 +6,9 @@ d_x = 3, d_h = 4. The states are computed by a small random RNN (fixed seed): th
 The next-word probabilities are hand-specified (an untrained random RNN would not translate); each row sums to 1.
 Each emitted word is fed back as the next input (dark arrow) until <eos> wins and generation stops.
 
-Outputs: d2-s5-seq2seq-run-1.png ... -13.png (click-through, one canvas), d2-s5-seq2seq-run.gif, and the
+v2 (Henry, 2026-11-26): the encoder panel stacks x_t W_xh above h_{t-1} W_hh; a 14th, last frame boxes c = h_5 in red,
+'the bottleneck'.
+Outputs: d2-s5-seq2seq-run-1.png ... -14.png (click-through, one canvas), d2-s5-seq2seq-run.gif, and the
 finished picture d2-s5-seq2seq-run.png (= last frame).
 Colours: W_xh / W_ys blue (input), W_hh / W_ss terracotta (recurrence), W_o ochre (output); states grey."""
 import io
@@ -155,28 +157,52 @@ def mat(c, x0, yc, M, S, fc_fn, name=None, ncol=INK, shape=None, hl=False):
 
 
 def enc_panel(c, t):
-    """Fixed panel during encoding: step t as matrices with the real numbers' shades."""
+    """Fixed panel during encoding: step t as matrices with the real numbers' shades. v2 (Henry, 2026-11-26): the two
+    products stacked, x_t W_xh above h_{t-1} W_hh (inputs and weights in aligned columns), summed, + b_h, tanh."""
     x0, y0, x1, y1 = BUB
     c.ax.add_patch(FancyBboxPatch((x0, y0), x1 - x0, y1 - y0, boxstyle="round,pad=0,rounding_size=22",
                                   fc="white", ec="#8a8a8a", lw=3, zorder=2))
-    ctext(c, (x0 + x1) / 2, y0 + 62, [(rf"$\mathrm{{step}}\ {t + 1}\mathrm{{:\ read}}\ $", INK),
+    ctext(c, (x0 + x1) / 2, y0 + 50, [(rf"$\mathrm{{step}}\ {t + 1}\mathrm{{:\ read}}\ $", INK),
                                        ("\u201c" + rf"$\mathit{{{SRC[t]}}}$" + "\u201d", INK)], fs=24, ha="center")
-    S, yc, op = 34, y0 + 270, "#555555"
+    S, op = 32, "#555555"
     wfc = lambda col, Wm: (lambda v: tint(col, 0.2 + 0.7 * min(abs(v) / np.abs(Wm).max(), 1)))   # noqa: E731
     afc = lambda v: shade(max(-1, min(1, v)))                                                      # noqa: E731
-    x = x0 + 40
-    x += mat(c, x, yc, E_src[SRC[t]][None, :], S, afc, rf"$x_{t + 1}$", shape=r"$1\times 3$")
-    c.text(x + 30, yc, r"$\times$", fs=26, color=op); x += 60
-    x += mat(c, x, yc, W_xh, S, wfc(BLUE, W_xh), r"$W_{xh}$", BLUE, r"$3\times 4$")
-    c.text(x + 32, yc, r"$+$", fs=26, color=op); x += 64
-    x += mat(c, x, yc, H[t][None, :], S, afc, rf"$h_{t}$", shape=r"$1\times 4$")
-    c.text(x + 30, yc, r"$\times$", fs=26, color=op); x += 60
-    x += mat(c, x, yc, W_hh, S, wfc(TERRA, W_hh), r"$W_{hh}$", TERRA, r"$4\times 4$")
-    c.text(x + 32, yc, r"$+$", fs=26, color=op); x += 64
-    x += mat(c, x, yc, b_h[None, :], S, lambda v: tint(MUTED, 0.2), r"$b_h$", MUTED, r"$1\times 4$")   # bias: neutral grey
-    c.text(x + 50, yc, r"$\longrightarrow$", fs=26, color=op)
-    c.text(x + 50, yc - 38, r"$\tanh$", fs=22, color=ACT); x += 100
-    mat(c, x, yc, H[t + 1][None, :], S, afc, rf"$h_{t + 1}$", shape=r"$1\times 4$", hl=True)
+
+    def lab(xm, top, bot, name, ncol, shape):
+        c.text(xm, top - 30, name, fs=21, color=ncol)
+        c.text(xm, bot + 26, shape, fs=16, color=MUTED)
+
+    yc1, yc2 = y0 + 178, y0 + 382                      # the two products, one above the other
+    xa = x0 + 110                                       # column of the inputs (x_t, h_{t-1})
+    xw = xa + 4 * S + 90                               # column of the weights (W_xh, W_hh)
+    # row 1: x_t W_xh
+    mat(c, xa, yc1, E_src[SRC[t]][None, :], S, afc)
+    lab(xa + 3 * S / 2, yc1 - S / 2, yc1 + S / 2, rf"$x_{t + 1}$", INK, r"$1\times 3$")
+    c.text(xw - 35, yc1, r"$\times$", fs=24, color=op)
+    mat(c, xw, yc1, W_xh, S, wfc(BLUE, W_xh))
+    lab(xw + 2 * S, yc1 - 1.5 * S, yc1 + 1.5 * S, r"$W_{xh}$", BLUE, r"$3\times 4$")
+    # row 2: h_{t-1} W_hh
+    mat(c, xa, yc2, H[t][None, :], S, afc)
+    lab(xa + 2 * S, yc2 - S / 2, yc2 + S / 2, rf"$h_{t}$", INK, r"$1\times 4$")
+    c.text(xw - 35, yc2, r"$\times$", fs=24, color=op)
+    mat(c, xw, yc2, W_hh, S, wfc(TERRA, W_hh))
+    lab(xw + 2 * S, yc2 - 2 * S, yc2 + 2 * S, r"$W_{hh}$", TERRA, r"$4\times 4$")
+    c.text(xw - 35, (yc1 + yc2) / 2 + 4, r"$+$", fs=28, color=op)       # the two products are added
+    # bracket round both, then + b_h, tanh, h_t
+    xr = xw + 4 * S + 30
+    ym = (yc1 + yc2) / 2
+    c.ax.plot([xr, xr + 16, xr + 16, xr], [yc1 - 1.5 * S - 8, yc1 - 1.5 * S - 8, yc2 + 2 * S + 8,
+                                           yc2 + 2 * S + 8], color=op, lw=2.4, zorder=3)
+    c.ax.plot([xa - 18, xa - 34, xa - 34, xa - 18], [yc1 - 1.5 * S - 8, yc1 - 1.5 * S - 8, yc2 + 2 * S + 8,
+                                                     yc2 + 2 * S + 8], color=op, lw=2.4, zorder=3)
+    x = xr + 60
+    c.text(x, ym, r"$+$", fs=26, color=op); x += 40
+    mat(c, x, ym, b_h[None, :], S, lambda v: tint(MUTED, 0.2))
+    lab(x + 2 * S, ym - S / 2, ym + S / 2, r"$b_h$", MUTED, r"$1\times 4$"); x += 4 * S
+    c.text(x + 55, ym, r"$\longrightarrow$", fs=26, color=op)
+    c.text(x + 55, ym - 38, r"$\tanh$", fs=22, color=ACT); x += 110
+    mat(c, x, ym, H[t + 1][None, :], S, afc, hl=True)
+    lab(x + 2 * S, ym - S / 2 - 8, ym + S / 2 + 4, rf"$h_{t + 1}$", INK, r"$1\times 4$")
 
 
 def ctx_panel(c):
@@ -230,6 +256,13 @@ def progress(c, k):
         c.ax.add_patch(Rectangle((x0 + i * w + 8, y), w - 16, 14, fc=col, ec="none", zorder=2))
         c.ax.text(x0 + i * w + w / 2, y + 50, f"{i + 1}  {lab}", fontsize=17, ha="center", va="center",
                   color=INK if on else "#9a9a9a", fontweight="bold" if on else "normal", family="DejaVu Sans")
+
+
+def bottleneck(c):
+    """Last frame (Henry, 2026-11-26): the context c ringed in red again, as in the context frame: the bottleneck."""
+    c.ax.add_patch(FancyBboxPatch((XC - 2 * SCC - 9, Y_S - SCC / 2 - 9), 4 * SCC + 18, SCC + 18,
+                                  boxstyle="round,pad=0,rounding_size=10", fc="none", ec="#ef7f7a", lw=5, zorder=9))
+    c.text(XC, Y_S + SCC / 2 + 76, r"$\mathrm{the\ bottleneck}$", fs=24, color="#b3302f", z=9)
 
 
 def draw(phase, k):
@@ -311,14 +344,18 @@ def png(c, dpi=100):
 
 
 if __name__ == "__main__":
-    states = [("enc", k) for k in range(1, 6)] + [("ctx", 0)] + [("dec", k) for k in range(7)]
-    durs = [1300] * 5 + [2200] + [1900] * 6 + [4500]
+    states = [("enc", k) for k in range(1, 6)] + [("ctx", 0)] + [("dec", k) for k in range(7)] + [("bot", 6)]
+    durs = [1300] * 5 + [2200] + [1900] * 6 + [2600, 4500]
     frames = []
     for i, st in enumerate(states, 1):
-        c = draw(*st)
+        c = draw("dec", 6) if st[0] == "bot" else draw(*st)
+        if st[0] == "bot":
+            bottleneck(c)
         c.fig.savefig(f"{OUT}/{NAME}-{i}.png", dpi=250, facecolor="white")
         frames.append(png(c))
-    draw(*states[-1]).save(NAME, OUT)
+    cl = draw("dec", 6)
+    bottleneck(cl)
+    cl.save(NAME, OUT)
     q = [f.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in frames]
     q[0].save(f"{OUT}/{NAME}.gif", save_all=True, append_images=q[1:], duration=durs, loop=0, optimize=True)
     print("c =", np.round(C, 2), "| frames", len(frames))

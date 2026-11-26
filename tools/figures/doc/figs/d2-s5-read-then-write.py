@@ -23,8 +23,14 @@ body-head picture the Day 1 row keeps Day 1's colours (body teal, head plum); th
 figure's (encoder teal, decoder sage). Weights keep their roles' colours: input blue, recurrence terracotta,
 output ochre.
 
-Outputs d2-s5-read-then-write-1..5.png, d2-s5-read-then-write.gif, d2-s5-read-then-write.png (= frame 5),
-d2-s5-read-then-write-body-head.png."""
+Frames 4-6 (Henry, 2026-11-26): 4 attempt 2 with no weights named; 5 the same with the one shared set W_xh, W_hh,
+W_hy named; 6 the split, each phase with its own (encoder W_xh, W_hh; decoder W_ys, W_ss, W_o).
+Outputs d2-s5-read-then-write-1..6.png, d2-s5-read-then-write.gif, d2-s5-read-then-write.png (= frame 6),
+d2-s5-read-then-write-body-head.png.
+v2 of that inset (Henry, 2026-11-26): no title, no notes, split into two pictures, one row each; the titles are slide
+text now: d2-s5-read-then-write-body-head-v2-day1.png (x -> body -> h -> head -> y-hat) and
+d2-s5-read-then-write-body-head-v2-day2.png (source -> encoder -> c -> decoder -> target) and
+d2-s5-read-then-write-body-head-v2-cnn.png (image -> conv + pool -> h -> head -> y-hat)."""
 import io
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
@@ -204,7 +210,7 @@ def frame_attempt1(c, failed):
         c.ax.plot([X[2], X[2], X[5], X[5]], [yb + 26, yb, yb, yb + 26], color=INK, lw=3, zorder=6)
 
 
-def frame_attempt2(c, split):
+def frame_attempt2(c, split, show_w=True):
     if split:
         headline(c, "one model, two phases, trained together with one loss")
     else:
@@ -243,6 +249,8 @@ def frame_attempt2(c, split):
                                       boxstyle="round,pad=0,rounding_size=14", fc="none", ec="#ef7f7a", lw=5,
                                       zorder=9))
 
+    if show_w:
+        weights(c, split)
     if split:
         c.text((X[0] + X[4]) / 2, Y_CAP, r"$\mathbf{encoder}\ \mathrm{(reads)}$", fs=26, color=TEAL)
         c.text((X[5] + X[11]) / 2, Y_CAP, r"$\mathbf{decoder}\ \mathrm{(writes)}$", fs=26, color=SAGE)
@@ -254,6 +262,23 @@ def frame_attempt2(c, split):
         c.text((X[0] + X[4]) / 2, Y_CAP, r"$\mathbf{read}$", fs=27, color=INK)
         c.text((X[5] + X[11]) / 2, Y_CAP, r"$\mathbf{write}$", fs=27, color=INK)
 
+
+
+def weights(c, split):
+    """Name the weights on one step of each phase (Henry, 2026-11-26): input arrow (blue), recurrent arrow
+    (terracotta), output arrow (ochre). Attempt 2: one set W_xh, W_hh, W_hy for both phases; split: the encoder's
+    W_xh, W_hh and the decoder's own W_ys, W_ss, W_o."""
+    rd, wr = 1, 6                                      # label the step into h_2 and the step into h_7 / s_2
+    names = ((r"$W_{xh}$", r"$W_{hh}$", None), (r"$W_{ys}$", r"$W_{ss}$", r"$W_{o}$")) if split else \
+        ((r"$W_{xh}$", r"$W_{hh}$", None), (r"$W_{xh}$", r"$W_{hh}$", r"$W_{hy}$"))
+    bgs = (tint(TEAL, 0.13), tint(SAGE, 0.15)) if split else ("white", "white")   # label backing = panel fill
+    for k, (wi, wh, wo), bg in zip((rd, wr), names, bgs):
+        x = X[k]
+        c.text(x + 16, Y_S + 95, wi, fs=23, color=BLUE, ha="left", z=7, bbox=dict(fc=bg, ec="none", pad=1.5))
+        xm = (X[k - 1] + x) / 2
+        c.text(xm, Y_S + 40, wh, fs=23, color=TERRA, z=7, bbox=dict(fc=bg, ec="none", pad=1.5))
+        if wo:
+            c.text(x - 16, Y_S - 95, wo, fs=23, color=OCHRE, ha="right", z=7, bbox=dict(fc=bg, ec="none", pad=1.5))
 
 
 def ibox(c, x, y, w, h, label, col):
@@ -291,6 +316,36 @@ def draw_body_head():
     return c
 
 
+def draw_body_head_row(which):
+    """v2: one row of the Day 1 echo on its own canvas, no title or notes."""
+    c = Canvas(1160, 150)
+    c.fig.canvas.draw()
+    x0 = 20
+    xa, xb, xs, xh, xo = x0 + 85, x0 + 310, x0 + 555, x0 + 790, x0 + 1030
+    bw, bh, S = 210, 64, 26
+    y = 85
+    ar = lambda p, q: arr(c, p, q, "#555555", lw=3, head=18, z=3)                 # noqa: E731
+    a, body, rep, head, out, hcol = {
+        1: (r"$x$", m("body"), r"$h$", m("head"), r"$\hat{y}$", PLUM),
+        2: (m("source"), m("encoder"), r"$c$", m("decoder"), m("target"), SAGE),
+        3: (m("image"), r"$\mathrm{conv\ {+}\ pool}$", r"$h$", m("dense layers"), r"$\hat{y}$", PLUM)}[which]
+    wa, wo = width(c, a, 22), width(c, out, 22)
+    bwb = 260 if which == 3 else bw                  # the CNN body label is longer
+    if which == 3:
+        xa -= 40
+    c.text(xa, y, a, fs=22, color=INK)
+    ar((xa + wa / 2 + 12, y), (xb - bwb / 2 - 8, y))
+    ibox(c, xb, y, bwb, bh, body, TEAL)
+    ar((xb + bwb / 2 + 8, y), (xs - 2 * S - 8, y))
+    strip(c, xs, y, H[5], S=S)
+    c.text(xs, y - 42, rep, fs=22, color=INK)
+    ar((xs + 2 * S + 8, y), (xh - bwb / 2 - 8, y))
+    ibox(c, xh, y, bwb, bh, head, hcol)
+    ar((xh + bwb / 2 + 8, y), (xo - wo / 2 - 12, y))
+    c.text(xo, y, out, fs=22, color=INK)
+    return c
+
+
 def draw(k):
     c = Canvas(CW, CH)
     c.fig.canvas.draw()
@@ -298,8 +353,8 @@ def draw(k):
         frame_lm(c)
     elif k in (2, 3):
         frame_attempt1(c, failed=k == 3)
-    else:
-        frame_attempt2(c, split=k >= 5)
+    else:                                           # 4 no weights, 5 one shared set, 6 each phase its own
+        frame_attempt2(c, split=k >= 6, show_w=k >= 5)
     return c
 
 
@@ -312,7 +367,7 @@ def png(c, dpi=100):
 
 
 if __name__ == "__main__":
-    N = 5
+    N = 6
     frames = []
     for k in range(1, N + 1):
         c = draw(k)
@@ -320,7 +375,10 @@ if __name__ == "__main__":
         frames.append(png(c))
     draw(N).save(NAME, OUT)
     q = [f.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for f in frames]
-    q[0].save(f"{OUT}/{NAME}.gif", save_all=True, append_images=q[1:], duration=[2600, 2400, 3600, 3600, 5500],
+    q[0].save(f"{OUT}/{NAME}.gif", save_all=True, append_images=q[1:], duration=[2600, 2400, 3600, 3000, 3600, 5500],
               loop=0, optimize=True)
     draw_body_head().save(f"{NAME}-body-head", OUT)
+    draw_body_head_row(1).save(f"{NAME}-body-head-v2-day1", OUT)
+    draw_body_head_row(2).save(f"{NAME}-body-head-v2-day2", OUT)
+    draw_body_head_row(3).save(f"{NAME}-body-head-v2-cnn", OUT)
     print("c = h_5 =", np.round(H[5], 2), "| frames", N)

@@ -89,7 +89,7 @@ def column(c, xc, tokens_left, tokens_right, label, vals, words=None, n=0):
         ((tokens_left + tokens_right) / 2 + 120, (YF0 + YF1) / 2 + 30), TERRA, lw=4.0)
     c.text((tokens_left + tokens_right) / 2, (YF0 + YF1) / 2 - 30, r"$\mathrm{encoder\ RNN}$", fs=22, color=MUTED)
     cvec(c, xc, YC, vals)
-    c.text(xc + 2 * SCC + 20, YC, r"$1\times 4$", fs=20, color=MUTED, ha="left")
+    c.text(xc + 2 * SCC + 20, YC, r"$1\times d_h$", fs=20, color=MUTED, ha="left")
     # decoder
     arr(c, (xc, YC + SCC / 2 + 6), (xc, YD - DEC_H / 2 - 4), INK, lw=4.0)
     c.ax.add_patch(FancyBboxPatch((xc - DEC_W / 2, YD - DEC_H / 2), DEC_W, DEC_H,
@@ -121,7 +121,7 @@ def draw(k):
     column(c, X5, X5 - 400, X5 + 400, r"$5\ \mathrm{tokens}$", C5, words=SRC)
     if k >= 2:
         column(c, X50, X50 - 540, X50 + 540, r"$50\ \mathrm{tokens}$", C50, n=50)
-        c.text((X5 + X50) / 2, YCAP, r"$\mathrm{the\ same\ four\ numbers,\ whatever\ the\ length{:}\ all\ the\ decoder\ ever\ gets\ of\ the\ source}$",
+        c.text((X5 + X50) / 2, YCAP, r"$\mathrm{the\ same\ }d_h\mathrm{\ numbers,\ whatever\ the\ length{:}\ all\ the\ decoder\ ever\ gets\ of\ the\ source}$",
                fs=24, color=INK)
     if k >= 3:
         plot(c, attention=k >= 4)
