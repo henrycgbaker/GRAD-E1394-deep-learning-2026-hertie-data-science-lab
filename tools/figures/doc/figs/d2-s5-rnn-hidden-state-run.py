@@ -79,8 +79,16 @@ def c3col(c, x0, y0, vals, s, dec=2, fs=16, show=True):
     vals = np.asarray(vals, float)
     c3block(c, x0, y0, vals[:, None], S=s, scale=1.0, show=show)
     if show:
-        for i, v in enumerate(vals):
-            c.text(x0 + s / 2, y0 + (i + 0.5) * s, f"${v:.{dec}f}$", fs=fs, color=INK, z=6)
+        for i, v in enumerate(vals):                          # WIDE greyscale here (author: much more variety,
+            g = wide(v)                                       # so the state visibly changes from step to step)
+            c.ax.add_patch(Rectangle((x0, y0 + i * s), s, s, fc=(g, g, g), ec="#6e6e6e", lw=1.6, zorder=2.5))
+            c.text(x0 + s / 2, y0 + (i + 0.5) * s, f"${v:.{dec}f}$", fs=fs, color="white" if g < 0.5 else INK, z=6)
+
+
+def wide(v):
+    """This figure's data shading: still greyscale (data), but a much wider range than plain C3, so the
+    accumulated state reads at a glance: -1 near white, 0 mid-light grey, +1 dark grey."""
+    return 0.70 - 0.27 * float(np.clip(v, -1, 1))
 
 
 def state(c, t, vals, on, hl=False):
