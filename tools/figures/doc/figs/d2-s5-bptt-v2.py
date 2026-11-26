@@ -5,10 +5,11 @@ under the graph (the backward pass sits below the forward pass).
    2      a loss at every step, L_1 .. L_5, NOT yet summed (no L box)
    3-7    backward from L_5 alone: dL_5/dh_t walks back one step per frame, x0.6 per step: 1, 0.6, 0.36, 0.22, 0.13
    8      then L_4: its own strip on the line below, in one frame (1, 0.6, 0.36, 0.22 under h_4 .. h_1)
-   9      and so on: the strips of L_3, L_2, L_1 in one frame
-   10     the losses summed, L = L_1 + ... + L_5; one W_hh used 5 times (every W_hh edge ringed),
+   9      then L_3: its strip alone (S6 doc note, rev 12631: a separate frame for L_3)
+   10     and so on: the strips of L_2 and L_1 join in one frame
+   11     the losses summed, L = L_1 + ... + L_5; one W_hh used 5 times (every W_hh edge ringed),
           dL/dW_hh = a sum of five terms, one per step
-Writes d2-s5-bptt-v2-1..10.png, d2-s5-bptt-v2.gif, d2-s5-bptt-v2.png (= frame 10).
+Writes d2-s5-bptt-v2-1..11.png, d2-s5-bptt-v2.gif, d2-s5-bptt-v2.png (= frame 11).
 The frame function is copied from d2-s5-bptt.py (that script builds its frames at import), then changed."""
 import os
 import sys
@@ -71,6 +72,7 @@ def frame(losses=False, rows=None, final=False):
              else r"summed:\ one\ }W_{hh}\mathrm{\ used\ 5\ times" if final
              else r"backward\ from\ }\mathcal{L}_5\mathrm{" if len(rows) == 1
              else r"then\ }\mathcal{L}_4\mathrm{" if len(rows) == 2
+             else r"then\ }\mathcal{L}_3\mathrm{" if len(rows) == 3
              else r"and\ so\ on:\ every\ loss")
     c.text(40, 60, rf"$\mathrm{{{stage}}}$", fs=26, color=MUTED, ha="left")
     walking = {}                                 # state index -> gradient of L_5 there (only while L_5 walks alone)
@@ -140,6 +142,7 @@ full = {k: k for k in range(T, 0, -1)}
 states = ([dict()] + [dict(losses=True)]
           + [dict(losses=True, rows={T: n}) for n in range(1, T + 1)]
           + [dict(losses=True, rows={T: T, T - 1: T - 1})]
+          + [dict(losses=True, rows={T: T, T - 1: T - 1, T - 2: T - 2})]
           + [dict(losses=True, rows=full)]
           + [dict(losses=True, rows=full, final=True)])
 frames = []
@@ -151,7 +154,7 @@ frame(**states[-1]).save("d2-s5-bptt-v2", OUT)
 
 ims = [Image.open(p).convert("RGB") for p in frames]
 ims = [im.resize((1500, round(1500 * im.height / im.width)), Image.LANCZOS) for im in ims]
-dur = [1600, 1800] + [1300] * T + [1800, 1800, 4500]
+dur = [1600, 1800] + [1300] * T + [1800, 1800, 1800, 4500]
 ims[0].save(os.path.join(OUT, "d2-s5-bptt-v2.gif"), save_all=True, append_images=ims[1:], duration=dur, loop=0,
             optimize=True)
 print("wrote", len(frames), "frames")
