@@ -4,10 +4,17 @@ Based on: The workshop map as layers (house style), with an optional focus: ever
   s0-workshop-map       all rows in colour (Intro tab)
   s1-map-mlp            only the MLP box (S1)
   s2-map-loop           only row 1, the training loop (S2)
-Row 1 (the loop) TERRA, row 2 (architectures) BLUE, pretrained models TEAL, row 3 (practice) PLUM."""
+Row 1 (the loop) TERRA, row 2 (architectures) BLUE, pretrained models TEAL, row 3 (practice) PLUM.
+The 'sequences & text' column's boxes and names come from the generator (s0-workshop-map.py: seq_boxes)."""
 import sys, io
+import importlib.util
+from pathlib import Path
 from PIL import Image
 from s1_common import Canvas, OUT as _OUT, W, box, arr, tint, BLUE, TEAL, PLUM, TERRA, INK
+
+spec = importlib.util.spec_from_file_location("s0_workshop_map", Path(__file__).with_name("s0-workshop-map.py"))
+gen = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gen)
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else _OUT
 G_E, G_F, G_T = "#c9c9c9", "#f7f7f7", "#a8a8a8"     # greyed edge / fill / text
@@ -37,20 +44,20 @@ def draw(focus, stem, label=""):
            color=BLUE if (focus == "all" or keys & {"mlp", "cnn", "attn"}) else G_T)
     for x, head, inner, key, extra in ((390, "tabular", "MLP", "mlp", "sometimes not DL at all"),
                                        (1000, "spatial data & images", "CNN · ViT", "cnn", None),
-                                       (1610, "sequences & text", "attention · transformers", "attn", "RNN/LSTM — history")):
+                                       (1610, "sequences & text", None, "attn", None)):
         act = on(key)
         ec = BLUE if act else G_E
         box(c, x, 620, 560, 350, ec=ec, fc=tint(BLUE, 0.10) if act else G_F, lw=3.2,
             r=18, z=3)
         c.text(x, 488, W(head, bf=True), fs=19, color=BLUE if act else G_T)
         arr(c, (x, 515), (x, 562), color=ec, lw=3.0, head=22, z=4)
+        if key == "attn":                           # the column's boxes and names, from the generator
+            gen.seq_boxes(c, x, act)
+            continue
         box(c, x, 605, 450, 76, ec=ec, fc="white", lw=3.0, r=14, z=4)
         c.text(x, 605, W(inner, bf=False), fs=17, color=INK if act else G_T)
-        if extra and key == "mlp":
+        if extra:
             c.text(x, 712, rf"$\mathit{{{extra.replace(' ', chr(92) + ' ')}}}$", fs=15, color="#777777" if act else G_T)
-        elif extra:
-            box(c, x, 712, 450, 72, ec=G_E if not act else "#9a9a9a", fc="white", lw=2.4, r=14, z=4, ls=(0, (5, 4)))
-            c.text(x, 712, W(extra), fs=15, color="#777777" if act else G_T)
     # row 1: the loop, shared by everything
     rk = "loop"
     for x, kk in ((390, "mlp"), (1000, "cnn"), (1610, "attn")):

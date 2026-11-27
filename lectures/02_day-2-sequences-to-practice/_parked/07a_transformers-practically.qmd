@@ -1,0 +1,520 @@
+# Transformers hands on.... make into a notebook???? {#sec-07a}
+
+## Learning objectives
+
+By the end of this session you can:
+
+- pick the transformer family (encoder, decoder, encoder–decoder) for a task from the labels you have and the output you need;
+- read a model card (blocks $N$, width $d$, total and active parameters, context) and estimate the memory a model needs;
+- explain why you adapt a pretrained checkpoint instead of training one, and name the four ways to adapt it;
+- say what attention heads learn, and why an attention map is a diagnostic, not an explanation;
+- map a thesis problem to a family and a workflow, and spot when it is not a transformer problem at all;
+- load a pretrained model in code, look at its tokens and attention, and count its parameters.
+
+## Location on the map
+
+![Still in the 'sequences & text' column: the transformer families, and how to pick one for the job.](../../../assets/figures/d2-s6-workshop-map-with-the-sequences-text.png){fig-alt="Workshop map with the 'sequences & text' column highlighted"}
+
+## Contents
+
+1. Which family for which job
+2. Scale: what the numbers on a model card mean
+3. Pretraining: why nobody trains from scratch
+4. What the heads learn — and what they do not tell you
+5. Three thesis problems, mapped
+6. Live demo — `07_transformers.ipynb`
+7. Try it (workshop)
+
+## Which family for which job
+
+|  |  | Pretraining | Use it for | Examples |
+| --- | --- | --- | --- | --- |
+| encoder-only | whole input, both ways | masked tokens | classification, tagging, embeddings, retrieval | BERT, RoBERTa, DeBERTa, ModernBERT, ClimateBERT |
+| decoder-only | left context only | next token | generation, instruction following, zero/few-shot anything | GPT, Claude, Gemini, Llama, Qwen, DeepSeek, Mistral |
+| encoder–decoder | input both ways; output left-only | denoising / span-filling | translation, summarisation, speech → text | T5, BART, Whisper |
+
+::: {.fragment fragment-index=1}
+
+![The same block, three masks. Each grid shows which tokens a token (row) may attend to (columns). An encoder sees the whole input; a decoder sees only the tokens to its left; an encoder–decoder reads the input both ways, writes the output left to right, and lets every output token look at the whole input (cross-attention).](../../../assets/figures/d2-s6a-the-three-families-as-attention-masks.png){fig-alt="The three families as attention masks: encoder full, decoder lower-triangular, encoder–decoder with full encoder, causal decoder and full cross-attention"}
+
+```python
+import torch
+n = 5
+encoder_mask = torch.ones(n, n, dtype=torch.bool)               # every token sees every token
+decoder_mask = torch.tril(torch.ones(n, n, dtype=torch.bool))   # token i sees tokens 1..i
+```
+
+For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.** The second half of this session is about the second row.
+
+:::
+
+::::: {.explanation}
+
+This table turns the encoder/decoder distinction into a decision aid, and it is best read by the "Use it for" column.
+
+- **Encoder-only** models see the whole input in both directions and are pretrained on masked tokens. They produce a vector for every token and for the whole text, which makes them the tool for *classification* (assign a fixed label), *tagging* (label each token, such as names of parties or organisations), *embeddings* (a vector per document, to measure similarity) and *retrieval* (find the most relevant documents). Examples: BERT; RoBERTa and DeBERTa, improved versions of it; ModernBERT (2024), a rebuild with RoPE and an 8,192-token context; ClimateBERT, an encoder further pretrained on climate-related text.
+- **Decoder-only** models see only the left context and are pretrained on next-token prediction. They generate text, and once trained to follow instructions they can be asked to do almost any task in words, with no examples (*zero-shot*) or a handful in the prompt (*few-shot*). Examples: the closed GPT, Claude and Gemini, and the open-weight Llama, Qwen, DeepSeek and Mistral.
+- **Encoder–decoder** models read the input in both directions with an encoder and write the output left to right with a decoder that attends to the encoder. They are pretrained by *denoising*: corrupt the input (for example by deleting spans) and reconstruct it. They suit tasks whose input and output are different sequences: translation, summarisation, speech to text. Examples: T5, BART, Whisper.
+
+#### The rule of thumb
+
+**Labels and a fixed label set point to an encoder; no labels, or open-ended output, point to a decoder.** With a few thousand hand-coded examples and a fixed set of categories, a fine-tuned encoder is still usually the cheapest, fastest and most reproducible classifier for policy text, and it runs on a modest GPU. With few or no labels, or when the output is free text, a decoder LLM, prompted or lightly tuned, is the better choice. The right decision usually follows from what labels you have, not from which model is newest.
+
+In code, the family decides which Hugging Face class you load and what you ask the model to do. Each of the three below runs on a laptop CPU in a few seconds:
+
+```python
+import torch
+from transformers import (AutoTokenizer, AutoModelForMaskedLM,
+                          AutoModelForCausalLM, AutoModelForSeq2SeqLM)
+
+# encoder: fill in a masked token, using the words on both sides
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+bert = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
+x = tok("The [MASK] resigned unexpectedly.", return_tensors="pt")
+with torch.no_grad():
+    logits = bert(**x).logits                          # (1, n, V)
+mask_pos = (x.input_ids[0] == tok.mask_token_id).nonzero().item()
+print(tok.decode(logits[0, mask_pos].argmax()))       # a plausible noun for the blank
+
+# decoder: continue the text, one token at a time from the left
+tok = AutoTokenizer.from_pretrained("gpt2")
+gpt2 = AutoModelForCausalLM.from_pretrained("gpt2")
+x = tok("The minister resigned", return_tensors="pt")
+print(tok.decode(gpt2.generate(**x, max_new_tokens=12, do_sample=False)[0]))
+
+# encoder-decoder: read one text, write a different one
+tok = AutoTokenizer.from_pretrained("t5-small")
+t5 = AutoModelForSeq2SeqLM.from_pretrained("t5-small")
+x = tok("translate English to German: The minister resigned.", return_tensors="pt")
+print(tok.decode(t5.generate(**x, max_new_tokens=20)[0], skip_special_tokens=True))
+```
+
+**Try it:** You want to classify 40,000 manifesto sentences into 7 policy areas, and 3,000 are already hand-coded. Which family fits: an encoder, a decoder, an encoder–decoder, or none?
+
+*Answer:* An encoder: fine-tune a multilingual BERT with a 7-way head. Labels and a fixed label set point to an encoder, usually the cheapest, fastest and most reproducible classifier. Prompting a decoder is defensible with few or no labels, but not with 3,000. An encoder–decoder is for tasks whose output is a different sequence, and "not a transformer problem" is for tabular data, not text.
+
+**Try it:** BERT-base and GPT-2 small have the same shape ($N = 12$, $d = 768$). Which would you use to fill in the blank in "The \_\_\_ resigned unexpectedly", and why?
+
+*Answer:* BERT. Its mask lets the blank attend to "resigned unexpectedly" on the right as well as "The" on the left, and it was pretrained on exactly this task (masked tokens). GPT-2's causal mask means that, at the blank, it has seen only "The".
+
+The *Go deeper* boxes are reference material for reading model cards: which BERT variant changes what (including domain models for science, biomedicine, climate, law and finance, and multilingual ones), how *distillation* produces small fast models, T5's trick of casting every task as text in and text out, and which family serves which standard NLP task.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the BERT family, domain checkpoints, and distillation"}
+
+Most encoders you will meet are BERT with one thing changed:
+
+| Variant | What it changes |
+| --- | --- |
+| RoBERTa | same architecture, ten times more data, longer training, no next-sentence task, dynamic masking |
+| ALBERT | shares parameters across layers and factorises the embedding: far fewer parameters |
+| SpanBERT | masks contiguous spans rather than single tokens: better for question answering and coreference |
+| DistilBERT | a 6-layer student trained to imitate BERT-base: 40% smaller, 60% faster, ~97% of its accuracy |
+| DeBERTa | separates content and position in attention: strong default for classification |
+| domain models | the same recipe on domain text: SciBERT (papers), BioBERT / ClinicalBERT / BlueBERT (biomedical), ClimateBERT (climate disclosures), legal and financial BERTs; mBERT and XLM-R for many languages |
+
+*Knowledge distillation* trains a small **student** on the soft output probabilities of a large **teacher** (often with a softened softmax, $\mathrm{softmax}(z/\tau)$ with $\tau > 1$) as well as on the true labels; the soft targets carry more information per example than one-hot labels ("this is mostly positive, a little neutral"). It is how most small, fast checkpoints are made.
+
+*Picking one for a thesis:* the domain model if one exists for your text and language, otherwise a multilingual or general encoder of the right size; check the model card for training data, language coverage and licence.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: T5's text-to-text framing, and the NLP task zoo by family"}
+
+T5 (Raffel et al. 2020) casts **every** task as text in, text out, with the task named by a prefix: `"translate English to German: …"`, `"summarize: …"`, `"cola sentence: …"` (answer `acceptable`), even regression as a number written in text. One encoder–decoder, one loss (cross-entropy on the output tokens), one training loop for all tasks; pretrained by *span corruption* — delete random spans, reconstruct them. The task prefix is an early form of prompting.
+
+| Task | Typical family |
+| --- | --- |
+| document / sentence classification, sentiment, natural-language inference (does sentence B follow from A?) | encoder |
+| token tagging: named-entity recognition, part-of-speech | encoder |
+| extractive question answering (find the answer span) | encoder |
+| translation, summarisation, speech → text | encoder–decoder (or decoder) |
+| open-ended generation, dialogue, zero/few-shot anything | decoder |
+| text ↔ image: captioning, retrieval, text-to-image | a text encoder paired with a vision model (ViT slide) |
+
+:::::
+
+## Scale: what the numbers on a model card mean
+
+| Model | Type | Blocks $N$ | Width $d$ | Parameters | Context (tokens) |
+| --- | --- | --- | --- | --- | --- |
+| BERT-base (2018) | encoder | 12 | 768 | 110M | 512 |
+| GPT-2 small (2019) | decoder | 12 | 768 | 124M | 1,024 |
+| ModernBERT-base (2024) | encoder | 22 | 768 | 149M | 8,192 |
+| Qwen3.5-9B (Feb 2026) | decoder | 32 | 4,096 | 9B | 262,144 |
+| Qwen3.5-27B (Feb 2026) | decoder | 64 | 5,120 | 27B | 262,144 |
+| Qwen3.5-397B-A17B (Feb 2026) | decoder, MoE | 60 | 4,096 | 397B total, 17B active | 262,144 |
+| DeepSeek-V4-Pro (Apr 2026) | decoder, MoE | not published | not published | 1.6T total, 49B active | 1M |
+| GPT, Claude, Gemini (closed) | decoder | not published | not published | not published | not published |
+
+Same block throughout. What changed: $N$, $d$, the data, and the compute — and the capabilities that came with them.
+
+::::: {.explanation}
+
+Four numbers on a model card tell you most of what you need to know about its size, and the table reads them for reference points from 2018 to 2026.
+
+- **Blocks $N$** is the depth: how many transformer blocks are stacked.
+- **Width $d$** is the length of each token's vector, which fixes the size of every weight matrix in a block (about $12d^2$ parameters per block: $4d^2$ for attention, $8d^2$ for the MLP).
+- **Parameters** is the total count of learned numbers. The suffixes are M for million and B for billion.
+- **Context** is the maximum number of tokens the model can read at once: its input length limit, set by the position scheme and the length used in training.
+- **Total versus active parameters.** Many of the largest 2026 models are *mixture-of-experts* (MoE): each block's MLP is split into many smaller "experts" (512 in Qwen3.5-397B-A17B), and a router sends each token to only a few of them (11 there). The model stores 397B parameters but uses about 17B for each token, so it costs about as much compute per token as a 17B model, while still needing memory for all 397B.
+
+Reading down the table: BERT-base (2018, an encoder) and GPT-2 small (2019, a decoder) have the same shape, 12 blocks of width 768 and about 110–124 million parameters; they differ in the causal mask and the training task, not size. ModernBERT (2024) shows that encoders are still being improved: deeper at the same width, and with 16 times the context. The 2026 open decoders are far larger: Qwen3.5-9B has 32 blocks of width 4,096, Qwen3.5-27B has 64 blocks of width 5,120, and both read 262,144 tokens at once. The largest open models are mixture-of-experts: Qwen3.5-397B-A17B, and DeepSeek-V4-Pro with 1.6 trillion parameters, 49 billion of them active, and a context of 1 million tokens. The closed frontier models (GPT, Claude, Gemini) do not publish their sizes.
+
+The sentence under the table is the key point: **it is the same block throughout.** The 2018 encoder and a 2026 open model are the same drawing with bigger numbers, more training data and far more compute. The 2026 refinements swap parts inside the block rather than redraw it: mixture-of-experts MLPs, and in Qwen3.5 a cheaper *linear attention* in three of every four blocks. The capabilities that appeared along the way came with scaling, not with a new architecture.
+
+#### What the numbers mean for you
+
+Parameter count translates directly into memory. Stored at 16-bit precision, each parameter takes 2 bytes, so a 9-billion-parameter model such as Qwen3.5-9B needs about 18 GB just to be loaded, before any computation. For a mixture-of-experts model, count the total, not the active, parameters: Qwen3.5-397B-A17B needs about 800 GB. That decides whether a model fits on the GPU you have. Context length decides whether your document fits in one pass or has to be split into chunks.
+
+![Does it fit? Memory just to load the weights (parameters × 2 bytes) for the models in the table. The encoders fit on anything; a 9B model already overflows a free Colab GPU; the largest open mixture-of-experts model needs more than a whole 8-GPU node, because all 397B parameters must sit in memory even though each token uses only 17B. Running the model needs more on top: activations and, for long inputs, the attention cache.](../../../assets/figures/d2-s6a-memory-to-load-each-model-s.png){fig-alt="Memory to load each model's weights at 16-bit, on a log scale, against a 16 GB Colab T4, an 80 GB H100 and a 640 GB node of eight H100s"}
+
+```python
+def weights_gb(params, bytes_per_param=2):   # 2 = 16-bit, 1 = 8-bit, 0.5 = 4-bit
+    return params * bytes_per_param / 1e9
+
+for name, p in [("Qwen3.5-9B", 9e9), ("Qwen3.5-27B", 27e9), ("Qwen3.5-397B-A17B", 397e9)]:
+    print(f"{name:20s}{weights_gb(p):7.0f} GB at 16-bit {weights_gb(p, 0.5):7.0f} GB at 4-bit")
+```
+
+**Try it:** How much memory does Qwen3.5-27B need just to load its weights at 16-bit, and does it fit on one 80 GB H100? And Qwen3.5-397B-A17B, which uses only 17B parameters for each token?
+
+*Answer:* 27B × 2 bytes = 54 GB, so it fits on one H100, with about 26 GB left for activations and the attention cache. Qwen3.5-397B-A17B needs 397B × 2 bytes ≈ 794 GB: memory counts the total parameters, so it does not fit even on eight H100s (640 GB) at 16-bit. The 17B active parameters cut the compute per token, not the memory.
+
+The *Go deeper* box adds up GPT-2 small's 124 million parameters component by component (token embedding, position embedding, 12 blocks, tied output head); the notebook reproduces the count.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: where the 124M parameters of GPT-2 small live"}
+
+$d = 768$, $N = 12$, $V = 50{,}257$, max length 1,024:
+
+| Component | Count | ≈ |
+| --- | --- | --- |
+| token embedding $E$ ($V \times d$) | $50{,}257 \times 768$ | 38.6M |
+| position embedding ($1024 \times d$) | $1{,}024 \times 768$ | 0.8M |
+| 12 blocks × $12d^2$ | $12 \times 12 \times 768^2$ | 84.9M |
+| output head | tied to $E^\top$ | 0 |
+| **total** |  | **124M** |
+
+![The table drawn to scale. The 12 blocks hold 85.0M of the 124.4M parameters, and within the blocks the MLP holds two-thirds. The token embedding is large here because the vocabulary is large relative to $d$; in bigger models it shrinks to a small share, since blocks grow as $N d^2$ and the embedding only as $V d$.](../../../assets/figures/d2-s6a-gpt-2-small-s-124-4m.png){fig-alt="GPT-2 small's 124.4M parameters as one bar: token embedding 38.6M, position embedding 0.8M, attention 28.3M and MLP 56.7M across the 12 blocks"}
+
+The notebook computes this with `sum(p.numel() for p in model.parameters())` and gets 124,439,808. For large models the blocks dominate (the embedding is a fixed $V \times d$ while blocks grow as $N d^2$), and within the blocks the MLP is two-thirds. Memory rule of thumb for inference: parameters × 2 bytes (16-bit) — 16 GB for an 8B model, which is why "fits on one GPU" is a real constraint.
+
+The same count, component by component, from the parameter names:
+
+```python
+from collections import Counter
+from transformers import GPT2Model
+
+gpt2 = GPT2Model.from_pretrained("gpt2")        # no separate head: it is tied to the embedding
+groups = Counter()
+for name, p in gpt2.named_parameters():
+    if name.startswith("wte"):    groups["token embedding"] += p.numel()
+    elif name.startswith("wpe"):  groups["position embedding"] += p.numel()
+    elif ".attn." in name:        groups["attention"] += p.numel()
+    elif ".mlp." in name:         groups["MLP"] += p.numel()
+    else:                         groups["layer norms"] += p.numel()
+for k, v in groups.items():
+    print(f"{k:20s}{v:>13,}")
+print(f"{'total':20s}{sum(groups.values()):>13,}")   # 124,439,808
+```
+
+**Try it:** Use the $12 d^2$-per-block rule to estimate BERT-base's parameter count ($N = 12$, $d = 768$, vocabulary $V = 30{,}522$, 512 positions). How close do you get to the 110M on its model card?
+
+*Answer:* Blocks: $12 \times 12 \times 768^2 \approx 84.9$M. Token embedding: $30{,}522 \times 768 \approx 23.4$M. Positions: $512 \times 768 \approx 0.4$M. Total ≈ 108.8M, within 1% of the 109.5M that `numel()` reports; the rest is biases, layer norms, the two segment embeddings and the 0.6M pooler on top of `[CLS]`.
+
+:::::
+
+## Pretraining: why nobody trains from scratch
+
+A frontier model is trained once, on trillions of tokens, over weeks on thousands of GPUs. A 7B model from scratch costs more GPU-hours than this school owns.
+
+So the workflow for *every* applied project is two-stage:
+
+1. **Pretrain** — someone else, self-supervised, on the internet → a checkpoint that already knows the language
+2. **Adapt** — you, on your data: fine-tune, fine-tune a few parameters (LoRA), prompt, or retrieve-and-prompt (RAG) — **later in this session**
+
+![Someone else pays for stage 1 once and publishes the checkpoint; you start from it. The four ways to adapt are ordered from most to least change to the model: fine-tuning and LoRA change weights, prompting and RAG leave them frozen and change only the input.](../../../assets/figures/d2-s6a-the-two-stage-workflow-a-general.png){fig-alt="The two-stage workflow: a general corpus is pretrained once into a checkpoint, which you adapt by fine-tuning, LoRA, prompting or RAG"}
+
+**Remember:** You will not train a transformer. You will choose one and adapt it. The skill is choosing well and adapting cheaply — and that is the same transfer-learning move as S4's pretrained ResNet.
+
+::::: {.explanation}
+
+Everything so far describes how a transformer is built and trained. This slide says why, in practice, you will do neither.
+
+#### The cost
+
+Training a large language model from scratch means running the loop on trillions of tokens, for weeks, on thousands of GPUs. Even a 7-billion-parameter model is far beyond the compute available to a university department, let alone a thesis. And the result of that run, a *checkpoint* (the file of trained weights), is published and can be downloaded for free for many open models.
+
+#### The two-stage workflow
+
+So every applied project splits the work in two.
+
+1. **Pretrain.** Someone else, usually a large lab, trains the model self-supervised (the previous slides) on a huge general corpus. The checkpoint already "knows the language": its vectors encode grammar, word meaning and a great deal of world knowledge.
+2. **Adapt.** You take that checkpoint and fit it to your task and data. The options, from most to least change to the model, are: *fine-tune* all its weights on your labelled data; fine-tune only a small number of added parameters, as LoRA does; *prompt* it, writing instructions and examples without changing any weight; or *retrieve-and-prompt* (RAG), where relevant documents are fetched and placed in the prompt.
+
+#### The same move as for images
+
+The boxed sentence is the point to keep. For images you already accepted that a thesis downloads a ResNet pretrained on ImageNet and replaces its head. This is the same decision for text, with more adaptation options because the models are larger and labelled data is scarcer. Adaptation is cheap by comparison: fine-tuning BERT-base on a few thousand labelled paragraphs takes minutes, not weeks. So the skill is choosing a checkpoint well (the right family, size, language and domain) and adapting it cheaply.
+
+In code, "download a checkpoint and replace its head" is one line, exactly as with the ResNet:
+
+```python
+import torch
+from transformers import AutoModelForSequenceClassification, get_linear_schedule_with_warmup
+
+model = AutoModelForSequenceClassification.from_pretrained(
+    "bert-base-uncased", num_labels=7)       # pretrained body + a new, randomly initialised 7-way head
+
+head = sum(p.numel() for n, p in model.named_parameters() if n.startswith("classifier"))
+total = sum(p.numel() for p in model.parameters())
+print(f"new head: {head:,} of {total:,} parameters")
+
+# optional: freeze the body and train only the head (cheapest; like a frozen ResNet)
+# for p in model.bert.parameters(): p.requires_grad = False
+
+opt = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
+sched = get_linear_schedule_with_warmup(opt, num_warmup_steps=100, num_training_steps=2_000)
+```
+
+**Try it:** How many new parameters does the 7-way classification head add to BERT-base, and what share of the model is that?
+
+*Answer:* The head is one linear layer from the 768-dimensional `[CLS]` vector to 7 logits: $768 \times 7 + 7 = 5{,}383$ parameters, about 0.005% of BERT-base's 109.5M. Everything else arrives pretrained, which is why a few thousand labels are enough.
+
+The *Go deeper* box collects the recipe used to train these checkpoints: learning-rate warm-up and decay, where dropout goes, label smoothing and the AdamW settings. It matters to you because the same sensitivity to the learning rate bites when you fine-tune, and it gives the typical fine-tuning learning rates.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the transformer training recipe"}
+
+What the pretraining runs — and any from-scratch block in the notebook — use on top of the standard training defaults:
+
+- **Warm-up, then decay.** The original paper's schedule is $\eta(s) = d^{-1/2} \min\big(s^{-1/2},\ s \cdot w^{-3/2}\big)$ for step $s$: linear increase for $w$ warm-up steps (4,000 in the paper), then decay as $1/\sqrt{s}$. Most current runs use linear warm-up then cosine decay. Warm-up matters because at the start Adam's second-moment estimates rest on very few gradients and are noisy, and post-norm transformers in particular diverge if the first updates are large; pre-norm (fold on "What each piece is for") makes them less sensitive but not immune.
+- **Dropout placement**, $p = 0.1$: on the attention weights, on the output of each sub-layer before the residual add, and on the embeddings. Many large decoders now train with no dropout at all — with one pass over trillions of tokens, there is little to overfit.
+- **Label smoothing**, $\epsilon = 0.1$: replace the one-hot target by $1 - \epsilon$ on the true token and $\epsilon/(K-1)$ spread over the others (with $K = 5$: $(0.025, 0.025, 0.9, 0.025, 0.025)$). It discourages extreme logits; it hurts perplexity a little and helped translation quality in the original paper.
+- **AdamW** with $\beta_2 = 0.95$–$0.98$, weight decay ~0.1, gradient clipping at norm 1.0, Xavier-style initialisation, mixed precision.
+
+Transformers are unusually sensitive to the learning rate: a value that is fine for a CNN can make the loss spike and never recover. When fine-tuning the typical rate is $10^{-5}$–$5 \times 10^{-5}$, with a short warm-up.
+
+The recipe in PyTorch (a stand-in linear layer replaces the transformer so that the snippet runs on its own):
+
+```python
+import math, torch
+
+model = torch.nn.Linear(768, 5)        # stand-in for a transformer
+loss_fn = torch.nn.CrossEntropyLoss(label_smoothing=0.1)   # PyTorch spreads eps over all K classes:
+                                                           # true class 1 - eps + eps/K, others eps/K
+opt = torch.optim.AdamW(model.parameters(), lr=3e-4, betas=(0.9, 0.95), weight_decay=0.1)
+
+warmup, total = 2_000, 100_000
+def lr_factor(s):                      # linear warm-up, then cosine decay to 0
+    if s < warmup:
+        return s / warmup
+    return 0.5 * (1 + math.cos(math.pi * (s - warmup) / (total - warmup)))
+sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_factor)
+
+# each step: loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+#            opt.step(); sched.step(); opt.zero_grad()
+```
+
+:::::
+
+## What the heads learn — and what they do not tell you
+
+Open a trained BERT and look at its 144 heads (12 layers × 12):
+
+- some are **positional**: previous token, next token, `[CLS]`, `[SEP]`
+- some are **syntactic**: verb → subject, verb → object, noun → determiner
+- some do **coreference**: pronoun → antecedent
+- many are diffuse or redundant — a third can be pruned with almost no loss
+
+![Four kinds of head on "The amendment failed because it was vague" (rows look, columns are looked at; each row sums to 1). A previous-token head is a line just below the diagonal; many heads park their attention on [SEP] when they have nothing to do; a coreference head sends "it" to "amendment"; a diffuse head spreads its weight. Constructed to show the patterns reported for BERT, not a trained model's weights.](../../../assets/figures/d2-s6a-four-constructed-attention-maps-on-one.png){fig-alt="Four constructed attention maps on one sentence: previous-token head, a head that parks attention on [SEP], a coreference head linking 'it' to 'amendment', and a diffuse head"}
+
+Attention weights look like an explanation: *the model flagged this paragraph as climate-risk disclosure because it attended to "flood".*
+
+They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis (S7 has the tools that are).
+
+::::: {.explanation}
+
+The demo and notebook let you look inside a trained model, so this slide says what you will find, and how not to misread it.
+
+#### What the heads learn
+
+BERT-base has 12 layers with 12 heads each, so 144 separate attention patterns. Plotting them shows that heads specialise, even though nobody told the model to learn grammar:
+
+- **positional** heads attend by position alone: to the previous or next token, or to the special `[CLS]` and `[SEP]` tokens, which often act as a "nowhere in particular" default;
+- **syntactic** heads link words by grammatical role, such as a verb to its subject or object, or a noun to its article;
+- **coreference** heads link a pronoun to the noun it refers to, as in the "it → amendment" example on the multi-head slide;
+- **many heads are diffuse or redundant**: removing (pruning) about a third of them changes performance very little. So not every head has an interpretable job.
+
+To look at real heads, ask the model to return its attention weights:
+
+```python
+import torch
+import matplotlib.pyplot as plt
+from transformers import AutoTokenizer, AutoModel
+
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+bert = AutoModel.from_pretrained("bert-base-uncased", attn_implementation="eager")
+x = tok("The amendment failed because it was vague.", return_tensors="pt")
+with torch.no_grad():
+    out = bert(**x, output_attentions=True)
+
+print(len(out.attentions), out.attentions[0].shape)   # 12 layers, each (1, 12 heads, n, n)
+A = out.attentions[3][0, 2]                            # layer 4, head 3 (Python counts from 0)
+print(A.sum(-1))                                       # every row sums to 1
+
+toks = tok.convert_ids_to_tokens(x.input_ids[0])
+plt.imshow(A, cmap="Blues")
+plt.xticks(range(len(toks)), toks, rotation=90); plt.yticks(range(len(toks)), toks)
+plt.show()
+```
+
+#### Why attention is not an explanation
+
+It is tempting to read an attention map as the reason for a prediction: the classifier labelled the paragraph as climate-risk disclosure *because* it attended to "flood". This reading does not hold up, for three reasons.
+
+- An attention map is one head in one layer. The prediction depends on all 144 heads together, and on the residual connections and MLPs that process their outputs; information can reach the output by routes the map does not show.
+- Attention weights say where information was *gathered from*, not how much it affected the output. A token can receive a large weight while its value vector contributes little.
+- Different attention patterns can produce the same prediction, and similar patterns different predictions, so the weights are not a unique account of why the model decided.
+
+So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. S7 covers methods that do support such claims, such as ablations, input attributions and behavioural tests.
+
+**Try it:** Your classifier flags a paragraph as climate-risk disclosure, and one head attends strongly to "flood". What can you write in your thesis?
+
+*Answer:* That the map is a diagnostic: the model looks somewhere sensible. Not that it decided because of "flood": one head in one layer is not the reason, since the prediction depends on all 144 heads, the residuals and the MLPs, and attention weights say where information was gathered from, not how much it mattered. Averaging all heads does not fix this. Nor are maps meaningless: heads do learn positional, syntactic and coreference patterns. Claims about why need S7's ablations, attributions and behavioural tests.
+
+**Try it:** In the notebook, one head's map shows a bright line just below the diagonal and almost nothing elsewhere. What does that head do? Can you conclude that the model uses the previous word to classify the text?
+
+*Answer:* It is a previous-token head: each token gathers information from the token just before it. No: the map shows where this head gathers from, not whether that information reaches the prediction. Testing that needs an intervention, such as switching the head off (ablation) and measuring the change in accuracy.
+
+:::::
+
+## Three thesis problems, mapped
+
+| Thesis task | Data you have | Family | What you actually do |
+| --- | --- | --- | --- |
+| classify manifesto sentences into 7 policy areas | 40k sentences, 3k hand-coded | encoder | fine-tune a multilingual BERT with a 7-way head |
+| code open-ended survey answers into themes | 10k answers, no codebook yet | decoder | prompt an LLM to propose and apply themes; check a sample by hand |
+| measure climate-risk disclosure in annual reports | 5k reports, 1.5k labelled paragraphs | encoder | fine-tune ClimateBERT paragraph by paragraph; aggregate per firm |
+
+All three are typical policy NLP problems. All three begin with *download a checkpoint*, and none of them trains a block from scratch.
+
+::: {.fragment fragment-index=1}
+
+![The rule of thumb as three questions, asked in order. Tabular data leaves the transformer path at once; labels and a fixed label set lead to a fine-tuned encoder; a new text written from a given input (translation, summary) to an encoder–decoder or a decoder LLM; anything else open-ended to a prompted decoder whose output you validate on a hand-coded sample. Images are the exception to the first question: they go to a vision transformer or a CNN.](../../../assets/figures/d2-s6a-the-rule-of-thumb-as-a.png){fig-alt="The rule of thumb as a decision path: text or sequence? labels and a fixed label set? output a new text from a given input? leading to not a transformer, encoder, encoder–decoder or decoder"}
+
+:::
+
+::::: {.explanation}
+
+Each row applies the family table to a realistic social-science thesis. Read across: the task, what data you have, which family that implies, and the concrete steps.
+
+- **Manifesto sentences into 7 policy areas.** There are 3,000 hand-coded sentences and a fixed set of seven categories, so this is a classification problem with labels: an encoder. Party manifestos come in many languages, so a *multilingual* BERT, with a new 7-way classification head, is fine-tuned on the coded sentences and then labels the remaining 37,000.
+- **Open-ended survey answers into themes.** There are no labels and not even a codebook yet, so there is nothing to fine-tune on: a decoder. You prompt an instruction-following LLM to propose themes and then assign answers to them, and you check a hand-coded sample, because the model's coding is a measurement whose accuracy you must establish. A few years ago this was not a cheap option.
+- **Climate-risk disclosure in annual reports.** There are 1,500 labelled paragraphs, and a domain encoder already exists for this kind of text: fine-tune ClimateBERT to label paragraphs. The last step, *aggregate per firm*, is where the social science comes in. The model produces paragraph labels, but the research question is about firms and years, so you combine the labels into a firm-level measure, and the model's errors carry through into that measure. That is where S7's discussion of measurement error begins.
+
+The sentence under the table is the general lesson: all three start by downloading a pretrained checkpoint, and none involves training a transformer block from scratch. What differs is whether you have labels, and therefore whether you fine-tune an encoder or prompt a decoder.
+
+The step that turns paragraph labels into a research variable is ordinary data handling. For the climate-disclosure thesis:
+
+```python
+import pandas as pd
+
+paras = pd.DataFrame({                  # one row per paragraph, after the classifier has run
+    "firm": ["A", "A", "A", "B", "B", "B", "B"],
+    "year": [2024] * 7,
+    "pred": [1, 0, 0, 1, 1, 0, 1],      # 1 = climate-risk disclosure
+})
+firm_year = paras.groupby(["firm", "year"])["pred"].mean().rename("disclosure_share")
+print(firm_year)                         # A: 0.33, B: 0.75
+```
+
+**Try it:** On a hand-coded test set, your climate classifier finds 80% of the true disclosure paragraphs (recall 0.8) and almost never flags a paragraph wrongly. A firm's measured disclosure share is 0.12. Roughly what is its true share, and what does that mean for comparisons across firms?
+
+*Answer:* With almost no false positives, measured share ≈ 0.8 × true share, so the true share is about 0.12 / 0.8 = 0.15. Every firm is under-measured by the same factor only if recall is the same for all of them; if the classifier misses more paragraphs in some firms' writing style, the error is no longer a constant and can bias a regression. That is the measurement-error problem S7 takes up.
+
+:::::
+
+## Live demo — `07_transformers.ipynb` (notebook)
+
+What to show (10 minutes):
+
+1. `tokenizer("The minister resigned unexpectedly")` — the subword split, the ids, the `[CLS]`/`[SEP]` tokens; then the same sentence through GPT-2's tokeniser: different pieces, different ids
+2. load `bert-base-uncased`, run one sentence with `output_attentions=True`; pull out layer 4, head 3; `imshow` the $n \times n$ weights — find the previous-token head and the subject–verb head
+3. `sum(p.numel() for p in gpt2.parameters())` → 124,439,808; print the embedding and one block's parameter counts against the fold's table
+4. flip the mask: show BERT's full attention matrix next to GPT-2's lower triangle on the same sentence
+
+::::: {.explanation}
+
+The demo connects each part of the pipeline to something you can see in code; the notebook `07_transformers.ipynb` contains all of it to run yourself.
+
+1. **Tokenise.** Running BERT's tokeniser on "The minister resigned unexpectedly" shows the subword split from Step 1, the ids, and the `[CLS]` and `[SEP]` tokens it adds. Running GPT-2's tokeniser on the same sentence gives different pieces and different ids, which is the "tokeniser is part of the model" warning made concrete.
+2. **Look at a head.** `bert-base-uncased` is loaded and run on one sentence with `output_attentions=True`, which makes it return the attention weights of every head. "Layer 4, head 3" is simply one of BERT's 144 heads (12 layers × 12 heads), addressed by its layer and head index; the notebook lets you change both numbers. Picking one layer and head and plotting its $n \times n$ weight matrix as an image (`imshow`) shows the head patterns described earlier. A clean line just off the diagonal is a head that attends to the previous token; another head links verbs to their subjects.
+3. **Count parameters.** Summing the sizes of all weight tensors in GPT-2 small gives 124,439,808, matching the component-by-component count of GPT-2's parameters; printing the embedding and a single block separately shows where the parameters sit.
+4. **Compare the masks.** BERT's attention matrix on a sentence is full; GPT-2's on the same sentence is lower-triangular, the causal mask made visible.
+
+The notebook then continues with a from-scratch block, the ablation exercises (removing residuals, layer norm or the MLP), and a small fine-tune of DistilBERT on SST-2 movie-review sentences.
+
+Steps 1 and 4 in a few lines (step 2 is the attention snippet earlier in this session, step 3 the parameter count):
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModel
+
+# 1. two tokenisers, one sentence: different pieces, different ids
+for ckpt in ["bert-base-uncased", "gpt2"]:
+    tok = AutoTokenizer.from_pretrained(ckpt)
+    ids = tok("The minister resigned unexpectedly")["input_ids"]
+    print(ckpt, ids, tok.convert_ids_to_tokens(ids))
+
+# 4. GPT-2's attention is lower-triangular: nothing above the diagonal
+tok = AutoTokenizer.from_pretrained("gpt2")
+gpt2 = AutoModel.from_pretrained("gpt2", attn_implementation="eager")
+x = tok("The minister resigned unexpectedly", return_tensors="pt")
+with torch.no_grad():
+    A = gpt2(**x, output_attentions=True).attentions[0][0, 0]   # layer 1, head 1: (n, n)
+print(torch.allclose(A, A.tril()))                               # True
+```
+
+**Try it:** GPT-2 reads a sentence of 7 tokens. In each head's 7 × 7 attention matrix, how many of the 49 weights can be non-zero? And in BERT's?
+
+*Answer:* GPT-2: the diagonal and everything below it, $7 \times 8 / 2 = 28$ (in general $n(n+1)/2$). BERT: all 49.
+
+:::::
+
+## Try it (workshop)
+
+**Try it — 8 minutes, in pairs** For each thesis task, pick **encoder**, **decoder**, **encoder–decoder**, or **not a transformer problem** — and say in one phrase why.
+
+1. Classify 40,000 Bundestag speeches by policy topic; 4,000 are hand-labelled.
+2. Summarise 600 EU impact-assessment reports to one paragraph each.
+3. Predict which of 900 municipalities will overspend next year from 15 budget variables.
+4. Code 8,000 open-ended responses to "what worries you most about AI?" into themes — no labels yet.
+5. Detect climate-risk disclosure paragraphs in annual reports; 1,500 labelled paragraphs.
+6. Generate plausible synthetic citizen complaints to stress-test a triage system.
+
+::: {.fragment fragment-index=1}
+
+*Answers:* 1 encoder (labels, fixed classes, fine-tune). 2 encoder–decoder or a decoder LLM (input ≠ output sequence; both work today). 3 **not a transformer problem** — tabular, $n = 900$: gradient boosting (S7). 4 decoder (no labels; prompt, then validate a sample). 5 encoder (ClimateBERT-style fine-tune). 6 decoder (generation).
+
+:::
+
+::::: {.explanation}
+
+The exercise applies the family table and the rule of thumb (labels and fixed classes → encoder; no labels or open output → decoder) to six tasks. The fourth option, "not a transformer problem", is there on purpose.
+
+Why each answer is right:
+
+- **1. Bundestag speeches by topic.** 4,000 labels and a fixed set of topics: a classification problem with enough labels to fine-tune an encoder (a German or multilingual one).
+- **2. Summarising impact assessments.** The input is a long document and the output a new, different piece of text, the classic encoder–decoder setting. A decoder LLM, given the report in its prompt, does the job just as well today, so both answers are defensible, and the disagreement shows how decoder-only models have absorbed most tasks that once needed an encoder–decoder. Check that each report fits in the model's context length, or split it.
+- **3. Municipal overspending.** This is the trap and the most important item. The data are 900 rows of 15 numeric budget variables: a table, not text or a sequence. There are no tokens for attention to relate, and 900 examples are far too few for a large neural network. Gradient boosting, from the Machine Learning course, is the right tool; S7 makes the case in general.
+- **4. Open-ended responses about AI.** No labels yet and themes still to be discovered: prompt a decoder to propose and apply themes, then validate on a hand-coded sample, as in the survey-answers example earlier.
+- **5. Climate-risk paragraphs.** 1,500 labels and a fixed yes/no category, with a domain encoder available: fine-tune it, as in the climate-disclosure example earlier.
+- **6. Synthetic complaints.** The output is new text, so this is generation: a decoder.
+
+The pattern to take away: decide from what labels you have and what kind of output you need, not from which model is most impressive.
+
+:::::

@@ -15,8 +15,15 @@ LECTURES = {
     "L03_engine-training": ("Lecture 3 · The engine II: training", 1, ["03_engine-training"]),
     "L04_spatial-data-cnns": ("Lecture 4 · Spatial data and CNNs", 1, ["04_spatial-data-cnns"]),
     "L04b_residual-connections": ("Lecture 4 bonus · Residual connections", 1, ["04b_residual-connections"]),
+    "L05_sequence-data-language-modelling": ("Lecture 5 · Sequence data and language modelling", 2, ["06_sequence-data-language-modelling"]),
+    "L06_recurrence-rnns": ("Lecture 6 · Recurrence: RNNs", 2, ["07_recurrence-rnns"]),
+    "L07_transformers-attention": ("Lecture 7 · Transformers I: attention", 2, ["08_attention"]),
+    "L08_transformers-architecture": ("Lecture 8 · Transformers II: the architecture", 2, ["09_transformers"]),
 }
-DAYS = {1: ("01_day-1-foundations", "21 November 2026", "2026-11-21")}
+DAYS = {
+    1: ("01_day-1-foundations", "21 November 2026", "2026-11-21"),
+    2: ("02_day-2-sequences-to-practice", "28 November 2026", "2026-11-28"),
+}
 
 FRONT = '''---
 title: "{title}"

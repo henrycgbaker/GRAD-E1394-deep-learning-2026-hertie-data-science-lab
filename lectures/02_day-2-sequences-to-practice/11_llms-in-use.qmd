@@ -1,0 +1,3246 @@
+# S10 · LLMs II: In Use {#sec-11}
+
+## Location on the map
+
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+
+[Day 2]{.hb-day} [S5 Sequence data & language modelling]{.hb-badge} [S6 Recurrence: RNNs]{.hb-badge} [S7 Attention]{.hb-badge} [S8 Transformers]{.hb-badge} [S9 LLMs I: the model]{.hb-badge} [S10 LLMs II: in use]{.hb-badge .hb-here}
+:::
+
+![](../../assets/figures/doc/figs/s9-map-llm-use.png){fig-alt="Workshop map: the 'sequences & text' column with 'large language models' in bold, the pretrained band on top, and the practice box 'fine-tune · prompt · RAG' lit"}
+
+::::: {.explanation}
+
+- **The model is fixed; this session is what you do with it.** How an LLM is made, how it writes and where it fails came before. Here it becomes an instrument in a thesis: chosen for a task, prompted, adapted and measured.
+
+:::::
+
+## Learning objectives
+
+By the end of this session you can:
+
+- **Choose an option for a thesis task:** prompt, embed + classical model, fine-tune a small encoder, retrieve, or fine-tune an LLM, by asking what the model is missing
+- **Write a prompt as a method:** a specification with structured output, pinned, logged and never tuned on the test set
+- **Evaluate an LLM's output as a measurement:** held-out hand labels, macro-F1, Cohen's $\kappa$ against the human ceiling, a bootstrap interval; and say what changes when the output is free text
+- **Explain the mechanism** of retrieval (embed, retrieve, paste), LoRA (a low-rank update on frozen weights) and the tool loop, and where each breaks
+
+## Contents
+
+- **A · The Decision, Previewed**
+  - What is the model missing? Five options, one pipeline
+- **B · Prompting as a Method**
+  - A prompt is a specification; few-shot; structured output
+  - Reproducibility: pin the model, log the run, never tune on the test set
+- **C · Evaluation**
+  - Classifier metrics; Cohen's $\kappa$ and the human ceiling; the bootstrap
+  - When the output is text; LLM-as-judge; validate, validate, validate
+- **D · Retrieval**
+  - Chunk, embed, retrieve, paste; hybrid search; what it fixes
+- **E · Fine-Tuning**
+  - Full versus parameter-efficient; LoRA; what you need to run it
+- **F · Tools and Agents, Honestly**
+- **G · The Decision, Revisited**
+
+# A · The Decision, Previewed
+
+- Before any technique: the question that picks one.
+
+## A model that fails in known ways
+
+### So how do you use one as a method you can defend?
+
+<div class="hb-space"></div>
+
+```{=html}
+<table style="font-size:1em; width:100%">
+<thead><tr><th>Where an LLM fails</th><th>What this session does about it</th></tr></thead>
+<tbody>
+<tr><td><strong>hallucination</strong></td><td class="fragment" data-fragment-index="1">check every source by hand; retrieval lets it quote your documents (D)</td></tr>
+<tr><td><strong>knowledge cut-off</strong></td><td class="fragment" data-fragment-index="2">retrieval: put the documents in the window (D)</td></tr>
+<tr><td><strong>memorisation</strong></td><td class="fragment" data-fragment-index="3">score it on a held-out set it cannot have seen (C)</td></tr>
+<tr><td><strong>bias</strong></td><td class="fragment" data-fragment-index="4">read the errors per class and per group (C)</td></tr>
+<tr><td><strong>sensitivity to wording</strong></td><td class="fragment" data-fragment-index="5">the prompt as a specification: pinned, logged, chosen on a dev split (B)</td></tr>
+</tbody>
+</table>
+```
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=6}
+
+::: {.hb-centre}
+So every output is a **measurement with error**, and the error is not random.
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Hallucination.** The model writes the plausible continuation, not the checked one, so a citation, a number or a quote it gives must be checked by hand. Retrieval (D) reduces this by letting the model quote a passage you supplied; it does not remove it.
+- **Knowledge cut-off.** The weights stop at the end of the training data, and your documents were never in it. Retrieval (D) puts the relevant passages into the window instead.
+- **Memorisation.** A model may have seen your benchmark, or your corpus, during pretraining, so a score on public data can be recall rather than skill. Evaluate on hand labels it cannot have seen (C).
+- **Bias.** Errors cluster on some classes, some groups, some kinds of text. Read them per class and per group, not only as one number (C).
+- **Sensitivity to wording.** Rewording a prompt can move the result, so the prompt is part of the method: written as a specification, fixed, logged, and chosen on a dev split (B).
+
+:::::
+
+## Our running example: coding policy text
+
+### One thesis-shaped task carries the session
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+<div class="hb-space"></div>
+
+**Party manifestos:** which of the seven Manifesto Project domains does this sentence belong to?
+
+<div class="hb-space"></div>
+
+::: {.hb-centre}
+"Every pensioner will get free bus travel."
+
+↓
+
+?
+:::
+
+:::
+
+::: {.column width="50%"}
+
+**The seven domains**
+
+1. external relations
+2. freedom and democracy
+3. political system
+4. economy
+5. welfare and quality of life
+6. fabric of society
+7. social groups
+
+:::
+
+::::
+
+::: {.fragment fragment-index=1}
+
+Tasks that are exactly thesis-shaped:
+
+- **national climate targets**: does this sentence state a quantified emissions target, a conditional one, or none?
+- **TCFD disclosures**: is this paragraph of an annual report a climate-risk disclosure?
+
+:::
+
+::: {.fragment fragment-index=2}
+
+Reused later: **external relations** against the rest (C), **one national climate plan** (D), **Bundestag seats** (F).
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=3}
+
+::::{.callout-note title="NB"}
+All three have a fixed label set and hand-coded data - the conditions under which an LLM is a classifier you can validate.
+::::
+
+:::
+
+::::: {.explanation}
+
+- **Party manifestos.** The Manifesto Project hand-codes party manifestos quasi-sentence by quasi-sentence (a sentence, or part of one, making one policy statement) into 56 detailed categories, grouped into seven policy domains. The task is to assign each sentence to a domain. This is the task the notebook uses.
+- **National climate targets.** For sentences from countries' climate plans: does the sentence state a quantified emissions target, a *conditional* target (one that depends, say, on international financial support), or none?
+- **TCFD disclosures.** The TCFD (Task Force on Climate-related Financial Disclosures) framework sets out how companies should report climate-related financial risk. The task is to decide whether a paragraph of an annual report is such a disclosure.
+- **Published precedents.** Friederich and colleagues (2021) hand-labelled about 120 annual reports, trained a RoBERTa classifier for climate-risk paragraphs, and applied it to 4,498 reports from 337 firms. Bilbao-Jayo and Almeida (2018) used CNNs on manifestos in seven languages, both for the seven domains and for the 56 categories. The label set is a research decision, and coarser labels are easier to get right.
+- **The examples that carry the session.** Manifesto coding runs through every part. Part C scores one of its domains, *external relations*, against the rest, so the metrics can be read off a two-by-two table. Part D searches one country's national climate plan, the second task above in another form. Part F's tool calls look up Bundestag seats.
+- **What the three share.** A fixed label set and existing human-coded data: with those, the LLM is a classifier you can validate against the human labels. They are poor cases for retrieval, because the answer is a judgement about a sentence, not a fact stored in a document.
+- **Classify in context.** Give the model the sentences before and after the target, and mark the target clearly (for example `The quote: "…" - end of the quote.`). This tends to improve sentence-level coding, for prompted LLMs and fine-tuned models alike.
+
+:::::
+
+## Five options, one question: what is missing?
+
+Ask what is missing: the task **format**, the **knowledge**, or **consistency** at scale.
+
+<div class="hb-space"></div>
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-1.png){.hb-nofit style="height:440px" fig-alt="The decision table's first row: prompt; changes the prompt; 0 to 10 examples; none to train; fixes the task format"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-2.png){.hb-nofit style="height:440px" fig-alt="Second row: embed + classical model; no LLM weight, a small model on its vectors; hundreds of labels; a CPU; consistency at scale"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-3.png){.hb-nofit style="height:440px" fig-alt="Third row: fine-tune a small encoder; every weight of a small model; hundreds to thousands of labels; one GPU; the task, at scale"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-4.png){.hb-nofit style="height:440px" fig-alt="Fourth row: retrieve (RAG); changes the context; no labels, needs documents; an index; fixes the knowledge"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-5.png){.hb-nofit style="height:440px" fig-alt="Fifth row: fine-tune an LLM; a few weights (LoRA) or all; hundreds to thousands of labels; one or more GPUs; the task, at scale"}
+
+:::
+
+::::: {.explanation}
+
+- **The question is never "which approach is best?" but "what is my model missing?"**
+  - the task **format**: the model has the knowledge but does not know what you want it to do or how to answer;
+  - the **knowledge**: the answer is in documents the model has never seen;
+  - **consistency** at scale: the model can do the task, but not reliably enough across tens of thousands of items.
+- **Read the table by rows.**
+  - **Prompt.** Changes only the input. Needs at most a handful of worked examples. Fixes format and handles simple labels.
+  - **Embed + classical model.** A pretrained encoder turns each text into a vector, used as fixed features; a logistic regression (or any classical model) is trained on those vectors and your labels. Nothing in the large model moves.
+  - **Fine-tune a small encoder.** The pretrained encoder and a new classification head are trained on your labels, so every weight of a small model moves.
+  - **Fine-tune an LLM.** The same idea on a large model, usually through a small add-on (LoRA, part E) rather than all its weights.
+  - **Retrieve.** Retrieval-augmented generation (RAG) also changes only the input, but fills it with passages pulled from your own documents. It needs no labels, only the documents, and it fixes missing knowledge, with citations back to the source.
+- **Retrieval sits beside the ladder, not on it.** The first four rows answer "the model lacks the task" with more data or more trained weights. Retrieval answers a different question, "the model lacks the facts", so it is not a step up in accuracy for a classifier.
+
+:::::
+
+## Where each option acts on the pipeline
+
+### The same pipeline: what differs is which box you touch
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-pipeline-1.png){.hb-nofit style="height:330px" fig-alt="The pipeline with the text going in lit: prompt"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-pipeline-2.png){.hb-nofit style="height:330px" fig-alt="The pipeline with passages added above the text lit: retrieve"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-pipeline-3.png){.hb-nofit style="height:330px" fig-alt="The pipeline with the transformer blocks lit: fine-tune an LLM changes the body's weights"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-pipeline-4.png){.hb-nofit style="height:330px" fig-alt="The pipeline in colour with the body and a new head boxed: fine-tune a small encoder"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-pipeline-5.png){.hb-nofit style="height:330px" fig-alt="The pipeline with the body lit and its vectors going to a logistic regression outside the network: embed + classical model"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-pipeline-6.png){.hb-nofit style="height:330px" fig-alt="All five options labelled on one pipeline"}
+
+:::
+
+<div class="hb-space"></div>
+
+```{=html}
+<ul>
+<li><strong>Prompt:</strong> change the text that goes in</li>
+<li class="fragment" data-fragment-index="1"><strong>Retrieve:</strong> add passages to the text that goes in</li>
+<li class="fragment" data-fragment-index="2"><strong>Fine-tune an LLM:</strong> change the body's 💪 weights</li>
+<li class="fragment" data-fragment-index="3"><strong>Fine-tune a small encoder:</strong> a smaller model, its body 💪 and a new head 🧠</li>
+<li class="fragment" data-fragment-index="4"><strong>Embed + classical model:</strong> stop at the body's 💪 vectors; a small model outside replaces the head 🧠</li>
+</ul>
+```
+
+::: {.fragment fragment-index=5}
+
+::: {.hb-centre}
+One pipeline, five ways in. **Only fine-tuning changes a weight.**
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Prompt and retrieve** act before the model: they change the tokens that go in. A prompt adds the instruction and examples; retrieval adds passages from your documents.
+- **Embed + classical model** keeps the pretrained body 💪 as it is and takes its output vectors as features. The model's own head 🧠 is not used; a small classifier of your own, trained on your labels, takes its place.
+- **Fine-tuning a small encoder** is "pretrain, then fine-tune": the body's 💪 weights move a little, and a new head 🧠 for your labels is trained from scratch.
+- **Fine-tuning an LLM** changes the body's 💪 weights too, usually through a small add-on (LoRA) beside the frozen weights.
+- **Inside each transformer block** the figure shows attention and the position-wise feed-forward network (FFN; also called the block's MLP).
+
+:::::
+
+## The rule: start cheap, measure, move only when it says so
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-5.png){.hb-nofit style="height:250px" fig-alt="Reminder: the five-row decision table, prompt at the top, fine-tune an LLM at the bottom"}
+
+:::
+
+<div class="hb-space"></div>
+
+::::: {.hb-mds}
+::::{.callout-important title="Remember"}
+Start with a prompt and a hand-labelled evaluation set. Move down the table only when the evaluation tells you to.
+::::
+:::::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+::: {.hb-centre}
+
+::: {.hb-flow}
+**B** · make the prompt a method
+
+↓
+
+**C** · measure it: this is how you know when to move
+
+↓
+
+**D - F** · the moves, when C says so
+:::
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Cost rises down the table.** Data, compute and effort all grow from a prompt to a fine-tuned LLM. So start with the cheapest option and move one row down only when the evaluation shows that the cheaper option is not good enough.
+- **The hand-labelled set comes first.** Without it you have no way of knowing whether moving down the table helped.
+- **In practice**, many theses end at a few-shot prompt with a good evaluation, some need fine-tuning, and retrieval is right when the answer to a question lives in documents the model has never seen.
+
+:::::
+
+# B · Prompting as a Method
+
+- A prompt is a specification; treat it like one.
+  - the prompt; zero- and few-shot
+  - structured output: an answer that parses
+  - reproducibility: pin the model, log the run, never tune on the test set
+
+## Prompting as a method
+
+### A prompt is a specification
+
+A prompt is a specification. Treat it like one: **the task**, **the allowed labels**, **a rule for unclear cases**, **the item in context**.
+
+<div class="hb-space"></div>
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-prompt-anatomy-1.png){.hb-nofit style="height:440px" fig-alt="The manifesto zero-shot prompt: a system turn with the task, the seven labels and a rule for unclear cases; a user turn with the target sentence marked between << >> and its neighbours"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-prompt-anatomy-2.png){.hb-nofit style="height:440px" fig-alt="The task lit: you code sentences from party manifestos, one policy domain each"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-prompt-anatomy-3.png){.hb-nofit style="height:440px" fig-alt="The label set lit: answer with exactly one of the seven labels"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-prompt-anatomy-4.png){.hb-nofit style="height:440px" fig-alt="The rule for unclear cases lit: if a sentence fits two domains, choose the one its main claim is about"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-prompt-anatomy-5.png){.hb-nofit style="height:440px" fig-alt="The item in context lit: the sentence marked, with the sentences before and after"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-prompt-anatomy-6.png){.hb-nofit style="height:440px" fig-alt="All four parts in colour"}
+
+:::
+
+::: {.fragment fragment-index=5}
+
+::: {.hb-centre}
+Write it like a coding scheme for human annotators; version it and test it.
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Write a prompt the way you would write a coding scheme for human annotators.** It defines the task, lists the allowed labels and says what to do with unclear cases. Then version it and test it like any other part of your method.
+- **The item in context.** Give the sentences around the target and mark the target clearly; the model then codes the sentence, not a fragment of it.
+- **The instruction is simply part of the text.** The idea is older than chat models: the encoder-decoder model T5 was trained with a task prefix such as `summarize:` in front of every input.
+
+:::::
+
+## Prompting as a method
+
+### Zero-shot, few-shot: change the window, not the weights
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-incontext-1.png){.hb-nofit style="height:270px" fig-alt="The zero-shot prompt goes into the model, which answers economy 0.41 ahead of welfare 0.33"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-incontext-2.png){.hb-nofit style="height:270px" fig-alt="Beside the zero-shot prompt, a few-shot prompt with three worked examples; with the same weights the answer moves from economy to welfare, 0.71"}
+
+:::
+
+::: {.fragment fragment-index=1}
+::: {.hb-centre}
+The answer moves from economy to welfare; no weight changed.
+:::
+:::
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="30%"}
+
+::: {.hb-li}
+
+- **zero-shot**: instruction + label set + the item
+
+:::
+
+:::
+
+::: {.column width="35%"}
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **few-shot**: add 3-10 worked examples - the model learns the *format* and the label vocabulary from them, not new facts
+
+:::
+
+:::
+
+::: {.column width="35%"}
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **chain-of-thought**: ask for the reasoning before the label - helps on multi-step judgements, costs tokens; it is more output, not a window into the computation
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Zero-shot.** The instruction, the set of allowed labels and the item, with no examples. It is the natural starting point and the baseline for everything else.
+- **Few-shot.** A few worked examples (item → correct label) before the real item. The model does not learn new facts from them; it picks up the *format*: what an answer looks like and which label words to use. For a thesis this is usually the most useful technique, and the most fragile.
+- **Chain-of-thought.** Ask the model to write out its reasoning before the label. This often helps on judgements that need several steps, at the cost of more generated text. The written reasoning is more model output, not an explanation of how the model reached its answer.
+- **In code, a few-shot prompt is a longer message list.** Each worked example is a user turn followed by the assistant turn you want, and the real item comes last (the full run is in the notebook):
+
+```python
+domains = ["external relations", "freedom and democracy", "political system", "economy",
+           "welfare and quality of life", "fabric of society", "social groups"]
+system = ("Classify the policy domain of a sentence from a party manifesto. "
+          "Answer with exactly one of: " + ", ".join(domains) + ".")
+examples = [  # fixed, reported, and never taken from the test set
+    ("We will cut corporation tax to attract investment.", "economy"),
+    ("Every child deserves a free place in a nursery.", "welfare and quality of life"),
+    ("We will strengthen NATO's eastern flank.", "external relations"),
+]
+msgs = [{"role": "system", "content": system}]
+for text, label in examples:
+    msgs += [{"role": "user", "content": text}, {"role": "assistant", "content": label}]
+msgs.append({"role": "user", "content": sentence})
+enc = tok.apply_chat_template(msgs, add_generation_prompt=True,
+                              return_tensors="pt", return_dict=True)
+```
+
+:::::
+
+## Prompting as a method
+
+### Few-shot is fragile: which examples, in which order
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-fewshot-spread-1.png){.hb-nofit style="height:330px" fig-alt="Few-shot macro-F1 on the dev set: zero-shot at 0.58 as a dashed line, one draw of 5 examples at 0.71; illustrative, simulated"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-fewshot-spread-2.png){.hb-nofit style="height:330px" fig-alt="20 draws and orders of 5 examples as a dot strip, from about 0.51 to 0.76"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-fewshot-spread-3.png){.hb-nofit style="height:330px" fig-alt="The spread marked: 0.51 to 0.76 from the examples alone; 3 of the 20 draws below zero-shot"}
+
+:::
+
+[Illustrative, simulated. Each dot: one prompt with 5 worked examples drawn from the training pool.]{.hb-caption}
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+Same task, same model, same 5-example budget: **only the examples change**.
+
+::: {.fragment fragment-index=2}
+
+The score moves from 0.51 to 0.76, and a bad draw falls **below zero-shot**.
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=3}
+
+- choose examples that span the classes and the hard cases
+- choose them on a **dev split**, never from the test set
+- keep them fixed, and report them
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Which examples, and in what order.** Few-shot performance varies with the examples you pick and the order they come in; a bad selection can score below zero-shot.
+- **Surface patterns.** The model may latch onto patterns in the examples rather than the task: favouring the label that appears most often among them, or the one that came last.
+- **Report them.** The examples are part of the method: put them in the appendix, with how they were chosen.
+
+:::::
+
+## Structured output
+
+### The answer must parse
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="55%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-structured-output-1.png){.hb-nofit style="height:225px" fig-alt="Three raw answers to 'code into one of 7 domains: Every pensioner will get free bus travel.': 'Economy.', 'This sentence is mainly about welfare, I think.', and a JSON answer"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-structured-output-2.png){.hb-nofit style="height:225px" fig-alt="Parse: the first two are not JSON and become NaN rows or need cleaning by hand; only the JSON answer becomes a row: welfare, 0.8"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-structured-output-3.png){.hb-nofit style="height:225px" fig-alt="With a schema every call returns JSON of the same shape and every answer becomes a row; the labels can still differ: the schema fixes the form, not whether it is right"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:4.2em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+Three raw answers to *code into one of 7 domains: "Every pensioner will get free bus travel."*
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.fragment .fade-out .replaced fragment-index=2}
+Only the JSON answer parses; the other two are lost, or need cleaning by hand.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+Every call returns the same shape. The labels can still differ: the schema fixes the **form**, not whether it is **right** (C).
+:::
+
+:::
+
+:::
+
+::: {.column width="45%"}
+
+**structured output**: demand JSON that matches a schema, so the answer parses every time
+
+::: {.fragment fragment-index=2}
+
+```python
+from typing import Literal
+from pydantic import BaseModel
+
+Domain = Literal[
+    "external", "freedom", "system", "economy",
+    "welfare", "society", "groups"]
+
+class Coding(BaseModel):
+    reasoning: str      # auditable chain of thought
+    label: Domain       # one of seven only
+    confidence: float
+```
+
+:::
+
+::: {.fragment fragment-index=3}
+
+A `Literal` field is how you stop the model inventing an eighth category.
+
+```python
+Coding.model_validate_json('{"reasoning": "buses",'
+    ' "label": "transport", "confidence": 0.9}')
+# ValidationError: label must be one of the seven
+```
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **What the parse buys.** You require the answer as JSON that matches a fixed schema, for example a `label` field that may take only your category names. The answer then parses every time, so the model's output becomes a column in a dataframe rather than free text to clean up, and no answer is lost because it was written as "Economy." or "This sentence is about the economy".
+- **The schema.** `pydantic` turns the class into a JSON schema; a `Literal` field becomes a list of allowed values. Libraries and APIs pass that schema to the decoder, which is the subject of the next step.
+
+:::::
+
+## Structured output
+
+### Constrained decoding: mask, then renormalise
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+The model has written `{"label": "` and must now pick a token.
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+- every token that cannot begin an allowed label gets **probability zero**
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- the rest are **renormalised** to sum to 1: top-k's cut, with the schema as the rule
+
+$$
+p'_i = \frac{p_i}{\sum_{j \in V_{\text{ok}}} p_j}
+$$
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- pick as usual; the rest of the label is then forced
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-constrained-decoding-1.png){fig-alt="The model's next-token distribution after an open label field: The 0.37, welfare 0.25, economy 0.11, This 0.09, social 0.06, Welfare 0.05, benefits 0.04, I 0.03; beside it the seven allowed labels"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-constrained-decoding-2.png){fig-alt="Mask: tokens that cannot start an allowed label are struck out, probability 0: The, This, Welfare (wrong case), benefits, I"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-constrained-decoding-3.png){fig-alt="Renormalise over the rest: welfare 0.60, economy 0.26, social 0.14"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-constrained-decoding-4.png){fig-alt="Pick greedily: welfare; the rest of the label, and quality of life, is then forced"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **How structured output is enforced.** At every step the tokens that would make the JSON invalid against the schema are masked out before sampling, and the remaining probabilities are renormalised. The output is guaranteed to parse.
+- **Formally**, with $V_{\text{ok}}$ the set of tokens the schema allows at this step:
+
+  $$
+  p'_i = \frac{p_i \,\mathbb{1}[i \in V_{\text{ok}}]}{\sum_{j \in V_{\text{ok}}} p_j}
+  $$
+
+  - $p_i$ is the model's probability for token $i$; $p'_i$ the probability actually sampled from.
+  - $\mathbb{1}[\cdot]$ is 1 when the token is allowed and 0 otherwise.
+- **Where you get it.** For open models, libraries apply the mask during generation; hosted APIs offer it as a "JSON schema" or "structured output" option. The notebook uses a simpler version of the same idea: it scores each allowed label and picks the most probable one.
+
+:::::
+
+## Reproducibility hygiene
+
+### Pin the model: open weights or an API
+
+If a committee cannot re-run it, it is not a method.
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Open weights** - you download the params and control them
+- **API models** - text in, text out from a provider; stronger at the frontier, no local control
+
+:::
+
+::: {.fragment fragment-index=2}
+
+<div class="hb-space"></div>
+
+For a thesis, the open/API choice is a reproducibility question before it is a quality question.
+
+:::
+
+::: {.fragment fragment-index=3}
+
+<div class="hb-space"></div>
+
+- **pin the model**: family, size, and the Hub revision hash - or the dated API version, with the date you ran it
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.fragment fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-open-vs-api-1.png){.hb-nofit style="height:330px" fig-alt="Pin the model, first run in 2026: open weights at revision a3f9c21 and an API model behind the name model-latest both give welfare"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-open-vs-api-2.png){.hb-nofit style="height:330px" fig-alt="Re-run in 2027: the open weights are the same file and give welfare; the API name now points at a newer snapshot and gives economy"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-open-vs-api-3.png){.hb-nofit style="height:330px" fig-alt="Re-run in 2028: the open weights still give welfare; the API snapshot has been retired: error, model not found"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+2026: the same call, and today both give the same label.
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+2027: the name in your code stayed the same; the model behind it did not.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+2028: the snapshot is retired, and the call fails.
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Open weights, pinned to an exact version, can be re-run by anyone at any time.**
+- **An API model can change underneath you.** Providers update and retire models, and once a model is gone nobody, including you, can reproduce a result that depended on it. Enterprise platforms such as Microsoft Foundry allow much more control, but not research-reproducibility guarantees.
+- **The expectation for a thesis:** an open-weights model, recorded with its revision hash and the date you ran it.
+- **Confidential data stays local.** Text sent to a hosted API leaves your control; an open model run locally or on the Hertie GPU keeps it with you.
+
+:::::
+
+## Reproducibility hygiene
+
+### The Hub: a model you can cite
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="54%"}
+
+The Hub is the registry: weights, tokenizer, model card, licence, and a version hash for every model.
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+Read the card **before** you run anything: each field decides something about your thesis.
+
+:::
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>base or chat model?</strong> decides how you prompt it</li>
+<li class="fragment" data-fragment-index="2"><strong>data:</strong> your language? nothing after the cut-off; your test set may be in it</li>
+<li class="fragment" data-fragment-index="3"><strong>size, context:</strong> fits your GPU? your documents in one call?</li>
+<li class="fragment" data-fragment-index="4"><strong>licence:</strong> research use? publishing what it produces?</li>
+<li class="fragment" data-fragment-index="5"><strong>evaluation:</strong> tested on anything like your task?</li>
+<li class="fragment" data-fragment-index="6"><strong>revision:</strong> the exact version you ran: pin it, cite it</li>
+</ul>
+```
+
+::: {.fragment fragment-index=7}
+
+Then **cite it**: model, revision, size, licence and the date you ran it go into the methods section.
+
+:::
+
+:::
+
+::: {.column width="46%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-1.png){.hb-nofit style="height:460px" fig-alt="A schematic model card for <family>/<size>-Instruct: base model and post-training, training data, size and context, licence, evaluation and limitations, files and versions"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-2.png){.hb-nofit style="height:460px" fig-alt="Base model and post-training lit: base or chat model? decides how you prompt it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-3.png){.hb-nofit style="height:460px" fig-alt="Training data lit: does it read your language? nothing after the cut-off; your test set may be in what it saw"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-4.png){.hb-nofit style="height:460px" fig-alt="Size and context lit: do your documents fit in one call? does it fit on your GPU?"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-5.png){.hb-nofit style="height:460px" fig-alt="Licence lit: may you use it for research and publish what it produces?"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-6.png){.hb-nofit style="height:460px" fig-alt="Evaluation and limitations lit: tested on anything like your task? which errors to look for in yours"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-7.png){.hb-nofit style="height:460px" fig-alt="Files and versions lit: the exact revision you ran, pinned in the code and cited in the thesis"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s9-model-card-8.png){.hb-nofit style="height:460px" fig-alt="The whole card in full: every field read"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **The model card is what you are about to use and cite.** Read it before you run anything.
+  - **Base or post-trained.** A `-Base` name is the raw pretrained model, which continues text, and a plain name usually is too (not always: plain `Qwen/Qwen3-0.6B` is post-trained); an `-Instruct` name is post-trained to follow instructions.
+  - **Data and languages.** A model that saw little of your corpus's language will code it worse.
+  - **Size and context length.** The parameter count decides the memory (about 2 bytes per parameter in 16 bit); the context length decides how much text fits in one call, prompt and answer together.
+  - **Licence.** Open weights do not mean no conditions: some licences restrict use or redistribution.
+  - **Evaluation and limitations.** What the authors measured, on which benchmarks, and what they warn against.
+  - **Revision.** Every change to a repository is a commit with its own hash; a branch name such as `main` can move, a hash cannot.
+- **A methods-section sentence, built from the card:** "We used ⟨family⟩/⟨size⟩-Instruct (revision 8f00646), an instruction-tuned model of 7.6B parameters with a 32,768-token context and a training cut-off of 2024-12, under the apache-2.0 licence, run on 2026-11-23 with greedy decoding; prompts, examples and raw outputs are in the replication files." (The card in the figure is schematic: its values are examples.)
+- **Loading a pinned model** (the full walkthrough is in the notebook):
+
+```python
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+name = "<family>/<size>-Instruct"   # post-trained, not the raw base model
+tok   = AutoTokenizer.from_pretrained(name, revision="<hash>")   # exact repo commit
+model = AutoModelForCausalLM.from_pretrained(name, revision="<hash>",
+                                             dtype="auto", device_map="auto")
+msgs = [{"role": "system", "content": "Classify the policy domain of the sentence."},
+        {"role": "user",   "content": sentence}]
+enc  = tok.apply_chat_template(msgs, add_generation_prompt=True,
+                               return_tensors="pt", return_dict=True)
+out  = model.generate(**enc.to(model.device), max_new_tokens=5, do_sample=False)  # greedy
+```
+
+  - `revision="<hash>"` pins one commit for the weights, and the same pin on the tokenizer covers its chat template.
+  - `dtype="auto"` loads the weights in the precision they were saved in; `device_map="auto"` places them on the GPU or CPU available.
+  - `apply_chat_template` wraps the messages in the model's role tokens; `add_generation_prompt=True` ends with an open assistant turn, so the model knows it is its turn to answer.
+
+:::::
+
+## Reproducibility hygiene
+
+### Decode greedily, log everything
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-run-log-1.png){.hb-nofit style="height:240px" fig-alt="The same call, three times: at temperature 1 the runs disagree (economy, welfare, welfare); at temperature 0 they repeat the top label, welfare"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-run-log-2.png){.hb-nofit style="height:240px" fig-alt="The run log for every call: date, model, revision, prompt file and hash, examples, schema, decoding, seed, output"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-run-log-3.png){.hb-nofit style="height:240px" fig-alt="A re-run a year later with every field ticked as the same, so the raw outputs can be compared item by item"}
+
+:::
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {.hb-li}
+
+- **temperature 0** (greedy decoding) and a fixed seed; still check that repeated runs agree
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **log everything**: prompt text, examples, schema, every raw output - a prompt is code, so version it
+
+:::
+
+::: {.fragment fragment-index=2}
+
+A year later, every field the same: compare the raw outputs, item by item.
+
+:::
+
+:::
+
+::::
+
+::: {.fragment fragment-index=3}
+
+```python
+set_seed(0)                                                            # remaining random choices
+model = AutoModelForCausalLM.from_pretrained(name, revision="<hash>")  # one exact commit
+out = model.generate(**enc, max_new_tokens=5, do_sample=False)         # greedy: temperature 0
+```
+
+:::
+
+::::: {.explanation}
+
+- **Temperature 0 and a fixed seed.** Greedy decoding takes the single most probable token at every step, which removes deliberate randomness; a fixed seed fixes any remaining random choices, such as the shuffling of training data. GPU arithmetic and batching can still introduce small differences between runs, so check that repeated runs agree rather than assuming they do.
+- **Log everything.** The prompt text, the few-shot examples, the output schema and every raw output. A changed word can change your results, so the prompt belongs under version control like any script.
+- **Without this discipline** a project ends with files called `model_final.pt`, `model_final_v2.pt` and `model_ACTUAL_final.pt`, and nobody can say which settings produced the number in chapter four.
+
+**Try it:** A year after you submit, a committee member re-runs your notebook and 4% of the sentences get a different label. Your code has not changed. Name three things that could have changed, and what in the loading code guards against each.
+
+*Answer:* (1) The model repository was updated: `revision="<hash>"` pins one commit instead of whatever "main" points to now. (2) The tokenizer and its chat template changed with it: the same pin in `AutoTokenizer.from_pretrained` covers them. (3) The answers were sampled: `do_sample=False` makes decoding greedy. Library versions can matter too, so record them (`pip freeze`), and still check that two runs agree, because GPU arithmetic can differ slightly between machines.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: experiment-tracking tools"}
+
+- **An experiment tracker is a lab notebook that fills itself in.** For every run it stores the **parameters** (model hash, prompt version, learning rate, seed), the **metrics** (per step or per epoch) and the **artefacts** (raw outputs, the confusion matrix, the adapter weights).
+
+| Tool | Strength | Watch out for |
+| --- | --- | --- |
+| MLflow | open source, runs locally (`file:./mlruns`), no account | fewer collaboration features |
+| Weights & Biases | best interface, easy sharing | cloud-hosted: your data and outputs leave your machine - check before logging thesis data |
+| TensorBoard | PyTorch logs to it (`torch.utils.tensorboard`) | curves, histograms and images; no artefact store |
+
+- **The minimal MLflow pattern** is `with mlflow.start_run(): mlflow.log_param(…); mlflow.log_metric(…, step=…); mlflow.log_artifact(path)`, and `mlflow ui` browses the runs. For a thesis, MLflow with a local store is enough, and it keeps your data on your own machine. Model registries and production monitoring are in `extras/mlops-deployment/`.
+
+:::::
+
+## Prompt iteration is training
+
+### Rewording against a score fits the prompt to those items
+
+::: {.hb-li}
+
+- **never tune the prompt on the test set** - prompt iteration is training; it needs its own dev split
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-splits-1.png){.hb-nofit style="height:380px" fig-alt="400 hand-coded sentences as a grid of cells, each with a human label"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-splits-2.png){.hb-nofit style="height:380px" fig-alt="Split before any prompt is written: dev 100, test 300"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-splits-3.png){.hb-nofit style="height:380px" fig-alt="Dev: chosen here: few-shot examples, prompt wording, LoRA settings"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-splits-4.png){.hb-nofit style="height:380px" fig-alt="Test: scored once, at the end; never used to choose anything"}
+
+:::
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+::: {.hb-centre}
+400 hand-coded sentences, each with a human label.
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+::: {.hb-centre}
+Split once, before any prompt is written.
+:::
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=4}
+
+::: {.hb-centre}
+How to read that one number: **part C**.
+:::
+
+:::
+
+::::: {.explanation}
+
+- **This is the rule most often broken without anyone noticing.** Rewording a prompt while watching test accuracy fits the prompt to the test set, exactly as tuning hyperparameters on it would. It is the same leakage as in the Machine Learning course, and the same rule: choose on a validation (dev) split, touch the test set once.
+- **What counts as "chosen".** The few-shot examples, the prompt wording, the label descriptions, and later any fine-tuning settings: everything you looked at a score to decide.
+
+**Try it:** You reword your prompt six times, checking accuracy on your 200 hand-labelled sentences after each version, then report the best version's accuracy on those same 200. What is wrong?
+
+- (a) Nothing, as long as temperature is 0
+- (b) The accuracy is optimistic: prompt iteration is training and needs its own dev split
+- (c) 200 items are too few to fine-tune
+- (d) You should have used an API model
+
+*Answer:* (b). Rewording while watching test accuracy fits the prompt to the test set, so choose on a dev split and touch the test set once. (a) Greedy decoding removes sampling randomness; it does nothing about fitting the prompt to the test set. (c) True, but nothing was fine-tuned here; the problem is leakage. (d) An API model makes reproducibility harder and does not fix the leak.
+
+:::::
+
+## Recap: prompting as a method
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align .hb-slide-cols}
+
+::: {.column width="56%"}
+
+::: {.hb-checklist}
+
+- **A specification**: the task, the labels, a rule for unclear cases, the item in context
+- **Few-shot** changes the window, not the weights - and is fragile
+- **Structured output**: a schema, enforced by masking the decoder
+- **Reproducible**: a pinned revision, greedy decoding, every run logged
+- **Prompt iteration is training**: choose on dev, score the test set once
+
+:::
+
+:::
+
+::: {.column width="44%"}
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-loc-1.png){.hb-nofit style="height:250px" fig-alt="The decision table with the prompt row in full and the rest faded: part B was the first row"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Part B in one list.** The prompt is written and versioned like a coding scheme, its answer is forced into a schema, the run is pinned and logged, and everything chosen by watching a score is chosen on the dev split. What is left is to measure it: part C.
+
+:::::
+
+# C · Evaluation
+
+- Whatever produced the labels, evaluate it like any classifier - and know the ceiling.
+  - a held-out set; the confusion matrix and its metrics
+  - Cohen's $\kappa$ and the human ceiling; the bootstrap
+  - when the output is text; LLM-as-judge
+
+## Evaluate it like any classifier
+
+### A held-out set nobody tuned on
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-1.png){.hb-nofit style="height:340px" fig-alt="100 held-out sentences as a 10 by 10 grid, coded by coder A: 10 external relations, 90 other"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-2.png){.hb-nofit style="height:340px" fig-alt="Beside coder A's grid, the model's labels on the same 100 sentences: it flags 8, 6 of them right; the disagreements boxed"}
+
+:::
+
+<div class="hb-space"></div>
+
+Whatever produced the labels - prompt, RAG or fine-tune - evaluate it like any classifier from the Machine Learning course:
+
+- a **held-out, hand-labelled set** that nobody tuned on: not in the few-shot examples, not in the fine-tuning data, not in the prompt iterations
+
+One domain against the rest: **external relations** (10 of the 100) or other.
+
+::: {.fragment fragment-index=1}
+
+The model flags 8 sentences as external relations; 6 of them are right, and it misses 4.
+
+:::
+
+::::: {.explanation}
+
+- **An LLM used for labelling is a classifier with an unusual training procedure.** Whatever produced the labels (a prompt, a RAG pipeline or a fine-tuned model), the result is a set of predicted labels, and nothing about evaluation changes because the model is large.
+- **A held-out, hand-labelled set that nobody tuned on.** Items coded by humans and kept apart from every step of development. They leak in without anyone noticing: as few-shot examples, in the fine-tuning data, or simply because you looked at their outputs while rewording the prompt.
+- **The worked example.** One domain of the running example against the rest: 100 sentences, 10 of them truly about external relations. The model flags 8, of which 6 are right: 2 false alarms and 4 misses.
+
+:::::
+
+## Evaluate it like any classifier
+
+### The confusion matrix: precision down, recall across
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-6.png){.hb-nofit style="height:340px" fig-alt="The confusion matrix with the flagged column boxed: precision 6 of 8 = 0.75"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-7.png){.hb-nofit style="height:340px" fig-alt="The true external-relations row boxed: recall 6 of 10 = 0.60"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-8.png){.hb-nofit style="height:340px" fig-alt="Accuracy: the diagonal, 6 + 88 of 100, highlighted"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-3.png){.hb-nofit style="height:340px" fig-alt="The full confusion matrix: 6, 4, 2, 88"}
+
+:::
+
+<div class="hb-space"></div>
+
+```{=html}
+<ul>
+<li><strong>precision</strong>: of the flagged, how many are right? 6 / 8 = 0.75</li>
+<li class="fragment" data-fragment-index="1"><strong>recall</strong>: of the true, how many were found? 6 / 10 = 0.60</li>
+<li class="fragment" data-fragment-index="2"><strong>accuracy 0.94</strong>, but <strong>F1 0.67</strong> for the rare class: the 88 sentences correctly left alone dominate</li>
+<li class="fragment" data-fragment-index="3"><strong>macro-F1 0.82</strong>: F1 per class, averaged, so the rare class counts as much as the common one</li>
+</ul>
+```
+
+::: {.fragment fragment-index=4}
+
+Policy text is always imbalanced: report **per-class F1 and macro-F1**, not only accuracy.
+
+:::
+
+::::: {.explanation}
+
+- **From the four counts.** For one class treated as "positive", every prediction is a true positive (TP), false positive (FP), false negative (FN) or true negative (TN). Here TP = 6, FN = 4, FP = 2, TN = 88.
+- **Formally**, for that class:
+
+  $$
+  P = \frac{TP}{TP + FP}, \qquad R = \frac{TP}{TP + FN}, \qquad F_1 = \frac{2PR}{P + R}
+  $$
+
+  - $P$, precision: of the items flagged, how many are really positive (reads down the "ext." column of the matrix).
+  - $R$, recall: of the real positives, how many were found (reads across the "ext." row).
+  - $F_1$, their harmonic mean: high only when both are.
+- **Macro-F1** computes $F_1$ for every class and takes the unweighted mean: here $(0.67 + 0.97)/2 = 0.82$. A model can reach high accuracy by doing well on the common classes and ignoring a rare one; macro-F1 exposes that.
+- **With `scikit-learn`** each is one call:
+
+```python
+from sklearn.metrics import confusion_matrix, f1_score, cohen_kappa_score
+
+y_true = ["ext"] * 10 + ["other"] * 90
+y_pred = ["ext"] * 6 + ["other"] * 4 + ["ext"] * 2 + ["other"] * 88
+
+print(confusion_matrix(y_true, y_pred, labels=["ext", "other"]))  # [[ 6  4] [ 2 88]]
+print(f1_score(y_true, y_pred, pos_label="ext"))      # 0.67
+print(f1_score(y_true, y_pred, average="macro"))      # 0.82: both classes count equally
+print(cohen_kappa_score(y_true, y_pred))              # 0.63: agreement beyond chance
+```
+
+**Try it:** On the same 100 sentences, a "model" that labels everything "other" is right 90 times. What are its accuracy, its F1 for "external relations" and its macro-F1?
+
+*Answer:* Accuracy is 0.90. It flags nothing, so recall for "external relations" is 0 and so is its F1. For "other", precision is 90/100 = 0.90 and recall 1.0, so F1 ≈ 0.95. Macro-F1 is (0 + 0.95)/2 ≈ 0.47. Accuracy rewards ignoring the rare class; macro-F1 does not.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: classification metrics, defined"}
+
+| Metric | Formula | Question it answers |
+| --- | --- | --- |
+| accuracy | $(TP+TN)/N$ | how often is the label right? - misleading under imbalance |
+| precision | $TP/(TP+FP)$ | of the items flagged, how many are really positive? |
+| recall (TPR) | $TP/(TP+FN)$ | of the real positives, how many were found? |
+| $F_\beta$ | $(1+\beta^2)\,PR\,/\,(\beta^2 P + R)$ | one number; $\beta=1$ is F1 (harmonic mean), $\beta>1$ weights recall |
+
+- **The rest of the family**, from the same four counts.
+  - **Specificity** (TNR) $= TN/(TN+FP) = 88/90 \approx 0.98$: how many true negatives are left alone. FPR $= 1 -$ specificity.
+  - **Negative predictive value** $= TN/(TN+FN) = 88/92 \approx 0.96$: how far an unflagged item can be trusted to be negative. FNR $= 1 -$ recall.
+  - **Matthews correlation coefficient** $\mathrm{MCC} = (TP\cdot TN - FP\cdot FN)/\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)} = 520/\sqrt{662{,}400} \approx 0.64$: the correlation between predicted and true labels, from $-1$ to $1$ with $0$ for chance. It uses all four cells, so unlike accuracy it cannot be inflated by the big negative class (`sklearn.metrics.matthews_corrcoef`).
+- **More than two classes.** Compute the table per class (one-vs-rest). **Macro** averaging takes the unweighted mean over classes, so a rare class counts as much as a common one; **micro** averaging pools the counts first, which for single-label classification makes micro-F1 equal to accuracy; **weighted** averaging weights by class size. Macro-recall is also called **balanced accuracy**. If every domain matters equally, report macro; if the error rate over all items matters, micro.
+- **Threshold-free summaries.** Sweep the decision threshold over the model's scores: the **ROC curve** plots TPR against FPR $= FP/(FP+TN)$, and its area (AUC) is the probability that a random positive is scored above a random negative. AUC measures *ranking*, not whether the probabilities are right (that is calibration). Under heavy imbalance the FPR denominator is swamped by negatives and ROC looks flattering; the **precision-recall curve** (and its average precision) shows the problem.
+
+:::::
+
+## Cohen's κ: agreement beyond chance
+
+### Two coders who label at random still agree sometimes
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="44%"}
+
+```{=html}
+<ul>
+<li><strong>observed agreement</strong> (model vs coder A): \(p_o = 0.94\)</li>
+<li class="fragment" data-fragment-index="1"><strong>chance agreement</strong>, from the label shares: \(p_e = 0.10 \times 0.08 + 0.90 \times 0.92 = 0.836\)</li>
+<li class="fragment" data-fragment-index="2"><strong>κ</strong>: the agreement above chance, as a share of the room above chance</li>
+</ul>
+```
+
+::: {.fragment fragment-index=2}
+
+$$
+\kappa = \frac{p_o - p_e}{1 - p_e} = \frac{0.104}{0.164} = 0.63
+$$
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+94% agreement is **κ = 0.63**: substantial, not near-perfect. Two human coders: 0.83.
+
+:::
+
+:::
+
+::: {.column width="56%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-kappa-1.png){fig-alt="Model vs coder A on a 0 to 1 bar: observed agreement p_o = 0.94"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-kappa-2.png){fig-alt="Chance agreement p_e = 0.10 x 0.08 + 0.90 x 0.92 = 0.836 hatched inside the bar"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-kappa-3.png){fig-alt="Two brackets: achieved above chance 0.104, possible above chance 0.164; kappa = 0.104 / 0.164 = 0.63"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-kappa-4.png){fig-alt="A second bar, coder B vs coder A: p_o = 0.97, p_e = 0.828, kappa = 0.83; 94% agreement is only kappa = 0.63"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Raw agreement overstates reliability**, because two coders who label at random still agree sometimes, and more often when one class dominates. Cohen's $\kappa$ (kappa) subtracts that chance agreement, on a scale where 0 is chance and 1 is perfect.
+- **Formally:**
+
+  $$
+  \kappa = \frac{p_o - p_e}{1 - p_e}, \qquad p_e = \sum_k p_{A,k}\,p_{B,k}
+  $$
+
+  - $p_o$ is the observed share of items on which the two coders agree: here $(6 + 88)/100 = 0.94$.
+  - $p_{A,k}$, $p_{B,k}$ are the shares of items each coder put in class $k$: coder A says external relations 10 times, the model 8 times.
+  - $p_e$ is the agreement two independent coders with those shares would reach by chance: $0.10 \times 0.08 + 0.90 \times 0.92 = 0.836$.
+- **Reading it** (Landis and Koch's conventional bands): below 0 poor (worse than chance); 0.00-0.20 slight; 0.21-0.40 fair; 0.41-0.60 moderate; 0.61-0.80 substantial; 0.81-1.00 almost perfect. The authors themselves call the divisions arbitrary.
+- **$\kappa$ falls when one class is rare**, even if agreement is high, so report raw agreement and the class shares beside it.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: Cohen's κ, worked"}
+
+- **A second example.** Two coders label 100 sentences "contains a climate target: yes / no". Coder A says yes 30 times, coder B 40 times; both say yes on 25 and both say no on 55. Then $p_o = 0.80$, $p_e = 0.30 \cdot 0.40 + 0.70 \cdot 0.60 = 0.54$, and $\kappa = (0.80 - 0.54)/(1 - 0.54) \approx 0.57$: "80% agreement" turns out to be moderate. The same formula with the LLM as coder B gives model-human agreement.
+- **More coders, other scales.** For more than two coders use Fleiss' $\kappa$ or Krippendorff's $\alpha$; for ordinal scales a weighted $\kappa$.
+- **In code**, `sklearn.metrics.cohen_kappa_score(coder_a, coder_b)`. The notebook computes $\kappa$ for the demo's zero-shot labels; `lab-series/lab-10_finetuning-evaluation-mlops.ipynb` Part 3 has the full treatment.
+
+:::::
+
+## The ceiling is human agreement, not 1.0
+
+### A second coder sets the ceiling
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="32%"}
+
+**Agreement with human coders** (Cohen's $\kappa$) - and report the human-human agreement next to it, because that is the ceiling.
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+Model 0.63 against coder B's 0.83: real room left.
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+A model at 0.78 against coders who agree at 0.80 is close to the ceiling; against coders at 0.95 it is a long way short.
+
+:::
+
+:::
+
+::: {.column width="68%"}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-4.png){.hb-nofit style="height:262px" fig-alt="A second coder B labels the same 100 sentences blind; B against A: 8, 2, 1, 89, kappa 0.83"}
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-eval-design-5.png){.hb-nofit style="height:90px" fig-alt="The kappa axis with coder A: the model at 0.63, coder B at 0.83, the region above coder B hatched"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Coder B** labels the same 100 sentences without seeing coder A's labels: they agree on 97, and $\kappa = 0.83$ ($p_e = 0.10 \times 0.09 + 0.90 \times 0.91 = 0.828$).
+- **Why human agreement is the ceiling.** The test labels were made by humans who disagree with each other on some items. A model cannot be shown to be better than the labels it is scored against, so a model close to the human-human figure is about as good as you can show.
+- **Below about 0.4 between humans**, revise the codebook before training anything on the labels.
+
+**Try it:** Your fine-tuned model reaches Cohen's $\kappa = 0.78$ against the human labels. When is that close to the best you can show?
+
+- (a) Always: 0.78 counts as substantial agreement
+- (b) When two human coders agree with each other at about $\kappa = 0.80$
+- (c) When two human coders agree with each other at $\kappa = 0.95$
+- (d) Only when $\kappa$ reaches 1.0
+
+*Answer:* (b). Human-human agreement is the ceiling, so 0.78 against 0.80 is close to it. (a) The bands describe the value, not how much room is left above it. (c) Then the same 0.78 is a long way short of the ceiling. (d) The ceiling is human agreement, not 1.0: a model cannot be shown to beat the labels it is scored against.
+
+:::::
+
+## How sure is that number? The bootstrap
+
+### 100 items give one number; resampling them shows its spread
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="38%"}
+
+```{=html}
+<ul>
+<li>100 held-out items: macro-F1 = <strong>0.82</strong></li>
+<li class="fragment" data-fragment-index="1"><strong>resample</strong> 100 items with replacement: some twice, some not at all; score again: 0.88</li>
+<li class="fragment" data-fragment-index="2"><strong>2,000 resamples</strong>: 2,000 scores</li>
+<li class="fragment" data-fragment-index="3">the middle 95% runs from <strong>0.65 to 0.93</strong></li>
+</ul>
+```
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=4}
+
+Report the **interval**, not just the point: 0.82 [0.65, 0.93].
+
+:::
+
+:::
+
+::: {.column width="62%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-bootstrap-1.png){fig-alt="The 100 held-out items as a grid, macro-F1 0.82, marked on an axis"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-bootstrap-2.png){fig-alt="One resample with replacement: cells show how often each item was drawn; 38 not drawn, 30 drawn twice or more; its macro-F1 0.88"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-bootstrap-3.png){fig-alt="A histogram of 2,000 resampled macro-F1 values around 0.82"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-bootstrap-4.png){fig-alt="The 95% interval marked from 0.65 to 0.93: report 0.82 [0.65, 0.93], not 0.82 alone"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **The bootstrap.** Treat the 100 evaluation items as a stand-in for the population: draw 100 of them with replacement, recompute the metric, repeat many times. The spread of the recomputed values shows how much the number would move with a different sample of 100.
+- **Even 100 items give a wide interval.** Here the 95% interval for macro-F1 runs from 0.65 to 0.93, because the rare class has only 10 items and each one moves its F1 a lot. The notebook puts such error bars on every rung of the ladder.
+
+```python
+import numpy as np
+from sklearn.metrics import f1_score
+
+rng = np.random.default_rng(0)
+y_true = np.array(["ext"] * 10 + ["other"] * 90)
+y_pred = np.array(["ext"] * 6 + ["other"] * 4 + ["ext"] * 2 + ["other"] * 88)
+
+scores = []
+for _ in range(2000):                                  # resample items with replacement
+    b = rng.integers(0, len(y_true), len(y_true))
+    scores.append(f1_score(y_true[b], y_pred[b], average="macro"))
+print(np.percentile(scores, [2.5, 97.5]).round(2))     # [0.65 0.93]: 95% interval
+```
+
+:::::
+
+## When the output is text
+
+### No single right label: every automatic metric is a compromise
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="32%"}
+
+Which summary of a climate plan's paragraph is right?
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>exact match</strong>: both outputs 0</li>
+<li class="fragment" data-fragment-index="2"><strong>ROUGE-1</strong>, words shared with the reference: the copy 10/10, the paraphrase 3/10</li>
+<li class="fragment" data-fragment-index="3"><strong>a human reader</strong>: the paraphrase is right, the copy says the opposite</li>
+</ul>
+```
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+Overlap metrics reward the **wording**, not the **meaning**.
+
+:::
+
+:::
+
+::: {.column width="68%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-text-metrics-1.png){.hb-nofit style="height:170px" fig-alt="A reference summary, 'The 45% cut by 2030 is conditional on international finance.', and two model outputs: a paraphrase, 'The 2030 target of 45% holds only if foreign funding arrives.', and a copy with one word added, 'The 45% cut by 2030 is not conditional on international finance.'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-text-metrics-2.png){.hb-nofit style="height:170px" fig-alt="Exact match: 0 for both outputs"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-text-metrics-3.png){.hb-nofit style="height:170px" fig-alt="ROUGE-1, shared words shaded: output 1 scores 0.30 (3 of 10 words), output 2 scores 1.00 (10 of 10)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-text-metrics-4.png){.hb-nofit style="height:170px" fig-alt="Human verdict: output 1 right, faithful; output 2 wrong, the opposite"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+```{=html}
+<table style="font-size:0.8em; width:100%">
+<thead><tr><th>score</th><th>what it compares</th><th>the catch</th></tr></thead>
+<tbody>
+<tr><td><strong>exact match</strong></td><td>the identical string</td><td>almost never fires on free text</td></tr>
+<tr><td><strong>ROUGE / BLEU</strong></td><td>word overlap with a reference</td><td>rewards the wording, not the meaning</td></tr>
+<tr><td><strong>LLM-as-judge</strong></td><td>a second model, with a rubric</td><td>the judge has its own biases</td></tr>
+<tr><td><strong>human rating</strong></td><td>people, with a rubric</td><td>slow; the standard to validate against</td></tr>
+</tbody>
+</table>
+```
+
+:::
+
+::: {.fragment fragment-index=2}
+::: {.fragment .fade-out fragment-index=4}
+[Shaded: words that also appear in the reference.]{.hb-caption}
+:::
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Free text has no single correct label.** A summary, a translation or an answer to a question can be right in many wordings, so every automatic metric is a compromise. Read the table top to bottom: each metric fixes the previous one's main weakness and brings a new one.
+  - **Exact match** counts an output as correct only if it is identical to a reference answer: fine for short factual answers, but any paraphrase counts as wrong.
+  - **ROUGE and BLEU** count overlapping *n-grams*, runs of $n$ consecutive words, between the output and a reference. ROUGE is recall-oriented (how much of the reference is covered?) and suits summarisation; BLEU is precision-oriented (how much of what was written appears in the reference?) and suits translation. Both still reward matching words rather than matching meaning: in the example, adding one "not" reverses the claim and costs nothing.
+  - **LLM-as-judge** asks another language model to score the output against a rubric.
+  - **Human evaluation** has people rate outputs against a rubric. It is slow and expensive, but it is the ground truth that all the automatic metrics try to approximate.
+- **The four, side by side:**
+
+| metric | what it measures | where it breaks |
+| --- | --- | --- |
+| exact match | string equality with a reference | any paraphrase is wrong |
+| ROUGE / BLEU | n-gram overlap with a reference (recall / precision) | rewards the wording, not the meaning |
+| LLM-as-judge | another model scores the output | the judge shares the biases of the judged; prefers long, confident answers |
+| human evaluation | people rate outputs against a rubric | slow and expensive - but it is the ground truth |
+
+- **Extractive and abstractive.** An *extractive* summary copies sentences from the source and scores well on overlap metrics almost by construction. An *abstractive* summary, which is what an LLM writes, rephrases, so overlap metrics penalise it for exactly the paraphrasing that makes it readable.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: ROUGE-N, BLEU and the brevity penalty"}
+
+- **Definitions.** ROUGE-N is n-gram **recall** against the reference: matched n-grams over reference n-grams (ROUGE-L uses the longest common subsequence instead). BLEU is clipped n-gram **precision** - candidate n-grams that appear in the reference, counts clipped at the reference maximum - combined as a geometric mean over $n = 1..4$ and multiplied by a brevity penalty $\mathrm{BP} = \min(1, e^{1 - r/c})$ so a one-word candidate cannot score perfectly. Recall suits summarisation (did the content get covered?), precision suits translation (is what was said right?).
+- **ROUGE, worked.** Reference "the cat sat on the mat", candidate "the cat was on the mat". Unigrams: 5 of the reference's 6 are matched (the ×2, cat, on, mat), so ROUGE-1 $= 5/6$. Bigrams: of the reference's 5 (the cat, cat sat, sat on, on the, the mat) the candidate has 3, so ROUGE-2 $= 3/5$ - one changed word costs two bigrams.
+- **BLEU, worked.** Candidate A B B C D, reference A B C D E F. Unigram precision: 5 candidate tokens, B appears twice but only once in the reference, so it is clipped: $p_1 = 4/5$. Bigrams AB, BB, BC, CD: three appear in the reference, $p_2 = 3/4$. Trigrams ABB, BBC, BCD: $p_3 = 1/3$. 4-grams ABBC, BBCD: $p_4 = 0$. Brevity penalty with $c = 5$, $r = 6$: $e^{1 - 6/5} \approx 0.82$. With uniform weights over $n = 1, 2$, BLEU-2 $= 0.82\sqrt{0.8 \times 0.75} \approx 0.63$; BLEU-4 is 0, because one zero precision zeroes the geometric mean - which is why sentence-level BLEU needs smoothing and BLEU is meant to be computed over a whole corpus. (The denominator of $p_n$ is the number of n-grams in the *candidate*.)
+- **Two versions of the formula.** The original BLEU (Papineni et al., 2002) and every library use the uniform geometric mean $\exp\bigl(\tfrac{1}{N}\sum_n \log p_n\bigr)$ with $N = 4$. Some textbooks, including d2l.ai, write $\prod_n p_n^{1/2^n}$ with $\exp(\min(0, 1 - r/c))$, described there as weighting longer n-gram matches more; in effect, since the exponent halves with each $n$, a given shortfall in $p_n$ costs *less* as $n$ grows, so unigram and bigram precision dominate the score. The brevity penalty is the same; the numbers are not, so say which one you report. The session notebook implements ROUGE and BLEU from scratch.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: BERTScore, human evaluation, and which metric for which task"}
+
+- **BERTScore.** Embed every token of candidate and reference with a contextual encoder; compute the cosine similarity of every candidate-reference token pair; match each token greedily to its most similar partner; precision averages the best match of each candidate token, recall that of each reference token, F1 combines them. Because the embeddings are contextual, "happy" and "joyful" match, while "bank" (river) and "bank" (money) match less well than the identical strings suggest. Reference "The automobile collided with the barrier", candidate "The car crashed into the wall": ROUGE-1 is $2/6 \approx 0.33$ (only the two "the"s), BERTScore is high. The price is a large model in the evaluation loop, whose own biases you inherit.
+- **Human evaluation protocols.** **Likert** ratings (1-5 against a rubric) are fast but coarse and drift between raters; **pairwise comparison** ("which of A and B is better?") is more reliable per judgement and needs more judgements; **best-worst scaling** (show 4, pick best and worst) gets the most information per minute of annotator time. Whatever the protocol, report inter-rater agreement ($\kappa$).
+- **Which metric for which task** (primary → secondary):
+
+| Task | Automatic | Human evaluation |
+| --- | --- | --- |
+| summarisation | ROUGE-L → BERTScore | on a sample |
+| translation | BLEU → COMET, BERTScore | essential for the claim |
+| question answering | exact match, token F1 → BERTScore | when answers are long |
+| open dialogue / generation | perplexity, diversity | essential |
+| classification / extraction | P/R/F1, $\kappa$ | the hand-labelled test set *is* it |
+
+- **Iterate on automatic metrics**, add a semantic metric for validation, and rest the final claim on human evaluation with confidence intervals.
+
+:::::
+
+## LLM-as-judge, and its limits
+
+### The judge is an instrument too
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+A second model scores each output against a rubric. It has known biases: it prefers
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>longer</strong> answers: same content, more words</li>
+<li class="fragment" data-fragment-index="2">the answer <strong>shown first</strong> of two: swap them, the verdict flips</li>
+<li class="fragment" data-fragment-index="3">text <strong>like its own</strong>: same quality, scored higher</li>
+</ul>
+```
+
+::: {.fragment fragment-index=4}
+
+So check it like a coder: **judge vs human ratings** on a sample, with a $\kappa$.
+
+Here $\kappa = 0.47$: 9 outputs passed by the judge were failed by people.
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-judge-1.png){.hb-nofit style="height:255px" fig-alt="The judge pipeline: a model output and a rubric go into a second LLM, the judge, which returns a score of 4 out of 5"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-judge-2.png){.hb-nofit style="height:255px" fig-alt="Bias 1, longer wins: the same content scored 3 short and 5 long"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-judge-3.png){.hb-nofit style="height:255px" fig-alt="Bias 2, first shown wins: swap the order of A and B and the verdict flips"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-judge-4.png){.hb-nofit style="height:255px" fig-alt="Bias 3, prefers its own style: same quality, 5 for the judge's own family, 3 for another model"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-judge-5.png){.hb-nofit style="height:255px" fig-alt="Check the judge against people: 50 outputs rated by both; p_o = 0.76, p_e = 0.544, kappa = 0.47, moderate; 9 passed by the judge, failed by people"}
+
+:::
+
+:::
+
+::::
+
+::: {.fragment fragment-index=5}
+
+::::: {.hb-mds}
+::::{.callout-note title="Protocol"}
+Use automatic metrics to iterate; validate the judge against humans on a sample before trusting it; report human evaluation for the claim that matters.
+::::
+:::::
+
+:::
+
+::::: {.explanation}
+
+- **What it is.** LLM-as-judge asks another language model to score an output against a rubric. It reads for meaning, which overlap metrics do not, but it is a measuring instrument with its own errors.
+- **Known biases.** Judges tend to prefer longer, confident answers (verbosity bias), the first of two answers shown (position bias), and text written by a model like themselves (self-enhancement). Zheng et al. (2023) document the first two and found signs of the third, which they could not confirm. The judge also shares blind spots with the model being judged, so a thesis that reports only judge scores has partly measured the judge.
+- **Simple defences.** Show each pair in both orders and keep only consistent verdicts; use a judge from a different model family; and, above all, score a sample by hand and report the judge's agreement with the humans, exactly as for any coder.
+
+:::::
+
+## Validate, validate, validate
+
+<div class="hb-space"></div>
+
+::::: {.hb-mds}
+::::{.callout-important title="Remember"}
+An LLM's label is a **measurement**, and like every measurement in social science it needs a validity study before it is used at scale: hand-code a sample, compare, report the agreement - and the disagreements.
+::::
+:::::
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="62%"}
+
+::: {.fragment .hb-li fragment-index=1}
+
+- this is the text-as-data standard your discipline already has (Grimmer & Stewart, 2013): automated methods *augment* careful reading, they do not replace it
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- a few hundred hand-coded items are enough to *estimate* accuracy; they are not enough to *fine-tune* - so plan the labelling budget first
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- read the errors: systematic failure on one class (sarcasm, negation, a minority language) is a finding, not noise
+
+:::
+
+:::
+
+::: {.column width="38%"}
+
+::: {.fragment fragment-index=2}
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s9-splits-4.png){.hb-nofit style="height:220px" fig-alt="Reminder: 400 hand-coded sentences split into dev 100, where everything is chosen, and test 300, scored once"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **If you take one slide from this session into your thesis, take this one.** An LLM's label is a measurement, like a survey response or a human coder's judgement, and in social science a new measurement needs a *validity study* before it is used at scale: hand-code a sample, compare the model's labels with yours, and report both the agreement and the disagreements.
+- **Your discipline already has this standard.** "Validate, validate, validate" is one of the principles in Grimmer and Stewart's 2013 overview of text-as-data methods, a decade older than current LLMs. Their argument is that automated text methods *amplify and augment* careful human reading and do not replace it. What has changed is that the instrument has become far cheaper to use, which makes skipping the validation tempting.
+- **Plan the labelling budget first.** A few hundred hand-coded items can tell you roughly how accurate a model is; fine-tuning typically needs hundreds to a few thousand. Decide which one you are collecting for before you start coding.
+- **Read the errors.** Errors from an LLM are rarely random. A model that consistently fails on sarcasm, on negation or on texts in one minority language is telling you something about the instrument: a finding to report, and possibly a bias against exactly the group or text type you care about.
+
+**Try it:** You can afford to hand-code 400 sentences. You plan a few-shot prompt now and might fine-tune later. How do you use the 400?
+
+*Answer:* Split them before you look at any model output, for example 300 as the test set, untouched until the end, and 100 as a dev set from which you pick the few-shot examples and on which you word the prompt. 400 labels are enough to estimate accuracy, with error bars, but not to fine-tune. If the prompt falls short, budget hundreds to thousands more labels for training, and keep the 300 test items out of them.
+
+:::::
+
+## Recap: evaluation
+
+<div class="hb-gap"></div>
+
+::: {.hb-checklist}
+
+- **Held out and hand-labelled**: nobody tuned on it
+- **Per-class F1 and macro-F1**, not accuracy alone
+- **Cohen's $\kappa$** beside the human-human $\kappa$: the ceiling
+- **An interval**, from the bootstrap
+- **Free text**: every metric is a compromise; check the judge against people
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Part C in one list.** An LLM's labels are scored like any classifier's, against hand labels it never saw, with metrics that do not hide a rare class, against the agreement two humans reach, and with an interval. When the output is free text, the same discipline applies to the metric itself.
+
+:::::
+
+# D · Retrieval
+
+- When the model lacks the knowledge, fetch it into the window.
+  - chunk and embed; retrieve the nearest; paste and answer
+  - hybrid retrieval
+  - what it fixes, and what it does not
+
+## RAG: give the model the documents
+
+### The problem: the answer is in pages the model never saw
+
+The problem: *"how do I get the model to know about my 2,000 pages?"* - without retraining it.
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-context-budget-1.png){.hb-nofit style="height:165px" fig-alt="The context window as a budget of 4,096 tokens: system prompt 150, few-shot examples 450, retrieved documents 1,800, conversation 900, answer 250, 546 free"}
+
+The weights are fixed: this window is the only place your task can go.
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+::: {.hb-centre}
+2,000 pages are about a million tokens. So: **fetch only the passages that matter**, and put those in the window.
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Retrieval-augmented generation (RAG) solves one specific problem.** The model has never seen your documents (they are private, or newer than its training data), and you cannot or do not want to retrain it. Picture 190 countries' climate plans, and questions whose answers are in them.
+- **Why not paste everything?** The weights are fixed, so the window is the only place your documents can go, and it is finite: a page is a few hundred tokens, so 2,000 pages run to about a million. Window sizes vary a lot between models, but even long windows tend to use text in the middle of a very long input less reliably. Fetching the few passages that matter is cheaper and usually better.
+
+:::::
+
+## RAG: give the model the documents
+
+### 1. Chunk and embed, once
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-1.png){.hb-nofit style="height:460px" fig-alt="One climate plan of 60 pages cut into six chunks, c1 to c6, each with its page number"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-2.png){.hb-nofit style="height:460px" fig-alt="Each chunk embedded as a vector in an embedding space, drawn in two of its hundreds of dimensions"}
+
+:::
+
+<div class="hb-space"></div>
+
+**chunk and embed** every document once - a sentence-embedding model turns each chunk into a vector
+
+::: {.fragment fragment-index=1}
+
+Chunks with similar meaning end up close together; **nothing is trained**.
+
+[Drawn in 2 of the embedding's hundreds of dimensions.]{.hb-caption}
+
+:::
+
+::::: {.explanation}
+
+- **Chunk.** Each document is cut into chunks, typically a paragraph or a few hundred words. Size matters: too small loses the context a passage needs, too large dilutes it.
+- **Embed.** A sentence-embedding model turns each chunk into a vector, a list of numbers in which chunks with similar meaning end up close together. It is a pretrained encoder used purely as a fixed feature extractor: the body without a head.
+
+:::::
+
+## RAG: give the model the documents
+
+### 2. Embed the question, retrieve the nearest
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-3.png){.hb-nofit style="height:460px" fig-alt="The question 'Does the plan mention coastal adaptation?' embedded by the same model as a vector q"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-4.png){.hb-nofit style="height:460px" fig-alt="Cosine similarity of q with each chunk: c5 0.98 and c6 0.97 above the top-2 cut, the rest below; c5 and c6 highlighted"}
+
+:::
+
+<div class="hb-space"></div>
+
+at query time, **embed the question and retrieve** the $k$ nearest chunks: $\cos(\mathbf{q}, \mathbf{c}) = \mathbf{q}\cdot\mathbf{c} \,/\, (\|\mathbf{q}\|\|\mathbf{c}\|)$
+
+::: {.fragment fragment-index=2}
+
+A hard top-$k$ over query-key dot products: **attention's score step, without the softmax**.
+
+:::
+
+::::: {.explanation}
+
+- **The same encoder** embeds the question, so question and chunks live in the same space.
+- **Cosine similarity** is the cosine of the angle between two vectors: 1 for vectors pointing the same way, around 0 for unrelated ones. Here every vector has length 1, so $\mathbf{q}\cdot\mathbf{c}$ is the cosine. The $k$ chunks at the smallest angle to the question are retrieved.
+- **Like attention.** The question plays the query, the chunks the keys; attention would turn the scores into weights with a softmax and average everything, retrieval keeps only the top $k$ and pastes them in whole.
+- **In code**, the retrieval half is a few lines with the `sentence-transformers` library (the notebook runs it on real plans); for a real corpus the vectors go into a vector store (FAISS or Chroma) instead of a Python list:
+
+```python
+from sentence_transformers import SentenceTransformer
+
+emb = SentenceTransformer("Qwen/Qwen3-Embedding-0.6B")   # multilingual; pin revision= too
+chunks = ["We commit to a 45% cut in emissions by 2030.",  # your chunked documents
+          "Coastal defences will be raised along the delta.",
+          "Half of the reduction depends on international finance."]
+C = emb.encode(chunks)                                    # once: one vector per chunk
+q = emb.encode(["Does the plan mention coastal adaptation?"], prompt_name="query")
+scores = emb.similarity(q, C)[0]                          # cosine similarity per chunk
+top = scores.topk(2).indices                              # the k = 2 nearest chunks
+context = "\n\n".join(chunks[i] for i in top)             # pasted into the prompt
+```
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: retrieval is the bottleneck"}
+
+- **Dense and sparse.** Dense retrieval compares embeddings and captures paraphrase; sparse retrieval (BM25) scores exact term overlap and wins on names, codes and technical terms; hybrid retrieval combines the two.
+- **The pieces.** A corpus, chunked; an embedding model; a vector store (FAISS or Chroma are enough for a thesis); a prompt template with the retrieved context.
+- **The best generator cannot repair a bad retriever.** Evaluate retrieval on its own (did the right chunk come back?) before evaluating answers.
+
+:::::
+
+## RAG: give the model the documents
+
+### 3. Paste the chunks, answer from them
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-5.png){.hb-nofit style="height:460px" fig-alt="The two retrieved chunks pasted into the context window with their page numbers, under the instruction to answer only from them, followed by the question"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-6.png){.hb-nofit style="height:460px" fig-alt="The model, weights unchanged, answers from the pasted chunks with citations: coastal defences along the delta [c5] and mangrove restoration on 3,000 ha [c6]"}
+
+:::
+
+<div class="hb-space"></div>
+
+**stuff the context**: put the chunks in the prompt, ask the model to answer *from them* and to say when they do not contain the answer
+
+::: {.fragment fragment-index=2}
+
+The model's weights never change. **You update knowledge by updating the documents.**
+
+:::
+
+::::: {.explanation}
+
+- **Stuff the context.** The retrieved chunks are pasted into the prompt, and the model is told to answer *only from them* and to say so when they do not contain the answer. That last instruction is what you rely on to limit invented answers.
+- **The key property.** The model's weights never change, so you keep its knowledge up to date by changing the documents, not the model.
+
+:::::
+
+## Hybrid retrieval
+
+### Dense search can miss an exact name; keyword search catches it
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="30%"}
+
+```{=html}
+<ul>
+<li><strong>dense</strong> (embeddings): captures paraphrase, but c6, the one chunk that says "mangroves", ranks 3rd</li>
+<li class="fragment" data-fragment-index="1"><strong>keyword</strong> (BM25): scores exact word overlap; c6 comes first</li>
+<li class="fragment" data-fragment-index="2"><strong>combined</strong> (rank fusion): c6 first, and c5, found by meaning, stays in the top 2</li>
+</ul>
+```
+
+:::
+
+::: {.column width="70%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-hybrid-retrieval-1.png){.hb-nofit style="height:400px" fig-alt="Query 'Does the plan mention mangrove restoration?' and the six chunks; dense cosine scores: c5 0.82, c2 0.60, then c6 0.53, which holds the answer but misses the top-2 cut"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-hybrid-retrieval-2.png){.hb-nofit style="height:400px" fig-alt="BM25 keyword scores: only c6 contains 'mangrove', 1.51; the rest no hit"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-hybrid-retrieval-3.png){.hb-nofit style="height:400px" fig-alt="Fused by reciprocal rank, sum of 1/(60 + rank): c6 first, c5 second, both inside the top 2"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Why dense retrieval misses exact terms.** An embedding summarises what a whole chunk is about. A name, a code or a technical term mentioned once in a chunk about something else barely moves its vector, so a question about that term may not land near it.
+- **BM25** scores a chunk by how often the query's words occur in it, weighted up for words that are rare across the corpus and adjusted for chunk length. It knows nothing of meaning, which is exactly why it catches the exact term.
+- **Combining the two.** The simplest robust way is *reciprocal rank fusion*: each chunk gets $\sum_r 1/(60 + \text{rank}_r)$ over the rankings, so a chunk near the top of either list rises.
+
+**Try it:** Your RAG system answers "not mentioned" for a climate plan that does mention mangrove restoration, on page 40. Where do you look first, and what might you change?
+
+*Answer:* At retrieval, not at the language model. Print the top-$k$ chunks for that question and check whether page 40 is among them. If it is not, the fix is in retrieval: smaller or overlapping chunks, a larger $k$, or hybrid retrieval that adds keyword (BM25) scores, because an exact term such as "mangrove" is what dense embeddings can miss. Only if the right chunk was retrieved is the generator to blame.
+
+:::::
+
+## RAG: what it fixes and what it does not
+
+### Facts, not judgement
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="45%"}
+
+**Fixes**
+
+- knowledge the model never saw: your documents, after its cutoff, private
+- **citations**: the answer can point to the chunk it came from, so a reader can check
+- updates without retraining
+
+::: {.fragment fragment-index=1}
+
+**Does not fix**
+
+- reasoning: a model that misjudges a sentence will misjudge it with context attached
+- hallucination: it is reduced, not removed - the model can ignore or misread the context
+
+:::
+
+::: {.fragment fragment-index=2}
+
+- retrieval misses: if the right chunk is not retrieved, the answer is confidently wrong
+
+:::
+
+:::
+
+::: {.column width="55%"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-7.png){.hb-nofit style="height:330px" fig-alt="A second question, 'Is the 45% cut conditional?': c1 and c2 are retrieved, while c4, which answers it, is never retrieved"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-rag-pipeline-8.png){.hb-nofit style="height:330px" fig-alt="The model answers from c1 and c2: 'No. The plan commits to a firm 45% cut'"}
+
+:::
+
+::: {.fragment fragment-index=2}
+::: {.fragment .fade-out .replaced fragment-index=3}
+::: {.hb-centre}
+c4 answers the question, but is never retrieved.
+:::
+:::
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+::: {.hb-centre}
+**Fluent, cited and wrong.**
+:::
+:::
+
+:::
+
+::::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=4}
+
+So: RAG is for *questions whose answer is in a document*. It is not a way to make a classifier better.
+
+:::
+
+::::: {.explanation}
+
+- **What retrieval gives you.**
+  - **New knowledge.** The model can answer from documents it never saw in training: your own corpus, material published after its training data was collected (its *cutoff*), and private documents.
+  - **Citations.** Because the answer was built from specific chunks, it can point to the chunk it came from, and a reader can check it. A traceable answer is worth more than a slightly better one that cannot be checked.
+  - **Updates without retraining.** Add or replace documents in the index and the next query uses them.
+- **What it does not fix.**
+  - **Reasoning.** Retrieval supplies facts, not judgement. If a model misreads what a sentence means, giving it more text does not change how it reads.
+  - **Hallucination.** Invented content is reduced, not removed. The model can ignore the supplied passages, misread them or mix them with what it already "knows".
+  - **Retrieval misses.** If the right chunk is not retrieved, the model answers from whatever was retrieved, and it can do so confidently: in the figure, the chunk that makes the target conditional (c4) never reaches the window.
+- **Evaluate retrieval on its own first:** for a sample of questions, did the right chunk come back?
+- **The common mistake** is to propose RAG for a classification task such as coding sentences by policy domain. If the model lacks facts, retrieve them; if it lacks the task, prompt or fine-tune.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: prompt injection, poisoning, and what not to paste"}
+
+- **Indirect prompt injection.** A model cannot reliably tell your instructions from instructions that arrive *inside the data*. A retrieved web page, a PDF in your RAG corpus or a tool's output can contain text such as "ignore previous instructions and …", hidden in white-on-white text or metadata, and the model may obey it. With plain classification the damage is a wrong label; with tools it can be an action - sending data, calling an API. Defences reduce rather than remove the risk: keep untrusted text in clearly delimited fields, give the model only the tools the task needs, require confirmation for anything with side effects, and log every tool call.
+- **Data poisoning.** Whoever can write to the training or retrieval data can steer the model: a few planted documents in a scraped corpus or a shared vector store can change answers on chosen queries. For a thesis this means knowing where every document in the corpus came from.
+- **Confidential data.** Text sent to a hosted API leaves your control: it may be logged, retained or used under the provider's terms, and personal data falls under the GDPR. Do not paste embargoed, confidential or personal data into a hosted model; check your data-sharing agreement and Hertie's data-protection guidance first, and prefer an open-weights model run locally or on the Hertie GPU when the data is sensitive.
+
+:::::
+
+## Recap: retrieval
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align .hb-slide-cols}
+
+::: {.column width="56%"}
+
+::: {.hb-checklist}
+
+- **Chunk and embed** once; **embed the question** and retrieve the nearest
+- **Paste** the chunks; answer only from them, with citations
+- **Hybrid**: keywords catch the exact name that dense search misses
+- **Facts, not judgement**: evaluate retrieval on its own first
+
+:::
+
+:::
+
+::: {.column width="44%"}
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-loc-2.png){.hb-nofit style="height:250px" fig-alt="The decision table with the retrieve row in full and the rest faded: part D was the row beside the ladder"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Part D in one list.** Retrieval supplies documents the model never saw and leaves its weights alone, so it fixes missing knowledge, not a missing task. Check the retriever before the generator.
+
+:::::
+
+# E · Fine-Tuning
+
+- When the model lacks the task, change the weights - but only a few of them.
+  - the problem is memory
+  - LoRA, step by step
+  - what you need to run it
+
+## Fine-tuning: full versus parameter-efficient
+
+### The problem is memory
+
+Fine-tuning changes the weights with your labelled data - the SFT mechanism, on your task, in S3's loop. The problem is memory:
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="58%"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+::: {.fragment fragment-index=1}
+
+| for a 7B-parameter model | memory |
+| --- | --- |
+| weights (fp16) | ~14 GB |
+| gradients | ~14 GB |
+| Adam states (two moments) | ~28 GB |
+| **full fine-tuning, before activations** | **~56 GB** |
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-memory-1.png){.hb-nofit style="height:250px" fig-alt="Memory to fine-tune a 7B model, before activations, every number in 16 bit: full fine-tuning 56 GB (weights 14, gradients 14, Adam states 28), well past a 24 GB GPU"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-memory-2.png){.hb-nofit style="height:250px" fig-alt="Plus LoRA: frozen weights 14 GB plus 0.1 GB of adapters with their gradients and Adam states: about 14 GB"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-memory-3.png){.hb-nofit style="height:250px" fig-alt="Plus QLoRA: the frozen base stored in 4 bit, 5,048 MB measured by Dettmers et al. (2023): about 5 GB"}
+
+:::
+
+[A 7B model before activations, every number in 16 bit; GB = 10^9^ bytes. With standard mixed precision (32-bit master weights and Adam states) full fine-tuning needs about 112 GB.]{.hb-caption}
+
+:::
+
+:::
+
+::: {.column width="42%"}
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **full** fine-tuning: every parameter moves; needs multiple large GPUs; risks forgetting what pretraining learned
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **parameter-efficient** fine-tuning (PEFT): freeze the model, train a small add-on - under 1% of the parameters, one GPU, comparable accuracy on most tasks
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **QLoRA**: the same, with the frozen base stored in 4 bit: about 5 GB
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Fine-tuning** means continuing to train a pretrained model on your own labelled data, so that its weights change: forward pass, loss, backward pass, update, as in any training run. The difficulty is not the method but the memory bill.
+- **Reading the memory table.** Each trainable parameter needs several numbers stored on the GPU, here each in 16-bit precision (2 bytes).
+  - **Weights.** 7 billion parameters × 2 bytes ≈ 14 GB, just to hold the model.
+  - **Gradients.** One per trainable parameter: another 14 GB.
+  - **Adam states.** Two running averages per parameter, one of the gradients and one of their squares: 28 GB.
+  - **Total.** About 56 GB before storing any *activations* (the intermediate values of the forward pass that backpropagation needs), which add more on top. That is more than a single typical GPU holds.
+- **Full versus parameter-efficient.** Full fine-tuning updates every parameter, needs several large GPUs, and because every weight can move it risks erasing general abilities learnt in pretraining (*catastrophic forgetting*). PEFT freezes the pretrained model and trains only a small add-on; gradients and optimiser states are then needed only for the add-on, so most of the memory bill disappears.
+- **Why freezing most of the model works.** The lower layers of a pretrained network learn general features and the upper layers more task-specific ones, the same pattern as in CNNs, from edges to object parts.
+
+**Try it:** Using 2 bytes per number, how much memory do the weights alone of a 70B-parameter model take? Can you fully fine-tune it on one 80 GB GPU? Could QLoRA fit its frozen weights?
+
+*Answer:* 70 billion × 2 bytes = 140 GB for the weights alone, so not even the frozen model fits, let alone gradients and Adam states (another 420 GB at 16 bit). In 4 bit the weights take about 35 GB, so QLoRA's frozen base fits on one 80 GB GPU with room left for the adapters and the activations.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why pretrained features transfer, the PEFT family, and 56 vs 112 GB"}
+
+- **Why freezing most of the model works.** Probing studies of pretrained networks find a gradient from general to specific: lower layers encode surface and syntactic features (word pieces, part of speech, local structure), upper layers more task- and context-specific information. Fine-tuning moves the upper layers most. This is an empirical regularity, not a theorem: it is why training only a head or a small add-on is enough for most classification tasks, and why a task far from the pretraining data (a new language, a new modality) needs more of the model to move.
+- **The PEFT family** (all freeze the pretrained weights):
+
+| Method | What is trained | Typical share | Notes |
+| --- | --- | --- | --- |
+| layer freezing | the top layers / the head | 1-10% | simplest; enough when the change is superficial |
+| adapters | small bottleneck MLPs inserted in each block | ~1-4% | adds a little inference latency |
+| prompt / prefix tuning | learned "soft prompt" vectors prepended to the input | < 0.1% | weakest on small models |
+| LoRA | low-rank update $AB$ beside chosen weight matrices | ~0.1-1% | mergeable, so no latency; the default |
+| QLoRA | LoRA on a 4-bit frozen base | same as LoRA | the one that fits a single GPU for 7B+ |
+
+- **Two memory figures.** The memory table assumes everything is stored in 16 bit: $2 + 2 + 4 = 8$ bytes per parameter, ~56 GB for 7B. Standard mixed-precision training keeps a 32-bit master copy of the weights and 32-bit Adam moments, which gives ~16 bytes per parameter and ~112 GB. Both are "before activations"; the honest summary is "56-112 GB, which is why full fine-tuning is out of reach on a single GPU".
+
+:::::
+
+## LoRA: a low-rank update on frozen weights
+
+### Full fine-tuning moves every weight
+
+![](../../assets/figures/doc/figs/d2-s7-llm-lora-1.png){.hb-nofit style="height:370px" fig-alt="A 768 by 768 pretrained matrix W0 plus a full update Delta W of the same shape, every cell trained, gives W; full fine-tuning trains d squared = 589,824 numbers for this one matrix"}
+
+[Drawn small so every cell shows: $d = 8$, $r = 2$.]{.hb-caption}
+
+<div class="hb-space"></div>
+
+A full update $\Delta W$ to one $768 \times 768$ matrix is **589,824 trained numbers**, each with a gradient and two Adam states.
+
+::: {.fragment fragment-index=1}
+$\mathbf{h} = \mathbf{x}\,(W_0 + \Delta W)$: every cell of $W$ changes.
+:::
+
+::::: {.explanation}
+
+- **One matrix of an encoder.** A query projection in a 768-wide encoder is a $768 \times 768$ matrix: $768^2 = 589{,}824$ entries. Full fine-tuning gives every one of them a gradient and two Adam states.
+- **Formally**, for one input row $\mathbf{x}$:
+
+  $$
+  \mathbf{h} = \mathbf{x}(W_0 + \Delta W)
+  $$
+
+  - $W_0$ is the pretrained matrix, $\Delta W$ the change fine-tuning learns, $\mathbf{h}$ the layer's output.
+
+:::::
+
+## LoRA: a low-rank update on frozen weights
+
+### Freeze $W_0$, add two thin matrices
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-lora-2.png){.hb-nofit style="height:370px" fig-alt="W0 frozen: no gradients, no Adam states; the update is not trained"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-lora-3.png){.hb-nofit style="height:370px" fig-alt="W0 frozen, plus A (d by r, random) times B (r by d, starting at 0): W equals W0 at step 0; drawn small with d = 8, r = 2; counted at real size, one 768 by 768 matrix at r = 8 trains 2dr = 12,288 numbers, 2.1%"}
+
+:::
+
+[Drawn small so every cell shows: $d = 8$, $r = 2$.]{.hb-caption}
+
+<div class="hb-space"></div>
+
+Freeze each weight matrix $W_0$; learn only a small correction to it, built from two thin matrices.
+
+::: {.fragment fragment-index=1}
+
+$W = W_0 + AB, \quad A \in \mathbb{R}^{d \times r},\; B \in \mathbb{R}^{r \times d},\; r \ll d$: at $r = 8$, $2dr =$ **12,288 trained numbers, 2.1% of the matrix**
+
+$B$ starts at 0, so $\mathbf{x}W_0 + \mathbf{x}AB = \mathbf{x}W_0$: training starts at the pretrained model.
+
+:::
+
+::::: {.explanation}
+
+- **The equation.** LoRA freezes $W_0$ and adds a correction $AB$: $A$ is $d \times r$ (tall and thin), $B$ is $r \times d$ (short and wide), and their product has the same $d \times d$ shape as $W_0$. The *rank* $r$ is chosen much smaller than $d$, typically 4 to 64.
+- **Only $A$ and $B$ are trained:** $8 \times (768 + 768) = 12{,}288$ numbers instead of $589{,}824$, about 48 times fewer. Gradients and Adam states exist only for these, which is where the memory saving comes from.
+- **$B$ starts at zero**, so $AB = 0$ and the adapted model is exactly the pretrained model at the first step.
+- **A matrix that is not square.** For a $k \times d$ matrix, $A$ is $k \times r$ and the count is $r(k + d)$.
+- **Mapping to the paper and libraries.** The LoRA paper (Hu et al., 2021) and the PEFT library write the same update with column vectors: $h = W_0 x + BAx$, with $B \in \mathbb{R}^{d \times r}$ (zero-initialised) and $A \in \mathbb{R}^{r \times k}$ (random: Gaussian in the paper, Kaiming-uniform by default in PEFT). Our row form $\mathbf{x}W_0 + \mathbf{x}AB$ is the same computation transposed, so our $A$ is their $A^\top$ (the down-projection) and our $B$ is their $B^\top$ (the up-projection, zero-initialised). In PyTorch, `nn.Linear` stores its weight as (out × in), so PEFT's `lora_A.weight` is $r \times k$ and `lora_B.weight` is $d \times r$.
+
+**Try it:** LoRA starts $B$ at zero but $A$ at small random values. Why not start both at zero, which would also give $AB = 0$?
+
+*Answer:* Because then nothing would ever move. The gradient for $B$ is computed from $\mathbf{x}A$, and the gradient for $A$ from $B$; with both at zero, both gradients are zero. With $A$ random and $B = 0$, $B$ gets a gradient at the first step (and $A$ once $B$ has moved), while the model still starts exactly at $W_0$.
+
+:::::
+
+## LoRA: a low-rank update on frozen weights
+
+### Train $A$ and $B$: a low-rank change
+
+![](../../assets/figures/doc/figs/d2-s7-llm-lora-4.png){.hb-nofit style="height:370px" fig-alt="A and B trained; AB is d by d but only rank r; every cell of W moves, via A and B"}
+
+[Drawn small so every cell shows: $d = 8$, $r = 2$.]{.hb-caption}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- it works because the *change* a task needs is low-dimensional, even though $W_0$ is not
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- forward: $\mathbf{x}A$ is $1 \times r$, squeezed to $r$ numbers, then expanded back to $d$ by $B$
+
+:::
+
+::::: {.explanation}
+
+- **Why a small correction is enough.** The pretrained weights themselves are complex and high-rank. But the LoRA paper found empirically that the *change* needed to adapt them to a downstream task can be captured in far fewer dimensions. This is an empirical finding across the tasks studied, not a theorem: a task far from the pretraining data may need a larger rank or more of the model to move.
+- **Formally**, the forward pass with the usual scale:
+
+  $$
+  \mathbf{h} = \mathbf{x}W_0 + \frac{\alpha}{r}\,(\mathbf{x}A)B
+  $$
+
+  - $\mathbf{x}A$ squeezes the input to $r$ numbers; $B$ expands them back to $d$.
+  - $\alpha$ is a fixed scale (`lora_alpha`); dividing by $r$ keeps the update's size comparable when you change the rank.
+
+:::::
+
+## LoRA: a low-rank update on frozen weights
+
+### Merge, or keep as an adapter
+
+![](../../assets/figures/doc/figs/d2-s7-llm-lora-5.png){.hb-nofit style="height:370px" fig-alt="After training, AB is folded into W: one ordinary matrix again, no extra cost when the model runs; or keep A and B as a small swappable adapter"}
+
+[Drawn small so every cell shows: $d = 8$, $r = 2$.]{.hb-caption}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- afterwards you can merge $AB$ into $W_0$ or keep it as a swappable adapter
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- across a whole encoder: 12 layers × 2 matrices (query, value) × 12,288 = **294,912**, about **0.27% of 110M**
+
+:::
+
+::::: {.explanation}
+
+- **Merge or keep.** After training you can add $AB$ into $W_0$ permanently, giving an ordinary model with no extra computation at prediction time, or keep $A$ and $B$ as a separate adapter of a few megabytes and swap adapters for different tasks on the same base model.
+- **Two shares, not one.** One matrix: 2.1% of its entries are trained. A whole 110M-parameter encoder with adapters on the query and value matrices of all 12 layers: 294,912 trained numbers, 0.27%. That is the "under 1% of weights" on the ladder.
+- **From scratch**, a LoRA layer is a few lines: wrap an existing `nn.Linear`, freeze it and add the low-rank side path.
+
+```python
+import torch
+import torch.nn as nn
+
+class LoRALinear(nn.Module):
+    """h = x W0 + (alpha / r) x A B, with x a row (1 x k)."""
+    def __init__(self, base: nn.Linear, r=8, alpha=16):
+        super().__init__()
+        self.base = base.requires_grad_(False)           # W0 frozen
+        k, d = base.in_features, base.out_features
+        self.A = nn.Parameter(torch.randn(k, r) * 0.01)  # k x r, small random
+        self.B = nn.Parameter(torch.zeros(r, d))         # r x d, starts at 0
+        self.scale = alpha / r
+
+    def forward(self, x):
+        return self.base(x) + self.scale * (x @ self.A @ self.B)
+
+layer = LoRALinear(nn.Linear(768, 768, bias=False), r=8)
+print(sum(p.numel() for p in layer.parameters() if p.requires_grad))   # 12288
+x = torch.randn(2, 768)
+print(torch.allclose(layer(x), layer.base(x)))    # True: B = 0, so we start at W0
+```
+
+**Try it:** During LoRA fine-tuning, which parameters receive gradients and Adam states?
+
+- (a) All the weights, at a lower learning rate
+- (b) Only the small matrices $A$ and $B$ (plus a new classification head)
+- (c) Only the embedding matrix
+- (d) $A$, $B$ and $W_0$, because $B$ starts at zero
+
+*Answer:* (b). $W_0$ stays frozen, so gradients and optimiser states exist only for the adapters and the head. (a) That is full fine-tuning, with its memory bill. (c) LoRA sits beside chosen weight matrices, typically the query and value projections in each attention layer. (d) $B = 0$ only makes training start exactly at the pretrained model; $W_0$ never moves.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: LoRA arithmetic, placement, QLoRA"}
+
+- **Parameters.** $r(d + k)$ instead of $dk$; for $d = k$ the ratio is $2r/d$.
+- **Placement.** Applied to the attention projections (query and value; sometimes key and output) in every layer; the LoRA paper adapts only query and value in most of its experiments.
+- **A 7B model's shapes.** With 32 layers and four $4096\times4096$ matrices each, $r = 8$ gives $32 \times 4 \times 65{,}536 \approx 8.4$M trainable parameters against 7B, about 800 times fewer, and gradients and optimiser states exist only for those.
+- **Initialisation and rank.** $A \sim \mathcal{N}(0, \sigma^2)$, $B = 0$. Rank 4-64; $r = 8$ is usually close to full fine-tuning.
+- **QLoRA** (Dettmers et al., 2023): store the frozen $W_0$ in 4 bit (the NF4 format) and keep the adapters in 16 bit. The paper measures a 4-bit 7B base at about 5 GB, and fine-tunes a 65B model on a single 48 GB GPU, with little or no accuracy loss reported.
+- **Other memory levers**: gradient checkpointing, mixed precision, gradient accumulation.
+
+:::::
+
+## What you need to run it
+
+### The `peft` library does this for every targeted matrix
+
+What you need: an open model, **hundreds to a few thousand labelled examples**, one GPU, an afternoon.
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+```python
+from transformers import AutoModelForSequenceClassification
+from peft import LoraConfig, get_peft_model
+
+model = AutoModelForSequenceClassification.from_pretrained(
+    "bert-base-uncased", num_labels=7)          # 110M parameters, d = 768
+cfg = LoraConfig(r=8, lora_alpha=16, target_modules=["query", "value"],
+                 task_type="SEQ_CLS")
+model = get_peft_model(model, cfg)              # freezes W0, adds A and B
+model.print_trainable_parameters()              # trainable%: 0.2735
+```
+
+The `Trainer` call that trains it is in the notebook.
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **QLoRA**: the same adapters on a frozen base stored in 4 bit, so a 7B model fits on one GPU
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- every setting is chosen on **dev**; the test set is touched once
+
+:::
+
+::::: {.explanation}
+
+- **Reading the code.**
+  - `AutoModelForSequenceClassification.from_pretrained(..., num_labels=7)` loads the pretrained encoder with a new **classification head**: a small layer that maps the model's representation of the text to seven scores, one per label. The head is new and randomly initialised, so it is trained in full.
+  - `LoraConfig` describes the adapters: rank `r=8`; `lora_alpha=16` scales the update by $\alpha / r = 2$; `target_modules` names the matrices that get adapters, here the query and value projections in every layer (the names differ between model families: `q_proj` and `v_proj` in most decoder LLMs); `task_type="SEQ_CLS"` keeps the new head trainable.
+  - `get_peft_model` freezes all the original weights and attaches $A$ and $B$; `print_trainable_parameters()` reports 300,295 trainable numbers: 294,912 in the adapters and 5,383 in the head.
+- **Training** is the usual loop with logging and evaluation built in (the `Trainer` in the notebook): a learning rate of about `2e-4` (higher than for full fine-tuning, because only the small adapters move), a few epochs, evaluation on `dev` after each, a fixed seed. The dev split is for choosing settings and watching for overfitting; the test set stays untouched until the very end.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the TrainingArguments that matter"}
+
+| Argument | What it does | Sensible start |
+| --- | --- | --- |
+| `learning_rate` | step size of AdamW (Adam with decoupled weight decay) | `2e-5` full fine-tune of an encoder; `1e-4`-`3e-4` for LoRA |
+| `per_device_train_batch_size` | examples per forward pass | 8-32; lower it on out-of-memory |
+| `gradient_accumulation_steps` | sum gradients over $k$ batches before one update, so the effective batch is $k\times$ larger in the same memory | raise it when you lower the batch size |
+| `warmup_steps` | steps over which the learning rate rises linearly from 0 before it decays; a value below 1 is read as a fraction of all steps | 0.06; higher (0.1-0.25) to protect what the model already knows from large early updates |
+| `weight_decay` | AdamW's decoupled L2 shrinkage | 0.01-0.1 |
+| `num_train_epochs` | passes over the data | 2-5 for a classifier; watch the dev curve |
+| `fp16` / `bf16` | mixed precision | `bf16=True` on recent GPUs |
+| `seed` | data order, head initialisation, dropout | fix it, then rerun with 3-5 seeds |
+| `eval_strategy`, `load_best_model_at_end`, `metric_for_best_model` | evaluate on **dev** each epoch and keep the best checkpoint by, say, macro-F1 | `"epoch"`, `True`, `"f1_macro"` |
+
+- **Everything in this table is chosen on the dev split**; the test set is touched once at the end. A hyperparameter search (Optuna, through `Trainer.hyperparameter_search`) follows the same rule.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: saving and sharing your own fine-tuned model"}
+
+- **`state_dict`, not the whole object.**
+  - `torch.save(model.state_dict(), "m.pt")` stores only the tensors; reload by building the same class and calling `load_state_dict`.
+  - `torch.save(model, …)` pickles the Python object too, so it breaks when your code or library versions change - avoid it for anything you need within ~1 year.
+- **Hugging Face format.** `model.save_pretrained("dir")` and `tok.save_pretrained("dir")` write weights (as `safetensors`), config and tokenizer together; `from_pretrained("dir")` reloads them. For a LoRA model this saves only the adapter - a few MB - plus a pointer to the base model and its revision.
+- **Sharing.** `model.push_to_hub("you/thesis-classifier", private=True)` creates a versioned repository; every push is a commit with its own hash, which is what you cite. Log in with `hf auth login` or an environment variable - **never** paste an access token into a notebook cell, where it ends up in git history and in anything you share.
+- **Datasets** live on the Hub the same way: `load_dataset(name, revision=…)` pins a corpus as precisely as `from_pretrained` pins a model.
+- Versioning conventions, model registries and serving belong to `extras/mlops-deployment/`.
+
+:::::
+
+## Recap: fine-tuning
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align .hb-slide-cols}
+
+::: {.column width="56%"}
+
+::: {.hb-checklist}
+
+- **Memory is the problem**: about 56 GB to fully fine-tune a 7B model
+- **LoRA**: freeze $W_0$, train $A$ and $B$: 2.1% of one matrix, 0.27% of an encoder
+- **QLoRA**: the frozen base in 4 bit, so a 7B model fits on one GPU
+- **Every setting is chosen on dev**; the test set is touched once
+
+:::
+
+:::
+
+::: {.column width="44%"}
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-loc-3.png){.hb-nofit style="height:250px" fig-alt="The decision table with the two fine-tuning rows in full and the rest faded: part E was those rows"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Part E in one list.** When the model lacks the task, train it on your labels; LoRA makes that affordable by training two thin matrices beside each frozen one, and the same dev-split discipline as for prompts decides every setting.
+
+:::::
+
+# F · Tools and Agents, Honestly
+
+- What they are, and why they are rarely a thesis method.
+  - tool calling; agents
+  - where it breaks
+
+## Tool calling and agents, honestly
+
+### Tool calling: the model writes a request, your code runs it
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-1.png){.hb-nofit style="height:410px" fig-alt="The context window holds a system turn listing two tools, lookup_seats and calculator, and the user's question: what share of Bundestag seats did the Greens win in 2021?"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-2.png){.hb-nofit style="height:410px" fig-alt="The model writes a structured call, lookup_seats for the Greens in 2021, appended as an assistant turn; the harness parses it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-3.png){.hb-nofit style="height:410px" fig-alt="The harness runs lookup_seats and appends the result as a tool turn: 118 seats of 736"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-4.png){.hb-nofit style="height:410px" fig-alt="Reading the longer window, the model writes a second call: calculator, 118 / 736"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-5.png){.hb-nofit style="height:410px" fig-alt="The harness runs the calculator and appends 0.1603 as a tool turn"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-6.png){.hb-nofit style="height:410px" fig-alt="The model answers: the Greens won 118 of 736 seats, 16.0% of the Bundestag, then an end-of-turn token: stop"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **tool calling**: the model emits a structured request ("call `search(query=…)`"), your code runs it and returns the result; the model never executes anything itself
+
+:::
+
+::: {.fragment fragment-index=5}
+
+::: {.hb-centre}
+The model only writes text; **your code decides what runs**.
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Tool calling.** The model is given a list of tools, such as a lookup function or a calculator. Instead of answering directly, it can output a structured request, for example `{"tool": "lookup_seats", "party": "Greens", "year": 2021}`. Your own code (the *harness*) parses it, runs the function and appends the result to the context as a new turn; the model then continues from the longer context.
+- **Structured output is what makes the call parse**: the request is JSON against a schema, enforced as any other structured output.
+- **The model never executes anything.** It only writes requests, and you decide what runs.
+
+:::::
+
+## Tool calling and agents, honestly
+
+### An agent: the model picks every next step
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="55%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- an **agent** is a loop around that: goal → plan → call tools → read results → repeat, with the model deciding the next step
+
+:::
+
+::: {.fragment fragment-index=1}
+
+<div class="hb-space"></div>
+
+The loop repeats until the model decides it is done: **every step is a model decision**.
+
+:::
+
+:::
+
+::: {.column width="45%"}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-tool-loop-7.png){.hb-nofit style="height:330px" fig-alt="A loop: the model picks the next step, calls a tool, reads the result, and again"}
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **An agent** is a loop built around tool calling. Given a goal, the model plans, calls tools, reads the results and decides the next step, again and again, until it judges the goal is met. The key point is that the *model* chooses each step.
+- **Pipeline or system.** A pipeline of fixed, logged LLM calls, each evaluated against hand labels, is a method: it can be re-run and measured. An autonomous agent is a system, and a thesis about a system has to evaluate the system itself.
+
+:::::
+
+## Tool calling and agents, honestly
+
+### Where it breaks
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="63%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-agent-compounding-1.png){.hb-nofit style="height:310px" fig-alt="One agent run as ten passes of the tool loop, in two rows of five; each step right with probability 0.95"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s9-agent-compounding-2.png){.hb-nofit style="height:310px" fig-alt="All ten steps lit, each right with probability 0.95"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s9-agent-compounding-3.png){.hb-nofit style="height:310px" fig-alt="Runs right throughout, 0.95 to the n, against the number of steps from 1 to 20; at 10 steps 0.60"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s9-agent-compounding-4.png){.hb-nofit style="height:310px" fig-alt="The same curve for p = 0.99, 0.95 and 0.90: after 20 steps 0.82, 0.36 and 0.12"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-agent-paths-1.png){.hb-nofit style="height:310px" fig-alt="The same agent and question, run 1: search, open A, read, supportive"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s9-agent-paths-2.png){.hb-nofit style="height:310px" fig-alt="Run 2 a week later: the search returns a different page first, the path changes and the answer flips from supportive to opposed"}
+
+:::
+
+:::
+
+::: {.column width="37%"}
+
+Every step of a run is a model decision, right with some probability.
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>errors compound</strong>: at 95% per step, a 10-step run is all right only 60% of the time</li>
+<li class="fragment" data-fragment-index="3">if steps fail independently, \(p^n\): after 20 steps 0.82, 0.36 or 0.12</li>
+<li class="fragment" data-fragment-index="5"><strong>not reproducible</strong>: a second run may take a different path, and web results change</li>
+<li class="fragment" data-fragment-index="6"><strong>not evaluable</strong> step by step against hand labels</li>
+<li class="fragment" data-fragment-index="7">any text it reads can carry instructions (<strong>prompt injection</strong>)</li>
+</ul>
+```
+
+:::
+
+::::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=8}
+
+::: {.hb-centre}
+If you find yourself proposing an agent to classify sentences, go back to the decision table.
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Errors compound.** If each step is right with probability $p$ and steps fail independently, a run of $n$ steps is right throughout with probability $p^n$: $0.95^{10} = 0.60$, $0.90^{10} = 0.35$. Real failures are not independent, so this is a picture of the tendency, not a forecast.
+- **They are powerful, and they are not a thesis method unless the thesis is *about* them.** Every step in an agent's loop is another model decision that you cannot audit or fix in advance. Run it twice and it may take a different path. The result is then neither reproducible nor evaluable against hand labels in the way this session describes.
+- **Prompt injection.** Every page or document the agent reads is text that can contain instructions, and with tools the damage can be an action rather than a wrong label (the fold on retrieval covers the defences).
+
+**Try it:** A colleague proposes an agent that, for each of 5,000 parliamentary speeches, searches the web for context, decides which tools to call and then codes the speech's stance. Name two things the thesis could not report, and a design that could.
+
+*Answer:* It could not report a reproducible result, because a second run may take a different path through searches and tools, and web results change. And it could not evaluate each step against hand labels, so an error cannot be traced to its cause. A fixed pipeline can do both: a pinned model and a fixed prompt (with a fixed, logged retrieval step if context is really needed), run once per speech and evaluated against a hand-coded sample.
+
+:::::
+
+## Recap: tools and agents
+
+<div class="hb-gap"></div>
+
+::: {.hb-checklist}
+
+- **Tool calling**: the model writes a request; your code runs it
+- **An agent**: the model picks every next step
+- **Rarely a thesis method**: errors compound, runs differ, no step has a hand label
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Part F in one list.** Tool calling is structured output plus a harness you control. An agent hands every next step to the model, which is why it is a system to study rather than a method to measure with.
+
+:::::
+
+# G · The Decision, Revisited
+
+- Back to the running example: which rung, and why.
+  - the accuracy ladder
+  - the decision for manifesto coding; three thesis designs
+
+## The accuracy ladder: zero-shot → few-shot → fine-tuned
+
+### Climb only when the rung below has been measured
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-1.png){.hb-nofit style="height:440px" fig-alt="Rung 1, zero-shot prompt: only the instruction; macro-F1 0.58 on a held-out set, below the human-human ceiling of 0.90; needs no labels"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-2.png){.hb-nofit style="height:440px" fig-alt="Rung 2, few-shot prompt: worked examples added; 0.71, and 0.74 with structured output"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-3.png){.hb-nofit style="height:440px" fig-alt="Rung 3, embed + classical model: a classifier on frozen vectors, hundreds of labels, a CPU; no number, the notebook measures it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-4.png){.hb-nofit style="height:440px" fig-alt="Rung 4, fine-tune an encoder: every weight of a small model, one GPU; no number, the notebook measures it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-5.png){.hb-nofit style="height:440px" fig-alt="Rung 5, LoRA on an LLM: two thin matrices, under 1% of weights; 0.86; hundreds to a few thousand labels, one GPU for hours"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-6.png){.hb-nofit style="height:440px" fig-alt="Rung 6, full fine-tuning: every weight; about the same as LoRA on most tasks; several large GPUs"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-7.png){.hb-nofit style="height:440px" fig-alt="RAG in its own panel beside the ladder: retrieved passages added to the input; labels none, but documents; index once, then per query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s7-llm-adaptation-ladder-8.png){.hb-nofit style="height:440px" fig-alt="The whole ladder with arrows from rung to rung"}
+
+:::
+
+[Illustrative, not measured: macro-F1 on a held-out set; the notebook measures the real numbers.]{.hb-caption}
+
+::: {.fragment fragment-index=7}
+
+- each rung costs more - tokens, then examples, then labels and a GPU - and each is justified only by the rung below it being measured; the ceiling is human agreement, not 1.0
+
+:::
+
+::::: {.explanation}
+
+- **Illustrative, not measured.** The bars show the typical shape of results on a task like manifesto coding; the notebook produces real numbers, with error bars, on the actual task. Each bar is macro-F1 on a held-out set.
+  - **Zero-shot prompt.** Instruction and label set only: the cheapest starting point and the baseline.
+  - **Few-shot (5 examples).** Typically a large step up for almost no extra cost, because the examples teach the format and the label vocabulary.
+  - **Few-shot with structured output.** Usually a smaller gain, mostly from no longer losing answers that fail to match a label.
+  - **LoRA fine-tune (~2k labels).** Another large step, which costs a couple of thousand labels and some GPU time.
+  - **Full fine-tuning.** About the same as LoRA on most tasks, at a much larger memory bill.
+  - **Human-human agreement** (the dashed line) is not a model: it is how well two human coders agree, and it is where the ladder stops.
+- **Retrieval is drawn beside the ladder.** It adds knowledge to the context; for a classification task like this one it is not a step up.
+- **The encoder rungs** (embed + classical model; a fine-tuned small encoder) carry "???": they sit between few-shot and LoRA in cost, and the notebook measures them on the same task rather than this chart inventing a number.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the encoder route to zero-shot - NLI classifiers"}
+
+- **A cheaper rung** between "prompt a generative LLM" and "fine-tune": an encoder trained on **natural language inference** (NLI). An NLI model reads a *premise* and a *hypothesis* and scores whether the premise entails it. Any classification task can be recast that way by **verbalising** each label as a hypothesis, ideally taken from the codebook:
+
+| Label | Hypothesis |
+| --- | --- |
+| military: positive | "The quote is positive towards the military, e.g. for military spending, defence, treaty obligations." |
+| military: negative | "The quote is negative towards the military, e.g. for disarmament, against conscription." |
+| other | "The quote is not about the military or defence." |
+
+- **Zero-shot.** Pair each text with every hypothesis and predict the label whose hypothesis gets the highest entailment score - $K$ forward passes for $K$ labels. In code it is one line: `pipeline("zero-shot-classification", model=…)(texts, candidate_labels=…, hypothesis_template="The quote is {}.")`, with `multi_label=True` when labels are not exclusive.
+- **Few-label fine-tuning.** To train on your own labels, write each labelled text once with its true hypothesis (label *entailment*) and once with a randomly drawn wrong one (*not entailment*) - at most doubling the data; NLI can be posed with 2 classes (entailment / not) or 3 (entailment / neutral / contradiction). At test time pair every text with every hypothesis and take the argmax.
+- **Why it needs less data.** A plain BERT classifier is like a research assistant handed 1,000 numbered sentences and no codebook: it has to infer the task from the pattern alone. An NLI model is handed the codebook - the label definitions are part of the input - so it starts from the task, not from nothing. Laurer, van Atteveldt, Casas and Welbers ("Less Annotating, More Classifying", *Political Analysis*, 2024) show that on policy-text tasks 500 labels get it as far as a classical model trained on about 5,000, and that it beats a plain BERT classifier when labels are scarce (up to about 1,000); with 2,000 or more, plain BERT catches up.
+- **In practice.** A base-size DeBERTa-v3 NLI model for English, a multilingual mDeBERTa NLI model for manifestos in several languages; a few hundred MB, runs on a laptop, deterministic, and pinnable like any Hub model - a strong, reproducible zero-shot baseline for the first rung. Read its errors exactly as you would an LLM's.
+
+:::::
+
+## The decision, revisited
+
+### The running example lacks the task, not facts
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-5.png){.hb-nofit style="height:440px" fig-alt="The five-row decision table: prompt, embed + classical model, fine-tune a small encoder, retrieve, fine-tune an LLM"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-6.png){.hb-nofit style="height:440px" fig-alt="The table revisited for manifesto coding: prompt ticked, measured on dev and falls short; fine-tune an encoder ticked; or fine-tune with LoRA ticked; retrieve struck through: lacks the task, not facts"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+::: {.hb-centre}
+**Labels and a fixed label set → encoder. No labels, or open-ended output → decoder.**
+:::
+
+:::
+
+::::: {.explanation}
+
+- **The path for the running example.** Manifesto coding has a fixed label set and existing hand-coded data, and the answer is a judgement about a sentence. So: prompt first and measure it on the dev split; if it falls short, train on the labels, with a small encoder (cheapest and most reproducible) or LoRA on an LLM. Retrieval is not on the path, because nothing the model needs is stored in a document.
+- **The rule of thumb.** With a few thousand hand-coded examples and a fixed set of categories, a fine-tuned encoder is still usually the cheapest, fastest and most reproducible classifier for policy text, and it runs on a modest GPU. With few or no labels, or when the output is free text, a decoder LLM, prompted or lightly tuned, is the better choice. The decision follows from what labels you have, not from which model is newest.
+- **Three thesis problems, mapped.**
+
+| Thesis task | Data you have | Family | What you actually do |
+| --- | --- | --- | --- |
+| classify manifesto sentences into 7 policy areas | 40k sentences, 3k hand-coded | encoder | fine-tune a multilingual BERT with a 7-way head |
+| code open-ended survey answers into themes | 10k answers, no codebook yet | decoder | prompt an LLM to propose and apply themes; check a sample by hand |
+| measure climate-risk disclosure in annual reports | 5k reports, 1.5k labelled paragraphs | encoder | fine-tune ClimateBERT paragraph by paragraph; aggregate per firm |
+
+**Try it:** Your prompted LLM codes manifesto sentences into seven policy domains but keeps misreading sarcastic sentences. What should you try first?
+
+- (a) Add RAG over the full manifesto corpus
+- (b) Add few-shot examples with sarcasm, or fine-tune on labelled sentences
+- (c) Switch to a reasoning model
+- (d) Nothing: the errors will average out at scale
+
+*Answer:* (b). The model lacks the task, not the facts, so you prompt or fine-tune. (a) RAG supplies facts, not judgement: a model that misreads a sentence will misread it with context attached. (c) Reasoning models cost much more per query and gain little on one-step labelling like this; check on your dev set before paying for one. (d) Systematic failure on one kind of text is a finding to report, not noise that averages away.
+
+:::::
+
+## Try it: three thesis designs
+
+::::::: {.hb-mds}
+::::: {.callout-tip .try-it title="Try it - 8 minutes, in pairs"}
+
+For each thesis, choose **prompt**, **RAG** or **fine-tune**, with one sentence of justification:
+
+1. Classify 40,000 Bundestag speech sentences into eight policy domains; 1,500 are already hand-coded.
+2. For each of 190 national climate plans (~2,000 pages), find whether a given adaptation measure is mentioned, with the page it appears on.
+3. Extract from 300 municipal council minutes whether each housing proposal was approved, rejected or deferred; you can hand-check 100.
+
+:::::
+:::::::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+Then: for your choice, what is the *held-out set*, and where do its labels come from?
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.content-visible when-format="revealjs"}
+
+![](../../assets/figures/doc/figs/d2-s9-decision-table-5.png){.hb-nofit style="height:270px" fig-alt="Reminder: the decision table, four options on the ladder and retrieve set apart beside it"}
+
+:::
+
+::::: {.explanation}
+
+- **A reading.**
+  - **Scenario 1: fine-tune.** A fixed label set, a large volume (40,000 sentences) and 1,500 existing labels: enough to fine-tune and still keep a test set apart (say 300 of the 1,500), and at this volume consistency matters. Few-shot prompting is also defensible, for example if the existing labels turn out to be noisy.
+  - **Scenario 2: RAG.** The answer is a fact located in a long corpus, and the page number is a citation. The critical check is whether retrieval finds the right pages: hand-check it on a sample of plans. If the question were fixed in advance, it could also be framed as a classifier over pages.
+  - **Scenario 3: prompt.** A small corpus, a simple structured extraction (approved, rejected or deferred) and no training data: a prompt with structured output is the cheapest option that fits. The 100 hand-checked minutes *are* the evaluation, so do not tune on them.
+- **The last question matters more than the choice.** A design that cannot say where its held-out labels come from is not yet a method, however sensible the choice of approach.
+
+:::::
+
+## So: how do you use an LLM as a method you can defend?
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="25%"}
+
+![](../../assets/figures/doc/figs/d2-s9-method-summary-1.png){.hb-nofit style="height:190px" fig-alt="What is the model missing? the task format: prompt; the task at scale: fine-tune; the knowledge: retrieve"}
+
+**Decide by what is missing**: the task, the knowledge, or consistency at scale
+
+:::
+
+::: {.column width="25%"}
+
+![](../../assets/figures/doc/figs/d2-s9-method-summary-2.png){.hb-nofit style="height:190px" fig-alt="A prompt file, a schema with 7 labels, a pinned revision and a run log"}
+
+**Write the prompt as a specification**: structured output, a pinned model, every run logged
+
+:::
+
+::: {.column width="25%"}
+
+![](../../assets/figures/doc/figs/d2-s9-method-summary-3.png){.hb-nofit style="height:190px" fig-alt="Coder A against the model on a grid; on a kappa axis the model at 0.63 beside humans at 0.83"}
+
+**Validate against hand labels**: held out, macro-F1 and $\kappa$ beside the human ceiling, with an interval
+
+:::
+
+::: {.column width="25%"}
+
+![](../../assets/figures/doc/figs/d2-s9-method-summary-4.png){.hb-nofit style="height:190px" fig-alt="Bars at 0.58, 0.71 and 0.86 under a 0.90 ceiling; RAG beside, for facts"}
+
+**Climb only when the measurement says so**, and retrieve only when facts are missing
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Decide by what is missing** (A): the task format, the knowledge, or consistency at scale; each option changes a different thing.
+- **Write the prompt as a specification** (B): task, labels, a rule for unclear cases, structured output; pin the model's revision, decode greedily, log every run, and choose on a dev split.
+- **Validate against hand labels** (C): a held-out set nobody tuned on, per-class F1 and macro-F1, $\kappa$ next to the human-human $\kappa$, and a bootstrap interval.
+- **Climb only when the measurement says so** (D-G): retrieval when facts are missing, fine-tuning (LoRA, or a small encoder) when the task is, agents only when the thesis is about them.
+- **Go deeper** (self-study): this session's folds (methods: tracking, retrieval, PEFT, LoRA, TrainingArguments, saving, NLI zero-shot; evaluation: metrics, $\kappa$, ROUGE/BLEU, BERTScore; security); notebook `08_llms-in-practice.ipynb`; labs `lab-series/lab-09_transformers.ipynb`, `lab-10_finetuning-evaluation-mlops.ipynb`; `extras/text-as-data/`, `extras/mlops-deployment/`; companion notes W9, plus W3 §9 (metrics), W5 §3.1 (why transfer learning works) and W8 §2 (BLEU); `readings/02_day-2/READINGS.md#08`.
+
+:::::
+
+## {.hb-deck-only}
+
+![](../../assets/figures/doc/figs/s9-map-llm-use.png){.hb-nofit style="height:590px; max-height:none" fig-alt="Workshop map: the 'sequences & text' column with 'large language models' in bold, the pretrained band on top, and the practice box 'fine-tune · prompt · RAG' lit"}
+
+## The End {.hb-card}

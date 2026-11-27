@@ -2,9 +2,9 @@
 
 Ten notebooks that make up the complete lab programme of the workshop, written for self-study: every exercise has a collapsed worked solution, and each notebook runs top to bottom on a laptop CPU with `QUICK = True`.
 
-The block notebooks in `labs/01_day-1/` and `labs/02_day-2/` are the short versions that are demonstrated in the workshop (30–60 minutes each). The labs here go further and take 1–3 hours each. Each one stands alone; the table says which block it extends.
+The session notebooks in `labs/01_day-1/` and `labs/02_day-2/` are the short versions that are demonstrated in the workshop (30–60 minutes each). The labs here go further and take 1–3 hours each. Each one stands alone; the table says which session notebook it extends.
 
-| Lab | Notebook | What it covers | Extends block notebook |
+| Lab | Notebook | What it covers | Extends session notebook |
 |---|---|---|---|
 | 01 | `lab-01_python-foundations.ipynb` | The Python the workshop assumes: type hints, idioms, NumPy broadcasting and views, pandas preprocessing and merges, classes and `nn.Module`, linear regression by gradient descent, uv-based project tooling | prerequisite for `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
 | 02 | `lab-02_feedforward-networks.ipynb` | Feed-forward networks from scikit-learn's `MLPRegressor` to a PyTorch training loop, standardisation and initialisation; optional appendix on TensorFlow/Keras and JAX | `02_from-ml-to-dl`, `03_training-loop-and-backprop` |

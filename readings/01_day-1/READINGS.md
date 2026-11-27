@@ -2,9 +2,9 @@
 
 Nobody is expected to read primary texts for this workshop. The mathematical detail is folded into the slides; this is where to go *after* that if your thesis needs more.
 
-**How to use this page.** ★ marks the one or two items to start with in each block. "D2L" is Zhang, Lipton, Li & Smola, *Dive into Deep Learning* (Cambridge University Press, 2023; free at [d2l.ai](https://d2l.ai), arXiv:2106.11342), a free, comprehensive textbook with runnable code; "Prince" is S. J. D. Prince, *Understanding Deep Learning* (MIT Press, 2023; free at [udlbook.github.io](https://udlbook.github.io/udlbook/)). Companion-note pointers are week (W) and section (§) numbers in the DL companion notes, with section titles so they survive renumbering.
+**How to use this page.** ★ marks the one or two items to start with in each section. "D2L" is Zhang, Lipton, Li & Smola, *Dive into Deep Learning* (Cambridge University Press, 2023; free at [d2l.ai](https://d2l.ai), arXiv:2106.11342), a free, comprehensive textbook with runnable code; "Prince" is S. J. D. Prince, *Understanding Deep Learning* (MIT Press, 2023; free at [udlbook.github.io](https://udlbook.github.io/udlbook/)). Companion-note pointers are week (W) and section (§) numbers in the DL companion notes, with section titles so they survive renumbering.
 
-## 01 orientation and map {#01}
+## S0-S1 orientation and map {#01}
 
 **Companion notes:** W1 §1 *What is Deep Learning?* (§1.1 the learning problem, §1.3 historical context); §3 *Machine Learning vs Deep Learning* (§3.1 feature engineering vs feature learning, §3.3 when to use which); §6 *Modern Deep Learning Architectures* (MLPs, CNNs, RNNs, transformers, GNNs on one page); §7 *Deep Learning in Policy Context* (ethics, transparency, robustness, environmental impact); §8 *Summary and Looking Ahead*.
 
@@ -17,7 +17,7 @@ Nobody is expected to read primary texts for this workshop. The mathematical det
 - Deutscher Bundestag (2024). Antwort der Bundesregierung on the use of AI in the federal administration. Drucksache 20/11648. *(The "Deep Learning inside government" slide.)*
 - Moshe, Z., Metzger, A., Elidan, G., Kratzert, F., Nevo, S., & El-Yaniv, R. (2020). HydroNets: Leveraging river structure for hydrologic modeling. arXiv:2007.00595
 - Roberts, M., Driggs, D., Thorpe, M., et al. (2021). Common pitfalls and recommendations for using machine learning to detect and prognosticate for COVID-19 using chest radiographs and CT scans. *Nature Machine Intelligence*, 3, 199–217. doi:10.1038/s42256-021-00307-0
-- Maslej, N., Fattorini, L., Perrault, R., et al. (2024). *The AI Index 2024 Annual Report*. Stanford Institute for Human-Centered AI. arXiv:2405.19522 — for the milestones and the scale numbers (also in block 09).
+- Maslej, N., Fattorini, L., Perrault, R., et al. (2024). *The AI Index 2024 Annual Report*. Stanford Institute for Human-Centered AI. arXiv:2405.19522 — for the milestones and the scale numbers (also in the Day 2 thesis section).
 
 **Other:**
 
@@ -25,7 +25,7 @@ Nobody is expected to read primary texts for this workshop. The mathematical det
 - [`extras/policy-and-society/`](../../extras/policy-and-society/index.html) — the policy debates the workshop only names (deepfakes, surveillance, labour, oversight), with the 2024 seminar readings.
 - [`extras/python-foundations/`](../../extras/python-foundations/index.html) and [`lab-series/lab-01_python-foundations.ipynb`](../../lab-series/lab-01_python-foundations.ipynb) if the Python is rusty.
 
-## 02 recap and what's different {#02}
+## S1-S2 recap and what's different {#02}
 
 **Companion notes:** W1 §1 (§1.1–§1.2 the learning problem formally, §1.3 history); §2 *Learning Paradigms*; §3 *Machine Learning vs Deep Learning* (§3.2 why Deep Learning works, §3.3 when to use which); §4 *Universal Approximation Theorem* (§4.1–§4.4, including why depth matters); §5 *Representation Learning* (§5.2 good representations, §5.3 the manifold hypothesis); §6 *Modern Deep Learning Architectures* (architectures as inductive bias). W2 §1 *Neural Network Fundamentals* (§1.1 notation), §2 *Single-Layer Neural Networks*, §3 *Activation Functions*, §5 *Capacity and Expressiveness*.
 
@@ -45,7 +45,7 @@ Nobody is expected to read primary texts for this workshop. The mathematical det
 - TensorFlow Playground (playground.tensorflow.org) — watch a hidden layer bend the decision boundary; try XOR with and without a hidden layer.
 - Notebook [`labs/01_day-1/02_from-ml-to-dl.ipynb`](../../labs/01_day-1/02_from-ml-to-dl.ipynb); self-study labs [`lab-series/lab-01_python-foundations.ipynb`](../../lab-series/lab-01_python-foundations.ipynb) and [`lab-series/lab-02_feedforward-networks.ipynb`](../../lab-series/lab-02_feedforward-networks.ipynb); [`extras/python-foundations/`](../../extras/python-foundations/index.html).
 
-## 03 training loop and backprop {#03}
+## S2-S3 training loop and backprop {#03}
 
 **Companion notes:** W2 §3 *Activation Functions*; §4 *Output Layers and Loss Functions* (§4.2 softmax, §4.3 losses from maximum likelihood); §6 *Gradient Descent*; §7 *Backpropagation* (§7.2 computational graphs, §7.4 matrix form, §7.6 worked example); §8 *Parameters vs Hyperparameters*. W3 §2 *Multivariate Chain Rule*; §3 *Multiple Output Nodes* (§3.4 softmax + cross-entropy); §4 *Deeper Networks*; §5 *Vectorisation*; §6 *Vectorised Backpropagation*.
 
@@ -68,7 +68,7 @@ Nobody is expected to read primary texts for this workshop. The mathematical det
 - PyTorch docs: the *Learn the Basics* tutorials (Tensors; Datasets & DataLoaders; Build the Neural Network; Automatic Differentiation with `torch.autograd`; Optimizing Model Parameters), the "Autograd mechanics" note, and J. Howard's tutorial "What is `torch.nn` *really*?".
 - Notebook [`labs/01_day-1/03_training-loop-and-backprop.ipynb`](../../labs/01_day-1/03_training-loop-and-backprop.ipynb); self-study lab [`lab-series/lab-02_feedforward-networks.ipynb`](../../lab-series/lab-02_feedforward-networks.ipynb); for broadcasting, classes and `nn.Module`, [`extras/python-foundations/`](../../extras/python-foundations/index.html).
 
-## 04 making training work {#04}
+## Notebook: making training work {#04}
 
 **Companion notes:** W3 §7 *Mini-Batch Gradient Descent*; §8 *Training Process* (generalisation, data splits, early stopping); §9 *Performance Metrics*; §10 *Training Tips* (under- and overfitting, debugging); §11 *Vanishing Gradient Problem* (ReLU, batch normalisation, residual connections); §12 *Regularisation Techniques* (weight decay, L1, dropout, augmentation); §13 *Optimisation Landscape* (§13.3 the role of initialisation); §14 *Optimiser Variants* (momentum, adaptive methods, Adam, §14.4 learning-rate scheduling). W2 §3.6 *The Dying ReLU Problem*.
 
@@ -92,7 +92,7 @@ Nobody is expected to read primary texts for this workshop. The mathematical det
 - PyTorch docs: `torch.optim` and `torch.optim.lr_scheduler`, `torch.nn.init`, `torch.nn.utils.clip_grad_norm_`, and the tutorial "Visualizing models, data, and training with TensorBoard"; the Optuna documentation ("Tutorial" and "Key features").
 - Notebook [`labs/01_day-1/04_making-training-work.ipynb`](../../labs/01_day-1/04_making-training-work.ipynb); self-study labs [`lab-series/lab-03_training-diagnostics.ipynb`](../../lab-series/lab-03_training-diagnostics.ipynb) and [`lab-series/lab-02_feedforward-networks.ipynb`](../../lab-series/lab-02_feedforward-networks.ipynb); [`extras/uncertainty/`](../../extras/uncertainty/index.html) (MC dropout); [`extras/python-foundations/`](../../extras/python-foundations/index.html).
 
-## 05 cnns and vision {#05}
+## S4 cnns and vision {#05}
 
 **Companion notes:** W4 §2 *Why Convolutional Layers?* through §15 *Feature Visualisation* — in particular §4 *The Convolution Operation*, §5–§6 output dimensions, stride and padding, §7 *Pooling Layers*, §8 *Multi-Channel Convolutions*, §9 *Translation Equivariance and Invariance*, §10 *Receptive Field*, §11 *Backpropagation Through Convolutions*, §12 *LeNet*, §13 design principles, §15 feature visualisation; §16 is a one-page summary. W5 §1 *Labelled Data and Augmentation* (incl. active learning, model-assisted labelling); §2 *Modern CNN Architectures* (VGG, GoogLeNet, ResNet, DenseNet, EfficientNet); §3 *Transfer Learning and Fine-Tuning*. Skipped in the workshop: W5 §4 *Object Detection* and §5 *Semantic Segmentation* (see `extras/detection-segmentation/`).
 
@@ -105,7 +105,7 @@ Nobody is expected to read primary texts for this workshop. The mathematical det
 - Liu, W., Anguelov, D., Erhan, D., Szegedy, C., Reed, S., Fu, C.-Y., & Berg, A. C. (2016). SSD: Single shot multibox detector. *ECCV*. arXiv:1512.02325 *(2024 course, session 5; detection is skipped in the workshop.)*
 - Ronneberger, O., Fischer, P., & Brox, T. (2015). U-Net: Convolutional networks for biomedical image segmentation. *MICCAI*. arXiv:1505.04597 *(2024 course, session 5; segmentation is skipped in the workshop.)*
 - Prince ch. 10 *Convolutional networks* and ch. 11 *Residual networks*.
-- The architecture line: LeCun et al. (1998), see block 03 · Krizhevsky et al. (2012), see block 02 · Simonyan, K., & Zisserman, A. (2015). Very deep convolutional networks for large-scale image recognition. *ICLR*. arXiv:1409.1556 · Lin, M., Chen, Q., & Yan, S. (2014). Network in network. *ICLR*. arXiv:1312.4400 · Szegedy, C., Liu, W., Jia, Y., et al. (2015). Going deeper with convolutions. *CVPR*. arXiv:1409.4842 · He et al. (2016), ResNet, see block 04 · Huang, G., Liu, Z., van der Maaten, L., & Weinberger, K. Q. (2017). Densely connected convolutional networks. *CVPR*. arXiv:1608.06993 · Tan, M., & Le, Q. V. (2019). EfficientNet: Rethinking model scaling for convolutional neural networks. *ICML*. arXiv:1905.11946
+- The architecture line: LeCun et al. (1998), see S2-S3 · Krizhevsky et al. (2012), see S1-S2 · Simonyan, K., & Zisserman, A. (2015). Very deep convolutional networks for large-scale image recognition. *ICLR*. arXiv:1409.1556 · Lin, M., Chen, Q., & Yan, S. (2014). Network in network. *ICLR*. arXiv:1312.4400 · Szegedy, C., Liu, W., Jia, Y., et al. (2015). Going deeper with convolutions. *CVPR*. arXiv:1409.4842 · He et al. (2016), ResNet, see Making it work · Huang, G., Liu, Z., van der Maaten, L., & Weinberger, K. Q. (2017). Densely connected convolutional networks. *CVPR*. arXiv:1608.06993 · Tan, M., & Le, Q. V. (2019). EfficientNet: Rethinking model scaling for convolutional neural networks. *ICML*. arXiv:1905.11946
 - Transfer and what layers learn: Yosinski, J., Clune, J., Bengio, Y., & Lipson, H. (2014). How transferable are features in deep neural networks? *NeurIPS*. arXiv:1411.1792 · Zeiler, M. D., & Fergus, R. (2014). Visualizing and understanding convolutional networks. *ECCV*. arXiv:1311.2901 · Oquab, M., Darcet, T., Moutakanni, T., et al. (2024). DINOv2: Learning robust visual features without supervision. *Transactions on Machine Learning Research*. arXiv:2304.07193
 - Policy imagery and its limits: Jean, N., Burke, M., Xie, M., Davis, W. M., Lobell, D. B., & Ermon, S. (2016). Combining satellite imagery and machine learning to predict poverty. *Science*, 353(6301), 790–794. doi:10.1126/science.aaf7894 · Norouzzadeh, M. S., Nguyen, A., Kosmala, M., et al. (2018). Automatically identifying, counting, and describing wild animals in camera-trap images with Deep Learning. *PNAS*, 115(25), E5716–E5725. doi:10.1073/pnas.1719367115 · Buolamwini, J., & Gebru, T. (2018). Gender shades: Intersectional accuracy disparities in commercial gender classification. *FAT\* 2018*, PMLR 81, 77–91.
 - Dumoulin, V., & Visin, F. (2016). A guide to convolution arithmetic for Deep Learning. arXiv:1603.07285 — every output-size formula, with pictures.
