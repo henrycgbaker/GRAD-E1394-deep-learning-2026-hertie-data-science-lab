@@ -1,4 +1,4 @@
-"""Figures for day 2 (blocks 06-07 and the extras rnn-lstm-gru, seq2seq-attention,
+"""Figures for day 2 (the extras rnn-lstm-gru, seq2seq-attention,
 time-series-forecasting) that are generated rather than hand-drawn.
 
 Writes into assets/figures/:

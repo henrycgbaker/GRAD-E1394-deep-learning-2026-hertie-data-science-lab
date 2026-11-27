@@ -4,16 +4,16 @@ Some topics are deliberately not covered in the workshop (see the "we're skippin
 
 Each handout is a Quarto document; open the rendered `index.html`.
 
-| Handout | What it covers | Pointed to from |
+| Handout | What it covers | Related sessions |
 |---|---|---|
-| [`python-foundations/`](python-foundations/index.html) | What the workshop assumes: uv tooling and git, Python idioms, classes for PyTorch, NumPy, pandas, tensors, a maths refresher | blocks 01–04, 09 |
-| [`rnn-lstm-gru/`](rnn-lstm-gru/index.html) | Vanilla RNNs, backpropagation through time, a character-level language model, LSTM and GRU, deep and bidirectional RNNs | block 06 (skipped box); 01, 09 |
-| [`seq2seq-attention/`](seq2seq-attention/index.html) | Encoder–decoder translation, teacher forcing, greedy and beam search, Bahdanau attention, alignment heatmaps, BLEU | block 06 (skipped box); 01 |
-| [`detection-segmentation/`](detection-segmentation/index.html) | Anchors, IoU, NMS, the R-CNN family, SSD/YOLO, mAP, semantic segmentation and U-Net, a Mask R-CNN walkthrough | block 05 (skipped box); 01, 09 |
-| [`text-as-data/`](text-as-data/index.html) | Text in policy research, classical preprocessing, bag of words, tf-idf and a classical classifier baseline | blocks 06–09 |
-| [`time-series-forecasting/`](time-series-forecasting/index.html) | Forecasting set-up, baselines, lag features, statistical and tree models, deep sequence models, leakage | blocks 06, 09 |
-| [`uncertainty/`](uncertainty/index.html) | Aleatoric vs epistemic, calibration, MC dropout, ensembles, Laplace, conformal prediction, what to report | blocks 04, 09 |
-| [`mlops-deployment/`](mlops-deployment/index.html) | Experiment tracking, versioning code, data and models, serving a model, monitoring and drift, a minimal MLOps for a thesis | blocks 08, 09 |
-| [`policy-and-society/`](policy-and-society/index.html) | DL in the public sector, deepfakes, surveillance, labour, regulation (EU AI Act), responsible implementation, environmental cost, a reading list | blocks 01, 05, 09 |
+| [`python-foundations/`](python-foundations/index.html) | What the workshop assumes: uv tooling and git, Python idioms, classes for PyTorch, NumPy, pandas, tensors, a maths refresher | S0-S3, Making it work notebook |
+| [`rnn-lstm-gru/`](rnn-lstm-gru/index.html) | Vanilla RNNs, backpropagation through time, a character-level language model, LSTM and GRU, deep and bidirectional RNNs | S5; S1 |
+| [`seq2seq-attention/`](seq2seq-attention/index.html) | Encoder–decoder translation, teacher forcing, greedy and beam search, Bahdanau attention, alignment heatmaps, BLEU | S5-S6 |
+| [`detection-segmentation/`](detection-segmentation/index.html) | Anchors, IoU, NMS, the R-CNN family, SSD/YOLO, mAP, semantic segmentation and U-Net, a Mask R-CNN walkthrough | S4; S1 |
+| [`text-as-data/`](text-as-data/index.html) | Text in policy research, classical preprocessing, bag of words, tf-idf and a classical classifier baseline | S5-S10 |
+| [`time-series-forecasting/`](time-series-forecasting/index.html) | Forecasting set-up, baselines, lag features, statistical and tree models, deep sequence models, leakage | S5 |
+| [`uncertainty/`](uncertainty/index.html) | Aleatoric vs epistemic, calibration, MC dropout, ensembles, Laplace, conformal prediction, what to report | Making it work notebook |
+| [`mlops-deployment/`](mlops-deployment/index.html) | Experiment tracking, versioning code, data and models, serving a model, monitoring and drift, a minimal MLOps for a thesis | S9 |
+| [`policy-and-society/`](policy-and-society/index.html) | DL in the public sector, deepfakes, surveillance, labour, regulation (EU AI Act), responsible implementation, environmental cost, a reading list | S1, S4 |
 
 Runnable code for most of these topics is in the full labs in `lab-series/`.

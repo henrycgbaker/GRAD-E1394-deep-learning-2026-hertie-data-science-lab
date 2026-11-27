@@ -31,3 +31,14 @@ The scripts were written for the session's workspace and hard-code its path. Rep
 Dependencies: numpy, matplotlib, pillow; `figs/s3-batch-size.py` also needs scikit-learn.
 
 Run with `python figs/s4-kernel-tensor-v2.py` etc.
+
+## Colour rules (Day 2 figures)
+
+Locked by Henry; the anchors live in `figs/d2_s6_common.py` (`C_ATT`, `C_MLP`, `C_P`, `C_HEAD`, `C_RES`, `C_E`, `C_NAVY`). Day 1 modules are untouched.
+
+1. Each figure must make sense on its own first: distinct things get distinct colours, and a weight matrix takes the colour of what it produces (W_Q with Q, W_K with K, W_V with V, E with the embeddings).
+2. Fixed anchors wherever these recur (block, pipeline, badges): attention PLUM; FFN BLUE; position P TERRA; head OCHRE; non-linearity, softmax and anything "wrong" RED; data, representations and plain structure grey/black; the residual stream dark ink (`C_RES`, `#3a3a3a`) as a thick line (`LW_RES`).
+3. Inside attention figures: Q blue, K ochre, V teal, A plum; W_Q, W_K, W_V match Q, K, V.
+4. Matrices still to be computed start as plain white cells; `???` appears only in tables and labels.
+
+Conflicts: where FFN (BLUE) shares a figure with E or Q, the FFN keeps BLUE and E / Q use the navy `C_NAVY` (E is navy everywhere in S6-S8).
