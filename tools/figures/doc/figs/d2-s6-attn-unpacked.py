@@ -56,6 +56,40 @@ X[3] = X[0]                                # the same word, the same vector
 WQ = np.round(_r.normal(0, 0.6, (8, 4)), 1)
 WK = np.round(_r.normal(0, 0.6, (8, 4)), 1)
 WV = np.round(_r.normal(0, 0.6, (8, 4)), 1)
+# (Henry, 2026-11-27: "here we assume positional info (we just haven't explained it yet) ... the ideal version")
+# The token vectors are word vectors E plus a position vector P: X = round(E + P, 1). E is the draw above (the two
+# 'the's share one word vector); P is the sinusoidal position code of S7 part E, scaled by 0.5 (P[pos, 2m] =
+# 0.5 sin(pos / 10000^(2m/d)), P[pos, 2m+1] = 0.5 cos(...)). So the two 'the's now differ, and W_Q, W_K are refitted
+# (d2-s6-attn-tune-qk.py: targets below, the two 'the' rows weighted 4, row it 3, ridge 0.01, best of 10 starts,
+# rounded to 0.1) so that every row of A tells a sensible story: the(1) -> court, court -> overturned, overturned ->
+# ban and court, the(2) -> ban, ban -> overturned, because -> overturned, it -> ban (0.52) then court (0.19),
+# was -> it, unlawful -> ban and it. W_V is unchanged (the draws above are kept so it stays the same).
+# D2_NOPOS=1 (environment) drops P (X = E) with the same weights: the order-blind version for part E; figures
+# written in that mode get the suffix -nopos.
+E = X.copy()
+_pos, _m = np.arange(9)[:, None], np.arange(4)[None, :]
+_ang = _pos / 10000 ** (2 * _m / 8)
+P = np.zeros((9, 8))
+P[:, 0::2], P[:, 1::2] = np.sin(_ang), np.cos(_ang)
+P = 0.5 * P
+NOPOS = os.environ.get("D2_NOPOS") == "1"
+X = E.copy() if NOPOS else np.round(E + P, 1) + 0.0
+WQ = np.array([[0.5, 0.8, -0.1, 1.6],
+               [0.1, -0.4, 1.3, 1.1],
+               [-0.4, 0.8, -0.9, 0.1],
+               [-0.4, -0.4, 0.0, 1.1],
+               [0.7, 1.4, -0.6, -0.2],
+               [0.0, -0.4, 0.4, 1.4],
+               [-1.4, -1.5, 0.0, -1.9],
+               [-1.3, 1.1, -0.2, -1.2]])
+WK = np.array([[1.0, -1.1, 1.2, 2.0],
+               [-0.6, -0.5, 0.8, -0.6],
+               [-0.2, 1.0, -0.5, -1.3],
+               [-1.2, -0.5, -0.3, 0.2],
+               [-0.4, -0.9, -0.2, -1.0],
+               [-0.5, -1.4, 0.0, -2.2],
+               [-0.7, 0.3, 0.6, -0.2],
+               [1.0, 1.3, -0.5, 0.6]])
 Q, K, V = (np.round(X @ M, 1) + 0.0 for M in (WQ, WK, WV))
 n, d = X.shape
 dk = Q.shape[1]
@@ -71,7 +105,8 @@ def softmax(z):
 A = softmax(ST)
 Z = A @ V
 RAW = X[IT] @ X.T
-assert A[IT].argmax() == BAN and np.argsort(-A[IT])[1] == COURT and RAW.argmax() == IT
+if not NOPOS:
+    assert A[IT].argmax() == BAN and np.argsort(-A[IT])[1] == COURT and RAW.argmax() == IT
 
 
 def fmt(v, dec):
@@ -177,7 +212,7 @@ def dims(c, x, y, s, fs=24):
 def save(c, stem, W, H):
     c.ax.set_xlim(0, W)
     c.ax.set_ylim(H, 0)
-    c.fig.savefig(f"{OUT}/{stem}.png", dpi=150, facecolor="white")
+    c.fig.savefig(f"{OUT}/{stem}{'-nopos' if NOPOS else ''}.png", dpi=150, facecolor="white")
     plt.close(c.fig)
 
 

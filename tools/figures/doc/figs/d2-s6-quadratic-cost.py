@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
 import numpy as np
 from matplotlib.patches import Rectangle
-from c3_style import block, glow, shade as c3shade, FRAME as C3FRAME
+from c3_style import block, glow, shade as c3shade, FRAME as C3FRAME, GRID as C3GRID
 from d2_s6_common import (Canvas, OUT, INK, MUTED, DARK, C_A, TERRA, tint, W, T, snap, write_gif)
 
 CW, CH = 2700, 1300
@@ -19,9 +19,24 @@ XSQ = {8: 120, 64: 330, 512: 560}
 
 
 def square(c, n, x):
+    """(Henry, 2026-11-27: "a proper grid in our house style rather than grey space") every n x n table is drawn as a
+    C3 grid of TILES at the common scale U: one tile = 8 x 8 scores = the whole n = 8 table (64 scores), so n = 8 is one
+    tile, n = 64 is 8 x 8 tiles, n = 512 is 64 x 64 tiles. Tiles are shaded lightly on the C3 nonnegative scale (each
+    tile's largest weight, illustrative), split by the C3 inner grid, in the C3 frame with the plum glow."""
     side = n * U
     glow(c, x, BASE - side, side, side, C_A, n=5, step=2.2)
-    c.ax.add_patch(Rectangle((x, BASE - side), side, side, fc=c3shade(0.25, prob=True), ec=C3FRAME, lw=1.9,
+    t = max(n // 8, 1)                                   # tiles per side
+    ts = side / t
+    rng = np.random.default_rng(n)
+    v = np.clip(rng.beta(1.2, 3.0, (t, t)), 0, 1)
+    if t > 1:
+        np.fill_diagonal(v, np.clip(v.diagonal() + 0.35, 0, 1))      # a little more weight near the diagonal
+    img = np.array([[c3shade(float(q), prob=True) for q in row] for row in v])
+    c.ax.imshow(img, extent=(x, x + side, BASE, BASE - side), interpolation="nearest", zorder=2.5, aspect="auto")
+    for k in range(1, t):
+        c.ax.plot([x + k * ts] * 2, [BASE - side, BASE], color=C3GRID, lw=0.7 if t > 8 else 1.2, zorder=2.6)
+        c.ax.plot([x, x + side], [BASE - side + k * ts] * 2, color=C3GRID, lw=0.7 if t > 8 else 1.2, zorder=2.6)
+    c.ax.add_patch(Rectangle((x, BASE - side), side, side, fc="none", ec=C3FRAME, lw=1.9,
                              zorder=3, joinstyle="miter"))
     lab = {8: r"$64$", 64: r"$4{,}096$", 512: r"$262{,}144$"}[n]
     c.text(x + side / 2, BASE + 42, rf"$n = {n}$", fs=27)
@@ -41,6 +56,7 @@ def draw(k):
                                 ((zx + 8 * zs, zy + 8 * zs), (XSQ[8] + s8, BASE - s8))):
         c.ax.plot([ax_, bx], [ay, by], color="#9a9a9a", lw=1.6, ls=(0, (4, 4)), zorder=2)
     c.text(zx + 4 * zs, zy - 48, W("zoomed in"), fs=22, color=MUTED)
+    c.text(zx - 30, zy - 92, W("one tile = 64 scores"), fs=20, color=MUTED, ha="left")
     if k >= 1:
         square(c, 64, XSQ[64])
     if k >= 2:
@@ -68,7 +84,7 @@ def draw(k):
             c.ax.plot([X(v)], [Y(v ** 2)], "o", ms=11, color=C_A, zorder=5)
             c.ax.plot([X(v)], [Y(v)], "o", ms=11, color=TERRA, zorder=5)
         c.text(X(1200), Y(1200 ** 2) - 40, W("attention: ") + r"$n^2$" + W(" scores"), fs=25, color=C_A, ha="right")
-        c.text(X(4096), Y(512) + 85, W("recurrence: ") + r"$n$" + W(" steps"), fs=25, color=TERRA, ha="right")
+        c.text(X(4096), Y(512) + 150, W("recurrence: ") + r"$n$" + W(" steps"), fs=25, color=TERRA, ha="right")
         c.text(gx0 + 20, gy1 - 50, W("per head and layer, log scale"), fs=22, color=MUTED, ha="left")
     return c
 

@@ -36,12 +36,37 @@ WV = np.array([[0.7, 0.2, -0.3, 0.4], [-0.1, 0.8, 0.4, -0.2], [0.5, -0.4, 0.6, 0
 P = r2(sinusoid(5, 4))
 
 
+def ycells(c, x0, y0, vals, S, YLO, YHI, fs=19):
+    """(Henry, 2026-11-27: "more grey-scale variety in the output matrices ... to show more clearly how they are the
+    same, then different") the output Y on a STRETCHED grey ramp, per column: each value placed between the
+    smallest and the largest value of ITS column over the outputs shown in this frame (both sentences; YLO[j]..YHI[j]), #f7f7f7 ->
+    #6a6a6a, numbers white on the darkest, so rows that differ read as different shades; C3 grid and frame kept."""
+    from matplotlib.patches import Rectangle
+    from c3_style import GRID, FRAME
+    for i in range(vals.shape[0]):
+        for j in range(vals.shape[1]):
+            t = (vals[i, j] - YLO[j]) / (YHI[j] - YLO[j] + 1e-9)
+            a = np.array([0xf7] * 3) + (np.array([0x6a] * 3) - 0xf7) * t
+            c.ax.add_patch(Rectangle((x0 + j * S, y0 + i * S), S, S, fc="#%02x%02x%02x" % tuple(a.astype(int)),
+                                     ec=GRID, lw=1.6, zorder=2))
+            c.text(x0 + (j + .5) * S, y0 + (i + .5) * S, num(vals[i, j], 2), fs=fs, z=8,
+                   color="white" if t > 0.75 else INK)
+    c.ax.add_patch(Rectangle((x0, y0), vals.shape[1] * S, vals.shape[0] * S, fc="none", ec=FRAME, lw=1.9, zorder=4,
+                             joinstyle="miter"))
+
+
 def attn(X):
     return r2(softmax((X @ WQ) @ (X @ WK).T / 2.0) @ (X @ WV))
 
 
 def E_of(sent):
     return E_TOY[[VOCAB.index(w) for w in sent]]
+
+
+def yrange(k):
+    """Per-column min and max over this frame's outputs (both sentences, with P on frame 3)."""
+    ys = [attn(r2(E_of(s_) + P)) if k == 2 else attn(E_of(s_)) for s_ in (S1, S2)]
+    return np.min([a.min(0) for a in ys], 0), np.max([a.max(0) for a in ys], 0)
 
 
 S = 112
@@ -83,7 +108,7 @@ def draw(k):
         xa0 = (XP + 4 * S + 30) if k == 2 else (XL + 4 * S + 30)
         arr(c, (xa0, y0 + 2.5 * S), (XY - 30, y0 + 2.5 * S), color="#6a6a6a", lw=3.4, head=24)
         c.text((xa0 + XY) / 2, y0 + 2.5 * S - 36, W("self-attention"), fs=21, color=C_A)
-        c3cells(c, XY, y0, Y, S, fs=19)
+        ycells(c, XY, y0, Y, S, *yrange(k), fs=19)
         c.text(XY + 2 * S, y0 + 5 * S + 34, r"$Y$", fs=22)
         if k >= 1:
             outline(c, XY, y0 + ic * S, 1, 4, S, color=INK, lw=4.5)
