@@ -12,7 +12,9 @@ above 'large language models'), with one name in bold (none in S5) and, from S9,
   s9-map-llm-use       as S9 + the 'fine-tune · prompt · RAG' practice box         (S10 LLMs II: In use)
 The generator is loaded as a module (its own draw(...) calls run only as a script), so building this script never
 rewrites the Day 1 maps. The figure build's cache does not see that dependency (a hyphenated file is not an import):
-after changing the generator, rebuild with --force or run this script."""
+after changing the generator, rebuild with --force or run this script.
+(Henry, 2026-11-27: "for now slides 9 & 10 are out of scope": the S5-S8 maps are drawn with llm=False, no 'large
+language models' box; the S9/S10 maps are kept as they were.)"""
 import importlib.util
 from pathlib import Path
 
@@ -20,9 +22,9 @@ spec = importlib.util.spec_from_file_location("s0_workshop_map", Path(__file__).
 gen = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gen)
 
-gen.draw("attn", "s5-map-sequence-lm")
-gen.draw("attn", "s5-map-sequence", bold="RNN")
-gen.draw("attn", "s6-map-attention", bold="attention")
-gen.draw("attn", "s7-map-transformers", bold="transformer")
+gen.draw("attn", "s5-map-sequence-lm", llm=False)
+gen.draw("attn", "s5-map-sequence", bold="RNN", llm=False)
+gen.draw("attn", "s6-map-attention", bold="attention", llm=False)
+gen.draw("attn", "s7-map-transformers", bold="transformer", llm=False)
 gen.draw("attn", "s8-map-llm", lit=("pretrained",), bold=gen.SEQ_LLM)
 gen.draw("attn", "s9-map-llm-use", lit=("pretrained", "rag"), bold=gen.SEQ_LLM)

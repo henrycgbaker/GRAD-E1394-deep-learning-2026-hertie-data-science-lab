@@ -21,17 +21,19 @@ def words(items, bold=None):
     return "$" + r"\mathrm{\ ·\ }".join(parts) + "$"
 
 
-def seq_boxes(c, x, act, bold=None):
-    """The two boxes of the 'sequences & text' column, centred on x; `bold` names the item set in bold."""
+def seq_boxes(c, x, act, bold=None, llm=True):
+    """The two boxes of the 'sequences & text' column, centred on x; `bold` names the item set in bold.
+    llm=False leaves out the 'large language models' box (Henry, 2026-11-27: S9, S10 out of scope for now)."""
     ec = BLUE if act else G_E
-    for y, h, s in ((605, 76, words(SEQ_INNER, bold)), (712, 72, words([SEQ_LLM], bold))):
+    rows = ((605, 76, words(SEQ_INNER, bold)), (712, 72, words([SEQ_LLM], bold)))
+    for y, h, s in rows if llm else rows[:1]:
         box(c, x, y, SEQ_W, h, ec=ec, fc="white", lw=3.0, r=14, z=4)
         c.text(x, y, s, fs=17, color=INK if act else G_T)
 
 
-def draw(focus, stem, lit=(), bold=None):
+def draw(focus, stem, lit=(), bold=None, llm=True):
     """`lit`: further keys in colour besides the focus ('pretrained', 'rag': the 'fine-tune · prompt · RAG' box);
-    `bold`: a name in the sequences column set in bold."""
+    `bold`: a name in the sequences column set in bold; llm=False: no 'large language models' box."""
     c = Canvas(2000, 1260)
     on = lambda k: focus == "all" or focus == k or k in lit                 # noqa: E731
     E = lambda k, col: col if on(k) else G_E                                # edge colour
@@ -65,7 +67,7 @@ def draw(focus, stem, lit=(), bold=None):
         c.text(x, 488, W(head, bf=True), fs=19, color=BLUE if act else G_T)
         arr(c, (x, 515), (x, 562), color=ec, lw=3.0, head=22, z=4)
         if key == "attn":
-            seq_boxes(c, x, act, bold)
+            seq_boxes(c, x, act, bold, llm)
             continue
         box(c, x, 605, 450, 76, ec=ec, fc="white", lw=3.0, r=14, z=4)
         c.text(x, 605, W(inner, bf=act and focus == "mlp"), fs=17, color=INK if act else G_T)
