@@ -4,8 +4,7 @@ with the v2 numbers (d2_s6_xattn_nums_v2: X_encoder = the running example's Engl
 the German), names X_decoder / X_encoder, generic index i (q_i, z_i, with 'i = <word>' beside them), and the highlight
 template (the live row of A shaded and boxed in plum, lw 5; the live row of Q in blue). Same frames: 1..6 the step
 writing das, Gericht, hob, das, Verbot, auf (q_i, its weights as a histogram over the English words, z_i; the row is
-deposited in Q, A, Z below); 7 the finished Q, A, Z, nothing highlighted but the two cells on overturned (hob, auf)
-ringed in ink. Writes d2-s6-cross-steps-v2-1..7.png, -final.png and .gif."""
+deposited in Q, A, Z below); 7 the finished Q, A, Z, nothing highlighted. Writes d2-s6-cross-steps-v2-1..7.png, -final.png and .gif."""
 import os
 import sys
 
@@ -108,9 +107,8 @@ def draw(c, t, final=False):
         for x0, ncol, col in ((QX, 4, QC), (AX, 5, AC)):
             c.ax.add_patch(Rectangle((x0, Y_HM + (t - 1) * S), ncol * S, S, fc=col, ec="none", alpha=0.22, zorder=5))
             c.ax.add_patch(Rectangle((x0, Y_HM + (t - 1) * S), ncol * S, S, fc="none", ec=col, lw=5, zorder=6))
-    if final:
-        for i in (2, 5):
-            frame_box(c, AX + 2 * S, Y_HM + i * S, S, S, INK, lw=4.5)
+    # (Henry, 2026-11-27: the two ink rings on overturned (hob, auf) in the final frame removed: final = nothing
+    # highlighted)
     yb = Y_HM + 6 * S + 50
     c.text(QX + 2 * S, yb, r"$\mathbf{Q}$", fs=28, color=QC)
     c.text(AX + 2.5 * S, yb, r"$\mathbf{A}$", fs=28, color=AC)

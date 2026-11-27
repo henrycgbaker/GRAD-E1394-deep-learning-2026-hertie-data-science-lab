@@ -5,7 +5,9 @@ redrawn in a lighter, cleaner hand:
   each pan a shallow dish hung plumb from the beam end on one fine rod (hidden behind the weights);
   the items stacked in the pan as even weights: same size, same font size, thin tinted outline (plum buys, terracotta
   costs), centred in their pan; the pan titles small and coloured above the hooks.
-Writes d2-s6-assumes-trade-v2-1.png, -2.png, d2-s6-assumes-trade-v2.png (= frame 2) and d2-s6-assumes-trade-v2.gif."""
+(Henry, 2026-11-27: "add new frame: nothing in either basket: evenly balanced"): a new first frame, both pans empty,
+the beam level, both titles grey; the old frames 1, 2 are now 2, 3.
+Writes d2-s6-assumes-trade-v2-1..3.png, d2-s6-assumes-trade-v2.png (= frame 3) and d2-s6-assumes-trade-v2.gif."""
 import os
 import sys
 
@@ -45,8 +47,8 @@ def pan(c, x, y, items, col, title, on):
         weight(c, x, rim - BHT / 2 - 6 - k * (BHT + GAP), lab, col)
 
 
-def balance(c, costs):
-    ang = np.deg2rad(-7 if not costs else -2)          # negative: left side down (y grows downward)
+def balance(c, costs, buys=True):
+    ang = np.deg2rad(0 if not buys else (-7 if not costs else -2))          # negative: left side down (y grows downward)
     dx, dy = L * np.cos(ang), -L * np.sin(ang)
     lx, ly, rx, ry = PX - dx, PY + dy, PX + dx, PY - dy
     # post, fulcrum, base
@@ -57,14 +59,15 @@ def balance(c, costs):
     # beam
     c.ax.plot([lx, rx], [ly, ry], color=INKL, lw=5, solid_capstyle="round", zorder=3)
     c.ax.add_patch(Circle((PX, PY), 9, fc="white", ec=INKL, lw=2.6, zorder=4))
-    pan(c, lx, ly, BUYS, PLUM, W("what it buys"), True)
+    pan(c, lx, ly, BUYS if buys else [], PLUM, W("what it buys"), buys)
     pan(c, rx, ry, COSTS if costs else [], TERRA, W("what it costs"), costs)
 
 
 if __name__ == "__main__":
     an = Anim("d2-s6-assumes-trade-v2", WD, HT)
+    an.add(lambda c: balance(c, False, buys=False), 2200)
     an.add(lambda c: balance(c, False), 2800)
     an.add(lambda c: balance(c, True), 4500)
     an.write_gif()
     an.static(lambda c: balance(c, True))
-    print("assumes-trade v2: 2 frames")
+    print("assumes-trade v2: 3 frames")

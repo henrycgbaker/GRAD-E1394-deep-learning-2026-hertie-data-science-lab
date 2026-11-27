@@ -1,7 +1,8 @@
 """d2-s6-quadratic-cost: the n x n attention weights at n = 8, 64 and 512, drawn to the same scale (one cell is the
 same size in all three), then the growth as a curve: attention scores per head and layer (n^2) against the steps
 of a recurrence (n), on a log scale from n = 1 to 4,096.
-Frames -1..-4: n = 8 (with a zoom so its 64 cells are visible) | + n = 64 | + n = 512 | + the curve.
+Frames -1..-5: n = 8 alone, the tiny box (Henry, 2026-11-27: "start ... without the zoom in, so it is JUST the tiny
+box") | + the zoom so its 64 cells are visible | + n = 64 | + n = 512 | + the curve.
 Colours: attention weights plum (as everywhere in S5/S6), the recurrence terracotta (W_hh in S5).
 2026-11-25 C3 restyle (c3_style.py): the weight tables A are data, so grey (nonnegative scale) in a thin near-black
 frame with a plum glow (decision 1b); the n = 8 zoom is a C3 block. The growth curve keeps its plum line (a plot)."""
@@ -46,6 +47,9 @@ def square(c, n, x):
 def draw(k):
     c = Canvas(CW, CH)
     square(c, 8, XSQ[8])
+    k -= 1                                       # frame 0: the n = 8 box alone; the old frames follow from 1
+    if k < 0:
+        return c
     # zoom of n = 8 so its cells show
     zx, zy, zs = 60, 520, 26
     A8 = np.random.default_rng(8).dirichlet(np.ones(8) * 0.8, 8)          # illustrative weights, rows sum to 1
@@ -105,7 +109,7 @@ draw = _crop(draw, 90, 1225)
 
 if __name__ == "__main__":
     name = "d2-s6-quadratic-cost"
-    frames = [snap(draw(k), f"{name}-{k + 1}") for k in range(4)]
-    draw(3).save(name, OUT)
-    write_gif(frames, [2600, 2600, 3200, 5000], f"{name}.gif")
-    print(name, "4 frames")
+    frames = [snap(draw(k), f"{name}-{k + 1}") for k in range(5)]
+    draw(4).save(name, OUT)
+    write_gif(frames, [2200, 2600, 2600, 3200, 5000], f"{name}.gif")
+    print(name, "5 frames")

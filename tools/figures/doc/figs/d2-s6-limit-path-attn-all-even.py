@@ -2,6 +2,9 @@
 version to the final fig above, but remove the 3 and 10 etc and colour them all"; "just single static"): every one of
 the 45 arcs in plum at one width, no thick 3 -> 10 arc, no from / to, no ghosted chain; the position numbers 1-10 kept (Henry: "keep the 1 - 10 indexes"). One static PNG,
 used in both places. Writes d2-s6-limit-path-attn-all-even.png.
+-from1 (Henry, 2026-11-27, on the 'fully parallel' figure: "keep the out arrows from tick 1 full, then pale out all the
+rest"): the 9 arcs out of position 1 in full plum, the other 36 pale plum (tint 0.32, as in -all). Writes
+d2-s6-limit-path-attn-all-from1.png.
 Built on d2-s6-limit-path-attn-all:
 S7 Limit #1 (Henry, 2026-11-26): the click after d2-s6-limit-path-attn ('every position has its own arc into 10').
 Now EVERY position is joined to every other (pale plum arcs, all 45 pairs: in attention each position reaches each
@@ -37,11 +40,15 @@ def arc(c, i, j, color, lw, z):
 
 Y = tl.ROW[0] + 330
 
-if __name__ == "__main__":
+def build(name, full=lambda i, j: True):
     c = Canvas(tl.WD, tl.HT)
+    pale = [(i, j) for i in range(N) for j in range(i + 1, N) if not full(i, j)]
+    for i, j in pale:
+        arc(c, i, j, tint(PLUM, 0.32), 1.8, 1)
     for i in range(N):
         for j in range(i + 1, N):
-            arc(c, i, j, PLUM, 2.4, 1)
+            if full(i, j):
+                arc(c, i, j, PLUM, 2.4, 2)
     tl.nodes(c, Y)
     for i, x in enumerate(XS):
         c.text(x, Y + R + 36, rf"${i + 1}$", fs=25, color=tl.MUTED)
@@ -52,5 +59,9 @@ if __name__ == "__main__":
     os.remove(tmp)
     s = rows.DPI / 150
     top, bot = tl.ROW[0] + 60, Y + R + 70
-    im.crop((int(rows.X0 * s), int(top * s), int(rows.X1 * s), int(bot * s))).save(
-        os.path.join(HERE, "d2-s6-limit-path-attn-all-even.png"))
+    im.crop((int(rows.X0 * s), int(top * s), int(rows.X1 * s), int(bot * s))).save(os.path.join(HERE, name))
+
+
+if __name__ == "__main__":
+    build("d2-s6-limit-path-attn-all-even.png")
+    build("d2-s6-limit-path-attn-all-from1.png", full=lambda i, j: i == 0)

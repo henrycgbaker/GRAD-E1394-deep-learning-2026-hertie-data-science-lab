@@ -17,7 +17,9 @@ softmax is red (the non-linearity); a matrix carries its name above (black) and,
 dimensions below.
 
 Outputs (d2-s6-c-*.png; each slide's frames share one canvas)
-  idea-1..4      the sentence; 'it' picked out; one weight per word (dotted lines word -> bar); the blend strip
+  idea-1..5      the sentence; 'it' picked out; 'it' sends out its query (blue arcs from 'it' to every other word;
+                 Henry, 2026-11-27: "add a frame visualising this"); one weight per word (dotted lines word -> bar);
+                 the blend strip
   vectors-1..5   X; + Q = X W_Q; + K; + V; row 'it' through all four (dims)
   score-1..3     q_it x K^T = s_it: empty; the 'ban' column; every key
   dot-1..6       q_it . k_ban element by element (as s1-matmul-v4-1-dot), then the sum
@@ -256,7 +258,16 @@ def idea(stage):
                                           boxstyle="round,pad=0,rounding_size=10", fc=mix("#ffffff", BLUE, 0.22),
                                           ec="none", zorder=1))
         c.text(xs[k], yw, it(w), fs=fs, color=BLUE if (stage >= 2 and k == IT) else INK)
-    if stage >= 3:
+    if stage == 3:                                       # 'it' sends out its query to the other words
+        from matplotlib.patches import FancyArrowPatch
+        for k in range(n):
+            if k == IT:
+                continue
+            d = abs(k - IT)
+            c.ax.add_patch(FancyArrowPatch((xs[IT], yw + 36), (xs[k], yw + 36), arrowstyle="-|>", mutation_scale=26,
+                                           lw=3.2, color=BLUE, zorder=2, shrinkA=4, shrinkB=6,
+                                           connectionstyle=f"arc3,rad={0.3 if k > IT else -0.3}"))
+    if stage >= 4:
         bw, step = 110, 190
         x0 = (W_ - step * (n - 1)) / 2
         base, Hb = 560, 380
@@ -268,7 +279,7 @@ def idea(stage):
             c.ax.add_patch(Rectangle((bx - bw / 2, base - h), bw, h, fc=mix("#ffffff", PLUM, 0.25 + 0.65 * A[IT, k] / amax),
                                      ec="none", zorder=3))
         c.ax.plot([x0 - bw, x0 + step * (n - 1) + bw], [base, base], color="#9a9a9a", lw=2, zorder=4)
-        if stage >= 4:
+        if stage >= 5:
             ys, hs = 640, 70
             L = step * (n - 1) + bw
             xx = x0 - bw / 2
@@ -713,7 +724,7 @@ def bank():
 
 
 if __name__ == "__main__":
-    for s in (1, 2, 3, 4):
+    for s in (1, 2, 3, 4, 5):
         idea(s)
     for s in range(1, 6):
         vectors(s)
