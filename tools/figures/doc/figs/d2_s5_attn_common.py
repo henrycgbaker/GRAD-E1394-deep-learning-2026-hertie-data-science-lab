@@ -9,6 +9,7 @@ Frames: every figure is drawn on one fixed canvas per frame, saved as numbered s
 (nothing that persists moves) and played as <name>.gif.  Running this file does nothing."""
 import io
 import os
+import tempfile
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -25,8 +26,7 @@ GHOST_FC, GHOST_EC = "#fbfbfb", "#dddddd"
 CELL_EC = "#8a8a8a"
 OUTG = "#d6d6d6"                     # output cells (activations: grey)
 DIMTXT = "#b5b5b5"
-REVIEW = "/private/tmp/claude-502/-Users-h-baker-Documents-repositories-dl-workshop-workspace/" \
-         "bb0258ed-c39e-4a07-8682-7235d794cc15/scratchpad/fig-review"
+REVIEW = os.path.join(tempfile.gettempdir(), "fig-review")
 
 
 # ---- the shared running example (numbers hand-tuned, rounded; everything shown is computed from these) ----
