@@ -32,3 +32,5 @@ Helber, P., Bischke, B., Dengel, A., & Borth, D. (2019). EuroSAT: A novel datase
 - `assets/figures/s4-draft-1.png` and `assets/figures/d1-s4b-resnet-18-drawn-as-stacked-stages.png`: source to be confirmed.
 
 Diagrams marked "after" a paper on the slides (the inception block, the residual block, the VGG-19 and plain 34-layer networks) are redrawn by the author.
+
+The Distill, *Dive into Deep Learning* and EuroSAT credits above also appear as captions on the slides and in the handouts that show this material.
