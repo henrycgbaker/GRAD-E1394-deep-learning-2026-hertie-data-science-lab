@@ -1,7 +1,7 @@
 """
 Representation ladder: a deep network as a chain f_3(f_2(f_1(x))), each layer re-describing the input
 (pixels -> edges -> textures -> patterns -> parts -> objects -> cat). Schematic glyphs above each layer; standard NN style below.
-Run:  python gen_ladder.py [outdir]     Writes s1-representation-ladder-v3.svg/.png (house style: layer colours, red activations; no bias stubs, too crowded at this scale)
+Run:  python gen_ladder_v3.py [outdir]     Writes s1-representation-ladder-v3.svg/.png (house style: layer colours, red activations; no bias stubs, too crowded at this scale)
 """
 import sys
 import numpy as np

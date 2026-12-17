@@ -6,7 +6,7 @@ to 2 x 10^-5, then linear decay to 0 at step 2,000.
 Bottom: training loss and held-out loss over the same steps, 3 epochs of ~667 steps. SCHEMATIC curves (labelled so
 on the figure), not a real run: training loss keeps falling; held-out loss falls, flattens, and turns up slightly in
 epoch 3 - the point to keep the best checkpoint (early stopping).
-Colours as Day 1's training curves (s3-training-curves.py): training BLUE solid, held-out TERRA dashed; the
+Colours as Day 1's training curves: training BLUE solid, held-out TERRA dashed; the
 learning rate in dark grey.
 
 Frames (one canvas)

@@ -5,7 +5,7 @@ Dynamic: -1-dot.gif   element-wise products of row i and column j, then summed (
          -3-batch.gif row i x column j, filling z_ij and h_ij cell by cell
 Colours: data and activations are grey (x, z, h are vectors -> black/grey); W and b layer-1 blue
 (one shade per unit); only g(.) is red.
-Run: python s1-matmul-v2.py [outdir]
+Run: python s1-matmul-v4.py [outdir]
 """
 import sys, os, io
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

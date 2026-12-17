@@ -8,7 +8,7 @@ two frames. In the original, W (and z_t, h_t after it) sat further right in fram
     (frame 1: '1, d' under x_t, '+1' under the trailing 1, '1, d_h' under h_{t-1}; frame 2: '1, d + 1 + d_h').
     Matrices keep rows on the left, columns below.
 Writes d2-s5-rnn-matmul-stacked-concat-v2-1..2.png, .gif, and -1..2-crop.png (both frames cut to one shared box:
-the union of their ink plus a pad, as tools/figures/day2_s6_frames.py does for the original)."""
+the union of their ink plus a pad)."""
 import importlib.util
 import os
 import sys

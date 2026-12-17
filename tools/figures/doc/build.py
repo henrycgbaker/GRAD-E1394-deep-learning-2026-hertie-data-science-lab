@@ -1,6 +1,6 @@
 """Build every figure the decks use from the figure scripts in this folder.
 
-Runs each script in this folder (top level first, then figs/, then the series GIFs), then copies
+Runs each script in this folder (top level first, then figs/), then copies
 every PNG/GIF they wrote into assets/figures/doc/ under the same relative path. Both the script
 outputs and assets/figures/doc/ are git-ignored: the repo holds the code, the build makes the pictures.
 
@@ -34,8 +34,7 @@ HERE = Path(__file__).resolve().parent
 DEST = HERE.parents[2] / "assets" / "figures" / "doc"
 CACHE = DEST / ".build-cache.json"
 HELPERS = {"nn_style.py", "plot_style.py", "s1_common.py", "s34_common.py", "s4_web_common.py", "d2_common.py",
-           "s4_arch_minis.py", "make_combo.py", "make_series_gif.py", "build.py", "d2_s5_attn_common.py",
-           "d2_s6_common.py", "d2_s7_llm_common.py"}
+           "s4_arch_minis.py", "build.py", "d2_s5_attn_common.py", "d2_s6_common.py", "d2_s7_llm_common.py"}
 
 
 def local_imports(path: Path, seen: set[Path]) -> set[Path]:
@@ -101,13 +100,10 @@ def main() -> int:
         cache = {} if a.force or not CACHE.exists() else json.loads(CACHE.read_text())
         top = sorted(p for p in HERE.glob("*.py") if p.name not in HELPERS)
         figs = sorted(p for p in (HERE / "figs").glob("*.py") if p.name not in HELPERS)
-        series = [HERE / "figs" / "make_series_gif.py"]
-        prints = {str(s.relative_to(HERE)): fingerprint(s, env_key, inputs) for s in top + figs + series}
+        prints = {str(s.relative_to(HERE)): fingerprint(s, env_key, inputs) for s in top + figs}
         stale = {k for k, v in prints.items() if cache.get(k) != v}
-        if stale & {str(s.relative_to(HERE)) for s in top + figs}:
-            stale.add("figs/make_series_gif.py")  # the series GIFs are made from other scripts' pictures
         ran = 0
-        for group in (top, figs, series):
+        for group in (top, figs):
             todo = [s for s in group if str(s.relative_to(HERE)) in stale]
             ran += len(todo)
             errors += stage(todo)

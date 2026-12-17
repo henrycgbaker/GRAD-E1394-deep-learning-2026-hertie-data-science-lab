@@ -1,5 +1,5 @@
 """s1-neuron (full) v3: dims removed from the picture; the formula at the bottom carries them as underbraces.
-Run: python gen_neuron_underbrace.py [outdir]"""
+Run: python gen_neuron_underbrace_v5.py [outdir]"""
 import sys
 import numpy as np
 from matplotlib.path import Path

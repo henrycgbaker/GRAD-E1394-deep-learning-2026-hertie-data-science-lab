@@ -4,7 +4,7 @@ Writes s4-conv-unit-3d-slide.gif and frames s4-conv-unit-3d-slide-1..16.png.
 From s4-conv-unit-3d: one convolutional unit on a colour input, in 3D. The input is three stacked 6 x 6 channel
 grids (R, G, B, drawn in perspective); one 3 x 3 window is outlined in gold through all three channels; its
 27 cells are wired to ONE unit by 27 blue weights (shade = weight value), plus a bias stub.
-Run: python s4-conv-unit-3d.py [outdir]"""
+Run: python s4-conv-unit-3d-slide.py [outdir]"""
 import sys, os
 import numpy as np
 import matplotlib; matplotlib.use("Agg")

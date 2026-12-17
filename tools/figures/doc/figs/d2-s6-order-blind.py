@@ -7,7 +7,7 @@ below; Y = softmax(Q K^T / 2) V.
       the court row is identical in both, so the model cannot tell who overturned what
   -3  add P (sinusoidal, the 2017 formula at d = 4) to each row first: the court rows now differ
   d2-s6-order-blind-sinusoid.png  the sinusoidal P for d = 64, positions 0-59, as a heat map with positions 3 and 30
-                                  picked out and drawn as curves (build on d2-s6-positional-encoding.py)
+                                  picked out and drawn as curves
 Colours: data grey; E rows blue-tinted only in their name; P terracotta; the rows to compare outlined in black.
 C3 style (c3_style.block) for the three frames: square cells, light value shading, numbers kept (the figure compares
 them); P keeps its terracotta as a coloured block. The sinusoid heat map is unchanged."""
