@@ -1,0 +1,4067 @@
+---
+title: "Session 8 · Transformers II: the architecture"
+subtitle: "Deep Learning Workshop 2026 · Day 2"
+author: "Henry Baker · Hertie School Data Science Lab"
+date: 2026-11-28
+date-format: "D MMMM YYYY"
+engine: markdown
+filters:
+  - at: pre-ast
+    path: ../../_theme/explanation.lua
+format:
+  revealjs:
+    theme: ../../_theme/henry_baker.scss
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+    include-in-header: ../../_theme/include.html
+    transition: none
+    background-transition: none
+    self-contained: true
+    slide-number: c/t
+    auto-stretch: false   # as the day decks: a lone picture keeps its size
+    progress: true
+    footer: "Deep Learning Workshop 2026 · Day 2"
+    toc: false
+    code-line-numbers: false
+    highlight-style: ../../_theme/vscode-light.theme
+    fig-dpi: 200
+  html:
+    output-file: handout.html
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+    self-contained: true
+    theme: [cosmo, ../../_theme/handout.scss]
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    number-sections: false
+    fig-dpi: 200
+    include-in-header: ../../_theme/include.html
+---
+
+# S8 · Transformers II: The Architecture {#sec-09}
+
+## Location on the map
+
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+
+[Day 2]{.hb-day} [S5 Sequence data & language modelling]{.hb-badge} → [S6 Recurrence: RNNs]{.hb-badge} → [S7 Attention]{.hb-badge} → [S8 Transformers]{.hb-badge .hb-here} → [S9 LLMs I]{.hb-badge} → [S10 LLMs II]{.hb-badge}
+:::
+
+![](../../assets/figures/doc/figs/s7-map-transformers.png){fig-alt="Workshop map with the 'sequences & text' column highlighted and 'transformer' in bold in its 'RNN · attention · transformer' box"}
+
+::::: {.explanation}
+
+This session is the culmination & pulling together of the previous sessions. It introduces almost nothing new: the training loop, residual connections and normalisation, the idea that an architecture is a bet about the data, and attention are all bolted together in one particular way and scaled up.
+
+Little built in bias, but very data hungry as a result!
+
+:::::
+
+## One architecture, two sessions
+
+**Today's question:** how does one attention layer become a model you can download and use?
+
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-icons.png){fig-alt="The whole model, left to right, with icons in the blocks: text, token ids, vectors X plus position P, N transformer blocks (attention icon greyed and ticked S7, FFN icon in colour), head, next-token probabilities"}
+
+[S7 built the layer at the centre: attention. Today: everything around it.]{.hb-caption}
+
+::::: {.explanation}
+
+- **One architecture, two halves.** Attention is the layer at the centre of a transformer: every token reads every other token and comes out as a contextual vector.
+- **This session builds the network around that layer:** the block that wraps it, what happens before the blocks (tokens, vectors, positions) and after them (the head), how such a model is trained, and how you use a trained one.
+
+:::::
+
+## Learning objectives
+
+By the end of this session you can:
+
+- **Draw the transformer block** and say what each piece is for: multi-head attention, residual stream, layer norm, feed-forward network (FFN)
+- **Trace a text through the whole model with its shapes:** subword tokens, ids, padding and mask, embedding + position, $N$ blocks, head
+- **Tell the three families apart** by who may see what and how each is pretrained (masked token vs next token)
+- **Use a pretrained encoder** for a thesis task (fine-tune a head, or take its embeddings), and name what a transformer costs ($n^2$, data)
+
+::::: {.explanation}
+
+NB: what is missing from the list is deliberate: we are *not* training a transformer. The skill a thesis needs is recognising the pieces and picking the right model, then adapting it to your data.
+
+:::::
+
+## Contents
+
+- **Preface:** two pieces Day 1 only touched on: the residual stream and layer norm
+- **A · The Block:** from one attention layer to a transformer block
+  - Multi-head attention; attention on the copy; the feed-forward network (FFN); stacking blocks; the block in PyTorch
+- **B · The Whole Model:** text in, answer out, with shapes
+  - Tokenise; embed; padding and masks; position; the head; end to end
+- **C · Who May See What:** encoder, decoder, encoder–decoder
+- **D · Training:** the data is the label
+  - Next-token and masked-token prediction; parallel or one token at a time; three masks; pretrain, then fine-tune; three families, one table
+- **E · Using a Pretrained Encoder:** labels and embeddings
+  - A new head on a pretrained body; embeddings; what the heads learn
+- **F · Beyond Sequences, and Limits**
+  - Images are sequences too; attention is quadratic; little built in, so data hungry
+
+# Preface · Residual Connections & Layer Norm
+
+- **Day 1 only touched on these two, but every transformer block needs them:** the residual stream and layer norm.
+
+::::: {.explanation}
+
+The transformer block is built almost entirely from parts we already know. Two of them Day 1 only touched on: residual connections appeared only in S4's ResNet slide and the Day 1 bonus deck, and normalisation was only named. Every transformer block depends on both, so we cover them first, then build the block in part A.
+
+:::::
+
+## Two pieces Day 1 only touched on
+
+### The residual stream: learn the change
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-residual-stream-1.png){.hb-nofit style="height:300px" fig-alt="Day 1: a residual block copies its input x and adds a learned correction F(x); the output F(x) + x has the same shape as x"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-residual-stream-2.png){.hb-nofit style="height:300px" fig-alt="Turn it on its side: the skip is a straight stream, H to H-next, and F is a branch that reads it and adds back"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-residual-stream-3.png){.hb-nofit style="height:300px" fig-alt="A transformer: one stream, every sub-layer (attention a1, FFN m1, attention a2, FFN m2) reads a copy and adds its result; X_out = X + a1 + m1 + a2 + m2, n × d all along"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-residual-stream-4.png){.hb-nofit style="height:300px" fig-alt="Backwards, the gradient has a highway: straight along the stream, plus the branches' terms; dH-next/dH = I + dF/dH"}
+
+:::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="48%"}
+
+A residual block learns the *change*, not the whole map:
+
+1. Copy the input
+2. Add a correction $F$.
+
+::: {.fragment fragment-index=1}
+
+Turn it on its side: the skip becomes a straight **stream**.
+
+$$
+H^{(\ell+1)} = H^{(\ell)} + F\!\left(H^{(\ell)}\right)
+$$
+
+:::
+
+:::
+
+::: {.column width="52%"}
+
+::: {.fragment fragment-index=2}
+
+**In a transformer:** everything on the stream is $n \times d$; each sub-layer reads a copy and adds its result back.
+
+[$a$: attention, $m$: feed-forward (FFN); the stream is a running sum]{.hb-footnote}
+
+:::
+
+::: {.fragment fragment-index=3}
+
+**A residual connection acts as a *gradient highway***
+
+$$
+\frac{\partial H^{(\ell+1)}}{\partial H^{(\ell)}} = I + \frac{\partial F}{\partial H^{(\ell)}}
+$$
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Why deep plain stacks trained worse.** He et al. (2016) found that plain stacks of more than about 20 layers had *higher* training error than shallower ones. A deeper network could in principle copy a shallower one and let its extra layers pass their input straight through, but for a layer to do "nothing" its weights must reproduce the identity map exactly, and nothing in training pulls them there.
+- **The fix: build the copy into the architecture.** A residual block computes its input plus a learned correction $F$. Doing nothing is now easy ($F \approx 0$), so extra blocks cannot make the network worse, and each one learns a *refinement* of its input rather than a replacement.
+- **Backward, the gradient survives.** By the chain rule the gradient passes back through each block's Jacobian, here $I + \partial F/\partial H^{(\ell)}$. The identity term passes it through unchanged even where $\partial F/\partial H^{(\ell)}$ is small.
+  (Computed on the next slide.)
+
+- **In a transformer** the stream is the $n \times d$ matrix that runs through every block. Attention and the feed-forward network (FFN) never replace it: each reads a normalised copy and adds its output back, so a block's job is to write corrections onto the stream.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: residuals came from ResNet (2015)"}
+
+- **History.** Residual connections were introduced for image classification in ResNet (He et al. 2015, published 2016), a CNN; the Day 1 bonus deck on residual connections tells that story. The transformer (Vaswani et al. 2017) wrapped both of its sub-layers in one from the start.
+- **The gradient through many blocks.** For a chain of $L$ residual blocks, $\partial \mathcal{L}/\partial H^{(\ell)} = \partial \mathcal{L}/\partial H^{(L)} \cdot \prod_{m=\ell}^{L-1}(I + \partial F_m/\partial H^{(m)})$. Expanding the product gives one term that is the bare identity: the upstream gradient reaches layer $\ell$ undiminished along the skip path whatever the $F_m$ do.
+- **The same trick** sits in the LSTM's cell state, which is also carried forward by addition.
+
+:::::
+
+## Two pieces Day 1 only touched on
+
+### The gradient highway, in numbers
+
+![](../../assets/figures/doc/figs/d2-s7-residual-stream-alt.png){fig-alt="Size of the gradient against layers below the output, log scale, 32 layers: residual stays near 1 (1.35 at the bottom), plain falls to 0.0003"}
+
+[The gradient arriving at each layer of a 32-layer stack, from size 1 at the top. Same weights: the plain stack lets it shrink to 0.0003 by the bottom; the residual stack, which adds $x$ back, keeps it near 1.]{.hb-caption}
+
+::::: {.explanation}
+
+- **What is computed.** A stack of 32 layers of width 64 with random weights at initialisation, run once forwards and then backwards by hand: a plain layer computes $h \leftarrow \tanh(hW)$, a residual layer $h \leftarrow h + 0.25\tanh(hW)$, with the same $W$ in both stacks.
+- **What it shows.** In the plain stack the gradient is multiplied by a small Jacobian at every layer and fades to 0.0003 at the bottom: the first layers barely learn. In the residual stack the identity term $I$ carries it through every layer, so it arrives near 1.
+
+:::::
+
+## Two pieces Day 1 only touched on
+
+### Layer norm: rescale each token's row
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-layer-norm-1.png){.hb-nofit style="height:300px" fig-alt="Layer norm works on one token's row: x, the row of court in the toy X, d = 4 numbers 0.8, 0.5, −0.2, 0.3, drawn as points on a number line"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-layer-norm-2.png){.hb-nofit style="height:300px" fig-alt="The row's mean μ = 0.35 and spread σ = 0.36, over its own d numbers only, with the arithmetic written out"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-layer-norm-3.png){.hb-nofit style="height:300px" fig-alt="Subtract the mean, divide by the spread: the normalised row 1.24, 0.41, −1.51, −0.14, the same pattern with mean 0 and spread 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-layer-norm-4.png){.hb-nofit style="height:300px" fig-alt="Then a learned scale γ (1.2, 0.8, 1.0, 1.5) and shift β (0.1, 0.0, −0.2, 0.3) per feature give y = 1.59, 0.33, −1.71, 0.09; each row on its own"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-layer-norm-5.png){.hb-nofit style="height:300px" fig-alt="A second row, overturned (−0.4, 0.9, 0.6, −0.1), the same way: μ = 0.25, σ = 0.52, normalised to −1.25, 1.25, 0.67, −0.67, then y = −1.40, 1.00, 0.47, −0.70 with the same γ and β"}
+
+:::
+
+<div class="hb-space"></div>
+
+Layer norm rescales **one token's row** of $d$ numbers, on a copy off the stream:
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1">take the row's mean \(\mu\) and its spread \(\sigma\)</li>
+<li class="fragment" data-fragment-index="2">subtract the mean, divide by the spread: the row now has mean 0 and spread 1</li>
+<li class="fragment" data-fragment-index="3">then a learned scale \(\gamma\) and shift \(\beta\) (they start at 1 and 0): \(\;\mathrm{LN}(x) = \gamma \odot \dfrac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + \beta\)</li>
+<li class="fragment" data-fragment-index="4">every other row the same way, with its own \(\mu\) and \(\sigma\)</li>
+</ul>
+```
+
+::: {.fragment fragment-index=5}
+
+**Per token**, never across tokens or the batch: the same at training and test time, for any length $n$.
+
+:::
+
+::::: {.explanation}
+
+- **What it does.** Layer norm takes the $d$ numbers of one token's row, subtracts their mean and divides by their standard deviation, so the row has mean 0 and spread 1. A learned scale $\gamma$ and shift $\beta$ (one of each per feature; they start at 1 and 0, so at first nothing is undone) then let the model set the size it wants.
+- **Why.** Each block adds its corrections onto the stream, so without a check the numbers in a row can grow or shrink from block to block. Normalising the copy that each sub-layer reads keeps its input at a stable size, which keeps training stable as depth grows.
+
+  ![Deep in a network, rows drift to very different sizes (spreads from 0.02 to 21 here); after layer norm every row has mean 0 and spread 1, so the next sub-layer sees comparable inputs.](../../assets/figures/doc/figs/d2-s7-layer-norm-rows-3.png){fig-alt="A matrix H whose rows have means from −46.8 to 0.04 and spreads from 0.02 to 20.6, and LN(H), every row with mean 0 and spread 1"}
+
+- **Why per token.** The statistics come from one row only, so no token's numbers depend on another text in the batch, nothing changes between training and use, and any length $n$ works.
+- **Formally**, $\mathrm{LN}(x) = \gamma \odot \dfrac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + \beta$.
+  - $x$ is one token's row ($1 \times d$); $\mu$ and $\sigma^2$ are the mean and variance of its $d$ entries.
+  - $\epsilon$ is a tiny constant that avoids dividing by zero; $\odot$ multiplies entry by entry.
+  - Worked: "court" = (0.8, 0.5, −0.2, 0.3) has $\mu = 0.35$, $\sigma \approx 0.36$, and normalises to (1.24, 0.41, −1.51, −0.14).
+  - A second row, "overturned" = (−0.4, 0.9, 0.6, −0.1), has its own $\mu = 0.25$, $\sigma \approx 0.52$ and normalises to (−1.25, 1.25, 0.67, −0.67); the same $\gamma$ and $\beta$ then give (−1.40, 1.00, 0.47, −0.70).
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: layer norm vs batch norm; pre-norm vs post-norm"}
+
+- **Batch norm** (named on Day 1) normalises each feature across the examples of a batch. That needs batch statistics, behaves differently at training and test time (running averages), and fits badly with texts of different lengths and padding. Layer norm takes its statistics over the $d$ features of one token instead, which removes all three problems - the reasons it replaced batch norm in sequence models.
+- **RMSNorm**, used by most current open LLMs (Llama, Qwen), skips the mean: it divides by the root mean square of the row and keeps only $\gamma$. Cheaper, and works as well in practice.
+- **Pre-norm vs post-norm.** The original transformer (2017) normalised *after* each residual add, $\mathrm{LN}(x + f(x))$: post-norm. GPT-2 and nearly every large decoder since normalise the copy *before* each sub-layer, $x + f(\mathrm{LN}(x))$: pre-norm (BERT is still post-norm). The stream itself then carries an un-normalised sum, the gradient has a clean identity path through every block, and training is more stable without a carefully tuned learning-rate warm-up. Pre-norm models add one final layer norm after the last block.
+
+:::::
+
+## Two pieces Day 1 only touched on
+
+### Why: rows drift to very different sizes
+
+![](../../assets/figures/doc/figs/d2-s7-layer-norm-alt.png){fig-alt="Six token rows as dot strips: before layer norm the strips sit at different centres with different widths; after, all centred at 0 with the same width"}
+
+[Each row of $d = 64$ numbers before and after layer norm (dark tick: the row's mean). Before: very different centres and spreads. After: every row centred at 0 with spread 1. The two axes differ by a factor of 10.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+
+**Residuals + layer norm:** what lets blocks stack deep. Next: the block itself.
+
+:::
+
+::::: {.explanation}
+
+- **Why rows drift.** Every block adds its corrections onto the stream, so after many blocks the rows of one matrix can sit at very different centres and spreads: here, six token rows of 64 numbers each, with spreads from well under 1 to more than 10.
+- **What layer norm gives the next sub-layer.** Each row is rescaled on its own to mean 0 and spread 1, so attention and the FFN always see inputs of a comparable size, whatever happened in the blocks before.
+- **The two pieces together.** The residual stream gives the gradient a direct path through every block; layer norm keeps the numbers that each sub-layer reads at a stable size. Together they are what lets a transformer stack 12, 32 or 80 blocks.
+
+:::::
+
+# A · The Block
+
+- **From one attention layer to a transformer block:** we start inside the box marked *transformer blocks*.
+
+
+## Where S7 left us
+
+### Self-attention: $n$ rows in, $n$ contextual rows out
+
+Every token asks "which other tokens matter to me?" and becomes a weighted blend of their values.
+
+$$
+\text{SelfAttn}(X) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V, \qquad Q = XW^Q,\; K = XW^K,\; V = XW^V
+$$
+
+![](../../assets/figures/doc/figs/d2-s7-recap-selfattn.png){.hb-nofit style="height:260px" fig-alt="Self-attention on 'the court overturned the ban': five rows of four numbers in, five contextual rows out"}
+
+::: {.fragment fragment-index=1}
+
+- $Q, K, V$: three learned transformations of the same input $X$
+- $QK^\top$ is $n \times n$: one score for every pair of tokens - the whole sentence at once, no recurrence
+- The output is again $n \times d$: **each row is now a contextual vector!**
+
+:::
+
+::::: {.explanation}
+
+- **What carries over.** Self-attention takes the $n \times d$ matrix $X$, one row per token, and returns another $n \times d$ matrix. Each output row is a weighted average of the value rows, weighted by how well that token's query matches every key.
+- **The interface is all we need today:** $n \times d$ in, $n \times d$ out. Everything else in the block is built around it.
+
+:::::
+
+## One attention layer is not yet a model
+
+### Four gaps, four fixes
+
+What one attention layer cannot do yet, and what the block adds for each:
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-1.png){.hb-nofit style="height:450px" fig-alt="The gap: one notion of relevant, one score table; the fix: multi-head attention, several tables"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-2.png){.hb-nofit style="height:450px" fig-alt="Second row: a weighted average has no non-linearity; the fix: a feed-forward network (FFN) on every token"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-3.png){.hb-nofit style="height:450px" fig-alt="Third row: deep stacks are hard to train; the fix: the residual stream and layer norm"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-four-gaps-4.png){.hb-nofit style="height:450px" fig-alt="Fourth row: attention is order-blind, dog bites man equals man bites dog; the fix: position vectors P1, P2, P3"}
+
+:::
+
+::::: {.explanation}
+
+- **One notion of "relevant".** One attention layer has one $W^Q$ and one $W^K$, so it scores every pair of tokens with one similarity function. Multi-head attention runs several small attentions side by side.
+- **No non-linearity.** Each output row is a weighted average of value rows, a linear operation once the weights are fixed. A feed-forward network (FFN) applied to every token adds the non-linearity and most of the model's capacity.
+- **Deep stacks are hard to train.** Gradients shrink or blow up through many layers, and activations drift in scale. A residual stream gives the gradient a direct path; layer norm keeps each token's numbers at a stable size (both in the preface).
+- **Order-blind.** Attention compares tokens by content only, so it sees a set, not a sequence. A position vector is added to each token before the first block (part B).
+
+![The four gaps and their fixes, as a 2 × 2 grid.](../../assets/figures/doc/figs/d2-s7-four-gaps-alt.png){fig-alt="Four panels: one notion of relevant → multi-head attention; a weighted average → an FFN on every token; deep stacks hard to train → residual stream and layer norm; order-blind → position vectors"}
+
+:::::
+
+## The transformer block
+
+### In one sentence
+
+A Transformer block takes each token's current representation, uses self-attention to incorporate relevant information from other tokens, and then uses a feed-forward network to further process and refine that information. Essentially, it contextualises and enriches each token's representation, allowing the model to build increasingly sophisticated/abstracted understandings of the sequence across successive blocks.
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="38%"}
+
+::: {.fragment fragment-index=2}
+
+$$
+\begin{aligned}
+Z &= X + \mathrm{MHA}(\mathrm{LN}(X)) \\
+X' &= Z + \mathrm{FFN}(\mathrm{LN}(Z))
+\end{aligned}
+$$
+
+[$X + \cdots$: the residual · $\mathrm{LN}$: layer norm · $Z$: after attention · $X'$: after the FFN · all $n \times d$]{.hb-footnote}
+
+:::
+
+::: {.fragment fragment-index=3}
+
+- Attention **mixes across tokens** (across rows)
+- The FFN **transforms each token** (within rows)
+- Residuals and layer norm are what let you stack them deep
+
+:::
+
+:::
+
+::: {.column width="62%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-block-flow-1.png){fig-alt="One pre-norm transformer block drawn the classic way, top to bottom: X, a red skip around norm and multi-head self-attention to an add giving Z, a second skip around norm and the FFN to an add giving X'; X, Z and X' all n × d"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-block-flow-2.png){fig-alt="The same block, and beside it the block turned on its side: the two skips straighten into one red stream from X through Z to X', with attention and the FFN as branches that read a normalised copy and add back; all n × d"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+#### Two sub-layers, wrapped the same way
+
+- **The picture.** First the block drawn the classic way, top to bottom, in the style of Day 1's residual block: two skips, each around one sub-layer. Then the same block turned on its side: the two skips straighten into one stream that carries $X$ ($n \times d$) through $Z$ to $X'$, and each sub-layer becomes a branch that reads a normalised copy and adds its result back.
+
+Read the block as two sub-layers, each wrapped in the same pattern: *normalise a copy, do something, add the result back*.
+
+- **Multi-head self-attention** is the step where tokens exchange information: each row of $X$ is updated using the other rows; *multi-head* means several attentions run side by side, each learning its own pattern. It reads a layer-normalised copy of $X$.
+- **Add.** The attention output is added to the input $X$ (the residual connection), giving $Z$.
+- **Position-wise feed-forward network (FFN).** A small two-layer network, the same one for every token, is applied to each row of a normalised copy of $Z$ on its own. No information moves between tokens here; each token's vector is transformed in place.
+- **Add** again: the FFN's output is added to $Z$, giving $X'$.
+- **Formally**, $Z = X + \mathrm{MHA}(\mathrm{LN}(X))$ and $X' = Z + \mathrm{FFN}(\mathrm{LN}(Z))$.
+  - $\mathrm{LN}$ is layer norm, $\mathrm{MHA}$ multi-head attention, $\mathrm{FFN}$ the position-wise feed-forward network.
+  - This is the *pre-norm* arrangement of GPT-2 and nearly every large decoder since; BERT keeps the 2017 original, which put the norm after each add instead (post-norm, at the end of the "Inside the block" slides).
+
+:::::
+
+## Multi-head attention
+
+### One head, one notion of "relevant"
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="48%"}
+
+One attention head learns **one** notion of "relevant". A sentence needs several at the same time:
+
+> *the court overturned the ban because **it** was unlawful*
+
+::: {.fragment fragment-index=1}
+
+- one head links "*it*" → "*ban*" (what does the pronoun refer to?)
+- another links "*overturned*" → "*court*" (who did it?)
+- another links "*overturned*" → "*ban*" (to what?)
+
+:::
+
+::: {.fragment fragment-index=2}
+
+One set of weights cannot point "it" at "ban" and "overturned" at "court" with the same similarity function, because these are different kinds of link.
+
+:::
+
+:::
+
+::: {.column width="52%"}
+
+::: {.fragment fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-multi-head-weights.png){fig-alt="Two heads on 'the court overturned the ban', each a 5 by 5 table of weights with rows summing to 1: head 1 links subject and verb (court and overturned), head 2 links verb and object (overturned and ban)"}
+
+[Two heads on the same five tokens learn two different patterns: head 1 *who did it?* (court ↔ overturned), head 2 *to what?* (overturned ↔ ban).]{.hb-caption}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+**Analogy: attention head as a hidden unit in a FFNN**
+
+- A head = a hidden unit → multi-head = width
+- A block = layers → stacked blocks = depth
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+A single attention computes one similarity score per pair of tokens, so it can express only one notion of what "relevant" means at a time. Language needs several at once.
+
+**Analogy**
+
+- Each attention head is like a layer with a single hidden unit
+- Adding heads is like adding hidden units.
+- Heads give width (several patterns on the same input, in parallel)
+- Stacking blocks gives depth (patterns applied to the output of earlier patterns).
+- Transformers use both.
+
+:::::
+
+## Multi-head attention
+
+### Several narrow heads, side by side
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-multi-head-1.png){.hb-nofit style="height:330px" fig-alt="X: one row per token, n × d = 5 × 8"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-multi-head-2.png){.hb-nofit style="height:330px" fig-alt="Head 1: its own W^Q, W^K, W^V of width d/h = 4, its own weights A1, which link subject and verb, times V1 gives head 1, n × d/h = 5 × 4"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-multi-head-3.png){.hb-nofit style="height:330px" fig-alt="Head 2: the same X, other weights, another pattern, giving head 2"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-multi-head-4.png){.hb-nofit style="height:330px" fig-alt="The two heads concatenated side by side: n × h·d_v = 5 × (4 + 4)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-multi-head-5.png){.hb-nofit style="height:330px" fig-alt="Multi-head attention: X feeds two narrow heads, each with its own weights and pattern; their outputs are concatenated (n × h·d_v) and W^O (h·d_v × d) maps them back to MHA(X), n × d again, like X"}
+
+:::
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+::: {.hb-li}
+
+- $X$: one row per token, $n \times d = 5 \times 8$
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Head 1:** its own $W^Q_1, W^K_1, W^V_1$ ($d \times d/h$), its own weights $A_1$: *who did it?*
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Head 2:** the same $X$, other weights, another pattern: *to what?*
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Concatenate** the heads side by side: $n \times h\,d_v = 5 \times (4 + 4)$, a different width from $X$ in general
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+$$
+\mathrm{MHA}(X) = [\text{head}_1; \dots; \text{head}_h]\,W^O
+$$
+
+[$\text{head}_i$: an attention with its own $W^Q_i, W^K_i, W^V_i$, each $h$ times narrower · $[\,;\,]$: concatenate, $n \times h\,d_v$ · $W^O$ ($h\,d_v \times d$): maps it back to $n \times d$. Same cost as one big head; $h = 8$ to $128$.]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+#### The fix: several small attentions side by side
+
+- Multi-head attention runs $h$ attentions in parallel on the same input.
+- Each $\text{head}_i$ has its own projections $W^Q_i, W^K_i, W^V_i$, so it learns its own notion of relevance and produces its own $n \times (d/h)$ output.
+- The notation $[\text{head}_1; \dots; \text{head}_h]$ means the outputs are concatenated side by side, giving an $n \times h\,d_v$ matrix ($d_v$ is each head's width).
+- $W^O$ is a final $h\,d_v \times d$ projection that mixes the heads' contributions and maps the result back to $n \times d$, the shape of $X$, so it can be added to the stream. With the usual choice $d_v = d/h$, $h\,d_v = d$ and $W^O$ is $d \times d$; in general the two widths can differ, and $W^O$ is what brings the result back to $d$.
+- In the figure, $d = 8$ and $h = 2$: each head is $d/h = 4$ wide, the concatenation $5 \times 8$, $W^O$ $8 \times 8$. Head 1 has learned to link subject and verb (*who did it?*: court ↔ overturned), head 2 verb and object (*to what?*: overturned ↔ ban).
+
+**Each head is $h$ times narrower than one full-width head would be:**
+
+- $d = 768$, $h = 12$ → each head works with vectors of width 64
+- = same cost as one big head: the total number of projection parameters does not change with $h$.
+- What multiplies is the number of different similarity functions the layer can express.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the equations, the head dimension, and why the √d_k"}
+
+$$
+\text{head}_i = \text{softmax}\!\left(\frac{(XW_i^Q)(XW_i^K)^\top}{\sqrt{d_k}}\right) XW_i^V, \qquad \mathrm{MHA}(X) = [\text{head}_1; \dots; \text{head}_h]\,W^O
+$$
+
+with $W_i^Q, W_i^K \in \mathbb{R}^{d \times d_k}$, $W_i^V \in \mathbb{R}^{d \times d_v}$, $W^O \in \mathbb{R}^{h d_v \times d}$ and, by convention, $d_k = d_v = d/h$ (BERT-base: $768/12 = 64$). Because each head is $h$ times narrower, the total projection parameters stay at $4d^2$ regardless of $h$ - the "split into heads" is a reshape, not extra capacity in parameters; what multiplies is the number of *different similarity functions* the layer can express. The Machine Learning course put it as: one head is a layer with one hidden unit; heads are the hidden units. Why heads rather than simply more attention layers: heads are several similarity functions applied to the **same** input **in parallel**, each in its own subspace; extra layers apply one function to the output of the last, in series. Transformers use both - width through heads, depth through blocks.
+
+*Why divide by $\sqrt{d_k}$:* if the entries of $q$ and $k$ are independent with mean 0 and variance 1, then $\mathrm{Var}(q k^\top) = \sum_{i=1}^{d_k}\mathrm{Var}(q_i k_i) = d_k$. For $d_k = 64$ the raw scores have standard deviation 8, the softmax saturates towards a one-hot, and its gradient - $\alpha_j(\delta_{jk} - \alpha_k)$, the softmax Jacobian - goes to zero. Dividing by $\sqrt{d_k}$ restores unit variance and keeps the softmax in the regime where it still learns. Dividing by $d_k$ instead would overshoot: the variance becomes $1/d_k$, the scores all sit near zero, and the attention is almost uniform - a plain average again. Forgetting the scale factor is the classic from-scratch bug: training stalls with spiky attention maps.
+
+:::::
+
+## Multi-head attention
+
+### In code: a reshape, not extra weights
+
+```python
+import torch, torch.nn as nn
+
+mha = nn.MultiheadAttention(embed_dim=768, num_heads=12, batch_first=True)
+X = torch.randn(2, 128, 768)                 # b x n x d
+out, w = mha(X, X, X)                        # self-attention: queries, keys, values all from X
+out.shape, w.shape                           # (2, 128, 768), (2, 128, 128) averaged over heads
+sum(p.numel() for p in mha.parameters())     # 2,362,368 = 4d^2 + 4d, whatever num_heads is
+```
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="60%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-1.png){.hb-nofit style="height:330px" fig-alt="One projection, as for a single head: Q = X W^Q, n × 768"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-2.png){.hb-nofit style="height:330px" fig-alt="Cut each row of Q into 12 slices of 64, one slice per head: q.view(b, n, 12, 64); W^Q unchanged"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-3.png){.hb-nofit style="height:330px" fig-alt="Move the head axis forward: 12 small n × 64 matrices, like a batch"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-head-reshape-4.png){.hb-nofit style="height:330px" fig-alt="Attend in every head at once, put the slices back side by side, mix with W^O; K and V are cut the same way"}
+
+:::
+
+:::
+
+::: {.column width="40%"}
+
+::: {.hb-li}
+
+- One projection, as for a single head: $Q = XW^Q$
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Cut each row into 12 slices of 64: one slice per head
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- Move the head axis forward: 12 small matrices, like a batch
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- Attend in every head at once, put the slices back, mix with $W^O$
+
+:::
+
+[$d = 768$, $h = 12$, $d/h = 64$ (BERT-base); $K$ and $V$ are cut the same way]{.hb-footnote}
+
+:::
+
+::::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=4}
+
+**Try it:** A model has $d$ = 4,096 and $h$ = 32 heads. How wide is each head, and how many parameters do its attention projections have?
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=5}
+
+$d_k = d/h$ = 128. The projections still have $4d^2$ ≈ 67 million parameters (plus biases, if any): splitting into heads is a reshape, not extra weights.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **The code.** `nn.MultiheadAttention` holds $W^Q, W^K, W^V$ and $W^O$ for all heads at once; passing `X` three times makes it *self*-attention. `batch_first=True` means the input is shaped (batch, $n$, $d$).
+- **The count.** Four $d \times d$ matrices plus four bias vectors: $4 \cdot 768^2 + 4 \cdot 768 = 2{,}362{,}368$, for 1 head or 12. BERT-base's 12 heads of width 64 rebuild exactly 768.
+- **The returned weights** `w` are averaged over the heads by default; pass `average_attn_weights=False` to get one $n \times n$ table per head.
+
+:::::
+
+## Inside the block
+
+### Attention on the copy, then add it back
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-1.png){.hb-nofit style="height:390px" fig-alt="The block at a glance. Top: the block on its side, X through norm and self-attention, added back to give Z, then norm and the FFN, added back to give X', all n × d on the residual stream. Below: X, three token rows (court, overturned, ban); attention wires every row to every row; Z; the FFN takes each row on its own through d, 4d, d with the same weights; X'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-2.png){.hb-nofit style="height:390px" fig-alt="Attention in focus. Left: the network across tokens, the normalised rows of court, overturned and ban each wired to court's output row with widths 0.2, 0.0 and 0.8. Right: the same as matrices, A (n × n) times V (n × d) gives AV (n × d), court's row outlined in A and in AV"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-3.png){.hb-nofit style="height:390px" fig-alt="The add in focus. Left: each row on the stream gets its own attention output added. Right: X plus MHA(LN(X)) equals Z, all n × d"}
+
+:::
+
+<div class="hb-space"></div>
+
+The block at a glance: attention mixes the rows, the FFN works on each row on its own, and both add to the stream.
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>Multi-head self-attention</strong> on the normalised copy: each output row is a weighted mix of every row, the only place rows exchange information</li>
+<li class="fragment" data-fragment-index="2">its output is added to the stream: \(Z = X + \mathrm{MHA}(\mathrm{LN}(X))\), still \(n \times d\)</li>
+</ul>
+```
+
+::::: {.explanation}
+
+- **The only mixing step.** Every other piece of the block works on each row on its own; attention is where a token's row takes in information from the other rows.
+- **Added, not replaced.** Its $n \times d$ output is added to the stream: $Z$ keeps $X$ and gains the correction that attention computed.
+
+:::::
+
+## Inside the block
+
+### The feed-forward network (FFN): the same small network on every row
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-4.png){.hb-nofit style="height:345px" fig-alt="The FFN's first layer in focus. Left: court's normalised row (−0.2, 1.3, −1.5, 0.4) as four input nodes wired to the 4d hidden nodes (8 of 16 drawn), each with a GELU. Right: LN(Z) (n × d) times W1 (d × 4d) gives GELU(LN(Z) W1) (n × 4d), court's row outlined"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-5.png){.hb-nofit style="height:345px" fig-alt="The FFN's second layer in focus. Left: the hidden nodes wired back to four output nodes, court's output (0.5, 0.1, 0.5, −1.2). Right: GELU(·) (n × 4d) times W2 (4d × d) gives FFN(LN(Z)) (n × d)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-6.png){.hb-nofit style="height:345px" fig-alt="The second add in focus: Z plus FFN(LN(Z)) equals X', still n × d"}
+
+:::
+
+A two-layer FFN, $d \to 4d \to d$, applied to **each token's row on its own**, with the same $W_1, W_2$ for every row.
+
+```{=html}
+<ul>
+<li>widen the row to \(4d\), apply a non-linearity (GELU)</li>
+<li class="fragment" data-fragment-index="1">project back to \(d\)</li>
+<li class="fragment" data-fragment-index="2">add it back: \(X' = Z + \mathrm{FFN}(\mathrm{LN}(Z))\), still \(n \times d\)</li>
+</ul>
+```
+
+::: {.fragment fragment-index=3}
+
+**Without the FFN, a stack of attentions is a stack of weighted averages** - linear in $V$.
+
+:::
+
+::::: {.explanation}
+
+- **Names.** The original paper calls it the position-wise *feed-forward network* (FFN); many papers and codebases call the same thing the MLP (a multi-layer perceptron, Day 1). We say FFN.
+- **What "position-wise" means.** The FFN is applied to every row of the $n \times d$ matrix separately, with the same weights $W_1, W_2$ for every position. It is the step where each token's vector is transformed on its own; no information moves between tokens.
+- **What it is for.** Attention only averages value rows, which is linear once the weights are fixed. The FFN's non-linearity is what lets a stack of blocks compute more than a reweighting, and with $8d^2$ of the block's roughly $12d^2$ parameters it holds about two thirds of the capacity.
+- **A division of labour.** Attention decides where information flows; the FFNs do most of the computation on it.
+- **Why $4d$.** The hidden width $d_{\text{ff}}$ is a design choice, not a law. The 2017 transformer used $d = 512$ and $d_{\text{ff}} = 2048 = 4d$, and BERT and GPT-2/3 kept the ratio, so $4d$ is the usual textbook value. The reason is capacity: the row is widened so the non-linearity acts in a bigger space, where it can pick out many more features of the token than $d$ units could, and with $4d$ the FFN holds about two thirds of the block's parameters. Other models choose differently: Llama-style models with the gated SwiGLU use about $\tfrac{8}{3}d$ (three matrices instead of two, so a similar parameter count), and mixture-of-experts models use several smaller FFNs per block.
+- **The figure.** The hidden rows $\mathrm{GELU}(\mathrm{LN}(Z)W_1)$ are $n \times 4d$; only 8 of their 16 columns are drawn, with a break in the middle (the same for $W_1$ and $W_2$, and for the 16 hidden nodes of the network).
+
+![The only place rows exchange information is attention. Left: every output row reads every input row (line width = attention weight of one head). Right: the FFN sends each row along its own lane through the same $W_1, W_2$; no lane crosses another.](../../assets/figures/doc/figs/d2-s7-mlp-per-token-alt.png){fig-alt="Attention drawn as crossing lines from every input row to every output row; the FFN drawn as five parallel lanes through one shared box W1, W2"}
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the FFN, GELU and SwiGLU, and the 1 × 1 convolution view"}
+
+- **The formula.** $\mathrm{FFN}(z) = g(zW_1 + b_1)W_2 + b_2$ with $W_1 \in \mathbb{R}^{d \times 4d}$, $W_2 \in \mathbb{R}^{4d \times d}$.
+- **The non-linearity $g$** is ReLU in the original transformer and GELU (a smooth ReLU) in BERT and GPT-2. Most current open LLMs (Llama, Qwen, DeepSeek) use SwiGLU, a gated variant with three weight matrices instead of two.
+- **The convolution view.** "Position-wise" means the same $W_1, W_2$ are applied to every row of $Z$: it is a $1 \times 1$ convolution over the sequence, which keeps a CNN's weight sharing and drops its locality.
+
+:::::
+
+## Inside the block
+
+### The whole block, and what each piece is for
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-1.png){.hb-nofit style="height:300px" fig-alt="One pre-norm block: n × d in, n × d out, so N of them stack"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-block-net-post.png){.hb-nofit style="height:300px" fig-alt="Post-norm, the 2017 original: the same parts, with a norm on the stream after each add"}
+
+:::
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+$$
+Z = X + \mathrm{MHA}(\mathrm{LN}(X)), \qquad X' = Z + \mathrm{FFN}(\mathrm{LN}(Z))
+$$
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+$$
+Z = \mathrm{LN}(X + \mathrm{MHA}(X)), \qquad X' = \mathrm{LN}(Z + \mathrm{FFN}(Z))
+$$
+
+:::
+
+::: {.fragment fragment-index=1}
+
+| Piece | Acts across | What it contributes |
+| --- | --- | --- |
+| multi-head attention | tokens | context: which tokens inform which |
+| position-wise FFN | features, one token at a time | non-linearity and capacity (~⅔ of params) |
+| residual $x + f(x)$ | — | a gradient highway; each layer learns a *refinement* |
+| layer norm | features of one token | keeps activation scale stable at depth |
+
+:::
+
+::: {.fragment fragment-index=2}
+
+[The 2017 original put the norm *after* each add (post-norm).]{.hb-caption}
+
+:::
+
+::::: {.explanation}
+
+- **Multi-head attention** acts across tokens.
+  - It is the only piece where information moves from one position to another, so it is where context comes from: which tokens in the sequence inform which.
+- **Position-wise FFN** acts across the features of one token at a time.
+  - It supplies the non-linearity and most of the capacity.
+  - attention decides where information flows, and the FFNs do most of the computation on it.
+- **Residual $x + f(x)$**: just adds the input back → a gradient highway
+  - the gradient through it includes an identity term that cannot shrink
+  - each layer learns a *refinement* of its input rather than a replacement.
+- **Layer norm** acts across the features of one token. It keeps the scale of activations stable as depth grows.
+- **Post-norm, the 2017 original**, normalises the stream after each add: $Z = \mathrm{LN}(X + \mathrm{MHA}(X))$, $X' = \mathrm{LN}(Z + \mathrm{FFN}(Z))$. Same parts, other order.
+
+**Try it:** One block has about $12d^2$ parameters. Roughly how many sit in the 32 blocks of a model with $d$ = 4,096?
+
+- $12 \times 4096^2$ ≈ 201 million per block, so about 6.4 billion for 32 blocks: almost all of a mid-sized LLM. The embedding matrix and the head add the rest.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the parameter count of one block, and the block as seven matrix operations"}
+
+*Parameters per block:* attention $4d^2$ (three projections plus the output projection) + FFN $8d^2$ + norms $4d$ ≈ $12d^2$. For $d = 768$ that is $\approx 7.1$M per block, $85$M for 12 blocks. Current large models change the count: grouped-query attention shares keys and values between heads, SwiGLU has three FFN matrices, and mixture-of-experts models hold many FFNs per block, so "$12d^2$" is the textbook block, not every block.
+
+![One block drawn to scale: attention's four $d \times d$ matrices against the FFN's $d \times 4d$ and $4d \times d$. The FFN holds two thirds of the weights; the norms under 0.1%. $d = 64$, $h = 4$ (the PyTorch slide): 49,984; $d = 768$ (BERT-base): 7,087,872 per block.](../../assets/figures/doc/figs/d2-s7-block-params.png){fig-alt="One block drawn to scale: W^Q, W^K, W^V, W^O as four squares, W1 and W2 as two long bars four times their area; a table of counts: attention 16,640 and 2,362,368, FFN 33,088 and 4,722,432, layer norms 256 and 3,072, one block 49,984 and 7,087,872"}
+
+![Inside one block, as seven matrix operations, one per frame. The gold row or cell is what one output entry depends on. In steps 1 and 4–7 an output row depends on one input row only: these act on each token separately. In steps 2 and 3 it depends on every row: this is where tokens exchange information. Numbers are for BERT-base ($d$ = 768, $h$ = 12 heads of $d_k$ = 64, $n$ = 128).](../../assets/figures/d2-s6-inside-one-block-as-seven-matrix.gif){fig-alt="Inside one block as seven matrix operations, one frame each: Q K V, scores, mix values, combine heads, add and norm, FFN up, FFN down"}
+
+:::::
+
+## Stacking blocks
+
+### One word, two vectors
+
+A row of $E$ is a **static** embedding: one vector per token, whatever the sentence. The transformer blocks turn it into a **contextual** representation: one vector per token *as used in this sentence*.
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="62%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-block-stack-1.png){.hb-nofit style="height:380px" fig-alt="Before the blocks: the same row of E for bank in both sentences, between river and shore on one side and money and loan on the other"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-block-stack-2.png){.hb-nofit style="height:380px" fig-alt="After block 1: the two bank vectors begin to move apart"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-block-stack-3.png){.hb-nofit style="height:380px" fig-alt="After block 2: further apart"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-block-stack-4.png){.hb-nofit style="height:380px" fig-alt="After block 3: further apart"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-block-stack-5.png){.hb-nofit style="height:380px" fig-alt="After block 4: two vectors for one word, the river bank near river and shore, the bank loan near money and loan"}
+
+:::
+
+::: {.fragment fragment-index=4}
+
+[Same shape in, same shape out, so $N$ blocks stack: BERT-base has 12; Llama 3.1 8B has 32 and 70B has 80.]{.hb-caption}
+
+:::
+
+:::
+
+::: {.column width="38%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- Before the blocks: the same row of $E$ in both sentences
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- After block 1: each use has mixed in a little of its neighbours
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- After block 2
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- After block 3
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- After block 4: two vectors for one word
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- word2vec and GloVe, and the embedding matrix $E$ inside BERT, give **one vector per word type**. "bank" gets the same vector in "river bank" and "bank loan", so that vector has to blur both senses together.
+- Self-attention changes this. Attention lets each token's vector take in information from the other tokens in the sentence, so after the blocks the two "bank"s are different vectors: one close to river and shore, one close to money and loan.
+- **Why blocks stack.** A block maps $n \times d$ to $n \times d$, so the output of one is a valid input to the next, and each block mixes in more context.
+
+**Try it:** Is the row of $E$ for "bank" different in "the river bank" and "the bank loan"?
+
+- No. $E$ is a lookup table: the same id always gives the same row. The two vectors only differ after the blocks, because attention mixes in the neighbours.
+
+**Check it yourself** with BERT: the contextual "bank" rows of the two sentences have a cosine similarity of about 0.48, far from the 1 of two identical vectors.
+
+```python
+import torch
+from transformers import AutoTokenizer, AutoModel
+
+tok  = AutoTokenizer.from_pretrained("bert-base-uncased")
+bert = AutoModel.from_pretrained("bert-base-uncased")
+
+def bank_vector(text):
+    batch = tok(text, return_tensors="pt")
+    i = batch["input_ids"][0].tolist().index(tok.convert_tokens_to_ids("bank"))
+    with torch.no_grad():
+        return bert(**batch).last_hidden_state[0, i]    # the contextual row for "bank"
+
+a, b = bank_vector("the river bank"), bank_vector("the bank loan")
+torch.nn.functional.cosine_similarity(a, b, dim=0)     # about 0.48: two vectors, one word
+```
+
+:::::
+
+## The transformer block, in PyTorch
+
+::: {style="min-height:15.4em"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+```python
+class Block(nn.Module):
+    def __init__(self, d, h):
+        super().__init__()
+        # the parts, listed in the order forward() uses them
+        self.ln1  = nn.LayerNorm(d)
+        self.attn = nn.MultiheadAttention(d, h, batch_first=True)
+        self.ln2  = nn.LayerNorm(d)
+        self.ffn  = nn.Sequential(nn.Linear(d, 4*d), nn.GELU(),
+                                  nn.Linear(4*d, d))
+
+    def forward(self, x, mask=None):                 # x: (b, n, d)
+        u = self.ln1(x)                              # 1. layer norm, on a copy
+        a, _ = self.attn(u, u, u, attn_mask=mask)    # 2. attention, Q = K = V = u
+        z = x + a                                    # 3. add back to the stream
+        return z + self.ffn(self.ln2(z))             # 4. norm, FFN per token, add
+```
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+`nn.TransformerEncoderLayer` is just this with dropout:
+
+```python
+class Block(nn.Module):
+    def __init__(self, d, h):
+        super().__init__()
+        # all four parts in one built-in layer
+        self.layer = nn.TransformerEncoderLayer(
+            d_model=d, nhead=h,          # attention: d and h
+            dim_feedforward=4*d,         # FFN: d -> 4d -> d
+            activation="gelu",           # FFN: GELU (default ReLU)
+            norm_first=True,             # layer norm, then sub-layer: pre-norm
+            dropout=0.0,                 # off, to match the Block above exactly
+            batch_first=True)            # x: (b, n, d)
+
+    def forward(self, x, mask=None):                 # x: (b, n, d)
+        return self.layer(x, src_mask=mask)          # steps 1-4 in one call
+```
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+Using it:
+
+```python
+block = Block(d=64, h=4)
+x = torch.randn(2, 10, 64)                       # b = 2 texts, n = 10 tokens, d = 64
+block(x).shape                                   # (2, 10, 64): same shape in, same shape out
+
+causal = torch.triu(torch.ones(10, 10, dtype=torch.bool), diagonal=1)  # True = blocked
+block(x, mask=causal).shape                      # the same block, now a decoder block
+
+sum(p.numel() for p in block.parameters())       # ?
+```
+
+:::
+
+:::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="45%"}
+
+::: {.fragment fragment-index=2}
+
+**Try it:** Count the parameters of `Block(d=64, h=4)` by hand, part by part. Which part holds most of them?
+
+:::
+
+:::
+
+::: {.column width="55%"}
+
+::: {.fragment fragment-index=3}
+
+**Answer:** $16{,}640 + 256 + 33{,}088 = 49{,}984$: the FFN holds two thirds; $h$ changes nothing.
+
+![](../../assets/figures/doc/figs/d2-s7-block-count.png){.hb-nofit style="height:165px" fig-alt="Block(d = 64, h = 4): 49,984 parameters to scale: attention 16,640, two layer norms 256, FFN 33,088"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- `__init__` creates the four ingredients (in any order, but here listed in the forward order):
+  - The two `nn.LayerNorm(d)` are the two norms.
+  - `nn.MultiheadAttention(d, h, batch_first=True)` holds all the projections $W^Q, W^K, W^V, W^O$ for $h$ heads of a width-$d$ model
+    - `batch_first=True` means the input is shaped (batch, $n$, $d$).
+  - The FFN is `Linear(d, 4d)` → `GELU` → `Linear(4d, d)`: widen each token vector to four times its size, apply a smooth ReLU-like non-linearity (GELU), and project back to $d$.
+- `forward` runs the diagram from left to right:
+  - `u = self.ln1(x)` is the normalised copy; the stream `x` itself is left alone.
+  - `self.attn(u, u, u, …)` passes the same tensor as queries, keys and values, which is exactly what *self* in self-attention means.
+    - The attention module returns the output and the attention weights; `a, _` keeps the output and discards the weights. They are only needed if you want to inspect them; the gradient flows through `a` either way, so this is the same in training and in use.
+    - `mask` is an optional attention mask, handed to attention as `attn_mask=mask`. Left as `None`, every token attends to every token: an encoder block. Pass a causal mask, `torch.triu(torch.ones(n, n, dtype=torch.bool), diagonal=1)` (`True` = blocked), and the same block becomes a decoder block.
+  - `z = x + a` is the first add
+  - `return z + self.ffn(self.ln2(z))` normalises a copy of `z`, runs the FFN and adds the result back
+- **The count, part by part:** attention $4d^2 + 4d = 16{,}640$ ($W^Q, W^K, W^V, W^O$ and their biases); the two layer norms $2 \times 2d = 256$ ($\gamma$ and $\beta$ each); the FFN $d \cdot 4d + 4d + 4d \cdot d + d = 33{,}088$. Total 49,984. The number of heads $h$ does not change the count at all: the heads split $d$, they do not add weights.
+
+  ![Any number of heads, the same count: the heads only slice attention.](../../assets/figures/doc/figs/d2-s7-block-count-alt.png){fig-alt="Three bars for h = 1, 4 and 8, each 49,984 parameters; the attention part is sliced into more pieces, the total does not change"}
+
+**Try it:** Turn `Block` into the 2017 post-norm block. Which lines of `forward` change?
+
+- The residual lines. Normalise the sum instead of the copy: `a, _ = self.attn(x, x, x, attn_mask=mask)`, `z = self.ln1(x + a)`, then `return self.ln2(z + self.ffn(z))`. In the built-in layer, the same switch is `norm_first=False` (its default).
+
+#### From one block to a model
+
+- PyTorch's built-in `nn.TransformerEncoderLayer` is this whole block plus dropout.
+- A GPT-style language model is
+  - the embedding plus position vectors,
+  - then `Block` repeated $N$ times, each with the causal mask,
+  - then one final `LayerNorm(d)` (a pre-norm model's stream is never normalised inside the blocks),
+  - then `Linear(d, V)` as the head, which outputs one score for every token in the vocabulary.
+- = the whole architecture behind the large language models you will use fits in a few dozen lines. What makes those models capable is the scale and the training data, not complicated code!
+
+:::::
+
+# B · The Whole Model
+
+- **Zoom out:** what goes in before the blocks, and what comes out after.
+
+
+## A note on code, libraries & implementation
+
+**Code-wise:** we add the Hugging Face `transformers` library on top of PyTorch:
+
+<!-- author's note on the next line: "At the scale (rephrase) of ..." - "(rephrase)" kept off the slide, wording left as written -->
+At the scale of transformers & LLMs, it is not possible to train our own from scratch → load pre-trained HF models and fine-tune or prompt.
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>Still PyTorch underneath.</strong> Every HF model is an ordinary PyTorch <code>nn.Module</code></li>
+<li class="fragment" data-fragment-index="2"><strong>What HF adds:</strong> pretrained weights, matching tokenisers, ready-made architectures with task heads</li>
+<li class="fragment" data-fragment-index="3"><strong>Why we need it now:</strong> a transformer worth using has been pretrained on billions to trillions of tokens</li>
+<li class="fragment" data-fragment-index="4"><strong>Where you still write PyTorch:</strong> custom heads, custom losses, your own training loop, anything with tensors</li>
+</ul>
+```
+
+::: {.fragment fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-1.png){.hb-nofit style="height:320px" fig-alt="PyTorch at the bottom: tensors, nn.Module, autograd, optimisers"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-2.png){.hb-nofit style="height:320px" fig-alt="Hugging Face transformers on top of PyTorch: pretrained weights, its tokeniser, task heads, pipeline and Trainer"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-3.png){.hb-nofit style="height:320px" fig-alt="The Hub feeds Hugging Face: models pretrained on billions to trillions of tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-hf-stack-4.png){.hb-nofit style="height:320px" fig-alt="Your code on top, still PyTorch: custom head, custom loss, your own training loop"}
+
+:::
+
+::::: {.explanation}
+
+- **Still PyTorch underneath.** Every HF model is an ordinary PyTorch `nn.Module`:
+  - its inputs and outputs are torch tensors
+  - `model(**batch)` is a forward pass
+  - `loss.backward()` plus an optimizer step train it exactly as in Day 1's PyTorch
+- **What HF adds:** usable LLM workflows
+  - pretrained weights (downloaded from the Hub)
+  - matching tokenisers
+  - ready-made architectures with task heads, one `Auto…` class per kind of output; `from_pretrained(name)` reads the checkpoint's config and builds the right architecture:
+    - `AutoModel`: the body only, no head; returns the contextual vectors (`last_hidden_state`, $b \times n \times d$)
+    - `AutoModelForSequenceClassification`: one label per text (a new linear head on the `[CLS]` vector)
+    - `AutoModelForTokenClassification`: one label per token (named entities, part-of-speech tags)
+    - `AutoModelForQuestionAnswering`: an answer span in a given text (start and end position per token)
+    - `AutoModelForMultipleChoice`: picks one of several candidate texts
+    - `AutoModelForMaskedLM`: fills in `[MASK]` tokens (encoders, BERT's pretraining task)
+    - `AutoModelForCausalLM`: the next token, for generation (decoders: GPT, Llama, Qwen)
+    - `AutoModelForSeq2SeqLM`: reads one text and writes another (encoder–decoders: T5, BART; translation, summarisation)
+    - the same pattern for other inputs, for example `AutoModelForImageClassification`, `AutoModelForSpeechSeq2Seq`
+  - conveniences such as `pipeline()` for one-line inference and `Trainer` for a standard training loop.
+    - `pipeline("sentiment-analysis", model=name)` bundles the three steps you would otherwise write yourself: tokenise the text, run the model, turn the output scores into labels. Good for a first look or a quick baseline; for a thesis run, call the tokeniser and model yourself so you control batching, truncation and devices.
+    - `Trainer` is a ready-made version of Day 1's training loop: give it the model, the tokenised datasets and `TrainingArguments` (learning rate, batch size, epochs), and it runs the batches, `loss.backward()`, the optimiser and scheduler steps, evaluation and checkpointing for you.
+- **Why we need it now:** a transformer worth using has been pretrained on billions to trillions of tokens. Nobody rebuilds BERT or Qwen in raw PyTorch and retrains it; you load it with HF and fine-tune or prompt it.
+- **Where you still write PyTorch:** custom heads, custom losses, your own training loop when `Trainer` is too rigid, and anything with tensors (shapes, masks, `torch.no_grad()`).
+  - HF returns plain torch tensors, so everything after the forward pass is ordinary PyTorch: checking shapes (`out.last_hidden_state.shape` is $b \times n \times d$), using the attention mask (for example to average only the real tokens, not the padding), and wrapping inference in `with torch.no_grad():` so that no gradients are stored when you only want predictions or embeddings.
+
+:::::
+
+## Tokenise
+
+### Text becomes token ids
+
+Modern models split text into **subword tokens**: common words stay whole, rare words break into pieces.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-1.png){.hb-nofit style="width:100%; height:255px; object-fit:cover; object-position:top" fig-alt="The input is a string, 'The Bundestag overturned the ban': the model cannot read letters"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-2.png){.hb-nofit style="width:100%; height:255px; object-fit:cover; object-position:top" fig-alt="Lower-case it and split it at the spaces: the, bundestag, overturned, the, ban"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-3.png){.hb-nofit style="width:100%; height:255px; object-fit:cover; object-position:top" fig-alt="WordPiece: frequent words stay whole, the rare word bundestag splits into bun, ##des, ##tag"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-4.png){.hb-nofit style="width:100%; height:255px; object-fit:cover; object-position:top" fig-alt="BERT adds two special tokens: [CLS] at the start, [SEP] at the end"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-5.png){.hb-nofit style="width:100%; height:255px; object-fit:cover; object-position:top" fig-alt="Each piece is replaced by its row number in BERT's vocabulary of 30,522: 101 1996 21122 6155 15900 17068 1996 7221 102, n = 9"}
+
+:::
+
+[The input is a string: the model cannot read letters.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[Lower-case it and split it at the spaces (BERT is uncased).]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=2}
+[WordPiece: frequent words stay whole, a rare word splits into frequent pieces.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[BERT adds two special tokens: [CLS] at the start, [SEP] at the end.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=4}
+[Each piece is replaced by its row number in BERT's vocabulary of 30,522.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=4}
+
+[Vocabulary $V \approx$ 30k–260k tokens · no `<unk>` for new words · token ids are the raw **input** to transformer models]{.hb-caption}
+
+:::
+
+::::: {.explanation}
+
+- A neural network cannot read letters; it needs numbers.
+- The tokeniser is the fixed procedure that turns a string into a list of integers.
+
+**Why subwords**
+
+There are two obvious ways to cut up text, and both fail.
+
+- **Cutting at words:**
+  - needs an enormous vocabulary
+  - still meets words it has never seen (a new party name, a typo, a German compound), which older models replaced with a single "unknown" token, `<unk>`, losing the information.
+- **Cutting into characters:**
+  - needs a tiny vocabulary
+  - but makes every sequence several times longer,
+  - a single character carries almost no meaning.
+- ***Subword* tokenisation** is the compromise:
+  - Frequent words like "overturned" keep their own token
+  - Rarer words are split into frequent pieces, so "Bundestag" becomes "bun" + "##des" + "##tag" (`##` = continues the previous word)
+  - Because any word can be spelled out of pieces, in the worst case letter by letter, new *words* no longer need `<unk>`.
+  - A character missing from the vocabulary altogether (a rare symbol or script) still becomes `[UNK]`
+
+**The special tokens**
+
+- **[CLS] (Classification Token)**: Positioned at the start → final hidden state aggregates context from the entire sequence.
+  - "Hidden state" here is not an RNN's: in a transformer it means the token's row after a block, and the *final* hidden state is its row after the last block (`last_hidden_state[:, 0]` in HF). Because attention lets the `[CLS]` position read every token in every block, that row can summarise the whole text, which is why classification heads are put on it.
+- **[SEP] (Separator Token)**: delineates boundaries between text segments. For sentence pairs, it appears after the first sentence and again at the end of the second, allowing the model to distinguish between different inputs (e.g., question vs. context) - e.g. `[CLS] What is BERT? [SEP] BERT is a transformer model. [SEP]`
+
+**Vocabulary sizes** run from about 30k (BERT: 30,522) through 50k (GPT-2: 50,257) to about 260k in current multilingual models.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: byte-pair encoding"}
+
+**BPE** (byte-pair encoding) is now the standard way to learn one subword tokenizer:
+
+1. start with the vocabulary of single characters;
+2. count every adjacent pair of tokens in the corpus; merge the most frequent pair into a new token;
+3. repeat until the vocabulary has the target size (about 30k to 260k tokens).
+
+![Byte-pair encoding on a toy corpus, one merge per frame: start from single characters plus an end-of-word marker, count the adjacent pairs, merge the most frequent, repeat. After eight merges the unseen word "lowest" is cut into "low" + "est⟨/w⟩" with no unknown token.](../../assets/figures/doc/figs/d2-s6-tokenise-bpe.gif){fig-alt="BPE on the corpus low ×5, lower ×2, newest ×6, widest ×3: eight merges (es, est, est</w>, lo, low, ne, new, newest</w>) grow the vocabulary from 11 to 19 tokens; the unseen word lowest becomes low + est</w>"}
+
+On the toy corpus of the figure (low ×5, lower ×2, newest ×6, widest ×3, each word ending in `</w>`): the most frequent pair is `e s` (9 times, in newest and widest), so `es` is merged first, then `est` and `est</w>`; then `l o` → `lo` and `lo w` → `low` (7 times each), then `ne`, `new` and `newest</w>`. Afterwards the unseen `lowest` → `[low, est</w>]`. WordPiece (BERT) uses a likelihood criterion for the merge and marks continuations with `##`; SentencePiece (T5, Gemma) runs on raw Unicode and marks spaces with `▁`.
+
+Two consequences for your thesis:
+
+1. **token count ≠ word count** - budget context length in tokens, and non-English text often costs more tokens, up to 15× for some languages
+2. always load the tokeniser that shipped with the checkpoint.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: NLP glossary"}
+
+- A **string** is raw text
+- A **token** is the unit the model reads (word, subword or character)
+- A **sequence** is one input's list of tokens
+- A **corpus** is the full body of text you train or analyse on: a set of documents, where a document is whatever unit you collect
+- A **vocabulary** is the set of distinct tokens the model knows, each with an integer id
+- An **$n$-gram** is a run of $n$ adjacent tokens
+- An **embedding** is any representation of text as a vector of numbers
+
+:::::
+
+## Tokenise
+
+### Why subwords: three ways to cut
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-cut-three-ways-1.png){.hb-nofit style="height:330px" fig-alt="Cutting at words: the, [UNK], overturned, the, ban; n = 5 but V about a million, and bundestag still becomes [UNK]"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-cut-three-ways-2.png){.hb-nofit style="height:330px" fig-alt="Plus cutting into characters: 32 tokens for the same text, V about 100"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-cut-three-ways-3.png){.hb-nofit style="height:330px" fig-alt="Plus subwords: the, bun, ##des, ##tag, overturned, the, ban; n = 7, V = 30,522"}
+
+:::
+
+::: {.hb-li}
+
+- **Words:** short sequences, but an enormous $V$, and new words still become `[UNK]`
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Characters:** a tiny $V$, but every sequence several times longer
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Subwords:** the compromise, a moderate $V$ and short sequences, and no `[UNK]` for new words
+
+:::
+
+::::: {.explanation}
+
+- **What the figure compares.** The same text cut three ways, with the two costs of each: the vocabulary size $V$ (the number of rows the embedding matrix $E$ needs, log scale) and the sequence length $n$ (which attention pays for as $n^2$).
+- **Words** give the shortest sequences, but a vocabulary that covers every word form of a large corpus runs to around a million entries, and it still misses new words: a word-level model turns "bundestag" into `[UNK]` and loses it.
+- **Characters** need only about a hundred symbols, but the same text becomes 32 tokens instead of 5, and a single character carries almost no meaning.
+- **Subwords** sit in between: BERT's 30,522 pieces cut the text into 7 tokens, keep frequent words whole and spell rare ones out of pieces, so no word is unknown. The numbers for words are an order of magnitude; the others are exact.
+
+:::::
+
+## Tokenise
+
+### The tokeniser belongs to the model
+
+**The tokeniser** belongs to the model: ids must match rows of given model's $E$.
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-tokenise-6.png){.hb-nofit style="width:100%; height:auto; max-height:none" fig-alt="GPT-2's tokeniser cuts the same text differently, with different ids: The, ·Bund, est, ag, ·overturned, ·the, ·ban; ids 464 13319 395 363 27153 262 3958, n = 7"}
+
+[GPT-2's tokeniser cuts the same text differently, with different ids: the tokeniser belongs to the model.]{.hb-caption}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+```python
+from transformers import AutoTokenizer
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")   # the tokeniser published with the checkpoint
+
+tok.tokenize("The Bundestag overturned the ban")
+# ['the', 'bun', '##des', '##tag', 'overturned', 'the', 'ban']
+ids = tok("The Bundestag overturned the ban")["input_ids"]
+# [101, 1996, 21122, 6155, 15900, 17068, 1996, 7221, 102]   <- [CLS] and [SEP] added
+tok.convert_ids_to_tokens(ids)   # back from ids to pieces
+tok.vocab_size                   # 30522 = V, the number of rows of E
+```
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=2}
+
+**Try it:** You fine-tune a BERT checkpoint but tokenise your texts with GPT-2's tokenizer. What goes wrong?
+
+:::
+
+::: {.fragment fragment-index=3}
+
+The ids index the wrong vocabulary. GPT-2 has 50,257 tokens, BERT's $E$ only 30,522 rows: ids above 30,521 crash with an index error, and the rest silently pick the wrong rows of $E$, so the model reads nonsense. Always load the tokenizer published with the checkpoint.
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=4}
+
+**Try it:** A speech has 450 English words. Will it fit into BERT's 512-token limit?
+
+:::
+
+::: {.fragment fragment-index=5}
+
+Probably not. English text averages roughly 1.3 subword tokens per word, so about 585 tokens plus [CLS] and [SEP]. Count rather than guess, with `len(tok(text)["input_ids"])`, then truncate or split the speech into chunks.
+
+:::
+
+:::
+
+::::
+
+:::
+
+::::: {.explanation}
+
+#### The tokeniser belongs to the model
+
+- A tokeniser is built from a corpus with a **standard algorithm** (BPE, WordPiece, SentencePiece) before its model is trained, then frozen.
+- What it learns is a **vocabulary**:
+  - which piece → which id.
+- It **runs before the model** (raw text in, ids out) and is not part of the network, but it **ships with it**.
+  - Models built on the same base share one (every BERT fine-tune uses BERT's)
+  - id 2704 is "minister" in BERT and a different piece entirely in GPT-2.
+- Always **load the tokeniser published with the checkpoint** (in HF, the same name):
+  - its ids must match the rows of that model's $E$
+- **Token count is not word count.** Budget lengths in tokens; non-English text, and rare words such as names, usually cost more tokens per word.
+
+:::::
+
+## Embed
+
+### Token ids become vectors
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="42%"}
+
+**$E$ is a look up:** each token id selects one row of a learned **embedding matrix** $E$ → a vector of $d$ numbers that stands for that token.
+
+$$
+x_t = E[t,:] \in \mathbb{R}^{d}, \qquad E \in \mathbb{R}^{V \times d}
+$$
+
+::: {.fragment fragment-index=1}
+
+- $t$: the token id
+- encoded in a one-hot vector $o$
+- selects row $t$ → $E[t,:]$
+- Stacked → $X$: a sentence of $n$ tokens becomes a matrix $X \in \mathbb{R}^{n \times d}$, the input to the body
+
+:::
+
+:::
+
+::: {.column width="58%"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-embedding-lookup-table.png){.hb-nofit style="height:205px" fig-alt="E as a lookup table, |V| × d = 8 × 4: each id of 'the court overturned the ban' (0 1 2 0 3) points at one row of E, and the rows stack into X = E[ids], n × d = 5 × 4"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.hb-gifpause}
+![](../../assets/figures/doc/figs/d2-s6-embedding-lookup.gif){.hb-nofit style="height:205px" fig-alt="The lookup as a one-hot product, token by token: each one-hot row of O picks one row of E into X"}
+![](../../assets/figures/doc/figs/d2-s6-embedding-lookup-7.png){.hb-still .hb-nofit style="height:205px" fig-alt="X = OE: the product only copies rows, so in code it is a lookup, E[ids]; the second 'the' gets the same row"}
+:::
+
+:::
+
+::: {style="min-height:2.6em"}
+
+[Each id points at one row of $E$; the rows are copied into $X = E[\mathrm{ids}]$, $n \times d$.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[The same lookup as a one-hot product, $X = OE$: it only copies rows, so in code it is a lookup, $E$[ids].]{.hb-caption}
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+**Try it:** How many learned numbers are in BERT-base's embedding matrix $E$?
+
+:::
+
+::: {.fragment fragment-index=4}
+
+$V \times d$ = 30,522 × 768 ≈ 23.4 million, about a fifth of BERT-base's 110 million parameters.
+
+:::
+
+:::
+
+::::
+
+::: {.fragment fragment-index=2}
+
+```python
+import torch, torch.nn as nn
+
+V, d = 30522, 768
+E = nn.Embedding(V, d)                       # the learned V x d table (random until trained)
+ids = torch.tensor([101, 1996, 21122, 6155, 15900, 17068, 1996, 7221, 102])
+X = E(ids)                                   # lookup: (9, 768), one row per token
+
+o = nn.functional.one_hot(ids, V).float()    # one-hot rows: (9, 30522)
+torch.allclose(o @ E.weight, X)              # True: the lookup is the one-hot times E
+```
+
+:::
+
+::::: {.explanation}
+
+**We are now internal to the transformer model itself**
+
+- The embedding matrix $E$ is the model's first layer (its weights are learned and saved with the checkpoint)
+- $X$ is the first internal representation, the output of that layer
+- $X$ serves as "the input to the body"
+  - the transformer blocks take $X$ and return new $n \times d$ matrices.
+
+#### The lookup
+
+- The embedding matrix $E$ has one row per vocabulary entry ($V$ rows) and $d$ columns.
+- For a token with id $t$, its vector $x_t$ is simply row $t$ of $E$, written $E[t,:]$.
+- In the figure the second *the* gets the same row as the first: $E$ ignores context.
+- The width $d$ is a design choice: it grows with model size:
+
+  | Model | Width $d$ |
+  | --- | --- |
+  | BERT-base, GPT-2 small (2018–19) | 768 |
+  | Llama 3.1 8B (2024) | 4,096 |
+  | DeepSeek-V3 (2024) | 7,168 |
+  | Llama 3.1 405B (2024) | 16,384 |
+- Doing this for each of the $n$ tokens of a sentence and stacking the rows gives the input matrix $X$ with $n$ rows and $d$ columns, which is what enters the body of the network.
+
+**A note on dimensions**
+
+- $d$ here is fixed by the model's weights
+- $n$ can differ from text to text; the model can read any length up to its maximum (e.g. 512 for BERT).
+  - That maximum is the model's **context window**. A longer text is either truncated (the end is dropped) or split into chunks that are run one by one ("Padding & attention masks").
+- In practice, we pad to one fixed $n$ to stack a *batch* of texts into one tensor.
+
+**Learned by backprop**
+
+- Start random and are updated by the same training loop as every other weight
+- End up holding whatever information about each token is useful for the training task
+
+#### Before transformers
+
+- Learning word vectors is older than transformers.
+- **Static word-embedding models** such as **word2vec** and **GloVe** trained an embedding matrix on its own (separately from any model that later used it), with a self-supervised task such as predicting a word's neighbours
+- These produce static vectors in which similar words are close and some directions carry meaning (the famous *king − man + woman ≈ queen*).
+- **What changed with transformers:**
+  - the embedding matrix $E$ is now a layer *inside* the model, trained with all the other weights, instead of being trained separately and plugged in.
+  - **(cf. the tokenizer did not move inside:** it is still a fixed set of splitting rules (built with BPE from a corpus before training, not learned by backprop) that runs on the raw text first. It ships with the model, and you must use that model's tokenizer, because its ids are the row numbers of that model's $E$.)
+- **Go deeper, in S5 (Part A, "Ids become vectors"):** the lookup $x_t = E[t,:]$ is a one-hot row times $E$, so $E$ is an ordinary linear layer and trains like any other weight matrix.
+- **Go deeper, in S5 (Part A, "Ids become vectors"):** word2vec and GloVe, the embeddings before transformers: one static vector per word, learned on their own from a word's neighbours or from co-occurrence counts.
+:::::
+
+
+## Padding & attention masks
+
+### Stack texts into one tensor
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+In *implementation* we never feed one text at a time: we stack $b$ texts into a **batch** so the GPU can process them in one pass.
+
+One text: $X$ is $n \times d$. A batch stacks $b$ of them, padded to one $n$: $b \times n \times d$.
+
+**The texts never interact.** Each of the $b$ texts is processed exactly as if it were alone; attention only mixes tokens *within* a text.
+
+<div class="hb-space"></div>
+
+**Try it:** A batch holds three texts of 12, 40 and 7 tokens, padded to the longest. What is the shape of the ids, and how many padding tokens are there?
+
+::: {.fragment fragment-index=1}
+
+$3 \times 40$. Padding fills 28 + 0 + 33 = 61 positions, each with mask 0.
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.fragment fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-batch-1.png){.hb-nofit style="height:365px" fig-alt="A batch of three texts of 12, 40 and 7 tokens, padded to the longest: input_ids b × n = 3 × 40, with 28 + 0 + 33 = 61 padding tokens"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-batch-2.png){.hb-nofit style="height:365px" fig-alt="Embedded, the batch is one tensor X of b × n × d = 3 × 40 × 768: three slabs that never interact; padding rows are hidden by the attention mask"}
+
+:::
+
+::: {style="min-height:3.4em"}
+
+::: {.fragment fragment-index=1}
+[A batch of three texts: pad the short ones to the longest, $b \times n = 3 \times 40$.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=2}
+[Embedded, the batch is one tensor, $b \times n \times d$: three slabs that never interact. Attention mixes rows only within one slab; the padding rows are hidden by the attention mask.]{.hb-caption}
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+**Batch dims**
+
+- $X$ is $b \times n \times d$: the shape of the batch tensor, batch size × tokens × width, always in that order. $d$ is fixed by the model: every row of the lookup table $E$ has $d$ numbers.
+- $n$ differs from text to text, so within one batch short texts are padded and long ones truncated to a common $n$. The next batch can have a different $n$.
+- $b$ is how many texts you stack: the length of the list you pass to the tokenizer, or `batch_size` in a DataLoader.
+- **Outside the model.** The tokenizer (or a DataLoader) takes $b$ texts, turns each into ids, and stacks them into one $b \times n$ block, plus a $b \times n$ attention mask.
+- **Inside the model.** Every layer accepts the extra leading dimension: the embedding turns $b \times n$ ids into $b \times n \times d$, each block maps $b \times n \times d$ to $b \times n \times d$, and the head gives $b \times C$ classes (or $b \times n \times V$ for next-token prediction).
+- Because texts never interact (attention is computed within a text), the theory can treat a single text as the unit: the batch dimension exists only for computational speed.
+
+**Rows, batches, epochs**
+
+- One row of the batch is one sequence of at most $n$ tokens: a short text, or one chunk of a long document.
+- A batch is $b$ such rows, run through the model side by side in one forward pass.
+- Batches go one after another: in training, each batch is one forward pass, one backward pass and one optimiser step, and one pass over all batches is an epoch, exactly as in Day 1.
+
+:::::
+
+## Padding & attention masks
+
+### The attention mask hides the padding
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="62%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-1.png){.hb-nofit style="height:440px" fig-alt="Text 1 padded to n = 9: the two [PAD] tokens have id 0 and mask 0"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-2.png){.hb-nofit style="height:440px" fig-alt="The mask becomes M: 1 becomes 0, 0 becomes minus infinity"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-3.png){.hb-nofit style="height:440px" fig-alt="One query row, the: add M to its scores, so both [PAD] scores become minus infinity"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-4.png){.hb-nofit style="height:440px" fig-alt="Softmax: e to the minus infinity is 0, so [PAD] gets weight 0; the row sums to 1.00; without M, [PAD] would take 0.28"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-padding-mask-zoom-5.png){.hb-nofit style="height:440px" fig-alt="Every query row gets the same M: the weights A have 0 in both [PAD] columns"}
+
+:::
+
+::: {style="min-height:3.4em"}
+
+[Text 1 padded to $n = 9$: [PAD] has id 0 and mask 0.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[The mask becomes $M$: 1 becomes $0$, 0 becomes $-\infty$.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=2}
+[One query row, *the*: add $M$ to its scores, so both [PAD] scores become $-\infty$.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[Softmax: $e^{-\infty} = 0$, so [PAD] gets weight 0 and the row still sums to 1 (without $M$, [PAD] would take 0.28).]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=4}
+[Every query row gets the same $M$: $A$ has 0 in both [PAD] columns.]{.hb-caption}
+:::
+
+:::
+
+:::
+
+::: {.column width="38%"}
+
+::: {style="min-height:12em"}
+
+::: {.fragment .fade-out .replaced fragment-index=5}
+
+```{=html}
+<ul>
+<li>The tokeniser also returns an <strong>attention mask</strong>: 1 = real token, 0 = padding.</li>
+<li class="fragment" data-fragment-index="1">Inside every attention layer, scores for padding keys are set to \(-\infty\): the same trick as the causal mask.</li>
+<li class="fragment" data-fragment-index="3">After the softmax they get weight exactly 0, and each row still sums to 1: padding never changes the result.</li>
+</ul>
+```
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+```python
+scores = torch.randn(9, 9)
+mask = torch.tensor([1]*7 + [0]*2)
+scores = scores.masked_fill(
+    mask == 0, float("-inf"))
+weights = scores.softmax(dim=-1)
+weights[:, 7:]       # all 0
+weights.sum(dim=-1)  # all 1
+```
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **The attention mask** is applied inside every attention layer exactly like the causal mask: scores for padding keys get $-\infty$, so their weights are zero and padding never changes the result.
+
+  ![The whole $9 \times 9$ picture for the short text: scores plus $M$, then the softmax row by row. The padding columns get weight 0 and every row still sums to 1; the [PAD] rows are computed but unused.](../../assets/figures/doc/figs/d2-s7-padding-mask-3.png){fig-alt="The 9 × 9 scores S + M with minus infinity in both padding columns, and A = softmax(S + M) with 0 in both padding columns"}
+- **Why $-\infty$ and not 0.** The softmax turns row $i$ of scores into weights, $w_{ij} = e^{s_{ij}} / \sum_k e^{s_{ik}}$. A score of $-\infty$ gives $e^{-\infty} = 0$, so its weight is exactly zero and its share moves to the other tokens of the row. Setting the score to 0 instead would not work, because $e^0 = 1$: the padding would still get a share.
+
+  ![One query row, step by step: the scores, the scores plus the mask, the exponentials ($e^{-\infty} = 0$), and the weights. Without the mask the two [PAD] keys would take 0.28 of the row's weight; zeroing them after the softmax instead would leave a row that sums to 0.72, not 1.](../../assets/figures/doc/figs/d2-s7-padding-mask-alt.png){fig-alt="Four bar charts for the query row of the first the: scores, scores plus M with minus infinity on the two PAD keys, exponentials with 0 for PAD, and weights summing to 1 with 0 on PAD"}
+
+- **Padding rows** are still computed (the padding tokens attend to the real ones), then ignored: nothing downstream reads them.
+- **Padding and causal masks combine**: a decoder reading a padded batch adds both patterns of $-\infty$ to the same scores.
+
+  ![The padding mask, the causal mask, and both: hatched cells are $-\infty$, white cells 0; rows are queries, columns are keys.](../../assets/figures/doc/figs/d2-s7-padding-mask-4.png){fig-alt="Three grids: the padding mask with minus infinity on the padding keys, the causal mask with minus infinity above the diagonal, and both added together for a decoder reading a padded batch"}
+
+- **The code, commented**:
+
+  ```python
+  scores = torch.randn(9, 9)                         # QK^T / sqrt(d_k) for one text, n = 9
+  mask = torch.tensor([1, 1, 1, 1, 1, 1, 1, 0, 0])   # attention_mask from the tokenizer
+  scores = scores.masked_fill(mask == 0, float("-inf"))  # padding keys -> -inf, in every row
+  weights = scores.softmax(dim=-1)
+  weights[:, 7:]           # all 0: no token attends to padding
+  weights.sum(dim=-1)      # all 1: each row is still a weighted average
+  ```
+- **Token type ids** matter only when one input holds *two* texts, e.g. a question and a passage, or a claim and a source to check it against.
+  - BERT joins them as `[CLS] text A [SEP] text B [SEP]` and marks each token 0 (from A) or 1 (from B), so the model knows which text a word came from.
+  - For a single text, as here, they are all 0.
+
+:::::
+
+## Padding & attention masks
+
+### One tokeniser call builds the batch
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="62%"}
+
+::: {style="min-height:16.5em"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+```python
+from transformers import AutoTokenizer, AutoModel
+tok   = AutoTokenizer.from_pretrained("bert-base-uncased")
+model = AutoModel.from_pretrained("bert-base-uncased")
+
+texts = ["the court overturned the ban",
+         "The Bundestag overturned the ban"]
+batch = tok(texts, padding=True,     # pad to the longest
+            truncation=True,         # cut past max_length
+            max_length=512, return_tensors="pt")
+
+batch["input_ids"].shape         # ?
+batch["attention_mask"][0]       # ?
+X = model.embeddings.word_embeddings(batch["input_ids"])
+X.shape                          # ?
+out = model(**batch).last_hidden_state   # all 12 blocks
+out.shape                        # ?
+```
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+```python
+from transformers import AutoTokenizer, AutoModel
+tok   = AutoTokenizer.from_pretrained("bert-base-uncased")
+model = AutoModel.from_pretrained("bert-base-uncased")
+
+texts = ["the court overturned the ban",
+         "The Bundestag overturned the ban"]
+batch = tok(texts, padding=True,     # pad to the longest
+            truncation=True,         # cut past max_length
+            max_length=512, return_tensors="pt")
+
+batch["input_ids"].shape         # (2, 9): b texts, n tokens
+batch["attention_mask"][0]       # [1, 1, 1, 1, 1, 1, 1, 0, 0]
+X = model.embeddings.word_embeddings(batch["input_ids"])
+X.shape                          # (2, 9, 768): one row of E each
+out = model(**batch).last_hidden_state   # all 12 blocks
+out.shape                        # (2, 9, 768): b x n x d
+```
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-truncation-1.png){.hb-nofit style="width:100%; height:auto" fig-alt="A 2,000-token report drawn to scale; BERT reads at most 512 positions"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-truncation-2.png){.hb-nofit style="width:100%; height:auto" fig-alt="With truncation the first 510 tokens are read; [CLS] and [SEP] take the other 2; 1,490 tokens are dropped, no warning"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-truncation-3.png){.hb-nofit style="width:100%; height:auto" fig-alt="Split into chunks of at most 510: 510, 510, 510, 470; each goes through BERT; combine by averaging the four outputs"}
+
+:::
+
+:::
+
+:::
+
+::: {style="min-height:3.4em"}
+
+::: {.fragment fragment-index=2}
+[A 2,000-token report, drawn to scale: BERT reads at most 512 positions.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[With truncation, [CLS], the first 510 tokens and [SEP] are read (the two special tokens take 2 of the 512); the other 1,490 are dropped, with no warning.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=4}
+[Split into chunks of at most 510 tokens: each goes through BERT, and the four outputs are averaged.]{.hb-caption}
+:::
+
+:::
+
+:::
+
+::: {.column width="38%"}
+
+::: {.fragment fragment-index=2}
+
+**Truncation drops tokens silently:** split long documents into chunks.
+
+<div class="hb-space"></div>
+
+**Try it:** Your 2,000-token report goes to BERT with `truncation=True, max_length=512`. What does the model read?
+
+:::
+
+::: {.fragment fragment-index=3}
+
+Only the first 510 tokens of the report, plus [CLS] and [SEP]; the remaining ~1,490 tokens are dropped without a warning.
+
+:::
+
+::: {.fragment fragment-index=4}
+
+To use the whole report, split it into four or more chunks and combine the outputs.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- In HF `transformers` the tokenizer does the padding, the truncation and the mask:
+  - **padding** fills short rows up to the longest in the batch (*dynamic padding*)
+  - **truncation** cuts long ones at `max_length`: 512 tokens for BERT, because its position embeddings were learned only for 512 positions and attention's cost grows with $n^2$.
+  - the **attention mask** marks real tokens (1) and padding (0); the model applies it inside every attention layer.
+- `model.embeddings.word_embeddings` is BERT's $E$; the full `model.embeddings` also adds position (and token type) vectors.
+
+**Truncation, documents and the order of batches**
+
+- **Truncation drops tokens silently.** With `truncation=True`, every token past `max_length` is cut (from the end by default; `truncation_side="left"` cuts the start instead). The model never sees the cut text, and nothing warns you. Without truncation, a BERT input longer than 512 tokens fails, because there is no position vector for position 513.
+- **Long documents are split, not truncated.** Cut a long document into chunks of at most `max_length` tokens (often overlapping: `stride=` with `return_overflowing_tokens=True`), run each chunk as its own row, then combine the chunk outputs, for example by averaging their predictions.
+
+:::::
+
+## Position
+
+### Attention is order-blind, so position is added
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="38%"}
+
+Shuffle the input rows of $X$ and self-attention shuffles its output rows identically. It sees a **set**, not a sequence: *dog bites man* = *man bites dog*.
+
+::: {.fragment fragment-index=1}
+
+The fix: add a position signal to each token's vector **before** the first block.
+
+$$
+X_0 = E[\text{ids}] + P
+$$
+
+[$P$: one $d$-vector per position, added row by row - the model now knows *what* each token is and *where*.]{.hb-footnote}
+
+:::
+
+::: {.fragment fragment-index=2}
+
+Why a vector, not the index?
+
+- **Too big (wrong scale!)**
+- **Carries the wrong kind of information**
+
+:::
+
+:::
+
+::: {.column width="62%"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-order-blind-2.png){.hb-nofit style="height:400px" fig-alt="Shuffle the words: the same rows come out, shuffled; court gets the same vector in 'the court overturned the ban' and 'the ban overturned the court'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-order-blind-3.png){.hb-nofit style="height:400px" fig-alt="Add a position vector P to each row first: now court differs between the two sentences"}
+
+:::
+
+::: {style="min-height:3.4em"}
+
+[Shuffle the words: the same rows come out, shuffled; *court* gets the same vector in both sentences.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[Add a position vector $P$ to each row first: now *court* differs between the two sentences.]{.hb-caption}
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+#### Why attention cannot see order
+
+- In $\textcolor{#9b3fb5}{\mathrm{softmax}(}\textcolor{#1f6fc4}{Q}\textcolor{#d98c00}{K^\top}\textcolor{#9b3fb5}{/\sqrt{d_k})}\textcolor{#0f9e7b}{V}$ every token is compared with every other token by content alone.
+- <em>Permutation equivariance:</em> if you shuffle the rows of $X$, the scores, weights and outputs are shuffled in exactly the same way and nothing else changes
+- Since the FFN, residuals and layer norm then also act on each row separately, the whole block has the same property.
+- Without a fix, *dog bites man* and *man bites dog* would produce the same set of vectors, yet in the natural language sentence, **order is the meaning**.
+
+#### The fix
+
+Give each token's vector a signal that says where it is. Before the first block, add a position vector to each token vector:
+
+- $E[\text{ids}]$ is the $n \times d$ matrix of token embeddings, saying *what* each token is;
+- $P$ is an $n \times d$ matrix whose row $i$ is a vector that stands for "position $i$";
+- $X_0 = E[\text{ids}] + P$ adds them row by row. $X_0$ is the input to the first block, and now the same word at position 3 and at position 30 enters the body as two different vectors.
+
+#### Why add a vector, not the index
+
+- The obvious alternative is to append the position as a number (1, 2, 3, …). It fails:
+  - **Too big (wrong scale!).** The values of a token's embedding vector are small numbers, roughly between −1 and 1. As an index, position 500 would just be the number 500 → it drowns out every other entry in the row → the model would mostly see where the word is, not which word it is.
+  - **Carries the wrong kind of information.** Grammar mostly cares about *relative* position ("the word just before this one"), not absolute position ("word number 37").
+- A $d$-dimensional position vector keeps its entries small, and it is built so that nearby positions get similar vectors, which makes "close by" easy to detect.
+
+#### The clock analogy
+
+A clock does not show the time as one ever-growing number ("43,200 seconds since midnight"). It uses several hands turning at different speeds. Each hand stays on its circle, and together they pin down the time exactly. The sinusoidal $P$ does the same with positions: each pair of dimensions is one hand (a sine and a cosine of the position), and different pairs turn at different speeds. With $d$ = 768 there are 384 hands, and a position's vector is the reading of all of them together.
+
+![Three of the hands, one frame per position. Each hand turns a fixed step per position, so positions stay evenly spaced, but each hand stays on its circle, so every entry stays between −1 and 1. The fast hand repeats every 8 positions; the slower hands tell those repeats apart. Moving 3 positions on is the same turn of every hand wherever you start, which is why relative position is easy to read. (Speeds picked for the picture.)](../../assets/figures/d2-s6-the-clock-analogy-three-hands-turning.gif){fig-alt="The clock analogy: three hands turning at different speeds, one frame per position"}
+
+- Adding rather than concatenating keeps the width $d$ unchanged, and in a high-dimensional space the model can learn to keep position and content in nearly separate directions.
+
+**Check it yourself:** without positions, shuffling the tokens only shuffles the output rows.
+
+```python
+import torch, torch.nn as nn
+
+mha = nn.MultiheadAttention(768, 12, batch_first=True)
+X = torch.randn(1, 3, 768)                   # "dog bites man", no positions added
+perm = torch.tensor([2, 1, 0])               # "man bites dog"
+out   = mha(X, X, X)[0]
+out_p = mha(X[:, perm], X[:, perm], X[:, perm])[0]
+torch.allclose(out[:, perm], out_p, atol=1e-5)   # True: same rows, only reordered
+```
+
+:::::
+
+## Position
+
+### Three ways to build $P$
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {.hb-li}
+
+- **sinusoidal** $P$ - fixed sine/cosine waves of different frequencies (original paper)
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **learned** $P$ - one trainable vector per position, up to a maximum length (BERT, GPT-2)
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **rotary (RoPE)** - rotate $q$ and $k$ by an angle that grows with position, so the score depends on the *distance* $i - j$ (Llama, Qwen, DeepSeek and most current LLMs)
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+![](../../assets/figures/doc/figs/d2-s6-order-blind-sinusoid.png){fig-alt="The sinusoidal P as a heat map, one row per position, d = 64: low dimensions oscillate fast, high dimensions slowly; the rows for positions 3 and 30 drawn as bar charts differ"}
+
+[The sinusoidal $P$: one row per position, $d = 64$. Low dimensions oscillate fast, high dimensions slowly; the rows for positions 3 and 30 are drawn as bars on the right.]{.hb-caption}
+
+:::
+
+::::
+
+<div class="hb-space"></div>
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=3}
+
+**Try it:** Why can BERT not read a 600-token text in one go, even if you skip truncation?
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=4}
+
+Its positions are learned: $P$ has exactly 512 rows, one per trained position, so there is no vector for position 513 and beyond. Split the text into chunks instead.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+The names appear in nearly every model card, which is the main reason to know them.
+
+- **Sinusoidal** (the original 2017 transformer). $P$ is fixed, not learned. Each pair of its dimensions is a sine and a cosine of position at the same frequency, with a different frequency for each pair: some dimensions change quickly from one position to the next, others very slowly. Together they give every position a unique fingerprint, a smooth version of a binary counter (the lowest digit flips every step, the next every two steps, and so on). A useful property is that moving a fixed number of positions forward is a fixed linear transformation of the vector, so a head can learn "look three tokens back".
+- **Learned** (BERT, GPT-2). $P$ is a trainable matrix with one row per position, learned by backprop like the token embeddings. It is the simplest option, but it has a hard ceiling: there is no row for a position longer than the maximum length used in training (512 tokens for BERT, 1,024 for GPT-2), so the model cannot read longer inputs.
+- **Rotary, RoPE** (Llama, Qwen, DeepSeek, ModernBERT and most current large models). Instead of adding anything to $X$, it rotates each query and key vector by an angle proportional to its position, inside every attention layer. When a rotated query meets a rotated key in the dot product, the two rotations partly cancel, and the score depends on their *distance* $i - j$ rather than on where each sits. Relative distance is what language mostly cares about, and this is also why RoPE extends to longer contexts more gracefully than learned positions.
+- **For a thesis** the practical consequence is the context length. A model with learned positions cannot exceed its trained length at all; a RoPE model can sometimes be stretched, but works best within the length it was trained on. Either way, check the model card.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the sinusoidal encoding, drawn"}
+
+$$
+P_{\text{pos},\,2i} = \sin\!\left(\frac{\text{pos}}{10000^{2i/d}}\right), \qquad P_{\text{pos},\,2i+1} = \cos\!\left(\frac{\text{pos}}{10000^{2i/d}}\right)
+$$
+
+Each pair of dimensions is a wave of a different frequency: low dimensions vary fast with position, high dimensions slowly, so every position gets a unique fingerprint - a smooth analogue of a binary counter. The useful property: for a fixed offset $k$, $P_{\text{pos}+k}$ is a *linear* function of $P_{\text{pos}}$ (a rotation, by the angle-addition identities), so a head can learn "attend three tokens back" with a single matrix. Learned embeddings drop this and cannot extrapolate beyond the training length; RoPE applies the rotation inside the attention score instead of adding to $X$; it is the current default, and with rescaling it can be stretched somewhat past its training length. Why *add* $P$ rather than concatenate it: concatenation would widen every vector and every weight matrix; adding keeps $d$ fixed, and in a high-dimensional space the model can learn to keep position and content in nearly separate directions anyway.
+
+```python
+import torch
+
+n, d = 128, 64
+pos = torch.arange(n)[:, None]                  # (n, 1)
+i2 = torch.arange(0, d, 2)                      # the even dimensions 2i
+angle = pos / 10000 ** (i2 / d)                 # (n, d/2): one frequency per pair
+P = torch.zeros(n, d)
+P[:, 0::2], P[:, 1::2] = torch.sin(angle), torch.cos(angle)
+```
+
+:::::
+
+## The head
+
+### From vectors to an answer
+
+The body hands over $X_N$ ($n \times d$): one contextual vector per token. The head is small, just a single linear layer, plus a softmax; the task decides which row it reads.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-heads-1.png){.hb-nofit style="height:322px" fig-alt="The body hands over X_N: one contextual row per token, [CLS] the court overturned the ban, n × d"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-heads-2.png){.hb-nofit style="height:322px" fig-alt="Classify: the [CLS] row times a narrow W (d × C) gives scores 2.1, 0.3, −1.2; the softmax gives law 0.83, economy 0.14, health 0.03"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-heads-3.png){.hb-nofit style="height:322px" fig-alt="Tag: every row times the same W gives one label per token: DET NOUN VERB DET NOUN"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-heads-4.png){.hb-nofit style="height:322px" fig-alt="Next token: the last row times a very wide W_U (d × |V| = 768 × 50,257), then a softmax over the whole vocabulary: on 0.26, comma 0.20, full stop 0.14, and 0.07, in 0.05"}
+
+:::
+
+::: {style="min-height:1.7em"}
+
+[The body hands over $X_N$: one contextual row per token, $n \times d$.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[**Classify:** the [CLS] row times a narrow $W$, then a softmax: one probability per class.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=2}
+[**Tag:** every row times the same $W$: one label per token.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[**Next token:** the last row times a very wide $W_U$, then a softmax over the whole vocabulary.]{.hb-caption}
+:::
+
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=4}
+
+**Try it:** How many parameters does each head have for $d = 768$, $C = 3$ and GPT-2's $V = 50{,}257$?
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=5}
+
+The classifier $768 \times 3 + 3 = 2{,}307$; the next-token head $768 \times 50{,}257 \approx 38.6$ million, about a third of GPT-2 small's 124 million (hence *weight tying*: reuse $E$).
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+#### Intuition: the body reads, the head answers
+
+- The body does almost all the work. After N blocks, each row of $X_N$ is a vector that already reflects its context. As with our basic initial NNs, it has learnt to represent the tokens so that the head's linear separation is easy.
+- The head only asks one question of those vectors.
+  - For classification: "which of 3 classes?", so $W$ has $C=3$ columns;
+  - For tagging: the same small $W$ on every row, one label per token;
+  - For generation: "which of the 50,000 tokens comes next?", so $W$ has $V = 50{,}257$ columns (GPT-2).
+- **Why the `[CLS]` row for classification?** `[CLS]` stands for no word of its own, so during training its vector learns to gather a summary of the whole input.
+  - `[CLS]` has no word meaning of its own to protect, so its vector is free to become a summary of the others.
+  - During self-attention, its query learns which tokens to weight more. After fine-tuning on policy areas, it leans on words like "court" or "tax".
+  - It's a learned, weighted summary, and it's the same fixed row every time for the head to read.
+  - The unweighted version also exists: mean pooling averages all the rows equally. Many embedding models use it instead of [CLS].
+- **Why the last row for generation?** Because of the causal mask, the last token is the only one that has seen the whole prompt. (In training every row predicts its own next token; at generation time only the last row is used.)
+- **Weight tying.** GPT-2 reuses the embedding matrix $E$ (transposed) as this $W$ instead of learning a second 38.6-million-number matrix.
+
+  ![Weight tying: the head is $E^\top$, the same numbers. The last row $h$ of $X_N$ is dotted with every token's row of $E$; the softmax turns the scores into next-token probabilities. For GPT-2, $E$ is 50,257 × 768 = 38,597,376 numbers, and the tied head reuses them.](../../assets/figures/doc/figs/d2-s7-weight-tying-3.png){fig-alt="E, V × d = 8 × 4, and its transpose as the head: h, the last row of X_N, times E-transpose gives one score per token; softmax gives probabilities, ban the largest at 0.48"}
+
+
+The three heads in code, on a batch of $b = 2$ texts:
+
+```python
+import torch
+import torch.nn as nn
+
+b, n, d, C, T, V = 2, 9, 768, 3, 5, 50_257
+X_N = torch.randn(b, n, d)                     # the body's output
+
+cls_head = nn.Linear(d, C)                     # W: d x C
+y_hat = cls_head(X_N[:, 0]).softmax(dim=-1)    # [CLS] is row 0 -> (b, C), rows sum to 1
+
+tag_head = nn.Linear(d, T)                     # W: d x T, T tags
+tags = tag_head(X_N).argmax(dim=-1)            # every row -> (b, n): one tag per token
+
+lm_head = nn.Linear(d, V, bias=False)          # W: d x V
+p_next = lm_head(X_N[:, -1]).softmax(dim=-1)   # last row -> (b, V)
+```
+
+:::::
+
+## The whole model, end to end
+
+### Shapes from text to answer
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-shapes.png){fig-alt="The whole model with its shapes, GPT-2 small: 1 text, 4 token ids, X 4 × 768, the blocks 4 × 768 in and out, the head 4 × 50,257, the next token from the last row"}
+
+::: {.fragment fragment-index=1}
+
+```python
+tok, model = AutoTokenizer.from_pretrained("gpt2"), AutoModelForCausalLM.from_pretrained("gpt2")
+gpt = model.transformer
+
+ids = tok("the minister resigned unexpectedly", return_tensors="pt").input_ids   # 1. (1, 4)
+X = gpt.wte(ids) + gpt.wpe(torch.arange(4))    # 2. embed + position      (1, 4, 768)
+for block in gpt.h:
+    X = block(X)                               # 3. 12 blocks             (1, 4, 768)
+logits = model.lm_head(gpt.ln_f(X))            # 4. final norm, head      (1, 4, 50257)
+tok.decode(logits[0, -1].argmax())             # ' on': the most likely next token
+```
+
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=2}
+
+**Try it:** A 12-token sentence enters a model with $d$ = 4,096. What is the shape of $X$?
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=3}
+
+12 × 4,096: $n$ comes from the text, $d$ from the model.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+A transformer language model is four (familiar) things in a row:
+
+- **Tokenise.**
+  - Text is cut into pieces called *tokens*, and each piece is replaced by its integer id in a fixed vocabulary of size $V$.
+  - In GPT-2, "the minister resigned unexpectedly" → four whole-word tokens → ids 1169, 5342, 16542, 25884.
+- **Embed.**
+  - Each id picks one row of a learned matrix $E$ - with $V$ rows and $d$ columns, so each token becomes a vector of $d$ numbers; the position vectors $P$ are added.
+  - $E$ just acts as a lookup table (is also a linear layer).
+  - Stacking the $n$ token vectors of a sentence gives an $n \times d$ matrix: one row per token, one column per feature.
+- **Body.**
+  - $N$ copies of the *transformer block*, one after another.
+  - Each takes an $n \times d$ matrix and returns another $n \times d$ matrix in which every row has been updated using information from the other rows.
+  - Because input and output have the same shape, the blocks can be stacked as deep as you like.
+- **Head.**
+  - A final linear layer, usually followed by a softmax
+  - Turns the vectors into the output you want:
+    - a class for the whole text (a policy area)
+    - a probability distribution over the next token
+- **Our training loop returns!** The whole pipeline is trained end-to-end with the same four-line training loop as any network:
+  - forward pass
+  - cross-entropy loss
+  - backward pass
+  - optimiser step
+- **The code** runs the four steps one call at a time; in practice one call does all of them, `model(ids)`. `gpt.ln_f` is the final layer norm of a pre-norm model. (In older versions of `transformers` a GPT-2 block returns a tuple: write `X = block(X)[0]`.)
+
+:::::
+
+# C · Who May See What
+
+- **One block, three ways to wire it:** the difference is which tokens may attend to which.
+
+
+## Three model types, one architecture
+
+### Reading versus writing
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-three-families-1.png){.hb-nofit style="height:330px" fig-alt="Encoder-only: reads; every token sees every token, no mask; in 'the court overturned the ban', out a vector per token; BERT, RoBERTa, ModernBERT; classify, tag, embed, retrieve"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-three-families-2.png){.hb-nofit style="height:330px" fig-alt="Decoder-only added: writes; each token sees only the past, causal mask; in 'the court overturned the', out the next token; GPT, Llama, Qwen, Claude; generate, answer, summarise"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-three-families-3.png){.hb-nofit style="height:330px" fig-alt="Encoder-decoder added: turns one text into another; cross-attention, the target reads all of the source; in 'the court overturned the ban', out 'das Gericht hob das Verbot auf'; T5, BART, Whisper; translate, summarise, transcribe"}
+
+:::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="33%"}
+
+**Encoders** are for "reading"
+
+- Every token may look at every other token, left and right
+- For **understanding**: classify, tag, retrieve, embed
+
+:::
+
+::: {.column width="34%"}
+
+::: {.fragment fragment-index=1}
+
+**Decoders** are for "writing"
+
+- A ***causal mask*** inside attention stops each token from looking ahead
+- For **generation**: write, summarise, answer, "reason"
+
+:::
+
+:::
+
+::: {.column width="33%"}
+
+::: {.fragment fragment-index=2}
+
+**Encoder–decoders** turn one sequence into another
+
+- one stack of each, joined by cross-attention
+- translation, summarisation, speech to text
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Encoders** are for "reading"
+  - BERT, RoBERTa, ModernBERT
+  - Every token may look at every other token, left and right
+  - For **understanding**: classify, tag, retrieve, embed
+- **Decoders** are for "writing"
+  - The frontier LLMs dominating the news: GPT, Claude, Gemini (proprietary); Llama, Qwen, DeepSeek (open weights)
+  - Adds a ***causal mask*** inside attention, which stops each token from looking ahead (i.e. can look left only)
+  - Autoregressive: writes one token at a time and feeds each new token back in as input. This is how "generative AI" works.
+  - For **generation**: write, summarise, answer, "reason"
+- **Encoder–decoders** are for turning one sequence into another: translation, summarisation, speech to text
+  - T5, BART, Whisper
+  - one stack of each, joined by cross-attention.
+- **The causal mask is the one architectural difference that matters** between an encoder and a decoder block. (BERT also carries extra pieces such as segment embeddings and a pooler, but the mask is what changes what each token can see.)
+- **Link back to RNNs:** the causal mask restores what an RNN decoder got for free: it can only see the past.
+
+#### Intuition: reading versus writing
+
+- **An encoder reads a finished text.**
+  - It works like you reading a text with a highlighter: you can glance back and forward, so each word is understood in light of the whole sentence.
+  - You want each word to use all the context available.
+  - In "the court overturned the ban", *court* can look ahead to *overturned* and so know it is a law court, not a tennis court.
+- **A decoder writes** new text**.**
+  - It works like someone writing or speaking live: at each word they only have what has been said so far.
+  - When a model writes text one token at a time, the future does not exist yet, so the model must learn to predict each token from what came before.
+  - At *court* it cannot see *overturned* yet; its job there is to guess what comes next.
+- **So:** the encoder is better at understanding text you already have; only the decoder can write new text.
+
+:::::
+
+## Encoder or decoder
+
+### The causal mask, computed
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-2.png){.hb-nofit style="width:900px; height:360px; object-fit:cover; object-position:top" fig-alt="Add the mask: minus infinity wherever the key comes later than the query; the 5 × 5 scores S + M for 'the court overturned the ban' and the mask M"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-8.png){.hb-nofit style="width:900px; height:360px; object-fit:cover; object-position:top" fig-alt="The result is lower-triangular: each token attends only to itself and the past; rows sum to 1"}
+
+:::
+
+::: {style="min-height:1.7em"}
+
+[Add the mask: $-\infty$ wherever the key comes later than the query, so the future gets no weight.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[The result is lower-triangular: each token attends only to itself and the past, and every row sums to 1.]{.hb-caption}
+:::
+
+:::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="44%"}
+
+Formally: inside attention, scores for future tokens are set to $-\infty$ before the softmax.
+
+$$
+M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i\end{cases}
+$$
+
+[added to $QK^\top$: the same trick as the padding mask, drawn as a triangle]{.hb-footnote}
+
+:::
+
+::: {.column width="56%"}
+
+::: {.fragment fragment-index=2}
+
+**Try it:** In a decoder reading $n = 6$ tokens, how many of the 36 cells of the attention grid are masked? What fraction for very long texts?
+
+:::
+
+::: {.fragment fragment-index=3}
+
+The cells above the diagonal, $n(n-1)/2 = 15$. The fraction $(n-1)/2n$ tends to one half: a decoder token sees, on average, half the text.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- *Causal mask* $M$, an $n \times n$ matrix added to the scores $QK^\top$ before the softmax.
+- Here $i$ is the token doing the attending (the row) and $j$ the token attended to (the column).
+- Where $j \le i$, $M_{ij} = 0$ and the score is unchanged.
+- Where $j > i$, a future token, $M_{ij} = -\infty$.
+- This addition of $-\infty$ to 'masked cells' zeroes them out when they get pushed through the softmax:
+  - We know that the softmax turns row $i$ of scores into weights by exponentiating each score and dividing by the row's total, $w_{ij} = e^{s_{ij}} / \sum_k e^{s_{ik}}$.
+  - A masked score of $-\infty$ becomes $e^{-\infty} = 0$.
+  - Zero on top of the fraction makes its normalised weight exactly zero (and its probability mass moves to other values in the row)
+  - Example:
+    - token 2's raw scores for tokens 1–4 are (2, 1, 3, 0.5)
+    - The mask makes them (2, 1, $-\infty$, $-\infty$)
+    - The exponentials are (7.39, 2.72, 0, 0),
+    - Dividing by their sum, gives weights (0.73, 0.27, 0, 0).
+- The difference between BERT and GPT is, in one sentence, a triangle of minus-infinities.
+- Everything else follows from this choice: bidirectional versus causal, understanding versus generation, and which pretraining task can be used.
+- **Outputs.** An encoder outputs one contextual vector per token; the vector at the position of the special `[CLS]` token serves as a summary of the whole input for classification. A decoder's output at position $t$ is a probability distribution over the next token.
+
+![The row-by-row softmax: each frame adds one row of weights, and each row spreads its weight only over itself and the tokens before it.](../../assets/figures/doc/figs/d2-s6-causal-mask.gif){fig-alt="The causal mask applied row by row: the scores plus the mask, then the softmax of each row in turn, building the lower-triangular weights"}
+
+```python
+import torch
+
+n = 4
+scores = torch.tensor([[2.0, 1.0, 3.0, 0.5]] * n)          # n x n scores (every row the same, for clarity)
+future = torch.triu(torch.ones(n, n, dtype=torch.bool), diagonal=1)  # True where j > i
+masked = scores.masked_fill(future, float("-inf"))       # M: add -inf above the diagonal
+weights = masked.softmax(dim=-1)
+print(weights[1])   # row i = 2 (index 1): tensor([0.7311, 0.2689, 0.0000, 0.0000])
+```
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: some masked formalism"}
+
+$$
+\text{MaskedAttn}(Q,K,V) = \text{softmax}\!\left(\frac{QK^\top + M}{\sqrt{d_k}}\right)V, \qquad M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i\end{cases}
+$$
+
+- Since $e^{-\infty} = 0$, position $i$'s row of attention weights is supported on $\{1, \dots, i\}$ - lower-triangular.
+- When does the mask '*happen*'? Always: it is part of every attention layer, in training and in inference. It does its most important work at *training* time, where the whole sequence is in memory and every position is trained in parallel without being allowed to peek at its own answer.
+- In code: `torch.tril(torch.ones(n, n))`, then `scores.masked_fill(mask == 0, -inf)`.
+
+:::::
+
+## The third family
+
+### Encoder–decoder: two stacks joined by cross-attention
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="44%"}
+
+The **encoder–decoder** family, such as the original transformer, T5, BART, Whisper: the decoder block gains a third sub-layer, *cross-attention*.
+
+- Queries come from the decoder; keys and values from the encoder's output
+- Use case: when input and output are different sequences (translation, speech → text, document → summary).
+- Decoder-only models now do most of those jobs too, by concatenating input and output into one sequence
+
+:::
+
+::: {.column width="56%"}
+
+![](../../assets/figures/doc/figs/d2-s6-block-build-cross.png){fig-alt="The decoder block of an encoder-decoder, pre-norm, on the block-build canvas: masked self-attention, add; cross-attention with keys and values from the encoder output, add; FFN per token, add"}
+
+:::
+
+::::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="60%"}
+
+::: {.fragment fragment-index=1}
+
+```python
+layer = nn.TransformerDecoderLayer(64, nhead=4,
+            dim_feedforward=256, norm_first=True,
+            batch_first=True)
+memory = torch.randn(2, 12, 64)  # encoder output: keys, values
+y = torch.randn(2, 7, 64)        # 7 target tokens: queries
+causal = nn.Transformer.generate_square_subsequent_mask(7)
+out = layer(y, memory, tgt_mask=causal)
+out.shape                        # (2, 7, 64): one row per target
+```
+
+:::
+
+:::
+
+::: {.column width="40%"}
+
+::: {.fragment fragment-index=2}
+
+**Try it:** In the snippet, what is the shape of the cross-attention grid, and does it need a causal mask?
+
+:::
+
+::: {.fragment fragment-index=3}
+
+7 × 12: one row per target token (queries), one column per source token (keys). No mask: the whole source text is already known, so every target token may look at all of it.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Cross-attention** is attention between two texts: the queries come from the text being written (the decoder side), the keys and values from the text being read (the encoder's output). Each target token gathers what it needs from the whole source.
+- **The decoder block** therefore has three sub-layers, each wrapped the usual way: masked self-attention over the target so far, cross-attention to the source, and the FFN.
+- **Decoder-only models** now do most of these jobs too, by concatenating input and output into one sequence, which is why the encoder–decoder family has become the minority.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: from Bahdanau to T5"}
+
+- **Cross-attention is Bahdanau's attention**, inside a transformer. Bahdanau et al. (2015) let an RNN decoder look back at all of the encoder's states instead of one summary vector; the transformer (Vaswani et al. 2017) kept that link between the two stacks and replaced the recurrences on each side by self-attention.
+- **T5** (Raffel et al. 2020) casts **every** task as text in, text out, with the task named by a prefix: `"translate English to German: …"`, `"summarize: …"`, `"cola sentence: …"` (answer `acceptable`), even regression as a number written in text. One encoder–decoder, one loss (cross-entropy on the output tokens), one training loop for all tasks; pretrained by *span corruption* - delete random spans, reconstruct them. The task prefix is an early form of prompting.
+- **BART** (Lewis et al. 2020) pretrains the same shape by *denoising*: corrupt a text (mask or delete tokens and spans, shuffle sentences) and reconstruct it. **Whisper** (Radford et al. 2022) is an encoder–decoder from speech to text.
+
+:::::
+
+# D · Training
+
+- **The label is the data:** nobody hand-labels the text a transformer learns from.
+
+
+## Pre-training: the data is the label
+
+### Next-token prediction (decoder)
+
+Training signal comes from the text itself - **self-supervision**, as with next-word prediction for the RNN: every position predicts the token after it, seeing only its left.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-pretraining-objectives-1.png){.hb-nofit style="height:315px" fig-alt="Next-token prediction: the decoder reads 'the court overturned the ban' with a causal mask; the targets are the next tokens, court overturned the ban full stop: 5 of 5 positions scored"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training.png){.hb-nofit style="height:315px" fig-alt="One forward pass, five training examples: row i of the causal weights sees tokens 1 to i and is scored on token i + 1"}
+
+:::
+
+::: {style="min-height:1.7em"}
+
+[The label is the data: the targets are the input shifted left by one, and all 5 positions are scored.]{.hb-caption}
+
+::: {.fragment fragment-index=2}
+[One forward pass, five training examples: row $i$ sees tokens $1 \ldots i$ and is scored on token $i + 1$.]{.hb-caption}
+:::
+
+:::
+
+::: {.fragment fragment-index=1}
+
+$$
+\mathcal{L}(\theta) = -\frac{1}{T}\sum_{t} \log \hat{p}_\theta(x_{t+1} \mid x_{\le t})
+$$
+
+[Cross-entropy on the next token, at every position; the model can only look back (the causal mask)]{.hb-caption}
+
+:::
+
+::: {.fragment fragment-index=3}
+
+**Teacher forcing**: in training every position is fed the true previous tokens, so all positions are predicted in one pass; at generation the model is fed its own output, one token at a time
+
+:::
+
+::::: {.explanation}
+
+#### Decoder: next-token prediction
+
+- Give the model *the court overturned the* and ask for the next token; the true answer, **ban**, is simply the next word of the text.
+- The loss is the familiar classification cross-entropy, with the whole vocabulary as the set of classes.
+- **Formula**
+  - $\hat{p}_\theta(x_{t+1} \mid x_{\le t})$ is the probability the model with parameters $\theta$ gives to the true next token $x_{t+1}$...
+  - ...having seen tokens $x_{\le t}$ (everything up to position $t$, which is exactly what the causal mask lets position $t$ see).
+  - The loss turns this into one number:
+
+    ![](../../assets/figures/d1-s3-neglog-3-zoom.png){fig-alt="Why the negative log. The loss at one position is −log p, where p is the probability the model gave to the word that actually came next. If the model put most of its probability on the right word (p near 1), the loss is near 0. If it put almost none there (p near 0), the loss shoots up, so a confident wrong guess is punished far more than a hesitant one. Training lowers the average of this over all positions."}
+    - At each position, take the probability the model gave to the word that actually came next. Take its negative log: close to 0 when the model was confident and right, large when it was wrong. Then average over all scored positions.
+- This is where the value of the causal mask comes in in allowing parallelisation of decoder training:
+  - for *the court overturned the ban*, training asks four questions at once:
+    - After *the*, is the next word *court*?
+    - After *the court*, *overturned*?
+    - After *the court overturned*, *the*?
+    - After *the court overturned the*, *ban*?
+  - One forward pass answers all four *together*, because every position's output is computed at the same time; the causal mask makes sure each position uses only the words before it.
+  - So one sentence of $T$ tokens gives $T - 1$ training examples for the price of one pass ($T$ if the token that follows the sentence is counted too, as the figure does with the full stop).
+- **Teacher forcing has a price at generation.** Training only ever fed the model true prefixes; at generation a wrong pick is fed back as input and carried forward into every later step.
+
+**In code**, Hugging Face does the shift for you:
+
+```python
+import torch.nn.functional as F
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+model = AutoModelForCausalLM.from_pretrained("gpt2")
+ids = tok("the court overturned the ban", return_tensors="pt").input_ids  # (1, T)
+
+logits = model(ids).logits                        # (1, T, V): a next-token guess at every position
+loss = F.cross_entropy(logits[0, :-1], ids[0, 1:])  # position t is scored on token t+1
+print(loss, model(ids, labels=ids).loss)          # the same number: HF does the shift for you
+```
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: perplexity, how a decoder's loss is reported"}
+
+Perplexity is how a decoder's loss is usually *reported*. The lower the better.
+
+<strong>Perplexity is how many words the model is, on average, choosing between.</strong> PPL 10 means "as unsure as a fair pick among 10 words".
+
+$$
+\mathrm{PPL} = e^{\mathcal{L}} = \exp\!\Big(-\frac{1}{T}\sum_{t} \log \hat{p}_\theta(x_{t+1} \mid x_{\le t})\Big)
+$$
+
+- As above, the loss $\mathcal{L}$ is the average of $-\ln p$ over all positions
+- Perplexity is the same number on a more readable scale.
+- **Read the formula from the inside out.** $-\log \hat{p}_\theta$ is the surprise at each true next token; $\frac{1}{T}\sum_t$ averages it over the text; $\exp$ turns the average back into a number of choices.
+
+![Loss and perplexity are the same information on two scales, $\mathrm{PPL} = e^{\mathcal{L}}$. Each extra unit of loss multiplies perplexity by about 2.7. A loss of 2.3 per token is as unsure as a fair pick among 10 words.](../../assets/figures/d2-s6-perplexity-e-l-against-loss-l.png){fig-alt="Perplexity e^L against loss L from 0 to 4, with points L = 0 (PPL 1), 1 (2.7), 2.3 (10) and 3.7 (40)"}
+
+**Where "a number of choices" comes from.**
+
+- Suppose a model always spread its probability evenly over 10 words. The true word gets $p = 1/10$ each time.
+- Its loss is $-\ln(1/10) = \ln 10 \approx 2.3$, and its perplexity is $e^{\ln 10} = 10$.
+- Real models are not uniform (they might give 0.6 to one word and spread the rest), but $e^{\mathcal{L}}$ still converts their average loss into the equivalent number of equally likely words: a loss of 2.3 per token is a perplexity of about 10, a loss of 1.0 is about 2.7.
+- **An equivalent form:** perplexity is 1 divided by the *geometric mean* of the probabilities the model gave to the true tokens. If the model gives the true word 0.1 on average (geometrically), PPL = 10.
+
+**Intuition:**
+
+- **PPL 1**: the model always gave the true next word probability 1 (a theoretical floor; never reached on real text)
+- **PPL $V$**: the model has learned nothing and guesses uniformly over its vocabulary of $V$ tokens. Uniform guessing over GPT-2's 50,257 tokens would give PPL 50,257.
+- **Why it punishes confident mistakes:** because the average is taken over logs, one position where the true word got almost no probability raises perplexity a lot.
+- **Units:** with the natural log, $\mathcal{L}$ is in *nats*; with log base 2 it is in *bits*, and $2^{\mathcal{L}}$ gives the same perplexity.
+
+**NB:**
+
+- Only compare perplexities between models with the **same tokeniser** and the same test text.
+- It is a decoder measure; encoders are judged on downstream tasks instead (accuracy, F1). An encoder's masked-token loss covers only the hidden 15%, with both sides visible, so it is not comparable.
+
+**Try it:** A model's average loss on a test text is 3.0 per token (natural log). What is its perplexity? A colleague reports the same model's loss in bits: what number do they get, and does the perplexity change?
+
+- $e^{3.0} \approx 20$: as unsure as a fair pick among 20 words. In bits the loss is $3.0 / \ln 2 \approx 4.33$, and $2^{4.33} \approx 20$: the same perplexity. Perplexity does not depend on the log base.
+
+:::::
+
+## Pre-training: the data is the label
+
+### Masked-token prediction (encoder)
+
+A random 15% of tokens hidden (the set $M$): every position sees $x_{\setminus M}$, the text without them.
+
+![](../../assets/figures/doc/figs/d2-s6-pretraining-objectives-2.png){.hb-nofit style="height:350px" fig-alt="Next-token prediction above; below, masked-token prediction: the encoder reads 'the court [MASK] the ban' with no mask, and only the hidden position is scored, on 'overturned': 1 of 5 positions scored, about 15% in BERT"}
+
+[Top, next-token prediction (decoder): each position sees only its left and is scored on the next token. Bottom, masked-token prediction (encoder): one token is hidden, only that position is scored, and it sees both sides.]{.hb-caption}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="55%"}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+::: {.fragment fragment-index=1}
+
+$$
+\mathcal{L}(\theta) = -\frac{1}{|M|}\sum_{t \in M} \log \hat{p}_\theta(x_{t} \mid x_{\setminus M})
+$$
+
+[Cross-entropy on the hidden ones only; the model may look both ways]{.hb-footnote}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+```python
+fill = pipeline("fill-mask", model="bert-base-uncased")
+for guess in fill("the court [MASK] the ban.")[:3]:
+    print(guess["token_str"], round(guess["score"], 2))
+# upheld 0.72 · overturned 0.05 · appealed 0.04
+```
+
+:::
+
+:::
+
+::: {.column width="45%"}
+
+::: {.fragment fragment-index=3}
+
+**Try it:** A training sentence has 20 tokens. How many positions carry a loss under each objective?
+
+:::
+
+::: {.fragment fragment-index=4}
+
+Next-token: 19, every position but the last. Masked-token: about 3 (15% of 20), but each uses context from both sides.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+#### Encoder: masked-token prediction
+
+- ~15% of the tokens are selected for prediction from the context on both sides
+- Of the selected tokens, 80% become `[MASK]`, 10% become a random token and 10% stay unchanged, and cross-entropy is computed at the selected positions only.
+  - The mix is there because at inference-time, a trained encoder never sees `[MASK]`
+  - if the model only ever had to work at `[MASK]` positions, it could treat every visible token as correct and never learn good vectors for them.
+  - With some selected tokens swapped or left as they are, it cannot tell which visible tokens it will be tested on, so it has to represent all of them well.
+- This is *masked language modelling*.
+- **The code** asks BERT to fill the blank in *the court [MASK] the ban*: its top guesses are "upheld", "overturned" and "appealed", all verbs a court can do to a ban, read from both sides of the gap.
+
+**In the formula**
+
+- $M$ is the set of selected positions
+- $x_{\setminus M}$ is the text as the model sees it, with those tokens hidden or swapped.
+- $\hat{p}_\theta(x_t \mid x_{\setminus M})$ is the probability the model with parameters $\theta$ gives to the true token $x_t$ at a selected position, having seen everything else on both sides.
+- The loss averages the negative log of that probability over the $|M|$ selected positions only; the other 85% of the positions get no loss.
+- It has the same shape as the decoder's loss, with only 2 elements changed:
+  - what each position may see (everything except the hidden tokens, rather than only the past)
+  - which positions count (the hidden ones, rather than all of them).
+
+:::::
+
+## Parallel, or one token at a time?
+
+### It depends on whether the text already exists
+
+<div class="hb-space"></div>
+
+```{=html}
+<table class="hb-assume" style="font-size:1em; width:100%">
+<colgroup><col style="width:14%"><col style="width:43%"><col style="width:43%"></colgroup>
+<thead><tr><th></th><th>Encoder</th><th>Decoder</th></tr></thead>
+<tbody>
+<tr><td><strong>Training</strong></td><td><span class="fragment" data-fragment-index="1"><span style="color:#8f739b"><strong>Parallel</strong></span>: every position in one pass</span></td><td><span class="fragment" data-fragment-index="2"><span style="color:#8f739b"><strong>Parallel</strong></span>: the whole target is known, so every position is predicted in one pass (teacher forcing, behind the causal mask)</span></td></tr>
+<tr><td><strong>In use</strong></td><td><span class="fragment" data-fragment-index="3"><span style="color:#8f739b"><strong>Parallel</strong></span>: it reads a text that is given</span></td><td><span class="fragment hb-red" data-fragment-index="4" style="display:block; margin:-0.3em -0.7em; padding:0.3em 0.7em; background:#fbe9ec"><strong>One token at a time</strong>: each new token depends on the one just chosen</span></td></tr>
+</tbody>
+</table>
+```
+
+<div class="hb-space"></div>
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="5"><strong>Text that already exists is processed in parallel</strong>: an encoder's input, a decoder's prompt, every training sentence</li>
+<li class="fragment" data-fragment-index="6"><strong>Text being written comes one token at a time</strong>, in every architecture: token 6 cannot be chosen before token 5 exists</li>
+<li class="fragment" data-fragment-index="7"><strong>An RNN is one-at-a-time in all four cells</strong>: that is the limit attention removed</li>
+</ul>
+```
+
+::::: {.explanation}
+
+- **Where the win is.** Attention's parallelism pays off in training and in reading. Training is the one that mattered most: scoring every position of every sentence in one pass is what made training on very large corpora feasible.
+- **Generation is sequential for every model.** A decoder writes one token per forward pass (S9). Attention does not remove that.
+- **Per generated token, an RNN is cheaper.** It updates one fixed-size state, at the same cost every step. A transformer attends over the whole prefix, so each new token costs more as the text grows; the KV cache (S9) avoids repeating work but does not remove the growth.
+- **Why recurrence survives.** Constant cost per step is why RNNs still fit streaming and on-device work, and why state-space models such as Mamba returned: a state carried forward, trained in parallel.
+- **Encoder-decoders** are both columns at once: the encoder side reads in parallel, the decoder side writes one token at a time.
+
+:::::
+
+## Three things called a mask
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-three-masks-1.png){.hb-nofit style="height:450px" fig-alt="The padding mask, inside attention: minus infinity on the padding key; every model, always when batched"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-three-masks-2.png){.hb-nofit style="height:450px" fig-alt="The causal mask added, inside attention: minus infinity on future keys; decoders, always, in training and in use"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-three-masks-3.png){.hb-nofit style="height:450px" fig-alt="The [MASK] token added, in the input: no minus infinity, 'ban' hidden in the text; encoders, pretraining only"}
+
+:::
+
+
+::::: {.explanation}
+
+| | Where it acts | In which models | When |
+| --- | --- | --- | --- |
+| **causal mask** | inside attention: $-\infty$ above the diagonal | decoders | always, in training and in use |
+| **padding mask** | inside attention: $-\infty$ on padding keys | every model, whenever texts are batched | always |
+| **`[MASK]` token** | in the input: words hidden for the model to predict | encoders | pretraining only |
+
+
+- **The decoder's *causal mask*** sits inside attention, in every block, and stops each token from looking ahead.
+  - It is always on, in training and in inference.
+- **The encoder has no causal mask**: every token sees every other token. Instead, the "mask" in *masked-token prediction* is a change to the **input**, not to attention.
+  - Once pretraining is over, nothing is hidden; a fine-tuned encoder model reads your text whole during inference.
+- *NB: both kinds of model also use a **padding mask**, which only stops tokens from attending to padding.*
+
+:::::
+
+## Two stages: pretraining, then fine-tuning
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+- **1 · Pretraining**: expensive, done once by a lab. The model learns how language works, but no particular task. Predict next or hidden words in a huge amount of raw text.
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=1}
+
+- **2 · Downstream**: cheap, done by you. Adapt the model to a job: fine-tune on labelled examples, or, for chat models, train on instructions and human feedback.
+
+:::
+
+:::
+
+::::
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-two-stages-1.png){.hb-nofit style="height:248px" fig-alt="Pretraining, once, by a lab, on raw text: the body (12 blocks, 109.5M parameters) with a masked-word head learns from 'the court overturned the [MASK]', 3.3 billion words, no labels"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-two-stages-2.png){.hb-nofit style="height:248px" fig-alt="Fine-tuning, by you: the same body weights are downloaded, the masked-word head is thrown away and a new, random head (768 × 7) learns one of 7 topics from a few thousand labelled texts"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-two-stages-3.png){.hb-nofit style="height:248px" fig-alt="The two stages with the choice in fine-tuning: stop at a frozen body where only the head's 5,383 parameters learn, or go on to a full fine-tune where all 109.5M learn"}
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Remember:** You will not train a transformer. You will choose one and adapt it. The skill is choosing well and adapting cheaply - and that is the same transfer-learning move as S4's pretrained ResNet.
+
+:::
+
+::: {.fragment fragment-index=3}
+
+::: {.hb-li}
+
+- **Same loop as always:** forward, cross-entropy, backward, Adam (hello Adam).
+
+:::
+
+```python
+opt = torch.optim.AdamW(model.parameters(), lr=3e-4)
+for ids in loader:                         # batches of token ids, (b, T)
+    loss = model(ids, labels=ids).loss     # forward + next-token cross-entropy
+    loss.backward()                        # backward
+    opt.step(); opt.zero_grad()            # Adam(W) update
+```
+
+:::
+
+::::: {.explanation}
+
+#### Intuition: wide reading, then a short course
+
+- Pretraining is like years of wide reading; downstream training is a short course for one job. The reading is what makes the course short.
+- **Why two stages?** Labels are scarce and expensive, raw text is plentiful. Pretraining extracts everything it can from text alone, so the labelled data only has to teach the task, not the language.
+- **The two-stage workflow.** Someone else, usually a large lab, pretrains the model self-supervised on a huge general corpus and publishes the *checkpoint* (the file of trained weights). It already "knows the language": its vectors encode grammar, word meaning and a great deal of world knowledge. You take that checkpoint and fit it to your task and data.
+- **The same move as for images.** For images you already accepted that a thesis downloads a ResNet pretrained on ImageNet and replaces its head. This is the same decision for text.
+- **One nuance:** a decoder's pretraining task, predicting the next word, already is generation. A pretrained decoder can write text before any fine-tuning; it just does not follow instructions yet (ask it a question and it may simply continue with more questions).
+- **For your thesis** you will almost never do stage 1. You download its result, a pretrained checkpoint, and either do stage 2 yourself or just prompt a model someone else has already adapted.
+
+:::::
+
+## Three families, one table
+
+| Family | Sees | Pretraining | Use it for | Examples |
+| --- | --- | --- | --- | --- |
+| encoder-only | whole input, both ways | masked tokens | classification, tagging, embeddings, retrieval | BERT, RoBERTa, DeBERTa, ModernBERT, ClimateBERT |
+| decoder-only | left context only | next token | generation, instruction following, zero/few-shot anything | GPT, Claude, Gemini, Llama, Qwen, DeepSeek, Mistral |
+| encoder–decoder | input both ways; output left-only | denoising / span-filling | translation, summarisation, speech → text | T5, BART, Whisper |
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+::: {.fragment fragment-index=1}
+
+For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.**
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+**Try it:** Encoder or decoder? (a) tag every party and politician named in 10,000 speeches; (b) draft a one-paragraph summary of each speech; (c) find the five past bills most similar to a new one.
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.fragment fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-which-family-1.png){.hb-nofit style="height:295px" fig-alt="Your output? A label from a fixed set leads to an encoder (sees both ways: classify, tag, embed, retrieve); open-ended text leads to a decoder (sees only the past: write, summarise, answer)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-which-family-2.png){.hb-nofit style="height:295px" fig-alt="The try-it placed: (a) tag parties and politicians and (c) five most similar past bills go to the encoder; (b) one-paragraph summary goes to the decoder, or an encoder-decoder"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+This table turns the encoder/decoder distinction into a decision aid, and it is best read by the "Use it for" column.
+
+- **Encoder-only** models see the whole input in both directions and are pretrained on masked tokens. They produce a vector for every token and for the whole text, which makes them the tool for *classification* (assign a fixed label), *tagging* (label each token, such as names of parties or organisations), *embeddings* (a vector per document, to measure similarity) and *retrieval* (find the most relevant documents). Examples: BERT; RoBERTa and DeBERTa, improved versions of it; ModernBERT (2024), a rebuild with RoPE and an 8,192-token context; ClimateBERT, an encoder further pretrained on climate-related text.
+- **Decoder-only** models see only the left context and are pretrained on next-token prediction. They generate text, and once trained to follow instructions they can be asked to do almost any task in words, with no examples (*zero-shot*) or a handful in the prompt (*few-shot*). Examples: the closed GPT, Claude and Gemini, and the open-weight Llama, Qwen, DeepSeek and Mistral.
+- **Encoder–decoder** models read the input in both directions with an encoder and write the output left to right with a decoder that attends to the encoder. They are pretrained by *denoising*: corrupt the input (for example by deleting spans) and reconstruct it. They suit tasks whose input and output are different sequences: translation, summarisation, speech to text. Examples: T5, BART, Whisper.
+
+#### The rule of thumb
+
+**Labels and a fixed label set point to an encoder; no labels, or open-ended output, point to a decoder.** The right decision usually follows from what labels you have, not from which model is newest.
+
+**Answer:** (a) encoder: one label per token, and each name is clearer with context on both sides. (b) decoder (or encoder–decoder): it has to write new text. (c) encoder: one vector per bill, compared by similarity.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: one model of each family, in code"}
+
+In code, the family decides which Hugging Face class you load and what you ask the model to do. Each of the three below runs on a laptop CPU in a few seconds:
+
+```python
+import torch
+from transformers import (AutoTokenizer, AutoModelForMaskedLM,
+                          AutoModelForCausalLM, AutoModelForSeq2SeqLM)
+
+# encoder: fill in a masked token, using the words on both sides
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+bert = AutoModelForMaskedLM.from_pretrained("bert-base-uncased")
+x = tok("the court [MASK] the ban.", return_tensors="pt")
+with torch.no_grad():
+    logits = bert(**x).logits                          # (1, n, V)
+mask_pos = (x.input_ids[0] == tok.mask_token_id).nonzero().item()
+print(tok.decode(logits[0, mask_pos].argmax()))       # 'upheld'
+
+# decoder: continue the text, one token at a time from the left
+tok = AutoTokenizer.from_pretrained("gpt2")
+gpt2 = AutoModelForCausalLM.from_pretrained("gpt2")
+x = tok("the court overturned the ban", return_tensors="pt")
+print(tok.decode(gpt2.generate(**x, max_new_tokens=12, do_sample=False)[0]))
+
+# encoder-decoder: read one text, write a different one
+tok = AutoTokenizer.from_pretrained("t5-small")
+t5 = AutoModelForSeq2SeqLM.from_pretrained("t5-small")
+x = tok("translate English to German: The court overturned the ban.", return_tensors="pt")
+print(tok.decode(t5.generate(**x, max_new_tokens=20)[0], skip_special_tokens=True))
+# 'Das Gericht hat das Verbot aufgehoben.'
+```
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the BERT family, domain checkpoints, and distillation"}
+
+Most encoders you will meet are BERT with one thing changed:
+
+| Variant | What it changes |
+| --- | --- |
+| RoBERTa | same architecture, ten times more data, longer training, no next-sentence task, dynamic masking |
+| ALBERT | shares parameters across layers and factorises the embedding: far fewer parameters |
+| SpanBERT | masks contiguous spans rather than single tokens: better for question answering and coreference |
+| DistilBERT | a 6-layer student trained to imitate BERT-base: 40% smaller, 60% faster, ~97% of its accuracy |
+| DeBERTa | separates content and position in attention: strong default for classification |
+| domain models | the same recipe on domain text: SciBERT (papers), BioBERT / ClinicalBERT / BlueBERT (biomedical), ClimateBERT (climate news, papers and company reports), legal and financial BERTs; mBERT and XLM-R for many languages |
+
+*Knowledge distillation* trains a small **student** on the soft output probabilities of a large **teacher** (often with a softened softmax, $\mathrm{softmax}(z/\tau)$ with $\tau > 1$) as well as on the true labels; the soft targets carry more information per example than one-hot labels ("this is mostly law, a little economy"). It is how most small, fast checkpoints are made.
+
+*Picking one for a thesis:* the domain model if one exists for your text and language, otherwise a multilingual or general encoder of the right size; check the model card for training data, language coverage and licence.
+
+:::::
+
+# E · Using a Pretrained Encoder
+
+- **Two ways to use a pretrained encoder:** give it a new head, or take its vectors.
+
+
+## Fine-tune
+
+### A new head on a pretrained body
+
+![](../../assets/figures/doc/figs/d2-s6-heads-2.png){.hb-nofit style="width:100%; height:290px; object-fit:cover; object-position:top" fig-alt="Classify: the [CLS] row of X_N times a narrow W (d × C) gives three scores; the softmax gives law 0.83, economy 0.14, health 0.03"}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="58%"}
+
+Load the pretrained body, add a **new, randomly initialised** $d \times C$ head, and train on your labels.
+
+::: {.fragment fragment-index=1}
+
+```python
+model = AutoModelForSequenceClassification.from_pretrained(
+    "bert-base-uncased", num_labels=7)   # new, random 7-way head
+new = sum(p.numel() for n, p in model.named_parameters()
+          if n.startswith("classifier"))
+total = sum(p.numel() for p in model.parameters())
+# cheapest: freeze the body, train only the head
+# for p in model.bert.parameters(): p.requires_grad = False
+```
+
+:::
+
+:::
+
+::: {.column width="42%"}
+
+::: {.fragment fragment-index=2}
+
+**Try it:** How many new parameters does the 7-way head add to BERT-base, and what share of the model is that?
+
+:::
+
+::: {.fragment fragment-index=3}
+
+$768 \times 7 + 7 = 5{,}383$ of 109.5 million, about 0.005%. Everything else arrives pretrained, which is why a few thousand labels are enough.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **"Download a checkpoint and replace its head"** is one line in code, exactly as with the ResNet on Day 1. `AutoModelForSequenceClassification` loads BERT's pretrained body and puts a new linear layer from the 768-dimensional `[CLS]` vector to `num_labels` scores on top; only that layer starts random.
+- **Two ways to train it:**
+  - **Freeze the body** and train only the head: cheapest, like a frozen ResNet, and enough when the pretrained vectors already separate your classes.
+  - **Fine-tune everything**: the body's weights move too, with a small learning rate so that the pretrained features are adjusted rather than overwritten. Usually more accurate, and still minutes on one GPU for a few thousand paragraphs of BERT-base.
+- **The head is tiny:** 5,383 new parameters against 109,487,623 in total. That is why a few thousand labelled examples can teach the task: the language comes with the body.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: an encoder classifier end to end - logits, softmax, id2label"}
+
+*The task.* Classifying short policy texts by area - law, economy, health - is a typical thesis task. Before transformers this was a many-to-one RNN: read the text, classify from the last state $h_T$. With an encoder, the classifier reads the final-layer `[CLS]` vector $z_{\text{CLS}} \in \mathbb{R}^{d}$ and applies one linear layer, $\text{logits} = z_{\text{CLS}} W + b$ with $W \in \mathbb{R}^{d \times 3}$, then a softmax.
+
+*Worked numbers (the head figure).* For "the court overturned the ban" suppose the logits are $(2.1,\ 0.3,\ -1.2)$. Then $e^{2.1} = 8.17$, $e^{0.3} = 1.35$, $e^{-1.2} = 0.30$, the sum is $9.82$, and the probabilities are $(0.83,\ 0.14,\ 0.03)$. The model's `config.id2label` maps index 0 to `"law"`.
+
+*Trying a fine-tuned checkpoint.* Public fine-tuned classifiers are mostly sentiment models; the code is the same for any label set:
+
+```python
+from transformers import AutoTokenizer, AutoModelForSequenceClassification, pipeline
+name  = "distilbert-base-uncased-finetuned-sst-2-english"      # fine-tuned; two classes, NEGATIVE/POSITIVE
+tok   = AutoTokenizer.from_pretrained(name)
+model = AutoModelForSequenceClassification.from_pretrained(name)
+x     = tok("I believe that the EU is trustworthy.", return_tensors="pt")
+probs = model(**x).logits.softmax(dim=-1)                       # logits → probabilities
+print(model.config.id2label[int(probs.argmax())], probs)        # index → label name: POSITIVE
+pipeline("text-classification", model=name)("I believe that the EU is trustworthy.")  # all of it, one line
+```
+
+The `pipeline` one-liner is the quickest way to try a checkpoint; the explicit version is what you need to batch, evaluate and fine-tune.
+
+:::::
+
+## Fine-tune
+
+### What fine-tuning needs
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="48%"}
+
+The Day 1 training loop, with transformer settings:
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Labels:** a few thousand labelled examples, and a held-out test set you never train on
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **A small learning rate:** $10^{-5}$ to $5 \times 10^{-5}$, with a short warm-up
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **A few epochs:** 2 to 4 passes over the data
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **Check on held-out data**, as always: accuracy or F1 on the test set
+
+:::
+
+:::
+
+::: {.column width="52%"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-finetune-recipe-1.png){.hb-nofit style="height:420px" fig-alt="The learning rate over 2,000 steps: a 100-step warm-up to 2 × 10⁻⁵, then a linear decay to 0"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-finetune-recipe-2.png){.hb-nofit style="height:420px" fig-alt="The training loss added below, over 3 epochs (schematic)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s7-finetune-recipe-3.png){.hb-nofit style="height:420px" fig-alt="The held-out loss added: lowest around epoch 2, then rising; best: keep this checkpoint"}
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+[The session notebook fine-tunes a small encoder end to end.]{.hb-footnote}
+
+:::
+
+::::: {.explanation}
+
+- **Labels and a split.** Fine-tuning needs labelled examples of your task, typically hundreds to a few thousand, and a test set set aside before you start, used once at the end.
+- **A small learning rate.** Transformers are unusually sensitive to the learning rate: a value that is fine for a CNN can make the loss spike and never recover. Fine-tuning uses $10^{-5}$ to $5 \times 10^{-5}$ with AdamW, rising linearly over a short warm-up and then decaying; BERT's authors recommended $2$, $3$ or $5 \times 10^{-5}$.
+- **A few epochs.** The body already knows the language, so 2 to 4 passes over the data are typical; more mostly overfits. Fine-tuning BERT-base on a few thousand paragraphs takes minutes on one GPU.
+- **Held-out data** decides: the same evaluation as on Day 1, on texts the model never saw.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the transformer training recipe"}
+
+What the pretraining runs use on top of the standard training defaults:
+
+- **Warm-up, then decay.** The original paper's schedule is $\eta(s) = d^{-1/2} \min\big(s^{-1/2},\ s \cdot w^{-3/2}\big)$ for step $s$: linear increase for $w$ warm-up steps (4,000 in the paper), then decay as $1/\sqrt{s}$. Most current runs use linear warm-up then cosine decay. Warm-up matters because at the start Adam's second-moment estimates rest on very few gradients and are noisy, and post-norm transformers in particular diverge if the first updates are large; pre-norm makes them less sensitive but not immune.
+- **Dropout placement**, $p = 0.1$: on the attention weights, on the output of each sub-layer before the residual add, and on the embeddings. Many large decoders now train with no dropout at all - with one pass over trillions of tokens, there is little to overfit.
+- **Label smoothing**, $\epsilon = 0.1$: replace the one-hot target by $1 - \epsilon$ on the true token and $\epsilon/(K-1)$ spread over the others (with $K = 5$: $(0.025, 0.025, 0.9, 0.025, 0.025)$). It discourages extreme logits; it hurts perplexity a little and helped translation quality in the original paper.
+- **AdamW** with $\beta_2 = 0.95$–$0.98$, weight decay ~0.1, gradient clipping at norm 1.0, Xavier-style initialisation, mixed precision.
+
+The fine-tuning version in code:
+
+```python
+import torch
+from transformers import get_linear_schedule_with_warmup
+
+opt = torch.optim.AdamW(model.parameters(), lr=2e-5, weight_decay=0.01)
+sched = get_linear_schedule_with_warmup(opt, num_warmup_steps=100, num_training_steps=2_000)
+# each step: loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+#            opt.step(); sched.step(); opt.zero_grad()
+```
+
+:::::
+
+## Embeddings
+
+### The body without a head
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s7-text-embeddings-1.png){.hb-nofit style="height:266px" fig-alt="Pool: the rows of X_N for 'patients wait for surgery' are averaged over the real tokens (mask 1), padding ignored, into one vector per text, 1 × 768"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-text-embeddings-2.png){.hb-nofit style="height:266px" fig-alt="Similar texts get nearby vectors: eight short texts, BERT mean-pooled, in a 2-D PCA view; health texts on one side, migration texts on the other; cosine 0.82 for two migration texts, 0.55 across topics"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-text-embeddings-4.png){.hb-nofit style="height:266px" fig-alt="Raw BERT: every pair of the eight texts has a cosine between 0.55 and 0.82, so every pair looks alike; a sentence-embedding model, trained so that similar texts are close, spreads same-topic and different-topic pairs apart (schematic)"}
+
+:::
+
+::: {style="min-height:3.4em"}
+
+[Pool: average the rows of the real tokens into one vector per text.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[Similar texts get nearby vectors: eight texts, BERT, mean-pooled, in a 2-D (PCA) view of the 768-d vectors.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[Raw BERT: every pair of the eight texts has a cosine between 0.55 and 0.82, so every pair looks alike; a sentence-embedding model, trained so that similar texts are close, spreads them apart (schematic).]{.hb-caption}
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="38%"}
+
+Pool the encoder's output rows into **one vector per text**: similar texts should get close vectors, for search, clustering, or as features for a simple classifier.
+
+::: {.fragment fragment-index=3}
+
+**But:** raw BERT vectors make poor sentence embeddings. Use an encoder trained for similarity.
+
+:::
+
+:::
+
+::: {.column width="62%"}
+
+::: {.fragment fragment-index=2}
+
+```python
+batch = tok(texts, padding=True, return_tensors="pt")
+with torch.no_grad():
+    X_N = model(**batch).last_hidden_state  # (b, n, d)
+m = batch["attention_mask"].unsqueeze(-1)    # (b, n, 1)
+v = (X_N * m).sum(dim=1) / m.sum(dim=1)     # (b, d): mean
+F.cosine_similarity(v[0], v[1], dim=0)       # near 1: similar
+```
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Pooling.** The body returns one vector per token; many uses need one vector per text. *Mean pooling* averages the rows of $X_N$ over the real tokens, using the attention mask so that padding does not count; the alternative is to take the `[CLS]` row.
+- **Cosine similarity** compares two such vectors by the angle between them, $\cos(a, b) = a b^\top / (\lVert a \rVert\, \lVert b \rVert)$: near 1 for vectors pointing the same way, near 0 for unrelated ones.
+
+  ![Eight policy texts compared pair by pair, cosine of BERT mean-pooled vectors: same-topic pairs (boxes) score higher, yet unrelated texts still score 0.55 or more.](../../assets/figures/doc/figs/d2-s7-text-embeddings-alt.png){fig-alt="An 8 × 8 table of cosines: four migration texts and four health texts; within-topic 0.71 to 0.82, across topics 0.55 to 0.69"}
+
+  ![Search: embed the query "how long do people wait for an operation" and rank the eight texts by cosine. Raw BERT gets the order right, but the scores are close (0.70 down to 0.52).](../../assets/figures/doc/figs/d2-s7-text-embeddings-alt2.png){fig-alt="A ranked list of eight texts by cosine to the query: the four health texts first (0.70, 0.69, 0.64, 0.63), then the four migration texts (0.56 to 0.52)"}
+
+- **What the vectors are for:** finding similar documents (search), grouping documents (clustering), or as input features for a simple classifier such as logistic regression when you have few labels.
+- **Why raw BERT vectors disappoint.** Nothing in BERT's pretraining asks similar sentences to have similar pooled vectors: masked-token prediction trains the token rows, and the `[CLS]` row is only trained by the head you put on it. Reimers and Gurevych (2019) found that averaged BERT vectors and the `[CLS]` vector scored worse on sentence similarity than averaged GloVe word vectors. *Sentence-embedding models* (Sentence-BERT and its successors) are encoders fine-tuned so that pairs of similar texts get close vectors; use one of those, with the same pooling.
+- **The same vectors** are what retrieval systems use to find the passages they hand to a language model.
+
+:::::
+
+## What the heads learn, and what they do not tell you
+
+Open a trained BERT and look at its 144 heads (12 layers × 12):
+
+![](../../assets/figures/doc/figs/d2-s7-head-patterns.png){.hb-nofit style="height:285px" fig-alt="Four kinds of head on 'the court overturned the ban because it was unlawful', constructed for illustration: a previous-token head, a head that parks its weight on [SEP], a coreference head sending it to ban, and a diffuse head"}
+
+[Four kinds of head, constructed for illustration (not computed); rows are queries, columns are keys.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+- some are **positional**: previous token, next token, `[CLS]`, `[SEP]`
+- some are **syntactic**: object → verb, determiner → noun
+
+:::
+
+::: {.column width="50%"}
+
+- some do **coreference**: pronoun → antecedent
+- many are diffuse or redundant: a third can be pruned with almost no loss
+
+:::
+
+::::
+
+:::
+
+::: {.fragment fragment-index=2}
+
+Attention weights look like an explanation: *the model flagged this paragraph as climate-risk disclosure because it attended to "flood".* They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis.
+
+:::
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=3}
+
+**Try it:** Your classifier flags a paragraph as climate-risk disclosure, and one head attends strongly to "flood". What can you write in your thesis?
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=4}
+
+That the model looks somewhere sensible. Not that it decided because of "flood": one head in one layer is not the reason.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+#### What the heads learn
+
+BERT-base has 12 layers with 12 heads each, so 144 separate attention patterns. Plotting them shows that heads specialise, even though nobody told the model to learn grammar (Clark et al. 2019):
+
+- **positional** heads attend by position alone: to the previous or next token, or to the special `[CLS]` and `[SEP]` tokens, which often act as a "nowhere in particular" default;
+- **syntactic** heads link words by grammatical role, such as a direct object to its verb, or an article to its noun;
+- **coreference** heads link a pronoun to the noun it refers to, as in "it → ban";
+- **many heads are diffuse or redundant**: removing (pruning) a large share of them changes performance very little (Michel et al. 2019). So not every head has an interpretable job.
+
+To look at real heads, ask the model to return its attention weights:
+
+```python
+import torch
+import matplotlib.pyplot as plt
+from transformers import AutoTokenizer, AutoModel
+
+tok = AutoTokenizer.from_pretrained("bert-base-uncased")
+bert = AutoModel.from_pretrained("bert-base-uncased", attn_implementation="eager")
+x = tok("the court overturned the ban because it was unlawful", return_tensors="pt")
+with torch.no_grad():
+    out = bert(**x, output_attentions=True)
+
+print(len(out.attentions), out.attentions[0].shape)   # 12 layers, each (1, 12 heads, n, n)
+A = out.attentions[3][0, 2]                            # layer 4, head 3 (Python counts from 0)
+print(A.sum(-1))                                       # every row sums to 1
+
+toks = tok.convert_ids_to_tokens(x.input_ids[0])
+plt.imshow(A, cmap="Blues")
+plt.xticks(range(len(toks)), toks, rotation=90); plt.yticks(range(len(toks)), toks)
+plt.show()
+```
+
+![Real weights of bert-base-uncased on this sentence: for each kind, the clearest of its 144 heads. Previous token (layer 4, head 6), [SEP] as a no-op (layer 10, head 10), coreference "it → ban" (layer 9, head 11), diffuse (layer 1, head 1).](../../assets/figures/doc/figs/d2-s7-head-patterns-alt.png){fig-alt="Four real BERT attention maps on 'the court overturned the ban because it was unlawful': a line below the diagonal, a column on [SEP], the row for it peaking on ban, and a spread-out head"}
+
+#### Why attention is not an explanation
+
+It is tempting to read an attention map as the reason for a prediction: the classifier labelled the paragraph as climate-risk disclosure *because* it attended to "flood". This reading does not hold up, for three reasons.
+
+- An attention map is one head in one layer. The prediction depends on all 144 heads together, and on the residual connections and FFNs that process their outputs; information can reach the output by routes the map does not show.
+- Attention weights say where information was *gathered from*, not how much it affected the output. A token can receive a large weight while its value vector contributes little.
+- Different attention patterns can produce the same prediction, and similar patterns different predictions, so the weights are not a unique account of why the model decided.
+
+So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. Claims about *why* need interventions: remove or change a part of the input or the model (an ablation) and measure the change in the prediction.
+
+**The try-it, in full.** That the map is a diagnostic: the model looks somewhere sensible. Not that it decided because of "flood": one head in one layer is not the reason, since the prediction depends on all 144 heads, the residuals and the FFNs, and attention weights say where information was gathered from, not how much it mattered. Averaging all heads does not fix this. Nor are maps meaningless: heads do learn positional, syntactic and coreference patterns.
+
+:::::
+
+# F · Beyond Sequences, and Limits
+
+- **Tokenise, then transform:** the block works on anything you can cut into tokens, and it pays for that freedom.
+
+
+## Images are sequences too
+
+### Tokenise, then transform
+
+Cut a $224 \times 224$ image into $16 \times 16$ patches → 196 patches → flatten each → linear layer → 196 vectors of size $d$. Add a `[CLS]` token and position embeddings. **Then run the identical encoder.**
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s7-vit-patches-3.png){.hb-nofit style="height:276px" fig-alt="A 224 × 224 × 3 image cut into 14 × 14 = 196 patches; each flattened patch times E gives a token; a [CLS] row and the positions P are added, and the same encoder blocks as for text feed a head on [CLS]"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-beyond-tokens-2.png){.hb-nofit style="height:276px" fig-alt="Tokenise, then transform: image patches and audio time slices each go through their own E into one encoder"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-beyond-tokens-3.png){.hb-nofit style="height:276px" fig-alt="A table row added: its cells become tokens too; the same blocks as for text"}
+
+:::
+
+::: {style="min-height:3.4em"}
+
+[An image cut into $16 \times 16$ patches, 196 of them: flatten each, one linear layer $E$, add [CLS] and positions, then the very same encoder as for text.]{.hb-caption}
+
+::: {.fragment fragment-index=2}
+[Tokenise, then transform: image patches and audio time slices each go through their own $E$ into one encoder.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[A table row added: each cell becomes a token (a value plus its column), and the same blocks run as for text.]{.hb-caption}
+:::
+
+:::
+
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Images (ViT):** no convolution, no pooling, no locality built in - locality must be *learned*
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Audio (Whisper):** short frames of a spectrogram become the tokens; an encoder–decoder writes the transcript
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Tables:** transformers for rows and cells exist, but gradient-boosted trees are still the default to beat
+
+:::
+
+::::: {.explanation}
+
+The transformer is not a language model as such, but a general block for processing a set of vectors. Turn your data into a sequence of tokens, and the rest is unchanged.
+
+#### Turning an image into tokens
+
+A $224 \times 224$ image is cut into a grid of non-overlapping $16 \times 16$ patches: $224/16 = 14$ along each side, so $14 \times 14 = 196$ patches. Each patch is flattened into one long vector of its pixel values and passed through a linear layer, giving 196 vectors of width $d$. These play the role of token embeddings. As in BERT, an extra learned `[CLS]` vector is added whose final state is used for classification, and position embeddings are added so that the model knows where each patch came from (attention alone would see the image as an unordered bag of patches). From there the model is **the identical encoder** used for text.
+
+#### Beyond images
+
+- **Audio.** Whisper (Radford et al. 2022) turns 30 seconds of speech into a log-Mel spectrogram, a small convolution turns its frames into tokens, and an encoder–decoder transformer writes the text.
+- **Tables.** Transformers that treat cells or rows as tokens exist, but on typical tabular data of modest size, gradient-boosted trees still match or beat deep models (Grinsztajn et al. 2022): the Machine Learning course's tools remain the first thing to try.
+- The same recipe has been applied to protein sequences (amino acids as tokens), time series and more.
+
+![Audio as tokens (Whisper): 30 seconds of speech as an 80 × 3,000 log-Mel spectrogram; a stride-2 convolution turns its frames into 1,500 tokens; positions are added, an encoder reads and a decoder writes the transcript.](../../assets/figures/doc/figs/d2-s7-audio-tokens-3.png){fig-alt="A spectrogram, 80 Mel bands × 3,000 frames, through a stride-2 convolution into 1,500 × d tokens, plus P, into an encoder whose keys and values feed a decoder that writes the court overturned the ban"}
+
+![A table as tokens: each cell of one row (one district, invented numbers) becomes a token, column embedding plus value embedding; add [CLS], run the same encoder, and a head on [CLS] predicts the missing column. The column embedding does the job position does for words.](../../assets/figures/doc/figs/d2-s7-table-tokens-3.png){fig-alt="A table of districts with jobless rate, income, urban and turnout; the Valley row becomes four tokens, column plus value, with [CLS] added, through the encoder to a head that predicts turnout"}
+
+For a remote-sensing or image-based thesis the practical advice is unchanged from CNNs: start from a pretrained backbone and fine-tune it. The only difference is that the backbone may now be a CNN or a ViT.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: a vision transformer in PyTorch"}
+
+The whole pipeline for one image (ViT-B/16 sizes):
+
+```python
+import torch
+import torch.nn as nn
+
+P, d = 16, 768
+img = torch.randn(1, 3, 224, 224)               # b × C × H × W
+
+# 1. cut into 16 × 16 patches and flatten each one
+patches = img.unfold(2, P, P).unfold(3, P, P)   # 1 × 3 × 14 × 14 × 16 × 16
+patches = patches.permute(0, 2, 3, 1, 4, 5).reshape(1, 196, 3 * P * P)
+print(patches.shape)                            # torch.Size([1, 196, 768])
+
+# 2. linear layer: one token per patch
+E = nn.Linear(3 * P * P, d)
+X = E(patches)                                  # 1 × 196 × d
+
+# 3. prepend [CLS], add learned position embeddings
+cls = nn.Parameter(torch.zeros(1, 1, d))
+pos = nn.Parameter(torch.zeros(1, 197, d))
+X = torch.cat([cls, X], dim=1) + pos            # 1 × 197 × d
+
+# 4. the same encoder as for text (ViT-B: 12 blocks, 12 heads)
+block = nn.TransformerEncoderLayer(d, nhead=12, dim_feedforward=4 * d,
+                                   activation="gelu", batch_first=True,
+                                   norm_first=True)
+encoder = nn.TransformerEncoder(block, num_layers=12, enable_nested_tensor=False)
+H = encoder(X)                                  # 1 × 197 × d
+y_hat = nn.Linear(d, 1000)(H[:, 0])             # classify from the [CLS] state
+print(y_hat.shape)                              # torch.Size([1, 1000])
+```
+
+**Try it:** ViT-B/16 is often fine-tuned at $384 \times 384$ instead of $224 \times 224$. How many tokens does the encoder now see, and roughly how much more does attention cost per block?
+
+- $384/16 = 24$ patches a side, so $24^2 = 576$ patches plus `[CLS]` = 577 tokens (against 197). Attention grows with $n^2$, so about $(577/197)^2 \approx 8.6$ times the attention cost. Only the position embeddings need adapting (they are interpolated to the larger grid); every other weight is reused.
+
+**Try it:** How many parameters does the patch-embedding layer $\mathbf{E}$ have in ViT-B/16 ($P = 16$, $C = 3$, $d = 768$)?
+
+- $P^2 C \times d + d = 768 \times 768 + 768 = 590{,}592$, under 1% of ViT-B's 86M. Almost all the parameters sit in the encoder.
+
+**The patch embedding is a convolution** with stride equal to its kernel size: each window is exactly one patch, so the windows never overlap and each produces one cell of a $14 \times 14$ feature map. This is how real implementations (torchvision, timm) write it.
+
+![The patch embedding is a convolution with stride equal to its kernel size. Each window is exactly one patch, so the windows never overlap and each produces one cell of a 14 × 14 feature map. With d kernels there are d maps; read out position by position they are the 196 × d patch tokens, and kernel j is column j of E reshaped to P × P × C. (One channel shown; this kernel responds to a horizontal edge.)](../../assets/figures/d2-s6c-the-image-with-one-patch-outlined.png){fig-alt="The image with one patch outlined in gold as the kernel's window, star, a 16 × 16 kernel, equals a 14 × 14 feature map with the matching cell outlined; all d maps flattened give the n × d patch tokens"}
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: CLIP, multimodal models, AlphaFold"}
+
+The same block reaches beyond single modalities. **CLIP** (2021) trains an image encoder (a ResNet or a ViT) and a text encoder together on 400 million image–caption pairs, pulling matching pairs together and pushing mismatched ones apart (a *contrastive* loss); the shared space gives zero-shot image classification, image search by text, and the text side of text-to-image models. Multimodal LLMs feed ViT patch embeddings into a decoder as if they were tokens. **AlphaFold 2** (2021) applies attention over amino-acid sequences and residue pairs to predict a protein's 3-D structure - the result that made "tokenise, then transform" a scientific method.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: using a pretrained ViT"}
+
+A ViT trained from scratch needs at least ImageNet's 1.3 million images and heavy augmentation, which no thesis has. Borrow a backbone someone else pretrained and adapt it:
+
+```python
+import torch.nn as nn
+from torchvision.models import vit_b_16, ViT_B_16_Weights
+
+weights = ViT_B_16_Weights.IMAGENET1K_V1
+model = vit_b_16(weights=weights)              # ViT-B/16, pretrained on ImageNet
+for p in model.parameters():                   # freeze the backbone ...
+    p.requires_grad = False
+model.heads.head = nn.Linear(768, 10)          # ... and train a new head (10 classes)
+preprocess = weights.transforms()              # resize, crop to 224 × 224, normalise
+```
+
+- Only $768 \times 10 + 10 = 7{,}690$ parameters are trained, against about 86M in the frozen backbone; with more data, unfreeze everything and train on with a small learning rate.
+- Feed images exactly as the backbone saw them in pretraining: `weights.transforms()` does the resizing and normalisation.
+- The token count sets the cost: at $n = HW/P^2$ tokens and attention growing with $n^2$, doubling the resolution multiplies the attention cost by about 16. Cut large satellite scenes into tiles of the size the model expects.
+- The patch embedding is the only layer that depends on the number of input channels: 13 Sentinel-2 bands need a new one, $16^2 \times 13 \times 768 + 768 = 2{,}556{,}672$ parameters; every later layer works as before.
+
+:::::
+
+## Limits
+
+### Attention is quadratic
+
+Self-attention compares every token with every other token. That is its strength (any two tokens interact directly) and its cost: every block computes $QK^\top$, an $n \times n$ matrix, per head, per layer.
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-1.png){.hb-nofit style="height:390px" fig-alt="n = 8 tokens: an 8 × 8 table of weights, 64 numbers per head and layer"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-2.png){.hb-nofit style="height:390px" fig-alt="n = 64: 8 times the text, 64 times the table, 4,096 numbers"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-3.png){.hb-nofit style="height:390px" fig-alt="n = 512, BERT's limit, to the same scale: 262,144 numbers per head and layer"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-4.png){.hb-nofit style="height:390px" fig-alt="Doubling the text doubles a recurrence's steps but quadruples attention's table: on a log scale, n squared scores against n steps"}
+
+:::
+
+::: {style="min-height:1.7em"}
+
+[$n = 8$ tokens: an $8 \times 8$ table of weights, 64 numbers per head and layer.]{.hb-caption}
+
+::: {.fragment fragment-index=1}
+[$n = 64$: 8 times the text, 64 times the table, 4,096 numbers.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=2}
+[$n = 512$, BERT's limit, to the same scale: 262,144 numbers per head and layer.]{.hb-caption}
+:::
+
+::: {.fragment fragment-index=3}
+[Doubling the text doubles a recurrence's steps but quadruples attention's table.]{.hb-caption}
+:::
+
+:::
+
+::: {.fragment fragment-index=4}
+
+But it is all **matrix multiplies with no sequential dependency** - (much) more arithmetic, but all of it parallel.
+
+:::
+
+::::: {.explanation}
+
+#### The $n^2$ - attention is quadratic
+
+- For a context of $n$ tokens, $QK^\top$ is an $n \times n$ matrix of scores, and it is computed for every head in every layer.
+
+  | context $n$ | scores per head per layer |
+  | --- | --- |
+  | 512 | 262 thousand |
+  | 2,048 | 4.2 million |
+  | 8,192 | 67 million |
+  | 128k | 17 billion |
+
+- $512^2$ is about 262 thousand scores, while 128k tokens (131,072) give about 17 billion.
+- Quadratic: doubling the context quadruples the number of scores.
+- This is why LLM context windows exist, and why long-context models are an active research area.
+
+**The $O(n^2 d + n d^2)$ = how the work per transformer block scales**
+
+- The $n^2 d$ term is **attention**: $n^2$ pairs, each a dot product of length $d$.
+- The $n d^2$ term is the **projections** (the learned linear transformations that convert the input representations into the vectors needed by the attention mechanism) and the **FFN**
+  - for both: each of the $n$ tokens is multiplied by $d \times d$-sized matrices.
+- **For short inputs** (say $n = 512$, $d = 4{,}096$) the second term is larger and the FFNs dominate
+- **For long inputs** the first takes over and attention dominates.
+
+#### Why the field adopted it anyway
+
+- Transformers replaced RNNs despite doing more arithmetic.
+- **RNNs = sequential**: the model processes a sentence in a chain of $n$ steps, each waiting for the previous one.
+- **Transformers = parallel**: every score, every projection and every FFN is a large matrix multiplication that can be done all at once.
+- GPUs excel at doing large matrix multiplications in parallel, so a transformer uses them fully, while an RNN leaves most of a GPU idle waiting for the previous step.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the complexity table, memory, and what long-context models do about it"}
+
+**The complexity table**
+
+For sequence length $n$ and width $d$
+
+- **A Transformer block**: $O(n^2 d + nd^2)$
+  - **Projections** $O(nd^2)$
+  - **Attention** scores and weighted sum $O(n^2 d)$
+  - **FFN** $O(nd^2)$
+- **An RNN:** $O(nd^2)$, but $O(n)$ sequential steps and a path of length $O(n)$ between distant tokens
+- **A 1-D CNN:** $O(knd^2)$, path length $O(n/k)$ with ordinary kernels, $O(\log_k n)$ with dilated ones
+- **Self-attention** has path length $O(1)$ and sequential depth $O(1)$: any two tokens interact in one step, and all steps run in parallel. That is the inductive-bias story of sequence models in cost terms.
+
+***Memory* is usually the binding constraint, not time:**
+
+- The $n \times n$ attention weights must be kept for backprop.
+- For a 12-layer, 12-head model at $n = 2{,}048$ in 16-bit, that is $12 \times 12 \times 2048^2 \times 2$ bytes ≈ 1.2 GB before activations and gradients.
+- **1. FlashAttention - exact (dense) attention, more efficiently** (Dao et al. 2022)
+  - Splits Q, K and V into smaller tiles
+  - Computes attention incrementally, without materialising the full $n \times n$ matrix in GPU memory
+  - Uses GPU memory hierarchy more efficiently.
+  - Computational complexity remains $O(n^2d)$, but it substantially reduces memory requirements and often improves speed.
+- **2. Sparse attention - only attend to selected tokens** (e.g. Longformer, Beltagy et al. 2020)
+  - Instead of allowing every token to attend to every other token, sparse attention restricts which tokens can interact.
+  - E.g. sliding-window attention lets each token attend only to its $w$ nearest neighbours (Longformer adds a few global tokens).
+  - If each token attends to only $w$ other tokens: $O(nwd)$
+  - If $w$ is fixed, this becomes $O(nd)$, effectively linear in sequence length.
+- **3. Linear attention - reformulate the computation** (Katharopoulos et al. 2020)
+  - Rather than computing the full $QK^T$ matrix, it rearranges the computation using an appropriate feature map $\phi$: $\text{Attention}(Q,K,V) \approx \phi(Q)\left(\phi(K)^T V\right)$
+  - Computation reorganised so that it scales approximately linearly with sequence length.
+  - The trade-off is that it generally does not produce the same result as standard softmax attention.
+
+| Technique | Exact standard attention? | Attention complexity |
+| --- | --- | --- |
+| Standard attention | Yes | $O(n^2d)$ |
+| FlashAttention | Yes | $O(n^2d)$ |
+| Sparse attention | No, generally | Depends on sparsity |
+| Linear attention | No, generally | $O(nd^2)$ |
+
+:::::
+
+## Limits
+
+### Little built in, so data hungry
+
+Attention assumes almost nothing about the data, so it must **learn** what a CNN or an RNN gets for free.
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="48%"}
+
+![](../../assets/figures/d2-s6c-three-copies-of-the-same-image.png){.hb-nofit style="width:100%; height:auto" fig-alt="Three copies of the same image on a 14 × 14 grid with one position outlined: a CNN's first layer sees a 3 × 3 window around it, a CNN's third layer a 7 × 7 region, and a ViT's first layer attends to all 14 × 14 patches"}
+
+::: {.fragment fragment-index=1}
+
+- **The inductive-bias trade of S4, run in reverse:** fewer assumptions, so more data needed
+
+:::
+
+::: {.fragment fragment-index=3}
+
+- **With tens of millions of images a ViT matches or beats the best CNNs; with a few thousand, the CNN still wins.** For text, *pretraining* is what pays this bill.
+
+:::
+
+:::
+
+::: {.column width="52%"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-data-hungry-1.png){.hb-nofit style="height:340px" fig-alt="ImageNet top-1 when pretrained on ImageNet (1.3M images): ViT-B/16 77.9, the bigger ViT-L/16 76.5: it overfits (Dosovitskiy et al. 2021)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s7-data-hungry-2.png){.hb-nofit style="height:340px" fig-alt="Pretrained on JFT-300M (300M images): ViT-L/16 87.76 edges past the best CNN, BiT-L 87.54"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+#### Inductive bias, again
+
+- A CNN builds in the assumption that nearby pixels matter together (locality) and that a pattern means the same thing anywhere in the image; that assumption is what makes CNNs efficient with data.
+- A ViT builds in neither: every patch can attend to every other patch from the first layer, so it has to *learn* locality from examples. Learning it costs data.
+- **The evidence** (Dosovitskiy et al. 2021). Pretrained on ImageNet alone (1.3 million images), the larger ViT-L/16 does *worse* than the smaller ViT-B/16 (76.5% against 77.9% top-1): it overfits. Pretrained on JFT-300M (300 million images), ViT-L/16 reaches 87.8% against 87.5% for the best ResNet trained on the same data, and the larger ViT-H/14 88.6%. On subsets of 9 million images, ViTs overfit more than ResNets of comparable cost.
+- **For text** the same bill is paid by pretraining on raw text: the expensive learning is done once, and your few thousand labelled examples only have to teach the task.
+
+![The same ViT-L/16 with 230 times the data: from 76.5% to 87.76% top-1 (Dosovitskiy et al. 2021).](../../assets/figures/doc/figs/d2-s7-data-hungry-alt.png){fig-alt="ImageNet top-1: ViT-B/16 77.9 and ViT-L/16 76.5 pretrained on ImageNet; ViT-L/16 87.76 and BiT-L 87.54 pretrained on JFT-300M; a dashed arrow joins the two ViT-L/16 points"}
+
+**Try it:** In a CNN of stacked $3 \times 3$ convolutions (stride 1, no pooling), the region one position sees after $L$ layers is $(2L+1) \times (2L+1)$. How many layers until a corner position sees the whole $14 \times 14$ grid? And in a ViT?
+
+- From a corner the far edge is 13 cells away, so $L = 13$ layers ($2 \cdot 13 + 1 = 27 \ge 14$ in every direction). Real CNNs get there faster with pooling and strides, but still only in the later layers. A ViT needs one layer.
+
+:::::
+
+## How one attention layer becomes a model
+
+![](../../assets/figures/doc/figs/d2-s7-pipeline-done-recap.png){fig-alt="The whole model with every stage ticked: tokeniser, ids, E, P and FFN in S8, attention in S7, the head in S8"}
+
+**Attention + FFN, wrapped in residuals and layer norm, stacked $N$ times;** tokens and positions in, a small head out; pretrained on raw text; wired three ways.
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=1}
+
+::: {.hb-centre}
+A decoder, scaled up and trained on a large share of the world's text, is a large language model. That's next.
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **The block.** Multi-head attention mixes information across tokens; the FFN transforms each token on its own; each sits on a branch that reads a layer-normalised copy of the residual stream and adds its result back. Same shape in and out, so blocks stack.
+- **The whole model.** A tokeniser turns text into ids; an embedding table and position vectors turn ids into an $n \times d$ matrix; $N$ blocks make each row contextual; a small head reads the row the task needs.
+- **Training and use.** One architecture, three wirings (encoder, decoder, encoder–decoder), pretrained by predicting hidden or next tokens on raw text; you take a checkpoint and give it a new head, or use its vectors.
+
+:::::
+
+## {.hb-deck-only}
+
+![](../../assets/figures/doc/figs/s7-map-transformers.png){.hb-nofit .hb-fill style="height:590px; max-height:none" fig-alt="Workshop map with the 'sequences & text' column highlighted and 'transformer' in bold"}
+
+## The End {.hb-card}

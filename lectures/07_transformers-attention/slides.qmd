@@ -1,0 +1,4304 @@
+---
+title: "Session 7 · Transformers I: attention"
+subtitle: "Deep Learning Workshop 2026 · Day 2"
+author: "Henry Baker · Hertie School Data Science Lab"
+date: 2026-11-28
+date-format: "D MMMM YYYY"
+engine: markdown
+filters:
+  - at: pre-ast
+    path: ../../_theme/explanation.lua
+format:
+  revealjs:
+    theme: ../../_theme/henry_baker.scss
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+    include-in-header: ../../_theme/include.html
+    transition: none
+    background-transition: none
+    self-contained: true
+    slide-number: c/t
+    auto-stretch: false   # as the day decks: a lone picture keeps its size
+    progress: true
+    footer: "Deep Learning Workshop 2026 · Day 2"
+    toc: false
+    code-line-numbers: false
+    highlight-style: ../../_theme/vscode-light.theme
+    fig-dpi: 200
+  html:
+    output-file: handout.html
+    html-math-method:
+      method: mathjax
+      url: https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js
+    self-contained: true
+    theme: [cosmo, ../../_theme/handout.scss]
+    toc: true
+    toc-depth: 2
+    toc-location: left
+    number-sections: false
+    fig-dpi: 200
+    include-in-header: ../../_theme/include.html
+---
+
+# S7 · Transformers I: Attention {#sec-08}
+
+## Location on the map
+
+::: {.hb-map-nav}
+[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+
+[Day 2]{.hb-day} [S5 Sequence data & language modelling]{.hb-badge} [S6 Recurrence: RNNs]{.hb-badge} [S7 Transformers I: Attention]{.hb-badge .hb-here} [S8 Transformers II]{.hb-badge}
+:::
+
+![](../../assets/figures/doc/figs/s6-map-attention.png){fig-alt="Workshop map: the 'sequences & text' column highlighted, with 'RNN · attention · transformer' in its inner box and 'attention' in bold; the rest of the map greyed out"}
+
+::::: {.explanation}
+
+- Day 1 built the engine and one inductive bias, the convolution. Day 2 builds towards large language models: sequences, text, language modelling.
+- **One architecture, two sessions.** Attention is to the transformer what recurrence is to the RNN: the layer that defines it. This session builds that layer; S8 builds a deep network from it.
+
+:::::
+
+## Learning objectives
+
+By the end of this session you understand:
+
+- **Why attention:** the three limits of recurrence it removes: long path, fixed-size state, sequential compute
+- **Scaled dot-product attention:** score (query · key), softmax, weighted average of values; for one token, then for every token as two matrix products, with their shapes
+- **One operation, three variants:** self, causal and cross attention differ only in where $Q$, $K$, $V$ come from and who may look at whom
+- **What attention assumes, buys and costs:** one hop between any two positions, fully parallel; blind to order, quadratic in length
+
+## Contents
+
+- **A · The Problem: Recurrence Hits Three Walls**
+  - Three limits of recurrence, and what we want instead
+- **B · The Big Picture: Same Pipeline, a New Box**
+  - Where attention sits; a running state, or a contextual representation
+- **C · Attention, Unpacked**
+  - The idea; query, key, value; score, weights, blend; why three roles
+  - Every token at once: $QK^\top$, $A$, $AV$; follow the shapes; what attention just did
+- **D · Three Variants, One Operation**
+  - Self, causal, cross
+- **E · What Attention Assumes, Buys and Costs**
+  - Order-blind; the quadratic cost; where next
+
+## {.hb-deck-only}
+
+<div class="hb-gap"></div>
+
+::: {.hb-centre}
+**Attention is to the transformer what recurrence is to the RNN**.
+
+<div class="hb-space"></div>
+
+But now it is everything, everywhere, all at once.
+:::
+
+<div class="hb-gap"></div>
+
+# A · The Problem: Recurrence Hits Three Walls
+
+As motivation for attention
+
+## Three limits of recurrence
+
+### ...and what we want instead {.fragment fragment-index=4}
+
+<!-- One row per limit; each opens as the recurrent picture with its name, and on its fix click the name is crossed
+out, attention's fix is written in the space left under it, and the figure is replaced in place. Row 2's two parts
+each sit beside their own figure, all text in the left column; on the fix clicks of rows 2 (ii) and 3 the
+all-to-all arcs are not repeated: (ii) gets an arrow up to the row 1 figure, row 3 the arcs out of position 1. -->
+
+::::: {style="display:block"}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {style="min-height:7.7em"}
+
+::: {.fragment .fade-out .replaced fragment-index=5}
+
+**1 · Long path**
+
+::: {style="color:#c47f62; margin-top:-.4em"}
+
+- 7 hops, each Jacobian of size $\|J\| \approx 0.6$
+- $0.6^7 \approx 0.03$
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+~~1 · Long path~~\
+**[One hop]{style="color:#8f739b"}**
+
+```{=html}
+<ul style="color:#8f739b; margin-top:-.4em">
+<li>one weight, \(\alpha\) from 3 to 10</li>
+<li class="fragment" data-fragment-index="6">every token one hop (weight) from every other</li>
+</ul>
+```
+
+:::
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.hb-stage style="--h:120px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-path-rnn.png){.hb-nofit style="height:112px" fig-alt="Ten positions in a chain: the signal from 3 reaches 10 after 7 hops, fading by 0.6 per hop to 0.03"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-path-attn.png){.hb-nofit style="height:112px" fig-alt="Every position has its own arc into 10, the arc from 3 strongest: one hop, one weight"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-path-attn-all.png){.hb-nofit style="height:112px" fig-alt="Every position now joined to every other by a pale arc, all in one hop; only the arc from 3 to 10 stays thick"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+:::::
+
+::: {.fragment fragment-index=1}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {style="min-height:6.3em"}
+
+::: {.fragment .fade-out .replaced fragment-index=7}
+
+**2 · One fixed summary**
+
+::: {style="color:#c47f62; padding-left:1em; margin-top:-.4em"}
+
+**[(i) capacity]{style="color:#c47f62"}**: whole encoder state squeezed into one $c$ of $d_h$ numbers
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+~~2 · One fixed summary~~\
+**[Every vector kept, each step its own blend]{style="color:#8f739b"}**
+
+::: {style="color:#8f739b; padding-left:1em; margin-top:-.4em"}
+
+\(i) every vector of $h_1,\dots,h_T$ kept, nothing squeezed
+
+:::
+
+:::
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.hb-stage style="--h:108px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-state-rnn-v3.png){.hb-nofit style="height:104px" fig-alt="(i) capacity: T tokens squeezed by the encoder RNN into one context c, 1 x d_h, ringed in red, the bottleneck, all the decoder sees; beside it, schematic quality against sentence length T, falling for one fixed c"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-state-attn.png){.hb-nofit style="height:104px" fig-alt="(i) fixed: all 50 encoder vectors kept, the next word draws on all of them; with attention, quality stays high as sentences get longer, above the falling one-fixed-c curve"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+:::
+
+::: {.fragment fragment-index=2}
+
+<div style="height:.35em"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {style="min-height:5.1em; padding-left:1em"}
+
+::: {.fragment .fade-out .replaced fragment-index=7}
+
+[**[(ii) constant values:]{style="color:#c47f62"}** every step $t$ reads that same $c$]{style="color:#c47f62"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {style="color:#8f739b"}
+
+\(ii) step $t$ asks with its own custom query $q_t$:\
+$\displaystyle \begin{array}{l}\quad\textcolor{#9b3fb5}{\alpha_{tj}} = \textcolor{#9b3fb5}{\mathrm{softmax}_j\big(}\textcolor{#1f6fc4}{q_t} \cdot \textcolor{#d98c00}{k_j}\textcolor{#9b3fb5}{\big)} \\[2pt] \quad c_t = \textcolor{#0f9e7b}{\textstyle\sum_j} \textcolor{#9b3fb5}{\alpha_{tj}}\, \textcolor{#0f9e7b}{v_j}\end{array}$
+
+:::
+
+:::
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.hb-stage style="--h:108px; height:116px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s5-static-context-v2-tight-2.png){.hb-nofit style="height:104px" fig-alt="(ii) constant: c, ringed in red, fixed values, handed to the decoder as its first state s_0 = c; then a copy of the same c, each in the same red box, joins every decoder step's input"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+```{=html}
+<svg style="margin-top:6px" width="60" height="104" viewBox="0 0 60 114" role="img" aria-label="An arrow pointing up to the figure of row 1: every position reaches every other in one hop"><line x1="30" y1="110" x2="30" y2="16" stroke="#8f739b" stroke-width="5" stroke-linecap="round"/><path d="M12 30 L30 4 L48 30" fill="none" stroke="#8f739b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+```
+
+:::
+
+:::
+
+:::
+
+::::
+
+:::
+
+::: {.fragment fragment-index=3}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {style="min-height:5.5em"}
+
+::: {.fragment .fade-out .replaced fragment-index=8}
+
+**3 · Sequential compute**
+
+[one state per step: $T$ ticks for $T$ tokens; everything at step $t$ needs $h_t$, and $h_t$ needs $h_{t-1}$]{style="color:#c47f62"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+~~3 · Sequential compute~~\
+**[Fully parallel]{style="color:#8f739b"}**\
+[all ten at tick 1: no word waits]{style="color:#8f739b"}\
+[in **[training]{style="color:#8f739b"}** and in **[reading]{style="color:#8f739b"}** *(not generation)*]{style="color:#8f739b"}
+
+:::
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.hb-stage style="--h:120px; height:128px; align-items:center; justify-content:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-clock-rnn.png){.hb-nofit style="height:116px" fig-alt="Ten states, one per tick: the tenth word waits ten ticks"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-limit-path-attn-all-from1.png){.hb-nofit style="height:94px" fig-alt="Ten positions numbered 1 to 10, every one joined to every other by a plum arc; the nine arcs out of position 1 in full plum, the rest pale"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+:::
+
+::: {.fragment fragment-index=9}
+
+::: {.hb-centre}
+
+**Direct access to every position, all at once.**
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **Long path.** In a recurrent network, information from word 3 reaches word 10 only through 7 updates, and its gradient is scaled at each. At 0.6 per step, $0.6^7 \approx 0.03$ is left. Attention connects the two through one weight, so the gradient crosses one step whatever the distance.
+- **Fixed-size state.** A five-word and a fifty-word sentence are both squeezed into a state of the same size, made before anyone knows what will be needed. Attention keeps every word's vector and builds a fresh summary for each word that asks.
+- **Sequential compute.** Step $t$ needs the state of step $t-1$, so ten words take ten ticks however many processors you have. Attention computes every position at once, as matrix products, which is what a GPU does fastest.
+- **Row 2's curves** are schematic, after Bahdanau et al. (2015).
+
+:::::
+
+# B · The Big Picture: Same Pipeline, a New Box
+
+- Attention replaces recurrence; we're swapping out one body for another - everything around it stays (with some necessary tweaks).
+
+## Where attention sits
+
+### Only the body 💪 changes
+
+<div class="hb-space"></div>
+
+::: {style="min-height:1.6em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+Text → token ids → vectors → a **recurrent** **layer** → one vector per position.
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+Text → token ids → vectors → an **attention block** → one vector per position.
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-stage style="--h:245px"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-rnn.png){.hb-nofit style="height:240px" fig-alt="The pipeline: text, token ids, vectors X, then a box headed 'layer' holding one recurrent layer, unrolled (one state per step), a linear softmax head and the next-token distribution; the position box P and x N ghosted"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-attention-only-v2.png){.hb-nofit style="height:240px" fig-alt="The blocks box now shows an attention icon in the style of the recurrent-layer one: four plum units, not chained, every unit joined to every other by an arc (every word to every word); P and x N still ghosted"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-block-p-icons.png){.hb-nofit style="height:240px" fig-alt="The big picture, with icons: the transformer block in colour, attention (four plum units, every one joined to every other) then the feed-forward network FFN (four ReLU units, each on its own) on a residual line, stacked N times, with the position box P in colour and ringed; the rest of the pipeline greyed"}
+
+:::
+
+:::
+
+::: {.fragment .hb-centre fragment-index=2}
+
+( + some tweaks)
+
+:::
+
+::: {.fragment fragment-index=3}
+
+Introducing the **Transformer block**:
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="44%"}
+
+- **Same contract**
+  - $n$ vectors in, $n$ vectors out ($n \times d \to n \times d$)
+  - Layers can be stacked → $\times N$.
+
+:::
+
+::: {.column width="56%"}
+
+::: {.fragment fragment-index=4}
+
+- **New internals**
+  - The **attention layer** itself
+  - Subsequent **feed-forward network (FFN)**
+  - The **residual connections** + **layer norm** around each sub-layer
+  - The position vectors $P$
+
+:::
+
+:::
+
+::::
+
+:::
+
+::::: {.explanation}
+
+- **One box changes.** Text is split into tokens, each token becomes an id and each id a vector: $n$ tokens give an $n \times d$ matrix $X$. A layer then turns $X$ into $n$ new vectors, one per position, and a head reads off the prediction. A recurrent layer did this by reading left to right; attention does it by letting every position look at every other.
+- **Same shapes in and out.** Attention takes $n \times d$ and returns $n$ rows (width $d$ again once S8 adds the output projection), so its output can be fed to another attention layer: this is what makes a deep stack possible.
+- **The big picture.** The position box $P$ is there because attention, unlike recurrence, does not know the order of its inputs (part E). The feed-forward network (FFN; an MLP applied to each position) and the stack of $N$ blocks are what turn the layer into a transformer.
+- **One layer, unrolled.** In the recurrent picture the four circles are one recurrent layer drawn once per time step (one state per word), not four layers; recurrent layers can be stacked too.
+
+![The destination: the whole forward pass with the shape at each stage (GPT-2 small: 4 tokens, $d = 768$, a vocabulary of 50,257).](../../assets/figures/doc/figs/d2-s6-pipeline-shapes-icons.png){fig-alt="The full pipeline with shapes, attention and FFN drawn as icons: 1 text, n token ids, n x d vectors X, n x d to n x d through the transformer blocks (attention icon, FFN icon on a residual line), n x |V| from the linear softmax head, 1 x |V| for the next token from the last row"}
+
+- **Who fills which box.** Tokens and vectors: S5 (simple version) and S8 (in detail). Attention: this session. The FFN, $P$ and the stack $\times N$: S8. The head that turns the last vector into a next-token distribution: S9.
+
+:::::
+
+## A running state → a contextual representation
+
+### "You shall know a word by the company it keeps!"
+
+*J. R. Firth (1957)*
+
+::: {.fragment fragment-index=1}
+
+<div class="hb-space"></div>
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="44%"}
+
+**An RNN hands each token a generic summary** *(pre-ordered)*
+
+- One state, a condensed version of the sequence so far
+- Built left to right before "*it*" arrived, without knowing what "*it*" would need
+
+::: {.fragment fragment-index=2}
+
+<div class="hb-space"></div>
+
+**Attention lets each token make its own** *(custom & on demand)*
+
+- "*it*" draws on all nine words, directly from the originals
+- Each word's new vector is built from the words around it.
+
+:::
+
+::: {.fragment fragment-index=3}
+
+<div class="hb-space"></div>
+
+**That summary is a weighted average** of all the words' vectors, weighted by how relevant each is to this word.
+
+:::
+
+:::
+
+::: {.column width="56%"}
+
+![](../../assets/figures/doc/figs/d2-s6-own-summary-rnn.png){.hb-nofit style="height:92px" fig-alt="Recurrence on 'the court overturned the ban because it was unlawful': one running state built word by word, ringed at 'it', all that reaches 'it'; 'was' and 'unlawful' not read yet"}
+
+[**Recurrence**: a summary made in advance, blind to its use: one running state, built word by word before *it* arrived.]{.hb-caption}
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-own-summary-attn.png){.hb-nofit style="height:121px" fig-alt="Attention: 'it' draws on all nine words directly, the arrow from 'ban' thickest and from 'court' next, into the new 'it'"}
+
+[**Attention**: a summary made on demand, for its use: *it* draws on every word directly, from the originals.]{.hb-caption}
+
+:::
+
+:::
+
+::::
+
+:::
+
+::::: {.explanation}
+
+- **Made in advance and blind to its use, or made on demand for its use.** A recurrent state is a summary made before anyone knows the question. It must keep a little of everything in a fixed number of numbers, and older words fade. A summary made on demand only has to serve the word asking, and the original vectors are all still there to draw on.
+- **Firth's line** is the distributional idea in linguistics: words that turn up in similar company mean similar things. Self-attention applies it within one sentence: each word's new vector is built from the words around it.
+- **Terms.** The recurrent summary is the RNN's *hidden state*; what attention produces for each word is a *contextual representation* (often loosely called a contextual embedding): a vector for the word as used in this sentence.
+
+:::::
+
+# C · So, What's Attention?
+
+- **The idea**: each word, looks at every other word 👀
+- **The vectors**: a query, a key and a value per token
+
+## One token's view
+
+### What does *it* refer to?
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="45%"}
+
+**Every token asks** "*which other tokens matter to me*?" and becomes a weighted blend of their values.
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>What is <em>it</em> looking for?</strong> To know what <em>it</em> refers to, it has to look at the other words
+<ul>
+<li class="fragment" data-fragment-index="2"><em>it</em> sends out a query to the other words</li>
+</ul>
+</li>
+<li class="fragment" data-fragment-index="3"><strong>One weight per word</strong>: how much <em>it</em> finds in that word.
+<ul>
+<li>it draws on <em>ban</em>: the ban was unlawful, not the court</li>
+<li><em>ban</em> gets the most taken from it, <em>court</em> some</li>
+</ul>
+</li>
+<li class="fragment" data-fragment-index="4"><strong>The new <em>it</em> is a blend</strong> of the other words' vectors, in those proportions: mostly <em>ban</em>, some <em>court</em>.</li>
+</ul>
+```
+
+:::
+
+::: {.column width="55%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-stage style="--h:220px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-1.png){.hb-nofit style="height:216px" fig-alt="The sentence 'the court overturned the ban because it was unlawful'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-2.png){.hb-nofit style="height:216px" fig-alt="The same sentence with 'it' picked out"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-3.png){.hb-nofit style="height:216px" fig-alt="'it' sends out its query: blue arrows from 'it' to every other word"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-4.png){.hb-nofit style="height:216px" fig-alt="One weight per word, dotted lines from each word to its bar: 'ban' tallest, 'court' next, the rest low"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-5.png){.hb-nofit style="height:216px" fig-alt="Under the bars the new 'it' as a strip split in the same proportions, mostly ban, some court"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=5}
+
+::::{.callout-note title="NB"}
+**The precise term is attention**: it *attends* to ban.
+::::
+
+:::
+
+## One token's view
+
+<div class="hb-gap"></div>
+
+::: {.hb-mds style="width:80%; margin:0 auto"}
+
+::::{.callout-note title="Other questions words might ask each other"}
+
+***(intuition only, we are operating in latent space)*.**
+
+- **Substantive content**: *bank* next to *river* vs next to *loan*: "which sense am I?"
+- **Grammatical form**: a verb looking for its subject, an adjective for its noun, a pronoun for what it stands for.
+- **Position**: the word just before or after me: "who are my neighbours?" (some heads learn little else)
+- **Context and scope**: what the text is about, or whether I am negated: *unlawful* after *not*: "what frame am I in?"
+
+::::
+
+:::
+
+<div class="hb-gap"></div>
+## One token's view
+
+### But now every token at the same time
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="45%"}
+
+**Every token** asks its own question, **all at the same time**, and each becomes its own blend.
+
+::: {.fragment .hb-li fragment-index=1}
+
+- ***it* is not special**: the row we just built (mostly *ban*) is one of nine
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Each row its own recipe**: *court* takes mostly *overturned*; *was* takes mostly *it*; *unlawful* takes *ban* and *it*
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **No waiting in line**: no row needs another's result, so all nine are computed at once, in parallel
+
+:::
+
+::: {.fragment fragment-index=4}
+
+<div class="hb-space"></div>
+
+**The output**: one new, contextual vector per token, the same number of vectors we started with.
+
+:::
+
+:::
+
+::: {.column width="55%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-stage style="--h:322px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-all-1.png){.hb-nofit style="height:318px" fig-alt="The sentence; under it one empty strip per token, 'new the' to 'new unlawful'"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-all-2.png){.hb-nofit style="height:318px" fig-alt="Only 'new it' filled (mostly ban, some court), boxed in blue"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-idea-all-3.png){.hb-nofit style="height:318px" fig-alt="Every token's blend: every row filled at once, each split in the proportions of that token's attention weights; the first 'the' mostly court, the second mostly ban"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **The question each word asks.** To understand "*it*", a reader needs *ban*: the ban was unlawful, not the court. Attention gives every word the means to ask this of every other word, itself included.
+- **Weights.** The answer is one weight per word, positive and summing to 1: a recipe for how much of each word to take.
+- **The blend.** The new vector for "*it*" is the weighted average of the words' vectors. With most weight on *ban*, the new "*it*" carries *ban*'s meaning: it has become a vector for "the ban, referred to here".
+- **Other questions words ask.**
+  - *bank* next to *river* vs next to *loan*: which sense am I?
+  - A verb looking for its subject, an adjective for its noun, a pronoun for what it stands for.
+  - The output vectors are contextual: one per word *as used in this sentence* (S8 compares them with the fixed vectors a word starts as).
+- **Nobody labels "it → ban".** The weights come from learned parameters, trained on the task's loss like everything else; the model finds which words to look at because looking at them lowers the loss.
+
+:::::
+
+## Question → computation
+
+### Three steps per token
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="62%"}
+
+::: {.hb-li}
+
+1. Token $i$ (*it*) **scores** every token $j$: how relevant are you to me?
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+2. The scores become **weights**: positive, summing to 1
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+3. Token $i$ **blends** every token's content in those proportions: one new vector $\mathbf{z}_i$, that token's new ***contextual representation***
+
+:::
+
+::: {.fragment fragment-index=3}
+
+<div class="hb-space"></div>
+
+**These steps require 3 further vectors.** Each of these is a ***projection*** of the original token.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+1. **[Query]{style="color:#5f86a8"}**: $\textcolor{#5f86a8}{\mathbf{q}_i} = \mathbf{x}_i\textcolor{#5f86a8}{\mathbf{W}_Q}$, what token $i$ is looking for
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+2. **[Key]{style="color:#c9a24f"}**: $\textcolor{#c9a24f}{\mathbf{k}_j} = \mathbf{x}_j\textcolor{#c9a24f}{\mathbf{W}_K}$, what token $j$ advertises, so that a query can find it
+
+:::
+
+::: {.fragment .hb-li fragment-index=6}
+
+3. **[Value]{style="color:#5f9c92"}**: $\textcolor{#5f9c92}{\mathbf{v}_j} = \mathbf{x}_j\textcolor{#5f9c92}{\mathbf{W}_V}$, what token $j$ hands over once it is found
+
+:::
+
+::: {.fragment fragment-index=7}
+
+<div class="hb-space"></div>
+
+**All at once**: we do this in parallel for all the tokens in our sequence.
+
+Here is *it* projected thrice.
+
+:::
+
+:::
+
+::: {.column width="38%"}
+
+::: {.hb-stage style="--h:384px; align-items:center"}
+
+::: {.fragment fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-0.png){.hb-nofit style="height:380px" fig-alt="x_i (token it) with its numbers"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-1.png){.hb-nofit style="height:380px" fig-alt="A curved branch from x_i into W_Q (every cell numbered) and on into q_i, with its dims and the role word query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-2.png){.hb-nofit style="height:380px" fig-alt="A second branch into W_K and on into k_i, the key"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-3.png){.hb-nofit style="height:380px" fig-alt="A third branch into W_V and on into v_i, the value"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-4.png){.hb-nofit style="height:380px" fig-alt="x_i becomes X (every token, words down the left) and q_i, k_i, v_i become Q, K, V (n x d_k, n x d_k, n x d_v), row it shaded and boxed in each"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-5.png){.hb-nofit style="height:380px" fig-alt="Three projections: X through W_Q, W_K, W_V into Q, K, V, nothing highlighted"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+## Question → computation
+
+### [Example #1]{.fragment .fade-out .replaced fragment-index=4}[Example #2]{.fragment .replace-in fragment-index=4}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="48%"}
+
+<div class="hb-space"></div>
+
+::: {style="min-height:5.4em"}
+
+::: {.fragment .fade-out .replaced fragment-index=4}
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **[Query]{style="color:#5f86a8"}**: *[it]{style="color:#5f86a8"}* is looking for the noun that resolves it
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **[Key]{style="color:#c9a24f"}**: *[ban]{style="color:#c9a24f"}* signals "I am a noun you could mean"
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **[Value]{style="color:#5f9c92"}**: the meaning of what a [ban]{style="color:#5f9c92"} is
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.hb-li}
+
+- **[Query]{style="color:#5f86a8"}**: *[was]{style="color:#5f86a8"}* is looking for its subject: "*what* was unlawful?"
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+- **[Key]{style="color:#c9a24f"}**: *[it]{style="color:#c9a24f"}* signals "I am a subject you could take"
+
+:::
+
+::: {.fragment .hb-li fragment-index=6}
+
+- **[Value]{style="color:#5f9c92"}**: hands over the meaning, so *was* now knows what was unlawful
+
+:::
+
+:::
+
+:::
+
+::: {.fragment fragment-index=7}
+
+<div class="hb-space"></div>
+
+**Three roles, three vectors**: a query, a key and a value per token, each made by its own learned matrix.
+
+:::
+
+:::
+
+::: {.column width="52%"}
+
+::: {.hb-stage style="--h:524px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-0.png){.hb-nofit style="height:520px; max-height:none" fig-alt="The full-matrix build of the projections figure, X through W_Q, W_K, W_V into Q, K, V; nothing highlighted"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-1.png){.hb-nofit style="height:520px; max-height:none" fig-alt="Row it of Q highlighted in blue"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-2.png){.hb-nofit style="height:520px; max-height:none" fig-alt="Row it of Q and row ban of K (ochre) highlighted"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-3.png){.hb-nofit style="height:520px; max-height:none" fig-alt="Row it of Q, row ban of K and row ban of V (teal) highlighted"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-4.png){.hb-nofit style="height:520px; max-height:none" fig-alt="The first highlights cleared; row was of Q highlighted in blue"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-5.png){.hb-nofit style="height:520px; max-height:none" fig-alt="Row was of Q and row it of K highlighted"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-6.png){.hb-nofit style="height:520px; max-height:none" fig-alt="Row was of Q, row it of K and row it of V highlighted"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v3-final.png){.hb-nofit style="height:520px; max-height:none" fig-alt="Roles, final build: X through W_Q, W_K, W_V into Q, K, V, nothing highlighted"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+## Question → computation
+
+<div class="hb-gap"></div>
+
+::: {.hb-mds .hb-small style="width:62%; margin:0 auto"}
+
+::::{.callout-note title="Like a search engine"}
+
+::: {.hb-li}
+
+- The **query**: what you type
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Each page's **key**: its title and tags, what the query is matched against
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- Each page's **value**: its content, what you actually read
+
+:::
+
+::: {.fragment fragment-index=3}
+
+Attention reads softly: a little of every page, more of the best matches.
+
+:::
+
+::::
+
+:::
+
+<div class="hb-gap"></div>
+# D · Attention Unpacked
+
+- **The algorithm**: score → weights → blend
+- **Under the hood**: the same, as matrix products
+
+<div class="hb-gap"></div>
+
+::::{.callout-note title="NB"}
+The operation here is scaled dot-product attention, the core of essentially every modern transformer. Some alternatives exist (older additive attention, linear attention, state-space models) but are not the standard.
+::::
+
+## Query, key, value
+
+### Every token, three vectors
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="46%"}
+
+::: {.hb-li}
+
+- **Each token** is a row vector $x_j$ of $d$ numbers; stacked, they are the matrix $X$.
+
+:::
+
+```{=html}
+<ul>
+<li class="fragment" data-fragment-index="1">Each token gets three vectors.
+<ul>
+<li class="fragment" data-fragment-index="1"><strong>Query</strong> \(q = xW_Q\): what I am <em>looking for</em></li>
+<li class="fragment" data-fragment-index="2"><strong>Key</strong> \(k = xW_K\): what makes me <em>relevant</em></li>
+<li class="fragment" data-fragment-index="3"><strong>Value</strong> \(v = xW_V\): what I <em>pass on</em> if chosen</li>
+</ul>
+</li>
+<li class="fragment" data-fragment-index="4" style="margin-top:.9em"><strong>Four matrices, one row per token</strong>: row \(i\) (<em>it</em>) is \(x_i\), \(q_i\), \(k_i\), \(v_i\).</li>
+</ul>
+```
+
+:::
+
+::: {.column width="54%"}
+
+::: {.hb-stage style="--h:262px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-vectors-1.png){.hb-nofit style="height:258px" fig-alt="X: the nine token vectors as rows, n x d"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-vectors-2.png){.hb-nofit style="height:258px" fig-alt="Q = X W_Q beside X, n x d_k"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-vectors-3.png){.hb-nofit style="height:258px" fig-alt="K added, n x d_k"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-vectors-4.png){.hb-nofit style="height:258px" fig-alt="V added, n x d_v"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-vectors-5.png){.hb-nofit style="height:258px" fig-alt="Row 'it' outlined across X, Q, K and V, with the dimensions n x d, n x d_k, n x d_k, n x d_v"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=5}
+
+::::{.callout-note title="Visual language: what is data vs learned vs data"}
+- **Grey = data.** Whatever flows through the network (i.e. token vectors $X$, the scores $S$, the outputs $Z$).
+- **Colour = learned.** What training fixes, the same for every sentence (i.e. the projections $W_Q$, $W_K$, $W_V$)
+- **Grey w/ glow = data made by a learned matrix.** $Q$, $K$, $V$ are still data (new for every sentence), but each glows in the colour of the weight that made it.
+::::
+
+:::
+
+::: {.fragment fragment-index=6}
+
+```python
+Q, K, V = X @ W_Q, X @ W_K, X @ W_V   # (n, d) @ (d, d_k): one row per token
+```
+
+:::
+
+::::: {.explanation}
+
+- **Three vectors per token.** Each token vector $x_j$ (here $d = 8$ numbers) is turned into three shorter vectors ($d_k = d_v = 4$) by three learned matrices: a query $q_j = x_j W_Q$, a key $k_j = x_j W_K$ and a value $v_j = x_j W_V$. Why three, and not $x_j$ itself, is the last step of this walk-through.
+- **Four matrices, rows aligned.** Stacked over the $n$ tokens: $Q = XW_Q$, $K = XW_K$, $V = XW_V$. Row $j$ of $X$, $Q$, $K$ and $V$ all belong to token $j$; a column is one feature. $X$ is $n \times d$; $Q$ and $K$ are $n \times d_k$, $V$ is $n \times d_v$.
+- **In code**, each projection is its own product: `Q, K, V = X @ W_Q, X @ W_K, X @ W_V`. (`X @ W_Q, W_K, W_V` would give $XW_Q$ and the two bare weight matrices.)
+- **Query**: what I am looking for · **key**: what makes me relevant · **value**: what I pass on if chosen. These describe the roles, not stored content: all three are learned vectors.
+
+:::::
+
+## Scaled dot-product attention
+
+### Three steps: score → weights → blend
+
+::: {.hb-mathleft}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+$$ z_i = \sum_j\mathrm{softmax}_j\!\Bigg(\frac{q_i \cdot k_j}{\sqrt{d_k}}\Bigg)\; v_j $$
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+$$ \textcolor{#d6d6d6}{z_i =} \textcolor{#d6d6d6}{\sum_j}\textcolor{#d6d6d6}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#d6d6d6}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#d6d6d6}{\Bigg)}\textcolor{#d6d6d6}{\; v_j} $$
+:::
+
+:::
+
+::: {.fragment fragment-index=1}
+
+::: {.hb-mathleft}
+$$ \begin{array}{l}\textbf{1. Score} \;\to\; s_{ij} \\[4pt] \quad\bullet\;\text{compare one token's \textcolor{#1f6fc4}{\textbf{query}} with every token's \textcolor{#d98c00}{\textbf{key}} (itself included) to get a \textbf{score} per pair} \\[2pt] \quad\bullet\;\text{compare } \textcolor{#1f6fc4}{q_i} \text{ with each } \textcolor{#d98c00}{k_j}\text{, } j = 1, \dots, n  \\[2pt] \quad\bullet\; s_{ij} = \textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j} \quad \text{(dot product)} \\[10pt] \quad\textit{\textbf{One number per pair, large when \textcolor{#d98c00}{key $j$} looks like the \textcolor{#1f6fc4}{query $i$}; token $i$'s $n$ scores form the row $\mathbf{s}_i$}}\end{array} $$
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=2}
+
+::::{.callout-note title="“Compare” = dot product"}
+
+:::: {.columns}
+
+::: {.column width="50%"}
+
+In linear algebra, *comparing* two vectors usually means some version of the dot product.
+
+- **Algebraically**: multiply entry by entry and add up → gives one number (a scalar).
+- **Geometrically**: $a \cdot b = \|a\|\,\|b\|\cos\theta$, so it is **positive** and **large** when the vectors point the same way, **zero** when they are at right angles (orthogonal: unrelated) and **negative** when they point apart.
+
+:::
+
+::: {.column width="50%"}
+
+**Dot products** grow with the vectors' magnitudes (i.e. their lengths as arrows, ‖a‖ and ‖b‖), so they measure alignment *and* size.
+
+- **Cosine similarity** is a modified measure of pure similarity: divide the dot product by the two lengths it becomes **cosine similarity**, $\text{cos sim}(a, b) = \cos\theta = \frac{a \cdot b}{\|a\|\,\|b\|}$ (between −1 and 1)
+  - This is the usual similarity measure in data science.
+
+:::
+
+::::
+
+::::
+
+:::
+
+## Scaled dot-product attention
+
+### Three steps: score → weights → blend
+
+::: {.hb-mathleft}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+$$ \textcolor{#d6d6d6}{z_i =} \textcolor{#d6d6d6}{\sum_j}\textcolor{#d6d6d6}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#d6d6d6}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#d6d6d6}{\Bigg)}\textcolor{#d6d6d6}{\; v_j} $$
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+$$ \textcolor{#d6d6d6}{z_i =} \textcolor{#d6d6d6}{\sum_j}\textcolor{#9b3fb5}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#9b3fb5}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#9b3fb5}{\Bigg)}\textcolor{#d6d6d6}{\; v_j} $$
+:::
+
+:::
+
+::: {.fragment fragment-index=1}
+
+::: {.hb-mathleft}
+$$ \begin{array}{l}\textbf{2. Weights} \;\to\; \textcolor{#9b3fb5}{\alpha_{ij}} \\[4pt] \quad\bullet\;\text{divide each \textbf{score} by the square root of the \textcolor{#9b3fb5}{\textbf{key length}}} \\ \quad\phantom{\bullet}\;\;\text{(the number of dimensions in each key vector),} \\ \quad\phantom{\bullet}\;\;\text{then apply \textcolor{#9b3fb5}{\textbf{softmax}} across all tokens to turn the scores into \textcolor{#9b3fb5}{\textbf{weights}}} \\[2pt] \quad\bullet\;\text{divide each } s_{ij} \text{ by } \textcolor{#9b3fb5}{\sqrt{d_k}}\text{, then } \textcolor{#9b3fb5}{\mathrm{softmax}} \text{ over } j \\[2pt] \quad\bullet\; \textcolor{#9b3fb5}{\alpha_{ij}} = \textcolor{#9b3fb5}{\mathrm{softmax}_j\!\left(\textcolor{black}{\dfrac{s_{ij}}{\textcolor{#9b3fb5}{\sqrt{d_k}}}}\right)} \\[10pt] \quad\textit{\textbf{Positive weights that sum to 1 over $j$: $\textstyle\sum_j \textcolor{#9b3fb5}{\alpha_{ij}} = 1$}}\end{array} $$
+:::
+
+:::
+
+## Scaled dot-product attention
+
+### Three steps: score → weights → blend
+
+::: {.hb-mathleft}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+$$ \textcolor{#d6d6d6}{z_i =} \textcolor{#d6d6d6}{\sum_j}\textcolor{#9b3fb5}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#9b3fb5}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#9b3fb5}{\Bigg)}\textcolor{#d6d6d6}{\; v_j} $$
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+$$ z_i = \textcolor{#0f9e7b}{\sum_j}\textcolor{#9b3fb5}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#9b3fb5}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#9b3fb5}{\Bigg)}\textcolor{#0f9e7b}{\; v_j} $$
+:::
+
+:::
+
+::: {.fragment fragment-index=1}
+
+::: {.hb-mathleft}
+$$ \begin{array}{l}\textbf{3. Blend (weighted sum)} \;\to\; z_i \\[4pt] \quad\bullet\;\text{multiply each token's \textcolor{#0f9e7b}{\textbf{value}} by its newly computed \textcolor{#9b3fb5}{\textbf{weight}}, then sum over all tokens} \\[2pt] \quad\bullet\;\text{multiply each } \textcolor{#0f9e7b}{v_j} \text{ by } \textcolor{#9b3fb5}{\alpha_{ij}}\text{, then sum over } j \\[2pt] \quad\bullet\; z_i = \textcolor{#0f9e7b}{\textstyle\sum_j} \textcolor{#9b3fb5}{\alpha_{ij}}\, \textcolor{#0f9e7b}{v_j} \\[10pt] \quad\textit{\textbf{One new vector for token $i$ (length $d_v$): its \textbf{contextual representation}}}\end{array} $$
+:::
+
+:::
+
+## Scaled dot-product attention
+
+### Three steps: score → weights → blend
+
+::: {.hb-mathleft}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+$$ \begin{aligned} \mathbf{z}_i &= \textcolor{#0f9e7b}{\sum_j}\, \textcolor{#9b3fb5}{\mathrm{softmax}_j\!\left(\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{v_j} && \text{one token, as a sum} \\[8pt] \phantom{\mathbf{z}_i} &\phantom{= \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{\mathbf{q}_i}\, \textcolor{#d98c00}{\mathbf{K}^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{\mathbf{V}}} && \phantom{\text{one token, as vector}\times\text{matrix products}} \\[8pt] \phantom{\mathbf{Z}} &\phantom{= \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{\mathbf{Q}}\, \textcolor{#d98c00}{\mathbf{K}^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{\mathbf{V}}} && \phantom{\text{every token at once, as matrix products}} \end{aligned} $$
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+$$ \begin{aligned} \mathbf{z}_i &= \textcolor{#0f9e7b}{\sum_j}\, \textcolor{#9b3fb5}{\mathrm{softmax}_j\!\left(\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{v_j} && \text{one token, as a sum} \\[8pt] \mathbf{z}_i &= \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{\mathbf{q}_i}\, \textcolor{#d98c00}{\mathbf{K}^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{\mathbf{V}} && \text{one token, as vector}\times\text{matrix products} \\[8pt] \phantom{\mathbf{Z}} &\phantom{= \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{\mathbf{Q}}\, \textcolor{#d98c00}{\mathbf{K}^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{\mathbf{V}}} && \phantom{\text{every token at once, as matrix products}} \end{aligned} $$
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+$$ \begin{aligned} \mathbf{z}_i &= \textcolor{#0f9e7b}{\sum_j}\, \textcolor{#9b3fb5}{\mathrm{softmax}_j\!\left(\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{v_j} && \text{one token, as a sum} \\[8pt] \mathbf{z}_i &= \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{\mathbf{q}_i}\, \textcolor{#d98c00}{\mathbf{K}^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{\mathbf{V}} && \text{one token, as vector}\times\text{matrix products} \\[8pt] \mathbf{Z} &= \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{\mathbf{Q}}\, \textcolor{#d98c00}{\mathbf{K}^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{\mathbf{V}} && \text{every token at once, as matrix products} \end{aligned} $$
+:::
+
+:::
+
+::: {.fragment fragment-index=3}
+
+::: {.fragment .fade-out .replaced fragment-index=5}
+
+**The three lines are the same computation**.
+
+- The top sum reads it one key at a time
+- The middle line does all of one token's dot products at once ($\mathbf{q}_i \mathbf{K}^\top$ is the row of scores, softmax turns it into $\boldsymbol{\alpha}_i$, and $\boldsymbol{\alpha}_i \mathbf{V}$ is the blend)
+- The last stacks every query as a row of $\mathbf{Q}$, with the softmax applied to each row.
+
+:::
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=4}
+
+::: {.fragment .fade-out .replaced fragment-index=5}
+
+::::{.callout-note title="Historical NB"}
+The last line is how the original transformer paper writes attention (Vaswani et al., 2017), and is ultimately what GPU devices compute; the ones above are for intuition.
+::::
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::::{.callout-note title="Indices"}
+
+:::: {.columns}
+
+::: {.column width="33%"}
+
+- $i$ - the asking token (the **query**)
+  - Row $i$ of $Q$, and of the output $Z$
+  - $i = 1, \dots, n$, where $n$ is the number of tokens in the sequence
+- $t$ – the decoder's current step,
+  - $t = 1, \dots, T$, where $T$ is the length of the output sequence
+
+:::
+
+::: {.column width="33%"}
+
+- $j$ – the token being looked at (its **key** and **value**)
+  - row $j$ of $K$ and $V$ → i.e. column $j$ of $K^\top$
+  - $j = 1, \dots, n$: every token
+
+:::
+
+::: {.column width="34%"}
+
+NB: $n$, $d_k$ and $d_v$ are sizes, not indexes.
+
+- $n$ is the number of tokens
+- $d_k$ is the length of each key and of each query (they must match for the dot product $q_i \cdot k_j$)
+- $d_v$ is the length of each value, and so of each output $z_i$
+
+:::
+
+::::
+
+::::
+
+:::
+
+## Computing a contextual representation for one token
+
+### Overview: one token, all three steps
+
+::: {.hb-stage style="--h:454px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-one-1.png){.hb-nofit style="height:450px" fig-alt="The one-token map: X alone"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-one-2.png){.hb-nofit style="height:450px" fig-alt="q_i, K transposed and V through curved branches W_Q, W_K, W_V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-one-3.png){.hb-nofit style="height:450px" fig-alt="s_i = q_i K transposed: 1 · score; only row i computed, the other rows dashed placeholders"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-one-4.png){.hb-nofit style="height:450px" fig-alt="alpha_i: 2 · weights"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-one-5.png){.hb-nofit style="height:450px" fig-alt="z_i = alpha_i V: 3 · blend, with dims and the equation; only row i of Q, S, A and Z computed, the other rows dashed"}
+
+:::
+
+:::
+
+::: {.hb-tight}
+
+::: {.fragment .hb-li fragment-index=1}
+
+- $\mathbf{x}_i$ gives its query $\mathbf{q}_i$; **every** token gives a key and a value ($\mathbf{K}^\top$, $\mathbf{V}$)
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Algorithm**: 1 · **score**[, 2 · **weights**]{.fragment fragment-index=3}[, 3 · **blend**: one row each, row $i$ (*it*)]{.fragment fragment-index=4}
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- $\mathbf{z}_i = \mathrm{softmax}(\mathbf{q}_i\mathbf{K}^\top/\sqrt{d_k})\,\mathbf{V}$
+
+:::
+
+:::
+
+## Computing a contextual representation for one token
+
+### 1 · Score: does the key match my query?
+
+:::: {.hb-row}
+
+::: {style="flex:0 0 60%; min-width:0"}
+$$ \textcolor{#d6d6d6}{z_i =} \textcolor{#d6d6d6}{\sum_j}\textcolor{#d6d6d6}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#d6d6d6}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#d6d6d6}{\Bigg)}\textcolor{#d6d6d6}{\; v_j} $$
+:::
+
+::: {.fragment fragment-index=1 style="flex:0 0 38%; min-width:0"}
+$$ s_{ij} = \textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j} $$
+:::
+
+::::
+
+::: {.hb-stage style="--h:262px; align-items:center"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-1.png){.hb-nofit style="height:258px" fig-alt="q_i (i = it) times K transposed; the scores s_i empty"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-2.png){.hb-nofit style="height:258px" fig-alt="The key column of 'the' shaded and boxed in ochre; its score cell filled, labelled 'the x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-3.png){.hb-nofit style="height:258px" fig-alt="The key column of 'court' shaded and boxed in ochre; its score cell filled, labelled 'court x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-4.png){.hb-nofit style="height:258px" fig-alt="The key column of 'overturned' shaded and boxed in ochre; its score cell filled, labelled 'overturned x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-5.png){.hb-nofit style="height:258px" fig-alt="The key column of 'the' shaded and boxed in ochre; its score cell filled, labelled 'the x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-6.png){.hb-nofit style="height:258px" fig-alt="The key column of 'ban' shaded and boxed in ochre; its score cell filled, labelled 'ban x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-7.png){.hb-nofit style="height:258px" fig-alt="The key column of 'because' shaded and boxed in ochre; its score cell filled, labelled 'because x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-8.png){.hb-nofit style="height:258px" fig-alt="The key column of 'it' shaded and boxed in ochre; its score cell filled, labelled 'it x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=11}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-9.png){.hb-nofit style="height:258px" fig-alt="The key column of 'was' shaded and boxed in ochre; its score cell filled, labelled 'was x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=11}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=12}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-10.png){.hb-nofit style="height:258px" fig-alt="The key column of 'unlawful' shaded and boxed in ochre; its score cell filled, labelled 'unlawful x it'"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=12}
+
+![](../../assets/figures/doc/figs/d2-s6-c-score-v5-11.png){.hb-nofit style="height:258px" fig-alt="Nothing highlighted; a brace marks s_i, the scores of the query of token i against every key"}
+
+:::
+
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- The query of *it* ($q_i$) is compared with the keys of every other word in the sequence ($k_j$, $j = 1, \dots, n$), itself included.
+
+:::
+
+::: {.fragment .hb-li fragment-index=12}
+
+- **Score** $s_{ij} = q_i \cdot k_j$: large when the key looks like the query.
+
+:::
+
+::: {.fragment fragment-index=13}
+
+:::: {.hb-row}
+
+::: {style="flex:0 0 44%; min-width:0"}
+**A query is a template**, as a kernel was in CNNs.
+:::
+
+::: {style="flex:0 0 54%; min-width:0"}
+
+::: {.content-visible when-format="revealjs"}
+![](../../assets/figures/doc/figs/s4-template-score-v5.png){.hb-nofit style="height:90px" fig-alt="Reminder from S4: a vertical-line kernel dotted with three windows scores 6, 0 and 0: high only where the window matches the template"}
+:::
+
+:::
+
+::::
+
+:::
+
+::::: {.explanation}
+
+- **The score.** The query of *it* is compared with the key of every word, itself included, by a dot product: multiply matching entries and add them up.
+  - Formally, for query token $i$ and key token $j$:
+
+  $$ s_{ij} = q_i \cdot k_j = \sum_{l=1}^{d_k} q_{il}\, k_{jl} $$
+
+  - $q_i$: the query of token $i$ (here *it*), $k_j$: the key of token $j$, both of length $d_k$.
+  - $s_{ij}$: one number, large when the two vectors point the same way, near 0 when they are unrelated, negative when they point apart.
+- **Worked.** $q_i \cdot k_j = 3.32$ for ($i$ = *it*, $j$ = *ban*), the largest of the nine (next slide, entry by entry); *court* is next with 1.27.
+- **As a matrix product.** The nine scores at once are $q_i K^\top$: a $1 \times d_k$ row times a $d_k \times n$ matrix whose columns are the keys, giving a $1 \times n$ row.
+- **A query is a template.** In S4 a kernel was dotted with each window of an image and scored high where the window looked like it. A query does the same with each key, without the sliding: every key is scored, wherever it sits in the sentence.
+
+:::::
+
+## Computing a contextual representation for one token
+
+### 2 · Weights: scale, then softmax
+
+:::: {.hb-row}
+
+::: {style="flex:0 0 60%; min-width:0"}
+$$ \textcolor{#d6d6d6}{z_i} = \textcolor{#d6d6d6}{\sum_j}\textcolor{#9b3fb5}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#9b3fb5}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#9b3fb5}{\Bigg)}\textcolor{#d6d6d6}{\; v_j} $$
+:::
+
+::: {.fragment fragment-index=1 style="flex:0 0 38%; min-width:0"}
+$$ \textcolor{#9b3fb5}{\alpha_{ij}} = \textcolor{#9b3fb5}{\mathrm{softmax}_j\!\left(\textcolor{black}{\dfrac{s_{ij}}{\textcolor{#9b3fb5}{\sqrt{d_k}}}}\right)} $$
+:::
+
+::::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="46%"}
+
+::: {.fragment fragment-index=2}
+
+**Scores** can be **any size** and do not add up to anything: they are **not yet weights**.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+1. **Scale**: divide every score by $\sqrt{d_k}$
+    - here $\sqrt{d_k} = \sqrt{4} = 2$
+    - This prevents scores from getting too big as the vectors get longer.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+2. **Softmax**: exponentiates each scaled score (so all become positive), then divide by their total:
+    - This yields weights that sum to 1.
+
+:::
+
+:::
+
+::: {.column width="54%"}
+
+::: {.hb-stage style="--h:384px; align-items:center"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-weights-v2-1.png){.hb-nofit style="height:380px" fig-alt="The nine scores s_i of it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-weights-v2-2.png){.hb-nofit style="height:380px" fig-alt="s_i divided by the square root of d_k"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-weights-v2-3.png){.hb-nofit style="height:380px" fig-alt="softmax_j into alpha_i, with the underbrace"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-weights-v2-4.png){.hb-nofit style="height:380px" fig-alt="'ban' (0.52), the darkest weight, shaded, with a thin dotted plum arrow from a small grey note"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+## Computing a contextual representation for one token
+
+### 3 · Blend: a weighted average of the values
+
+:::: {.hb-row}
+
+::: {style="flex:0 0 56%; min-width:0"}
+$$ z_i = \textcolor{#0f9e7b}{\sum_j}\textcolor{#9b3fb5}{\mathrm{softmax}_j\!\Bigg(}\textcolor{#9b3fb5}{\frac{\textcolor{#1f6fc4}{q_i} \cdot \textcolor{#d98c00}{k_j}}{\sqrt{d_k}}}\textcolor{#9b3fb5}{\Bigg)}\textcolor{#0f9e7b}{\; v_j} $$
+:::
+
+::: {.fragment fragment-index=1 style="flex:0 0 42%; min-width:0"}
+$$ \begin{aligned} z_i &= \textcolor{#0f9e7b}{\sum_j} \textcolor{#9b3fb5}{\alpha_{ij}}\, \textcolor{#0f9e7b}{v_j} \\ &= \textcolor{#9b3fb5}{\boldsymbol{\alpha}_i}\, \textcolor{#0f9e7b}{\mathbf{V}} \end{aligned} $$
+:::
+
+::::
+
+::: {.fragment fragment-index=2}
+
+Apply computed [attention weight]{style="color:#9b3fb5"} to the [learnt values of each token]{style="color:#0f9e7b"} in the sequence
+
+:::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="30%"}
+
+::: {.fragment fragment-index=4}
+
+**Reading, as a sum.**
+
+1. Take each token's **value** $\mathbf{v}_j$ (a row of $\mathbf{V}$)
+2. Scale it by its **weight** $\alpha_{ij}$
+3. Add the scaled rows up: $\mathbf{z}_i = \sum_j \alpha_{ij}\,\mathbf{v}_j$.
+
+$\mathbf{z}_i$ is the running total, so all its entries change at every step.
+
+:::
+
+:::
+
+::: {.column width="70%"}
+
+::: {.hb-stage style="--h:312px; align-items:center"}
+
+::: {.fragment fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-00.png){.hb-nofit style="height:308px" fig-alt="alpha_i times V, z_i still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-01.png){.hb-nofit style="height:308px" fig-alt="Row the of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-02.png){.hb-nofit style="height:308px" fig-alt="Row court of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-03.png){.hb-nofit style="height:308px" fig-alt="Row overturned of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-04.png){.hb-nofit style="height:308px" fig-alt="Row the of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-05.png){.hb-nofit style="height:308px" fig-alt="Row ban of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-06.png){.hb-nofit style="height:308px" fig-alt="Row because of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=11}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-07.png){.hb-nofit style="height:308px" fig-alt="Row it of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=11}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=12}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-08.png){.hb-nofit style="height:308px" fig-alt="Row was of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=12}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=13}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-09.png){.hb-nofit style="height:308px" fig-alt="Row unlawful of V scaled by its weight and added to the running total z_i (inset: alpha_ij v_j, then so far + alpha_ij v_j)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=13}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=14}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-10.png){.hb-nofit style="height:308px" fig-alt="All nine rows added: z_i = sum_j alpha_ij v_j"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=14}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=15}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-11.png){.hb-nofit style="height:308px" fig-alt="Reading 2: z_i emptied, to be filled column by column"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=15}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=16}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-12.png){.hb-nofit style="height:308px" fig-alt="Entry 1 of z_i: the row alpha_i times column 1 of V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=16}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=17}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-13.png){.hb-nofit style="height:308px" fig-alt="Entry 2 of z_i: the row alpha_i times column 2 of V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=17}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=18}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-14.png){.hb-nofit style="height:308px" fig-alt="Entry 3 of z_i: the row alpha_i times column 3 of V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=18}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=19}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-15.png){.hb-nofit style="height:308px" fig-alt="Entry 4 of z_i: the row alpha_i times column 4 of V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=19}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=20}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-16.png){.hb-nofit style="height:308px" fig-alt="The result: z_i = alpha_i V, the contextual representation of token i (it), with dims"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=20}
+
+![](../../assets/figures/doc/figs/d2-s6-c-blend-v6-17.png){.hb-nofit style="height:308px" fig-alt="'ban' marked in alpha_i: by far the largest weight (0.52), so z_i is mostly ban's value"}
+
+:::
+
+
+:::
+
+:::
+
+::: {.fragment fragment-index=14}
+
+**Reading 2, as a matrix product.**
+
+- Each entry of $\mathbf{z}_i$ is one dot product: the whole $\boldsymbol{\alpha}_i$ row with one column of $\mathbf{V}$ (row × column, as in step 1).
+- Repeat.
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Reading 1: a weighted sum of values.** Each token's value is multiplied by its weight and the scaled rows are added: $\mathbf{z}_i = \sum_j \alpha_{ij}\,\mathbf{v}_j = (-0.29, 0.80, 0.49, -0.26)$. Most of it comes from *ban*, $0.52 \times (-0.4, 1.0, 1.1, -0.2)$, then *court*, $0.19 \times (0.1, 0.3, 0.1, -0.8)$: *ban* has by far the largest weight, so $\mathbf{z}_i$ is mostly *ban*'s value.
+- **Reading 2: a row times a matrix.** The weights are a row, $\boldsymbol{\alpha}_i$ ($1 \times n$), so the same sum is the product $\mathbf{z}_i = \boldsymbol{\alpha}_i \mathbf{V}$: $(1 \times n)(n \times d_v) = 1 \times d_v$. Each entry of $\mathbf{z}_i$ is one dot product of $\boldsymbol{\alpha}_i$ with a column of $\mathbf{V}$; the third, for example, is $\boldsymbol{\alpha}_i \cdot \mathbf{V}_{:,3} = 0.49$, of which *ban* alone gives $0.52 \times 1.1 \approx 0.57$. Same numbers as reading 1, computed column by column instead of row by row.
+- Formally, for one query token $i$:
+
+  $$ z_i = \sum_{j=1}^{n} \alpha_{ij}\, v_j, \qquad \alpha_{ij} = \frac{\exp\!\left(q_i \cdot k_j / \sqrt{d_k}\right)}{\sum_{l=1}^{n} \exp\!\left(q_i \cdot k_l / \sqrt{d_k}\right)} $$
+
+  - $\alpha_{ij}$: the weight token $i$ gives token $j$; positive, and $\sum_j \alpha_{ij} = 1$.
+  - $v_j$: the value of token $j$, what it hands over.
+  - $z_i$: the new vector for token $i$, of the values' length $d_v$.
+- **Analogy: a soft dictionary.** A Python dictionary `d[q]` returns the one value whose key equals `q`, or fails. Attention is a soft version of this lookup: every key is compared with the query, every value comes back, each weighted by how well its key matched. A near-perfect match returns almost only that value; several partial matches return a blend; nothing fails.
+
+  ```python
+  import torch
+
+  keys   = torch.tensor([[1., 0.], [0., 1.], [1., 1.]])
+  values = torch.tensor([10., 20., 30.])
+  q = torch.tensor([3., -1.])                # a query that matches key 0 best
+  alpha = (keys @ q).softmax(dim=0)          # score every key against q, then softmax
+  print(alpha, alpha @ values)               # [0.72, 0.01, 0.27] -> 15.4: a blend, never a KeyError
+  ```
+
+- **Soft, so trainable.** Hard attention (pick the one best word, $\alpha_{ij} \in \{0, 1\}$) is not differentiable; soft attention is, which is why it trains by the ordinary loop.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: why divide by $\sqrt{d_k}$"}
+
+**A dot product grows with its length**
+
+- $q \cdot k$ adds up $d_k$ products. If the entries of $q$ and $k$ are independent with mean 0 and variance 1, each product has variance 1, so the sum has variance $d_k$ and standard deviation $\sqrt{d_k}$: 2 at $d_k = 4$, 8 at $d_k = 64$ (the original transformer's value), 22.6 at $d_k = 512$.
+- Dividing by $\sqrt{d_k}$ brings the spread back to 1, whatever the width.
+
+![Each histogram is the dot products $q \cdot k$ of many pairs of random vectors whose entries have mean 0 and variance 1, at $d_k$ = 4, 64 and 512. Unscaled they spread wider as $d_k$ grows (sd 2, 8, 22.6); divided by $\sqrt{d_k}$, all three have sd 1.](../../assets/figures/doc/figs/d2-s5-sqrt-dk-spread.gif){fig-alt="Histograms of q.k for d_k = 4, 64 and 512: unscaled they widen with d_k; after dividing by the square root of d_k all three collapse onto one narrow curve of sd 1 (animation)"}
+
+**Why the spread matters: the softmax saturates**
+
+- The softmax responds to differences between scores. Spread the scores 8 times wider and the largest wins almost everything: the weights become nearly one-hot.
+- Nearly one-hot weights have nearly zero gradient: nudging any score barely changes the output, so training cannot move $W_Q$ and $W_K$.
+
+![The same 8 scores, spread wider and wider: at sd 1 (scaled) the weights are a real mixture and the gradient is 0.38; at sd 8 ($d_k = 64$, unscaled) the largest weight is 0.95 and the gradient 0.08; at sd 22.6 ($d_k = 512$) the weights are one-hot and the gradient 0.00.](../../assets/figures/doc/figs/d2-s5-sqrt-dk-saturate.gif){fig-alt="Animation: softmax bars of 8 scores as their spread grows from sd 1 to 22.6, each weight labelled; one bar climbs to 1.00 and the rest fall to 0.00. Beside it the largest weight rises from 0.31 to 1.00 and the gradient size, after a small rise to 0.40, falls from 0.38 to 0.00"}
+
+**Try it**, on the *it* scores (weights *ban* 0.52, *court* 0.19):
+
+- Add 10 to every score. What happens to the weights? *Answer:* nothing. Every $e^{s_{ij}}$ is multiplied by $e^{10}$, which cancels in the division: only differences between scores matter.
+- Double every score instead. *Answer:* the weights sharpen, *ban* 0.52 → 0.85 and *court* 0.19 → 0.11. This is what a large $d_k$ does to unscaled scores.
+
+:::::
+
+## Computing a contextual representation for one token
+
+### Assembled: one token
+
+::: {.hb-stage style="--h:454px; align-items:center"}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-one-final.png){.hb-nofit style="height:450px" fig-alt="The one-token map, final build: every step for token i (it) on one canvas, row i of Q, S, A and Z computed, the other rows still dashed"}
+
+:::
+
+::: {.hb-li}
+
+- The three steps put back together: one row of $\mathbf{S}$, of $\mathbf{A}$ and of $\mathbf{Z}$
+
+:::
+
+## Why three roles?
+
+### Query, key, value: three learned projections of one token
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="56%"}
+
+<div class="hb-space"></div>
+
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:18%"><col style="width:50%"><col style="width:32%"></colgroup>
+<thead><tr><th>Matrix</th><th>Intuitive function</th><th>Role</th></tr></thead>
+<tbody>
+<tr class="fragment" data-fragment-index="1"><td><span style="color:#5f86a8">\(W_Q\)</span></td><td>What am I looking for?</td><td>Creates queries</td></tr>
+<tr class="fragment" data-fragment-index="2"><td><span style="color:#c9a24f">\(W_K\)</span></td><td>What makes me relevant?</td><td>Creates keys</td></tr>
+<tr class="fragment" data-fragment-index="3"><td><span style="color:#5f9c92">\(W_V\)</span></td><td>What information do I contribute?</td><td>Creates values</td></tr>
+</tbody>
+</table>
+```
+
+:::
+
+::: {.column width="44%"}
+
+::: {.hb-stage style="--h:446px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-0.png){.hb-nofit style="height:442px" fig-alt="x_i (token it) with its numbers"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-1.png){.hb-nofit style="height:442px" fig-alt="A branch from x_i into W_Q and on into q_i, the query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-2.png){.hb-nofit style="height:442px" fig-alt="A second branch into W_K and on into k_i, the key"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-3.png){.hb-nofit style="height:442px" fig-alt="A third branch into W_V and on into v_i, the value"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-4.png){.hb-nofit style="height:442px" fig-alt="x_i becomes X and q_i, k_i, v_i become Q, K, V, row it shaded and boxed in each"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-proj-v4-5.png){.hb-nofit style="height:442px" fig-alt="Three projections: X through W_Q, W_K, W_V into Q, K, V, nothing highlighted"}
+
+:::
+
+
+:::
+
+:::
+
+::::
+
+## Why three roles?
+
+### Why not use $x$ itself?
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+**Without projections**
+
+::: {.hb-li}
+
+- Each word is scored by $x_i \cdot x_j$, the raw vectors
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Each word matches itself best
+  - Here, *it* matches itself not *ban*
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- Additionally, *what makes a match* is also what gets passed on
+  - One vector does both jobs (match & contribution), so the features that make a word findable are the *only thing* it can hand over
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=8}
+
+::::{.callout-note title="NB"}
+- **$W_Q$, $W_K$, $W_V$ are the only learned part of attention**, trained by backprop like any weight matrix.
+- **Not human-readable**: queries, keys and values are learned vectors in latent space
+::::
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.hb-stage style="--h:204px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v2-1.png){.hb-nofit style="height:200px" fig-alt="Raw scores x_i X transposed for i = it"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v2-2.png){.hb-nofit style="height:200px" fig-alt="'it' matches itself best (2.00)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-roles-v2-3.png){.hb-nofit style="height:200px" fig-alt="Below, projected scores q_i K transposed with q_i in blue and K transposed in ochre: 'ban' highest (3.32)"}
+
+:::
+
+
+:::
+
+::: {.fragment fragment-index=3}
+
+**With learned $W_Q$, $W_K$, $W_V$**
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- Each word is scored by $q_i \cdot k_j$, the projected *query* & *key* vectors
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+- A word's query no longer has to match its own key best: here *it* matches *ban* (3.32) above itself (−1.67)
+
+:::
+
+::: {.fragment .hb-li fragment-index=6}
+
+- Here *ban* now wins!
+
+:::
+
+::: {.fragment .hb-li fragment-index=7}
+
+- Additionally, projections split the jobs:
+  - $W_K$ picks out *what makes a match*
+  - $W_V$ *what gets passed on*
+
+:::
+
+:::
+
+::::
+
+
+::::: {.explanation}
+
+- **Three projections of one vector.** Each token vector is multiplied by three learned matrices:
+
+  | Matrix | Intuitive function | Role |
+  | --- | --- | --- |
+  | $W_Q$ | What am I looking for? | Creates queries |
+  | $W_K$ | What makes me relevant? | Creates keys |
+  | $W_V$ | What information do I contribute? | Creates values |
+
+- **Why not use $x$ itself?** Then query, key and value are one vector. Every token's best match is itself ($x_i \cdot x_i = 2.00$ for $i$ = *it*, against $-1.00$ for *ban* and $-0.81$ for *court*), and the feature that makes a word a match is also the only thing it can pass on. A word might be found because it is a noun that fits a verb, while what you want from it is its meaning: three projections let these differ.
+- **The only learned part.** The score, softmax and weighted average have no parameters. $W_Q$, $W_K$ and $W_V$ are ordinary weight matrices ($d \times d_k$, $d \times d_k$, $d \times d_v$), trained by backprop on the task's loss.
+- **Not human-readable.** Queries, keys and values are learned vectors, not stored questions or labels: "what am I looking for" describes the role, not the content.
+- **Does a key or value hold several things at once?** Yes. A vector of $d_k$ numbers is a distributed mix of many features at once (noun-ness, number, topic...). But one attention operation turns each key into one score, and so gives each value one weight: a value is taken whole, by degree, never in parts. Matching on several aspects and taking different parts of the values is what several attention operations side by side ("heads", S8) do.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: attention as kernel regression"}
+
+::::{.callout-tip appearance="simple"}
+**TL;DR**: kernel regression predicts at a new point as a similarity-weighted average of its neighbours' outcomes. Attention builds a token's new vector the same way: a weighted average of the other tokens' values, weighted by how well their keys match its query, with the similarity learned.
+::::
+
+**Nadaraya-Watson (1964): a weighted average of outcomes**
+
+- You have training pairs $(x_i, y_i)$ and want to predict $y$ at a new point $x$. Average the observed outcomes $y_i$, weighting each by how similar $x_i$ is to $x$:
+
+  $$ \hat{y}(x) = \sum_i \frac{K(x, x_i)}{\sum_j K(x, x_j)}\, y_i $$
+
+  - $K(x, x_i)$: a kernel, a similarity that is large when $x_i$ is near $x$ (e.g. a Gaussian bump centred on $x$).
+  - Dividing by $\sum_j K(x, x_j)$ turns the similarities into weights that sum to one.
+- **A particular regression, not a reading of linear regression.** Linear regression predicts with a weighted sum of the *features* of $x$, with coefficients learned from the data. Nadaraya-Watson predicts with a weighted average of the observed *outcomes*; nothing is learned but the kernel's width.
+- **Example.** To predict turnout in a district, average the turnout of districts with similar demographics, weighting the most similar ones most.
+
+**The relabelling**
+
+- the new point $x$ → the **query** $q$; the training inputs $x_i$ → the **keys** $k_i$; the outcomes $y_i$ → the **values** $v_i$;
+- the kernel $K(x, x_i)$ → $\exp(q \cdot k_i / \sqrt{d_k})$, so the normalised weights are exactly the softmax.
+- **Try it:** in the turnout example, what are the query, keys, values and similarity? *Answer:* the query is the new district's demographics; the keys are the other districts' demographics; the values are their turnouts; the similarity is the kernel.
+
+**From average pooling to a learned similarity**
+
+- **Average pooling**: no query at all, $\hat{y}(x) = \frac{1}{n}\sum_i y_i$, the same prediction everywhere.
+- **Nadaraya-Watson** with a Gaussian kernel: $\alpha_i(x) = \mathrm{softmax}_i\!\left(-\tfrac{1}{2}(x - x_i)^2\right)$. The weights depend on the query, but nothing is learned.
+- **One learnable bandwidth** $w$: $\alpha_i(x) = \mathrm{softmax}_i\!\left(-\tfrac{1}{2}\big((x - x_i)\,w\big)^2\right)$. Large $w$ makes the weights sharp, small $w$ flat. Fitted by gradient descent on the training points themselves, $w \to \infty$ (each point attends only to itself); leaving each point out of its own average fixes this, giving $w \approx 5$.
+
+![Top: three weighted averages of the same 50 points. The plain mean ignores the query; with $w = 1$ the fit is too smooth; with $w \approx 5$, fitted by leave-one-out, it follows the curve. Bottom: the weights $\alpha_i$ for the query $x = 2$, summing to 1: spread wide at $w = 1$, only the near points at $w = 5$.](../../assets/figures/doc/figs/d2-s6-kernel-regression.png){fig-alt="Fifty noisy points from y = 2 sin x + x^0.8 with a dashed flat line for the mean, a smooth pale curve for w = 1 and a purple curve for w about 5 that follows the points; below, bar plots of the weights for the query x = 2: wide and low for w = 1, a few tall bars near x = 2 for w = 5"}
+
+```python
+import torch
+
+x_i = torch.rand(50) * 5                                      # training inputs = keys
+y_i = 2 * torch.sin(x_i) + x_i ** 0.8 + 0.5 * torch.randn(50)  # observed outcomes = values
+x = torch.linspace(0, 5, 100)                                 # new points = queries
+w = 5.0                                                       # bandwidth: the only thing to learn
+alpha = (-0.5 * ((x[:, None] - x_i[None, :]) * w) ** 2).softmax(dim=1)  # (100, 50), rows sum to 1
+y_hat = alpha @ y_i                                           # Nadaraya-Watson = attention
+```
+
+- **A transformer makes the same move with more parameters**: instead of one bandwidth it learns $W_Q$ and $W_K$, which decide what "close" means.
+
+:::::
+
+## Every token at once {.hb-card}
+
+## Every token at once
+
+### A row vector → the full matrix of token representations
+
+::: {.hb-stage style="--h:384px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-all-1.png){.hb-nofit style="height:380px" fig-alt="The every-token map: only row i (it) computed, as in the one-token map"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-all-2.png){.hb-nofit style="height:380px" fig-alt="Every row of Q filled"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-all-3.png){.hb-nofit style="height:380px" fig-alt="Every row of S filled"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-all-4.png){.hb-nofit style="height:380px" fig-alt="Every row of A filled"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-all-5.png){.hb-nofit style="height:380px" fig-alt="Every row of Z filled; dims and Z = softmax(QK^T / root d_k) V"}
+
+:::
+
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Same layout as the one-token overview: stack every token's row and each vector becomes a matrix, $\mathbf{q}_i \to \mathbf{Q}$, $\mathbf{s}_i \to \mathbf{S}$, $\boldsymbol{\alpha}_i \to \mathbf{A}$, $\mathbf{z}_i \to \mathbf{Z}$
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- $\mathbf{K}^\top$ and $\mathbf{V}$ do not change: one token already needed every key and every value
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- $\mathbf{Z} = \mathrm{softmax}(\mathbf{Q}\mathbf{K}^\top/\sqrt{d_k})\,\mathbf{V}$: two matrix products and a row-wise softmax
+
+:::
+
+## Every token at once
+
+### 1 · Score: $\mathbf{S} = \mathbf{Q}\mathbf{K}^\top$
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="36%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- **Every token does the same, at the same time**: stack the queries as rows. Row $i$ (*it*) is the row we just computed; the others follow.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- $QK^\top$ is $n \times n$: one score for every pair of tokens - the whole sentence at once, no recurrence
+
+:::
+
+::: {.fragment .hb-li fragment-index=10}
+
+- Row $i$, column $j$: $s_{ij} = q_i \cdot k_j$, how well token $j$'s key matches token $i$'s query.
+
+:::
+
+:::
+
+::: {.column width="64%"}
+
+::: {.hb-stage style="--h:340px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-00.png){.hb-nofit style="height:336px" fig-alt="Q times K transposed = S, S still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-01.png){.hb-nofit style="height:336px" fig-alt="Row it of S filled first: its query shaded and boxed blue, its row of S boxed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-02.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-03.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-04.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-05.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-06.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-07.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-08.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-09.png){.hb-nofit style="height:336px" fig-alt="The next row of S filled from its query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-score-10.png){.hb-nofit style="height:336px" fig-alt="Nothing highlighted: brace 'scores of every query against every key', dims, S = QK^T"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **One query becomes all queries.** The same move as for a layer of neurons, from one observation to a batch: stack the rows and one matrix product does them all. Each token has one query; all $n$ are processed at once, not one per step.
+- **Formally**, with $X$ the $n \times d$ matrix of token vectors:
+
+  $$ \mathrm{Attn}(X) = \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{Q}\textcolor{#d98c00}{K^\top}}{\sqrt{d_k}}\right)} \textcolor{#0f9e7b}{V}, \qquad Q = XW_Q,\ K = XW_K,\ V = XW_V $$
+
+  - $Q$, $K$: $n \times d_k$, one query and one key per row; $V$: $n \times d_v$, one value per row.
+  - $QK^\top$: $n \times n$, entry $(i, j)$ is $q_i \cdot k_j$; the softmax runs along each row.
+  - $A$: the $n \times n$ weights; row $i$ is token $i$'s recipe and sums to 1.
+  - $Z = AV$: $n \times d_v$, row $i$ is the new vector for token $i$.
+- **Row $i$ (*it*) of** $A$ is exactly the nine weights from the walk-through, and row $i$ (*it*) of $Z$ is $z_i = (-0.29, 0.80, 0.49, -0.26)$. The other rows tell their own stories: the first *the* looks at *court*, the second at *ban*, *court* at its verb, *was* at *it*.
+- **Parallel.** No row of $A$ needs another row first, so the whole layer is two matrix products: the sequential-compute limit is gone.
+
+:::::
+
+## Every token at once
+
+### 2 · Weights: $\mathbf{A} = \textcolor{#9b3fb5}{\mathrm{softmax}(\mathbf{S} / \sqrt{d_k})}$
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="36%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- The softmax runs **along each row**: each token's scores become that token's weights.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Row $i$ (*it*) of $A$ is exactly $\alpha_i$ from before: still 0.52 on *ban*.
+
+:::
+
+::: {.fragment .hb-li fragment-index=10}
+
+- **$A$ is $n \times n$, who looks at whom**: every row sums to 1.
+
+:::
+
+:::
+
+::: {.column width="64%"}
+
+::: {.hb-stage style="--h:340px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-00.png){.hb-nofit style="height:336px" fig-alt="S through divide-by-root-d_k and softmax_j into A, A still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-01.png){.hb-nofit style="height:336px" fig-alt="Row it of A first, shaded and boxed plum, 'sum = 1' beside it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-02.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-03.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-04.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-05.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-06.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-07.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-08.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-09.png){.hb-nofit style="height:336px" fig-alt="The next row of A, summing to 1"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=11}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-10.png){.hb-nofit style="height:336px" fig-alt="Underbrace, dims, A = softmax(S / root d_k)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=11}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-weights-11.png){.hb-nofit style="height:336px" fig-alt="'ban' in row it (0.52) marked, with a dotted plum arrow from a small grey note"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Row by row.** Each row of $S$ holds one token's scores against every key; dividing by $\sqrt{d_k}$ and taking the softmax along that row gives that token's weights. Rows never mix: row $i$ of $A$ depends only on row $i$ of $S$.
+- **$A$ is square** because here every token both asks and is looked at: $n$ queries against $n$ keys.
+
+:::::
+
+## Every token at once
+
+### Reading $A$
+
+::: {.hb-stage style="--h:384px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/d2-s7-reading-a-1.png){.hb-nofit style="height:380px" fig-alt="The heatmap of A, greyed out"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/d2-s7-reading-a-2.png){.hb-nofit style="height:380px" fig-alt="The query words, 'queries: who asks', in blue"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/d2-s7-reading-a-3.png){.hb-nofit style="height:380px" fig-alt="The key words, 'keys: who is looked at', in ochre"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/d2-s7-reading-a-4.png){.hb-nofit style="height:380px" fig-alt="The weights with their numbers and plum glow"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/d2-s7-reading-a-5.png){.hb-nofit style="height:380px" fig-alt="Row it shaded and boxed in plum"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/d2-s7-reading-a-6.png){.hb-nofit style="height:380px" fig-alt="Beside it, row it as a plum histogram over the key words (ban 0.52, court 0.19)"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/d2-s7-reading-a-7.png){.hb-nofit style="height:380px" fig-alt="Every row's histogram stacked in the band of its heatmap row"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+![](../../assets/figures/d2-s7-reading-a-8.png){.hb-nofit style="height:380px" fig-alt="The two 'the' rows shaded and boxed, their histograms full plum: the first looks at court (0.56), the second at ban (0.53)"}
+
+:::
+
+
+:::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=8}
+
+::::{.callout-note title="Same word, different weights?"}
+- The two *the*'s are the same word, yet the first looks at *court* (0.56) and the second at *ban* (0.53).
+- That is because each token vector here already carries **where** the word sits, not just which word it is.
+- We have quietly assumed this so far; part E shows why attention needs it and how it is added (and what this map looks like without it).
+::::
+
+:::
+
+::::: {.explanation}
+
+- **A weight map.** Read $A$ as a heatmap: dark cells are where a word draws most. Row $i$ (*it*) is the walk-through; the other rows are the same computation for the other words, done at the same time.
+- **Not an explanation.** A map like this shows what one attention layer used, not why a model made a prediction (more in part D, cross-attention).
+
+:::::
+
+## Every token at once
+
+### 3 · Blend: $\mathbf{Z} = \mathbf{A}\mathbf{V}$
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="36%"}
+
+<div class="hb-space"></div>
+
+::: {.hb-li}
+
+- One row of weights times the columns of $V$: each output row is a weighted average of the rows of $V$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Row $i$ (*it*) of $Z$ is $z_i$, the blend we computed.
+
+:::
+
+::: {.fragment fragment-index=11}
+
+$$ A = \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{Q}\textcolor{#d98c00}{K^\top}}{\sqrt{d_k}}\right)}, \qquad Z = \textcolor{#0f9e7b}{AV} $$
+
+**No row waits for another; fully parallel**: RNN's sequential limit is gone.
+
+:::
+
+:::
+
+::: {.column width="64%"}
+
+::: {.hb-stage style="--h:340px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-00.png){.hb-nofit style="height:336px" fig-alt="A times V = Z, Z still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-01.png){.hb-nofit style="height:336px" fig-alt="Row it of Z first: alpha_i shaded and boxed plum, the row z_i it fills boxed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-02.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-03.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-04.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-05.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-06.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-07.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-08.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-09.png){.hb-nofit style="height:336px" fig-alt="The next row of Z: its row of A times V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=10}
+
+![](../../assets/figures/doc/figs/d2-s6-c-all-blend-10.png){.hb-nofit style="height:336px" fig-alt="Nothing highlighted: overbrace 'contextual representations of every token', underbrace, dims, Z = AV"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Two matrix products.** $QK^\top$ scores every pair, the softmax turns each row into weights, and $AV$ blends the values: every token's new vector at once. No row of $A$ or $Z$ needs another row first.
+- **Row $i$ (*it*) of** $Z$ is $z_i = (-0.29, 0.80, 0.49, -0.26)$, the vector of the walk-through.
+
+:::::
+
+## Every token at once
+
+### Overview: every token, all three steps
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="42%"}
+
+::: {.hb-li}
+
+- Start from $X$: one row vector per token.
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- Three learned matrices give $Q$, $K$ and $V$, each still one row per token ($K$ is drawn on its side, $K^\top$).
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Multiply**: $S = QK^\top$, every query against every key.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Scale and softmax**, row by row: the weights $A$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **Multiply**: $Z = AV$, each row a blend of the values.
+
+:::
+
+::: {.fragment .hb-li fragment-index=5}
+
+- **Rows stay tokens all the way through**: $n$ rows in, $n$ rows out.
+
+:::
+
+:::
+
+::: {.column width="58%"}
+
+::: {.hb-stage style="--h:300px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-summary-1.png){.hb-nofit style="height:296px" fig-alt="The every-token map, the full computation"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-c-map-summary-2.png){.hb-nofit style="height:296px" fig-alt="Everything but X and Z = AV greyed out: n rows in, n rows out"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+::: {.fragment fragment-index=6}
+
+```python
+Q, K, V = X @ W_Q, X @ W_K, X @ W_V
+scores = Q @ K.T / d_k ** 0.5     # (n, n): every query vs every key
+A = scores.softmax(dim=-1)        # (n, n): each row sums to 1
+Z = A @ V                         # (n, d_v): one new row per token
+```
+
+:::
+
+::::: {.explanation}
+
+- **Process**:
+  1. **multiply**: $QK^\top$ gives the similarity scores;
+  2. **scale**: divide by $\sqrt{d_k}$;
+  3. **softmax**, row-wise: scores become weights;
+  4. **multiply**: weights $\cdot\, V$ give the outputs.
+- **The shapes**, for $n$ tokens:
+
+  | Matrix | Shape | A row is | A column is |
+  | --- | --- | --- | --- |
+  | $Q$ | $n \times d_k$ | one token's query | one query feature |
+  | $K$ | $n \times d_k$ | one token's key | one key feature |
+  | $V$ | $n \times d_v$ | one token's value | one value feature |
+  | $QK^\top$ | $n \times n$ | one token's scores against every token | every token's score against one token |
+  | $A$ | $n \times n$ | one token's weights, summing to 1 | how much each token draws on one token |
+  | $Z = AV$ | $n \times d_v$ | one token's new vector | one output feature |
+
+- **All nine words, every number.** The map shows every matrix at once on the same canvas as the one-token overview, shaded by value (darker = larger); the dashed band marks the rows carried through from $X$ to $Z$.
+- **Rows stay tokens all the way through.** $QK^\top$ re-describes each token by how well it matches every token: its row now has $n$ entries, one per token, instead of $d_k$ features. $AV$ re-describes it again, as a mix of the other tokens' values: back to $d_v$ features, but now built from context. Row $i$ is token $i$ at every stage.
+- **The same operation in PyTorch.** `F.scaled_dot_product_attention` computes the three lines in one call, with a fused, memory-efficient kernel on GPU:
+
+  ```python
+  import torch, torch.nn.functional as F
+
+  n, d_k, d_v = 9, 2, 2
+  Q, K, V = torch.randn(n, d_k), torch.randn(n, d_k), torch.randn(n, d_v)
+  Z = (Q @ K.T / d_k ** 0.5).softmax(dim=-1) @ V
+  print(Z.shape, torch.allclose(Z, F.scaled_dot_product_attention(Q, K, V), atol=1e-6))  # (9, 2) True
+  ```
+
+- **Try it:** 10 tokens, $d_k = 64$, $d_v = 32$. Give the shapes of $Q$, $K$, $V$, the scores, the weights and the output. Which has rows that sum to 1? *Answer:* $Q$ and $K$ are $10 \times 64$, $V$ $10 \times 32$; the scores and the weights are both $10 \times 10$; the output is $10 \times 32$, one row per token. Only the weights' rows sum to 1, because the softmax runs along each row.
+
+:::::
+
+## Every token at once
+
+### What attention just did
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="52%"}
+
+```{=html}
+<ul>
+<li><strong>Static</strong>
+<ul>
+<li>A row of \(X\) is a word's <strong>initial embedding</strong></li>
+<li>It represents patterns in how the word is used <strong><em>across the entire training corpus</em></strong> (nowadays: that's effectively any word ever written)</li>
+</ul>
+</li>
+<li class="fragment" data-fragment-index="1"><strong>Contextual</strong>
+<ul>
+<li>A row of \(Z\) is that word as a <strong>contextual representation</strong></li>
+<li>It expresses how that word is <strong><em>used in this particular sentence</em></strong></li>
+<li>Its representation has been <strong>updated by incorporating information</strong> from other words in the sentence</li>
+</ul>
+</li>
+<li class="fragment" data-fragment-index="2"><strong><em>E.g. bank</em></strong>
+<ul>
+<li>Starts as one vector → after attention, <em>the river bank</em> and <em>the bank loan</em> give it two.</li>
+<li><em>NB this requires positional information (covered later)</em></li>
+</ul>
+</li>
+<li class="fragment" data-fragment-index="3"><strong>Words exchange information</strong>: each new row is built from the other rows.</li>
+<li class="fragment" data-fragment-index="4"><strong>Blocks chain</strong>: one block's \(Z\) is the next block's input, so the words are re-described again at every block.</li>
+</ul>
+```
+
+:::
+
+::: {.column width="48%"}
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-c-bank-v2.png){.hb-nofit style="height:160px" fig-alt="Bank v2: 'the river bank' and 'the bank loan'; the same static row x_bank (1 x d, 8 numbered cells) in both, a translucent plum 'attention' arrow, and two contextual rows z_bank (1 x d_v, 8 cells each) on a strong grey ramp, near-opposite in shade: dark where the other is light"}
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **From static embeddings to contextual representations.** Before attention, each token's vector depends only on the token: *bank* is the same row of $X$ in every sentence. After attention, each row of $Z$ is a weighted blend of the whole sentence's values, so *bank* next to *river* and *bank* next to *loan* come out as different vectors. These are contextual representations.
+- **Information moves between positions.** Attention is the only place in a transformer where one token's vector is changed by another's; everything else (S8) works on each token on its own.
+- **Repeated, block after block.** A transformer stacks many blocks. The output of one is the input of the next, so every block can re-describe each word in the light of the others again: early blocks tend to capture local and syntactic relations, later ones more abstract ones. S8 builds that stack.
+
+:::::
+
+# E · Three Variants of Attention
+
+- Same formula; what changes is where $Q$, $K$, $V$ come from, and who may look at whom.
+
+## Self, causal, cross
+
+### Same operation, *different sources*
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="33%"}
+
+::: {.hb-centre}
+
+**[Self-attention]{style="color:#4a4a4a"}**
+
+*for reading*
+
+:::
+
+::: {.hb-stage style="--h:282px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-self-0.png){.hb-nofit style="height:278px" fig-alt="Self-attention, all greyed out: X, Q, K, V, the weights A and the output Z, none yet highlighted"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-self-1.png){.hb-nofit style="height:278px" fig-alt="Self-attention: who asks, X through W_Q into Q"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-self-2.png){.hb-nofit style="height:278px" fig-alt="Who is looked at: X through W_K into K transposed and W_V into V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-self-3.png){.hb-nofit style="height:278px" fig-alt="Who may be seen: everyone; the weights A (5 x 5, every cell used) and the output Z"}
+
+:::
+
+:::
+
+::: {.hb-tight}
+
+::: {.fragment fragment-index=1}
+**who asks**: $X$
+:::
+
+::: {.fragment fragment-index=2}
+**who is looked at**: $X$
+:::
+
+::: {.fragment fragment-index=3}
+**who may be seen**: everyone
+:::
+
+:::
+
+:::
+
+::: {.column width="33%"}
+
+::: {.hb-centre}
+
+**[causal self-attention]{style="color:#4a4a4a"}**
+
+*for writing*
+
+:::
+
+::: {.hb-stage style="--h:282px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-causal-0.png){.hb-nofit style="height:278px" fig-alt="Causal self-attention, all greyed out"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-causal-1.png){.hb-nofit style="height:278px" fig-alt="Causal self-attention: who asks, X through W_Q into Q"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-causal-2.png){.hb-nofit style="height:278px" fig-alt="Who is looked at: X through W_K and W_V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-causal-3.png){.hb-nofit style="height:278px" fig-alt="Who may be seen: itself and earlier; the weights A, 5 x 5 with the masked cells above the diagonal filled solid plum with white 0s, and the output Z"}
+
+:::
+
+:::
+
+::: {.hb-tight}
+
+::: {.fragment fragment-index=4}
+**who asks**: $X$
+:::
+
+::: {.fragment fragment-index=5}
+**who is looked at**: $X$
+:::
+
+::: {.fragment fragment-index=6}
+**who may be seen**: itself and earlier
+:::
+
+:::
+
+:::
+
+::: {.column width="33%"}
+
+::: {.hb-centre}
+
+**[cross-attention]{style="color:#4a4a4a"}**
+
+*for translating*
+
+:::
+
+::: {.hb-stage style="--h:282px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-cross-0.png){.hb-nofit style="height:278px" fig-alt="Cross-attention, all greyed out"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-cross-1.png){.hb-nofit style="height:278px" fig-alt="Cross-attention: who asks, X_decoder (the German) through W_Q into Q"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-cross-2.png){.hb-nofit style="height:278px" fig-alt="Who is looked at: X_encoder (the English) through W_K into K transposed and, separately, W_V into V"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+![](../../assets/figures/doc/figs/d2-s6-variant-cross-3.png){.hb-nofit style="height:278px" fig-alt="Who may be seen: all of the English; the weights A, 6 x 5, and the output Z, one row per German word"}
+
+:::
+
+:::
+
+::: {.hb-tight}
+
+::: {.fragment fragment-index=7}
+**who asks**: $X_{{\mathrm{{decoder}}}}$
+:::
+
+::: {.fragment fragment-index=8}
+**who is looked at**: $X_{{\mathrm{{encoder}}}}$
+:::
+
+::: {.fragment fragment-index=9}
+**who may be seen**: all of the encoder's sentence
+:::
+
+:::
+
+:::
+
+::::
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.6em"}
+
+::: {.fragment fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+```python
+Z = F.scaled_dot_product_attention(Q, K, V)                  # self
+```
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=9}
+
+```python
+Z = F.scaled_dot_product_attention(Q, K, V)                  # self
+Z = F.scaled_dot_product_attention(Q, K, V, is_causal=True)  # causal
+```
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=9}
+
+```python
+Z = F.scaled_dot_product_attention(Q, K, V)                  # self
+Z = F.scaled_dot_product_attention(Q, K, V, is_causal=True)  # causal
+Z = F.scaled_dot_product_attention(Q_de, K_en, V_en)         # cross
+```
+
+:::
+
+:::
+
+::::: {.explanation}
+
+- **One operation, different arguments.** The formula $\textcolor{#9b3fb5}{\mathrm{softmax}(}\textcolor{#1f6fc4}{Q}\textcolor{#d98c00}{K^\top}\textcolor{#9b3fb5}{/\sqrt{d_k})}\textcolor{#0f9e7b}{V}$ never changes. A variant only decides where $Q$, $K$ and $V$ come from, and whether a mask stops some positions from seeing others.
+- **Self-attention**: one sequence supplies all three, every position may look at every position. For reading: building a contextual vector for every word of a text you have in full.
+- **Causal self-attention**: the same, but each position may look only at itself and earlier positions. For writing: the next word must not be seen while it is being predicted.
+- **Cross-attention**: queries from one sequence, keys and values from another, of a different length ($n$ queries, $m$ keys: the weights are $n \times m$). For translating, or for conditioning one sequence on another (an answer on a document, a caption on an image).
+
+![The three variants side by side.](../../assets/figures/doc/figs/d2-s6-attention-variants-table.png){fig-alt="Table: self, queries from the sentence X, keys and values from X, everyone may be seen, for reading; causal, X, X, itself and earlier, for writing; cross, queries from the German being written, keys and values from the English source, all of the English, for translating and conditioning"}
+
+- **The panels use their own small examples**: the self and causal panels the five-word sentence of the causal-mask slide (English in both: causal attention is for any text being written), the cross panel the weights of the cross-attention slide; $Q$, $K$, $V$ are drawn schematically, so do not look for the walk-through's numbers here.
+- **Decoder and encoder.** In cross-attention the sequence being written comes from the *decoder* ($X_{\mathrm{decoder}}$, here the German): it supplies the queries. The sequence it reads comes from the *encoder* ($X_{\mathrm{encoder}}$, the English): it supplies the keys and the values, through two different matrices $W_K$ and $W_V$, so $K \neq V$. (Translation also calls these the *target* and *source* languages; we avoid those words here because the queries, not the keys, are what search.)
+- **In the code**: `Q_de` holds the queries of the German being written, `K_en` and `V_en` the keys and values of the English (encoder); `is_causal=True` adds the mask.
+- **Where each lives.** Encoder-only models (BERT) use self-attention; decoder-only models (GPT and most LLMs) use causal self-attention; encoder-decoder models (the original transformer, T5) use both, plus cross-attention. S8 names these families.
+
+:::::
+
+## Causal attention
+
+### **For reading**: we *want* to look ahead
+
+- To read a word, a position may (and should!) **use every word**, before and after it.
+- This gives it access to all the available information, past present & future.
+
+::: {.hb-stage style="--h:334px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/d2-s7-causal-read-0.png){.hb-nofit style="height:330px" fig-alt="The scores and the weights grid for 'the court overturned the ban', all greyed out"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-steps-1.png){.hb-nofit style="height:330px" fig-alt="The scores S = QK transposed over root d_k: every query (row) against every key (column), the future included; the weights grid still empty"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-steps-2.png){.hb-nofit style="height:330px" fig-alt="A = softmax(S), row by row: every row uses every word, before and after it; each row sums to 1"}
+
+:::
+
+:::
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **The scores**: every query (row) against every key (column), the future included.
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Softmax row by row**: plain self-attention, every word draws on the whole sentence; so every row of $A$ spreads its weight over the whole sentence.
+
+:::
+
+::::: {.explanation}
+
+- **Plain self-attention.** Without a mask, every row of $A$ spreads its weight over the whole sentence, words before and after alike. That is what you want when the whole text is given and you only need to read it: classifying, extracting, embedding.
+
+:::::
+
+## Causal attention
+
+### **For writing**: no looking ahead allowed!
+
+- To write the next word, a position may use only itself and the words before it
+- Only information from the past up to the present.
+
+::: {.hb-stage style="--h:334px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/d2-s7-causal-write-1.png){.hb-nofit style="height:330px" fig-alt="The scores S for 'the court overturned the ban', the weights grid A = softmax(S + M) still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/d2-s7-causal-write-2.png){.hb-nofit style="height:330px" fig-alt="The mask applied: S + M, minus infinity above the diagonal, wherever the key comes later than the query"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/d2-s7-causal-write-3.png){.hb-nofit style="height:330px" fig-alt="The result A = softmax(S + M): lower-triangular, zeros above the diagonal, each row summing to 1"}
+
+:::
+
+:::
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="50%"}
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **$e^{-\infty} = 0$**, so masked words get exactly zero weight.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **Softmax row by row**: the weights are lower-triangular, and every row still sums to 1.
+
+:::
+
+:::
+
+::: {.column width="50%"}
+
+::: {.fragment fragment-index=1}
+
+::::{.callout-note title="NB"}
+**Add mask $M$ *before* the softmax**:
+
+$$ M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i \end{cases} $$
+::::
+
+:::
+
+:::
+
+::::
+
+## Causal attention
+
+### The mask hides the future
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+**Without the mask**:
+
+- **In training** each position could see the very word it is asked to predict, so it **learns to just copy** it (i.e. it cheats).
+- **In generation** the model then writes, that next word does not exist yet, and **what it learned is useless**.
+
+::: {.fragment fragment-index=1}
+
+<div class="hb-space"></div>
+
+**With mask**
+
+- Every position can now be trained to predict the next token **in one forward pass** (parallel)
+- Row $i$ is **built *only from the past***: it sees tokens $1, \ldots, i$ and is scored on token $i+1$.
+
+:::
+
+::: {.fragment .hb-li fragment-index=9}
+
+- This is **language modelling**, the output-per-position task with shifted targets, now in parallel!
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.content-visible when-format="revealjs"}
+
+::: {.hb-stage .hb-push style="--h:242px; --push:200px; align-items:center"}
+
+::: {.fragment fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-1.png){.hb-nofit style="height:234px" fig-alt="The weights A for 'the court overturned the ban', lower-triangular, the tokens down the left, the targets under 'is scored on' still empty"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-2.png){.hb-nofit style="height:234px" fig-alt="Row 1: 'the' shaded and boxed in plum, arrow to its target 'court', after the"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-3.png){.hb-nofit style="height:234px" fig-alt="Row 2: 'court', scored on 'overturned', after the court"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-4.png){.hb-nofit style="height:234px" fig-alt="Row 3: 'overturned', scored on 'the', after the court overturned"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-5.png){.hb-nofit style="height:234px" fig-alt="Row 4: the second 'the', scored on 'ban', after the court overturned the"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-6.png){.hb-nofit style="height:234px" fig-alt="Row 5: 'ban', scored on the full stop, after the court overturned the ban"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=8}
+
+![](../../assets/figures/doc/figs/d2-s6-causal-mask-training-v2-7.png){.hb-nofit style="height:234px" fig-alt="Every row: each token joined to the token it is scored on, nothing highlighted"}
+
+:::
+
+:::
+
+:::
+
+:::
+
+::::
+
+::::: {.explanation}
+
+- **Formally**:
+
+  $$ A = \textcolor{#9b3fb5}{\mathrm{softmax}\!\left(\frac{\textcolor{#1f6fc4}{Q}\textcolor{#d98c00}{K^\top}}{\sqrt{d_k}} + M\right)}, \qquad M_{ij} = \begin{cases} 0 & j \le i \\ -\infty & j > i \end{cases} $$
+
+  - $i$: the query's position (row), $j$: the key's position (column).
+  - $M$: zero on and below the diagonal, $-\infty$ above it.
+- **Row by row.** Row *court* keeps the scores 1.92 (*the*) and 2.08 (*court*); the rest are $-\infty$. Exponentiated: $e^{1.92} = 6.82$, $e^{2.08} = 8.00$, $e^{-\infty} = 0$. Divided by the total 14.82: weights 0.46 and 0.54, and 0 for every later word.
+- **Why $-\infty$ and not 0.** Setting a score to 0 does not remove a word: $e^0 = 1$, so it would still get as much weight as any word scoring 0. Only $-\infty$ gives exactly zero weight.
+- **What attention is without the mask.** A builder of contextual vectors for a text it sees whole: every word's vector draws on the whole sentence. Good for reading (classifying, extracting, embedding), but not for learning to write. Trained to predict the next word without a mask, each position could look at the very word it is scored on, so it would learn to copy that word rather than predict it. At generation time the next word does not exist yet, so the shortcut is gone and the model has learned nothing it can use.
+- **What the mask buys.** Every position can be trained to predict the next token in one forward pass: row $i$ sees tokens $1, \ldots, i$ and is scored on token $i+1$. That is language modelling, the output-per-position task with shifted targets from S5, now in parallel.
+
+![One forward pass, five training examples: each row sees only itself and the past, and is scored on the next token.](../../assets/figures/doc/figs/d2-s6-causal-mask-training.png){fig-alt="The lower-triangular weights for 'the court overturned the ban', each row joined to the token it is scored on: the to court, court to overturned, overturned to the, the to ban, ban to the full stop"}
+
+:::::
+
+## Cross-attention
+
+### [Queries]{style="color:#5f86a8"} from the decoder
+
+*For translating & conditioning*
+
+**Back to encoder–decoder architectures**[.... but now **fully parallel**!]{.fragment fragment-index=1}
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="40%"}
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **[Queries]{style="color:#5f86a8"} from the decoder** (the language being written):
+  - $Q = X_{\mathrm{dec}} W_Q$, one row per German token.
+
+:::
+
+:::
+
+::: {.column width="60%"}
+
+::: {.hb-stage style="--h:394px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-v2-xq-1.png){.hb-nofit style="height:390px" fig-alt="X_decoder (das Gericht hob das Verbot auf, 6 x 8, numbered cells) and W_Q (8 x 4, blue, every cell numbered) above Q, still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-v2-xq-final.png){.hb-nofit style="height:390px" fig-alt="Q (6 x 4, blue glow) filled, one row per German token; dims n x d, d x d_k, n x d_k"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+## Cross-attention
+
+### [Keys]{style="color:#c9a24f"} and [values]{style="color:#5f9c92"} from the encoder
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="34%"}
+
+<div class="hb-space"></div>
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **[Keys]{style="color:#c9a24f"} and [values]{style="color:#5f9c92"} from the encoder** (the English original):
+  - $K = X_{\mathrm{enc}} W_K$
+  - $V = X_{\mathrm{encoder}} W_V$.
+
+:::
+
+:::
+
+::: {.column width="66%"}
+
+::: {.hb-stage style="--h:394px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-v2-xkv-1.png){.hb-nofit style="height:390px" fig-alt="X_encoder (the court overturned the ban, 5 x 8, the running example's rows) with W_K (ochre) and W_V (teal), 8 x 4 each, above K and V, still empty"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-v2-xkv-final.png){.hb-nofit style="height:390px" fig-alt="K and V (5 x 4 each) filled, K with an ochre glow, V with a teal glow; dims"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+## Cross-attention
+
+### One sequence looks at the other
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="47%"}
+
+[Queries]{style="color:#5f86a8"} from the German translation (being emitted by the decoder) look up [keys]{style="color:#c9a24f"} and [values]{style="color:#5f9c92"} from the English (computed once by the encoder)
+
+::: {.fragment fragment-index=2}
+
+<div class="hb-space"></div>
+
+**Each output word gets its own context**
+
+- Watch the [query]{style="color:#5f86a8"} for *hob*: its attention weights shift to *overturned*.
+- The [query]{style="color:#5f86a8"} for *hob* matches the **[key]{style="color:#c9a24f"}** of *overturned*, and what comes back is *overturned*'s **[value]{style="color:#5f9c92"}**
+  - This is English information the German-writing decoder uses to write *hob*.
+
+:::
+
+:::
+
+::: {.column width="53%"}
+
+::: {.hb-stage style="--h:430px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-1.png){.hb-nofit style="height:426px" fig-alt="Cross-attention, step 1: the query of 'das' (blue) against K transposed (English words on top), its weights as a plum histogram over the English words, and z_i; the row deposited in Q, A and Z below"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-2.png){.hb-nofit style="height:426px" fig-alt="Cross-attention, step 2: the query of 'Gericht' (blue) against K transposed (English words on top), its weights as a plum histogram over the English words, and z_i; the row deposited in Q, A and Z below"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-3.png){.hb-nofit style="height:426px" fig-alt="Cross-attention, step 3: the query of 'hob' (blue) against K transposed (English words on top), its weights as a plum histogram over the English words, and z_i; the row deposited in Q, A and Z below"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-4.png){.hb-nofit style="height:426px" fig-alt="Cross-attention, step 4: the query of 'das' (blue) against K transposed (English words on top), its weights as a plum histogram over the English words, and z_i; the row deposited in Q, A and Z below"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=5}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-5.png){.hb-nofit style="height:426px" fig-alt="Cross-attention, step 5: the query of 'Verbot' (blue) against K transposed (English words on top), its weights as a plum histogram over the English words, and z_i; the row deposited in Q, A and Z below"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=5}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-6.png){.hb-nofit style="height:426px" fig-alt="Cross-attention, step 6: the query of 'auf' (blue) against K transposed (English words on top), its weights as a plum histogram over the English words, and z_i; the row deposited in Q, A and Z below"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-cross-steps-v2-7.png){.hb-nofit style="height:426px" fig-alt="Q, A and Z complete, nothing highlighted"}
+
+:::
+
+
+:::
+
+:::
+
+::::
+
+<div class="hb-gap"></div>
+
+::: {.fragment fragment-index=7}
+
+::::{.callout-note title="Attention weights are a picture of what the model used ...not an explanation of why"}
+Many heads and layers, values matter too, and different weights can give the same output (Jain & Wallace 2019; contested by Wiegreffe & Pinter 2019).
+::::
+
+:::
+
+## Cross-attention
+
+### One sequence looks at the other
+
+<div class="hb-gap"></div>
+
+::: {.hb-centre}
+**(Almost) fully parallelised**
+:::
+
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:16%"><col style="width:42%"><col style="width:42%"></colgroup>
+<thead><tr><th></th><th><strong>Encoder</strong> (reads the English)</th><th><strong>Decoder</strong> (writes the German)</th></tr></thead>
+<tbody>
+<tr><td><strong>Training</strong></td><td><strong>parallel</strong>: all English words at once</td><td><strong>parallel</strong>: all German positions at once (causal mask + the true German, shifted by one, as input)</td></tr>
+<tr><td><strong>Generating</strong></td><td><strong>parallel</strong>, <strong>once</strong>: its keys and values are reused at every step <em>(this is the KV cache - we're getting ahead of ourselves but iykyk)</em></td><td><strong>sequential</strong>: one word per pass, each output fed into the next pass, adding one row to \(Q\), \(A\) and \(Z\)</td></tr>
+</tbody>
+</table>
+```
+
+<div class="hb-gap"></div>
+
+## Cross-attention
+
+<div class="hb-gap"></div>
+
+:::::: {.hb-mds}
+
+::::{.callout-note title="So, how does it end up writing German?"}
+
+- **The returned [value]{style="color:#5f9c92"} vectors are learned meaning, not English words**
+  - E.g. for *overturned*, this becomes something like "the overturning, past tense"
+  - Again, the meaning exists in latent space; for translation models $W_V$ learns to put into it what helps the German side
+- **Only the decoder writes, and it *only knows German***
+  - The blend from cross-attention is added to the decoder's own vector, which already carries the German written so far
+  - Its output layer is a softmax over the **German vocabulary** only.
+
+::::
+
+::::::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **Back to encoder–decoder, but in parallel.** This is the same shape as the S5 translators: an *encoder* reads the source sentence, a *decoder* writes the output, and attention connects the two (Bahdanau's idea). What changed is that nothing is recurrent any more. The encoder reads every English word at once with self-attention. The decoder trains every German position at once with causal self-attention (the mask, plus the true German shifted by one as input). Cross-attention then lets each German position read every English position in one hop, all positions in one matrix product. Only *generation* stays step by step, one new word per pass.
+- **Two sequences.** The German being written supplies the queries ("what I need now"); the English (encoder) supplies the keys and values. Each German word gets its own weighted average of the English, a different context per output word.
+- **Reading the heatmap**: each **row** is one output word, each **column** one English word, each **cell** a weight; each row sums to 1, because it is a softmax.
+- **What to look for**:
+  - **near-diagonal** where the word order of the two languages matches;
+  - **jumps** where it differs;
+  - **many-to-one and one-to-many** cells where languages do not align word for word: German splits *overturned* into *hob ... auf*, and both halves draw on it.
+- **No alignment was ever labelled**: the weights are learned from the translation loss alone.
+  - **The translation loss** is the decoder's loss under teacher forcing (S6, Part E): at every step, $-\log p$ of the next word of the reference translation, averaged over its words.
+- **Keys and values are two matrices.** Both come from the English (encoder), through $W_K$ and $W_V$; on the slide $K^\top$ runs along the top and $V$ sits top right. In the toy example of the two slides on cross-attention, $X_{\mathrm{decoder}}$ is $6 \times 8$, $X_{\mathrm{encoder}}$ is $5 \times 8$ and the three projections are different $8 \times 4$ matrices (none the identity), so $Q$, $K$, $V$ differ from the $X$ rows; the three-variants slide draws the two sequences $X_{\mathrm{decoder}}$ and $X_{\mathrm{encoder}}$ and all three projections.
+- **One step in full.** Writing *hob*: its query is scored against every English key, the softmax gives the weights, and the context is the weighted average of the values, mostly *overturned*.
+  - The figure below belongs to the self-attention example, which uses $W = I$ for simplicity; the cross-attention slides use three different projections, so their numbers differ (there *hob* puts 0.67 on *overturned*).
+
+![One cross-attention step: the query for *hob* against the five English keys, softmax, weights 0.48 on *overturned*, and the context $c_3$, mostly *overturned* (here the values are the English vectors themselves, $W_V = I$).](../../assets/figures/doc/figs/d2-s5-attention-one-query.png){fig-alt="The query before 'hob' scored against the keys of the court overturned the ban: scores, divided by root d_k, exponentiated, summing to 13.38; weights 0.08, 0.18, 0.48, 0.06, 0.20; weighted values summed into the context c_3 = (-0.96, -0.18, 0.92)"}
+
+- **The shapes when the sequences differ**: $n$ queries against $m$ keys give an $n \times m$ score matrix, and the output still has one row per query. Here $n = 3$, $m = 4$, in a separate toy example with small whole numbers, unrelated to the sentence:
+
+![Scaled dot-product attention with $n = 3$ queries and $m = 4$ keys: the weights are $3 \times 4$, the output $3 \times 2$.](../../assets/figures/doc/figs/d2-s5-attention-matmul.png){fig-alt="Q 3 x 2, K transposed 2 x 4, V 4 x 2; scores 3 x 4, scaled, softmaxed row by row into weights A, each row summing to 1; output O = AV, 3 x 2"}
+
+- **Attention is not explanation.** A weight map shows which positions a head drew on, not why the model predicted what it did. A model has many heads in many layers; what is passed on depends on the values as well as the weights; and different weight patterns can produce the same output (Jain & Wallace 2019, "Attention is not Explanation"; Wiegreffe & Pinter 2019, "Attention is not not Explanation", argue this does not rule attention out as an explanation). In a thesis, use attention maps as a sanity check, not as evidence of mechanism.
+
+:::::
+
+::::: {.callout-note .go-deeper collapse="true" title="Go deeper: the historical route to attention"}
+
+![2014 to 2017: one fixed context; attention added to the RNN translator; attention within one sequence; the RNN removed.](../../assets/figures/doc/figs/d2-s6-history-timeline.png){fig-alt="A timeline 2014, 2015, 2016, 2017 with one card each: one fixed context (an encoder RNN reads the source into one vector c; Sutskever et al., Cho et al. 2014); attention added to the translator (each output word looks back at every encoder state, additive score; Bahdanau et al. 2015, Luong et al. 2015 dot product); attention within one sequence (Cheng et al. 2016, inside an LSTM; Parikh et al. 2016, no RNN at all); the RNN removed (self-attention throughout, scaled dot product; Vaswani et al. 2017)"}
+
+**2014: one fixed context**
+
+- Encoder-decoder RNNs (Sutskever, Vinyals & Le; Cho et al.) read the source into one vector $c$ and wrote the translation from it. Cho et al. (2014, *On the properties of neural machine translation*) found quality fell as sentences got longer.
+
+![The same four numbers, whatever the length; with attention, quality holds up for long sentences (schematic, after Bahdanau et al. 2015).](../../assets/figures/doc/figs/d2-s5-context-bottleneck-4.png){fig-alt="A 5-token and a 50-token sentence each squeezed into the same four-number context c; a plot of translation quality against sentence length, falling for one fixed c and staying high with attention"}
+
+**2015: attention added to the RNN translator**
+
+- Bahdanau, Cho & Bengio let the decoder look back: at each output step $t'$ the decoder state $s_{t'-1}$ is scored against every encoder state $h_t$, and the context is their weighted average, a different one per output word:
+
+  $$ c_{t'} = \sum_{t=1}^{T} \alpha_{t't}\, h_t, \qquad \alpha_{t't} = \frac{\exp(e_{t't})}{\sum_{s} \exp(e_{t's})}, \qquad e_{t't} = \tanh(s_{t'-1} W_s + h_t W_h)\, v $$
+
+  - the score is *additive*: a one-hidden-layer MLP on the pair, with $W_s, W_h, v$ learned jointly with everything else;
+  - the decoder state is the query, the encoder states are both keys and values.
+- Word 3 now reached output word 10 in one hop, through one weight.
+
+![Encoder-decoder with attention: source word 3 reaches output word 10 directly.](../../assets/figures/doc/figs/d2-s5-path-length-encdec.png){fig-alt="An encoder RNN and a decoder RNN; without attention the path from source word 3 to output word 10 runs through both chains; with attention one arc joins them"}
+
+- Luong, Pham & Manning (2015) compared Bahdanau-style scores with simpler ones: the plain dot product $q \cdot k$ and the *general* (multiplicative) score $q W k^\top$, a dot product through one learned matrix.
+- But the encoder states were still built by an RNN, so the encoder kept two limits: it was sequential, and information still moved one hop per step.
+
+**2016: intra-attention**
+
+- Attention within one sequence: a sequence attends to its own earlier positions inside an LSTM (Cheng, Dong & Lapata 2016). Parikh et al. (2016) dropped the RNN altogether: two sentences attend to each other, with optional attention among a sentence's own words.
+
+**2017: the RNN removed**
+
+- Vaswani et al., "Attention Is All You Need": self-attention throughout, no recurrence, with the scaled dot-product score.
+- The dot product replaced Bahdanau's small-network score for speed: it is one matrix multiply, what GPUs do fastest. Unscaled, it did worse at large $d_k$; hence the $\sqrt{d_k}$.
+
+:::::
+
+# F · What Attention Assumes, Buys and Costs
+
+Attention is an inductive bias, there's tradeoffs
+
+## What attention assumes
+
+### ...and what that buys and costs
+
+```{=html}
+<table class="hb-assume">
+<colgroup><col style="width:28%"><col style="width:26%"><col style="width:28%"><col style="width:18%"></colgroup>
+<thead><tr><th>Attention assumes</th><th>Built in as</th><th>What it buys</th><th>What it costs</th></tr></thead>
+<tbody>
+<tr><td><strong>Any position can matter to any other</strong></td><td>a score for every pair, \(QK^\top\)</td><td><strong>one hop</strong> between any two words <span class="fragment" data-fragment-index="6">✅</span></td><td><strong>an \(n \times n\) table</strong>: \(n^2\) <span class="fragment" data-fragment-index="7">❌</span></td></tr>
+<tr class="fragment" data-fragment-index="1"><td><strong>Relevance is a learned similarity</strong></td><td>a dot product of learned projections \(W_Q\), \(W_K\)</td><td><strong>each word builds its own contextual representation</strong>: no fixed-size state <span class="fragment" data-fragment-index="6">✅</span></td><td><strong>the projections must be learned</strong></td></tr>
+<tr class="fragment" data-fragment-index="2"><td><strong>No position waits for another</strong></td><td>no state carried from step to step</td><td><strong>fully parallel</strong>: two matrix products <span class="fragment" data-fragment-index="6">✅</span></td><td></td></tr>
+<tr class="fragment" data-fragment-index="3"><td><strong>Order carries no information</strong></td><td>nothing in the formula refers to position</td><td><strong>works on any set</strong> of vectors</td><td><strong>order must be added <span class="fragment" data-fragment-index="7">❌</span></strong></td></tr>
+</tbody>
+</table>
+```
+
+::::: {.columns style="display:flex; align-items:stretch"}
+
+::: {.column width="54%"}
+
+::: {.fragment fragment-index=4}
+
+**Compared to recurrence**
+
+```{=html}
+<table class="hb-assume">
+<thead><tr><th></th><th>Recurrence</th><th>Self-attention</th></tr></thead>
+<tbody>
+<tr><td><strong>Path</strong> between positions \(i\) and \(j\)</td><td><strong>\(\lvert i - j \rvert\) steps</strong></td><td><strong>1 step</strong>, for any pair</td></tr>
+<tr><td><strong>Computation</strong> over the sequence</td><td><strong>sequential</strong> in \(T\)</td><td><strong>fully parallel</strong> (training and reading; writing is still one token at a time: S8)</td></tr>
+<tr><td><strong>Order</strong> assumptions</td><td><strong>left-to-right, built in as inductive bias</strong></td><td><strong>nothing</strong>: a set, not a sequence</td></tr>
+<tr><td><strong>cost</strong> in sequence length</td><td>\(O(T)\)</td><td>\(O(T^2)\)</td></tr>
+</tbody>
+</table>
+```
+
+:::
+
+:::
+
+::: {.column style="width:46%; display:flex; flex-direction:column; justify-content:flex-end"}
+
+::: {.fragment fragment-index=5}
+
+::: {.hb-stage style="--h:194px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=6}
+
+![](../../assets/figures/doc/figs/d2-s6-assumes-trade-v2-1.png){.hb-nofit style="height:190px" fig-alt="The balance: both dishes empty, the beam level"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=6}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-assumes-trade-v2-2.png){.hb-nofit style="height:190px" fig-alt="On the left dish what attention buys as three even plum-outlined weights (one hop, any two words; a contextual representation per word; fully parallel), the beam tipped towards it"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=7}
+
+![](../../assets/figures/doc/figs/d2-s6-assumes-trade-v2-3.png){.hb-nofit style="height:190px" fig-alt="The right dish gets what it costs as two terracotta weights (n x n scores: n squared; no sense of order) and the beam comes nearly level"}
+
+:::
+
+:::
+
+:::
+
+:::
+
+:::::
+
+::::: {.explanation}
+
+- **Any position can matter to any other.** Attention scores every pair, so word 3 reaches word 10 in one hop; the price is an $n \times n$ table.
+- **Relevance is a learned similarity.** Which words matter is decided by a dot product of learned projections, recomputed for each word: no summary is made in advance, so there is no fixed-size state: each word gets its own contextual representation.
+- **No position waits for another.** Nothing is carried from step to step, so all positions are computed at once.
+- **Order carries no information.** Nothing in the formula refers to where a token sits. That makes attention work on any set of vectors, and means order has to be added back.
+- **The three buys answer the three limits**: one hop for the long path, a contextual representation per word for the fixed-size state, parallel compute for sequential compute.
+- **Attention replaced recurrence** because it makes every position one hop from every other and every position computable at once. The price is that it is blind to order and quadratic in length.
+- **The same story across architectures**:
+
+  | Architecture | Weights shared across | The bet | Breaks when |
+  | --- | --- | --- | --- |
+  | MLP | nothing | any feature can matter to any other | inputs have structure it must relearn |
+  | CNN | **space** | what matters is local and position-independent | the relevant pattern is global |
+  | RNN | **time** | the past is a state updated left to right | the dependency is far away; you want parallelism |
+  | self-attention | **pairs of positions** | relevance is a learned similarity, anywhere to anywhere | sequences are long; order must be added back |
+
+:::::
+
+## ❌ #1: Attention is order-blind
+
+### Shuffle the words, get the same vectors, shuffled
+
+:::: {.columns .hb-top-align}
+
+::: {.column width="46%"}
+
+It's the same problem as our MLP, all over again!
+
+::: {.fragment .hb-li fragment-index=1}
+
+- **Nothing in the formula refers to position.**
+
+  $$ \mathbf{Z} = \mathrm{softmax}\!\left(\frac{\textcolor{#5f86a8}{\mathbf{Q}}\,\textcolor{#c9a24f}{\mathbf{K}}^{\top}}{\sqrt{d_k}}\right)\textcolor{#5f9c92}{\mathbf{V}}, $$
+
+  $$ \textcolor{#5f86a8}{\mathbf{Q}} = \mathbf{X}\textcolor{#5f86a8}{\mathbf{W}_Q},\ \textcolor{#c9a24f}{\mathbf{K}} = \mathbf{X}\textcolor{#c9a24f}{\mathbf{W}_K},\ \textcolor{#5f9c92}{\mathbf{V}} = \mathbf{X}\textcolor{#5f9c92}{\mathbf{W}_V} $$
+
+:::
+
+::: {.fragment .hb-li fragment-index=2}
+
+- **Shuffle the words**: *court* gets exactly the same vector, only in another row.
+
+:::
+
+::: {.fragment .hb-li fragment-index=3}
+
+- **So position must be added**: a position vector $P$ on each row first, and *court* now differs.
+
+:::
+
+::: {.fragment fragment-index=4}
+
+<div class="hb-space"></div>
+
+:::: {.hb-row}
+
+::: {style="flex:0 0 44%; min-width:0"}
+This is the $P$ box of the pipeline.
+:::
+
+::: {style="flex:0 0 54%; min-width:0"}
+
+::: {.content-visible when-format="revealjs"}
+![](../../assets/figures/doc/figs/d2-s6-pipeline-position-zoom.png){.hb-nofit style="height:118px" fig-alt="Reminder from the pipeline: the vectors X, and the position box P added to them at the plus sign"}
+:::
+
+:::
+
+::::
+
+:::
+
+:::
+
+::: {.column width="54%"}
+
+::: {.hb-stage style="--h:350px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-order-blind-1.png){.hb-nofit style="height:346px" fig-alt="One sentence through self-attention: 'the court overturned the ban', E[ids] plus P in, Y out"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-order-blind-2.png){.hb-nofit style="height:346px" fig-alt="Its shuffle: the same output rows shuffled, the two court rows identical in shade and number"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-order-blind-3.png){.hb-nofit style="height:346px" fig-alt="A position vector P added to each row before self-attention: court's output now differs between the two sentences (outputs on a stretched per-column grey ramp, so the two court rows read as different shades)"}
+
+:::
+
+:::
+
+:::
+
+::::
+
+## ❌ #1: Attention is order-blind
+
+### Our sentence, without and with position
+
+::: {.hb-stage style="--h:384px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/d2-s7-order-the-1.png){.hb-nofit style="height:380px" fig-alt="The weights A without position, nothing highlighted"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/d2-s7-order-the-2.png){.hb-nofit style="height:380px" fig-alt="Without position: both 'the' rows shaded and boxed in plum with their histograms: identical, number for number"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/d2-s7-order-the-3.png){.hb-nofit style="height:380px" fig-alt="With position (X = E + P): the same two rows highlighted: the first looks at court (0.56), the second at ban (0.53)"}
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=1}
+
+**Without position**: the two *the*'s are the same vector, so they ask the same question and get the same row of $A$, number for number.
+
+:::
+
+::: {.fragment fragment-index=2}
+
+**With position** ($X = E + P$): the first *the* looks at *court*, the second at *ban*. This is the version part C quietly used.
+
+:::
+
+::::: {.explanation}
+
+- **Permutation equivariance.** Shuffle the rows of $X$ and the rows of the output are shuffled the same way, each unchanged: "the court overturned the ban" and "the ban overturned the court" give *court* the same vector. To plain self-attention a sentence is a set of words, much like a bag of words.
+- **The check, in four lines** (shuffle in, shuffled out):
+
+  ```python
+  W_Q, W_K, W_V = (torch.randn(4, 2) for _ in range(3))
+  attn = lambda X: F.scaled_dot_product_attention(X @ W_Q, X @ W_K, X @ W_V)
+  X, perm = torch.randn(5, 4), torch.tensor([4, 2, 0, 3, 1])
+  print(torch.allclose(attn(X)[perm], attn(X[perm]), atol=1e-6))  # True
+  ```
+
+- **The fix** is to add a vector $P$ that depends only on the position to each token's vector before the first layer, so the same word at a different position becomes a different input.
+- **Is attention only for sequences?** No. It treats its input as a set of vectors, so it works on anything that can be cut into vectors: image patches (the Vision Transformer), the rows and columns of a table, the nodes of a graph. Position is added only where order matters. (On tabular data, gradient-boosted trees long dominated; TabPFN, a transformer, now beats them on small tables: Hollmann et al. 2025.)
+- **Try it:** feed plain self-attention, with no position added, "the court overturned the ban" and then "the ban overturned the court". What do you get for each token? *Answer:* exactly the same output both times, in a different order.
+
+:::::
+
+## ❌ #2: The quadratic cost
+
+### Twice the text, four times the table
+
+::: {.hb-stage style="--h:410px; align-items:center"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-1.png){.hb-nofit style="height:406px" fig-alt="n = 8 alone: the whole 8 x 8 table (64 scores), one tiny box"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-2.png){.hb-nofit style="height:406px" fig-alt="A zoom showing the 64 cells of the n = 8 table"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=3}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-3.png){.hb-nofit style="height:406px" fig-alt="n = 64: 8 x 8 tiles, drawn to the same scale"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=3}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-4.png){.hb-nofit style="height:406px" fig-alt="n = 512: 64 x 64 tiles"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=4}
+
+![](../../assets/figures/doc/figs/d2-s6-quadratic-cost-5.png){.hb-nofit style="height:406px" fig-alt="The three tables beside a log-scale plot of n squared scores for attention against n steps for recurrence: doubling the text doubles a recurrence's steps but quadruples attention's table"}
+
+:::
+
+:::
+
+::: {.hb-li}
+
+- **$n$ tokens, an $n \times n$ table** of scores, per head and per layer.
+
+:::
+
+::: {.fragment .hb-li fragment-index=4}
+
+- **Twice the text, four times the work and memory**: this is why context windows have a limit.
+
+:::
+
+::::: {.explanation}
+
+- **Why $n^2$.** Every token scores every token, so $n$ tokens need an $n \times n$ table of scores and another of weights, in every head of every layer. A recurrent network does one update per token: its work grows like $n$.
+- **Why it matters.** Doubling the text doubles a recurrence's steps but quadruples attention's table, in compute and in memory. This is why language models have a maximum context window.
+- **Try it:** a model scores every pair of tokens in an 8,192-token context. How many scores is that per head and layer, and what happens at 16,384 tokens? *Answer:* $8{,}192^2 \approx 67$ million; $16{,}384^2 \approx 268$ million, four times the work and memory for twice the text.
+- **Long-context models** avoid storing the full table at once (S9).
+
+:::::
+
+## Where next
+
+### A network built from attention
+
+<div class="hb-space"></div>
+
+::: {style="min-height:2.7em"}
+
+::: {.fragment .fade-out .replaced fragment-index=1}
+
+**One attention layer**: every word reaches every other in one hop, all at once.
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced fragment-index=2}
+
+**A transformer block:** attention, then a feed-forward network (FFN), each with a residual connection and layer norm.
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+**A stack of $N$ transformer blocks:**
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.hb-stage style="--h:245px"}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-attention-only.png){.hb-nofit style="height:240px" fig-alt="The pipeline with the blocks box holding attention alone; P and x N ghosted"}
+
+:::
+
+::: {.fragment .replace-in fragment-index=1}
+
+::: {.fragment .fade-out .replaced .hb-frame fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-block-one-icons.png){.hb-nofit style="height:240px" fig-alt="The pipeline with one transformer block in colour: attention then the feed-forward network FFN, each added back onto the stream; the stack behind it and x N greyed out; the position box P in colour and ringed"}
+
+:::
+
+:::
+
+::: {.fragment .replace-in fragment-index=2}
+
+![](../../assets/figures/doc/figs/d2-s6-pipeline-block-p.png){.hb-nofit style="height:240px" fig-alt="The pipeline with the whole block in colour: attention then the feed-forward network FFN, each added back onto the stream, stacked N times; the position box P in colour and ringed"}
+
+:::
+
+:::
+
+<div class="hb-space"></div>
+
+::: {.fragment fragment-index=3}
+
+**S8 builds the network from this layer.**
+
+:::
+
+<div class="hb-gap"></div>
+
+::::: {.explanation}
+
+- **The session's answer.** Every word reaches every other in one hop, all at once, through a weighted average whose weights it computes for itself. The price: order must be added, and the cost grows with the square of the length.
+- **A transformer is attention made into a deep, trainable stack.** Attention mixes information between tokens; the feed-forward network (FFN, an MLP) processes each token on its own; residual connections, normalisation, several heads and position vectors are what let the block be stacked many layers deep and trained.
+
+:::::
+
+## {.hb-deck-only}
+
+![](../../assets/figures/doc/figs/s6-map-attention.png){.hb-nofit style="height:590px; max-height:none" fig-alt="Workshop map: the 'sequences & text' column highlighted, with 'RNN · attention · transformer' in its inner box and 'attention' in bold; the rest of the map greyed out"}
+
+## The End {.hb-card}

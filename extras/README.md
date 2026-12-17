@@ -4,6 +4,8 @@ Some topics are deliberately not covered in the workshop (see the "we're skippin
 
 Each handout is a Quarto document; open the rendered `index.html`.
 
+The last three rows are different: slide decks with a handout, drafts not taught in a session. Open the rendered `slides.html`; the handout is `handout.html` beside it.
+
 | Handout | What it covers | Related sessions |
 |---|---|---|
 | [`python-foundations/`](python-foundations/index.html) | What the workshop assumes: uv tooling and git, Python idioms, classes for PyTorch, NumPy, pandas, tensors, a maths refresher | S0-S3, Making it work notebook |
@@ -15,5 +17,8 @@ Each handout is a Quarto document; open the rendered `index.html`.
 | [`uncertainty/`](uncertainty/index.html) | Aleatoric vs epistemic, calibration, MC dropout, ensembles, Laplace, conformal prediction, what to report | Making it work notebook |
 | [`mlops-deployment/`](mlops-deployment/index.html) | Experiment tracking, versioning code, data and models, serving a model, monitoring and drift, a minimal MLOps for a thesis | S9 |
 | [`policy-and-society/`](policy-and-society/index.html) | DL in the public sector, deepfakes, surveillance, labour, regulation (EU AI Act), responsible implementation, environmental cost, a reading list | S1, S4 |
+| [`transformers-practically/`](transformers-practically/slides.html) | Which transformer family for which job, what the numbers on a model card mean, pretraining and fine-tuning, what attention heads do and do not tell you, three thesis problems mapped | S8 |
+| [`vision-transformers/`](vision-transformers/slides.html) | Images as sequences of patches: the vision transformer, and fine-tuning a pretrained ViT instead of training from scratch | S4, S8 |
+| [`dl-for-your-thesis/`](dl-for-your-thesis/slides.html) | Whether DL earns its place, the thesis workflow and an honest comparison, compute, uncertainty and calibration, interpretability, responsible use and the EU AI Act, reading papers | S10 |
 
-Runnable code for most of these topics is in the full labs in `lab-series/`.
+Runnable code for most of these topics is in the full labs in `labs/`.

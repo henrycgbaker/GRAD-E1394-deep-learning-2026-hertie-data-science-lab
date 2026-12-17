@@ -2,7 +2,7 @@
 
     uv run --with playwright python tools/review/overflow.py [DECK.html ...] [--shots DIR] [--json FILE]
 
-Without decks: the dev decks (lectures/*/_dev-s*.html) and every
+Without decks: the dev decks (lectures/*/_dev.html) and every
 _site/lectures/*/slides.html that exists. Drives the installed Google Chrome (as tools/render_pdfs.sh
 does). Each slide is measured at every click step (so each stage of a build counts) and its tallest
 state is compared with the slide height. Slides that fit but carry a wall of text, and empty slides,
@@ -49,7 +49,7 @@ MEASURE = """(i) => {
 
 
 def default_decks() -> list[Path]:
-    return [*sorted((ROOT / "lectures").glob("*/_dev-s*.html")),
+    return [*sorted((ROOT / "lectures").glob("*/_dev.html")),
             *sorted((ROOT / "_site" / "lectures").glob("*/slides.html"))]
 
 
@@ -68,7 +68,7 @@ def main() -> None:
         browser = p.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": 1280, "height": 853})
         for deck in decks:
-            name = deck.parent.name + "/" + deck.name if deck.name == "slides.html" else deck.stem.removeprefix("_dev-")
+            name = f"{deck.parent.name}/{deck.name}"
             page.goto(deck.resolve().as_uri(), wait_until="load", timeout=120_000)
             page.wait_for_function("window.Reveal && Reveal.isReady()")
             page.evaluate("() => window.MathJax?.startup?.promise ?? true")

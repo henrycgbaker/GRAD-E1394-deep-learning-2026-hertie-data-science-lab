@@ -1,10 +1,10 @@
 # Notebook style guide - Deep Learning Workshop 2026
 
-Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-study labs) must be **freestanding**: a student who missed the session, opens the notebook a month later with no one to ask, and runs it top to bottom must understand what each cell does, why it is there, and what to look for in its output.
+Every notebook in `labs/labs-workshop-proposed/` (block notebooks) and `labs/` (the full self-study labs) must be **freestanding**: a student who missed the session, opens the notebook a month later with no one to ask, and runs it top to bottom must understand what each cell does, why it is there, and what to look for in its output.
 
 ## Two kinds of notebook
 
-| | Block notebook `labs/0D_day-D/NN_slug.ipynb` | Full lab `lab-series/lab-NN_slug.ipynb` |
+| | Block notebook `labs/labs-workshop-proposed/NN_slug.ipynb` | Full lab `labs/lab-NN_slug.ipynb` |
 |---|---|---|
 | Job | The notebook Henry demos in block NN, extended for own-time practice | The complete reworked 2025 lab: every section of the original, rewritten for self-study |
 | Length | 25–60 cells, 30–60 min | as long as the content needs, 1–3 h |
@@ -15,7 +15,7 @@ Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-stu
 
 1. **Title cell** (markdown)
    - `# NN · Title` (block) or `# Lab NN · Title` (full lab), then one paragraph: what this notebook is for.
-   - **Where this fits:** the block's slides (`lectures/0D_…/slides.html`, section NN) and handout; which go-deeper folds it implements; the companion notebook (block ↔ lab-series).
+   - **Where this fits:** the block's slides (`lectures/NN_slug/slides.html`) and handout; which go-deeper folds it implements; the companion notebook (block notebook ↔ full lab).
    - **You will:** 3–5 bullets, each "you can …".
    - **Before you start:** the concepts you need and where they are taught (block NN, the Machine Learning course, an earlier notebook).
    - **Time and compute:** honest estimate with `QUICK = True` on a laptop CPU; what changes with `QUICK = False` on the Hertie GPU.
@@ -52,7 +52,7 @@ Every notebook in `labs/` (block notebooks) and `lab-series/` (the full self-stu
    </details>
    ```
    No later cell may depend on an exercise being completed. Conceptual questions get the same `<details>` answer.
-6. `## Summary` - 4–6 takeaway bullets; **Check your understanding** (3–5 questions with `<details>` answers); **Go further** - the slide folds, `extras/<slug>/`, the companion full lab / block notebook, `readings/0D_day-D/READINGS.md#NN`, companion notes week/section.
+6. `## Summary` - 4–6 takeaway bullets; **Check your understanding** (3–5 questions with `<details>` answers); **Go further** - the slide folds, `extras/<slug>/`, the companion full lab / block notebook, `readings/READINGS.md#NN`, companion notes week/section.
 
 ## Rules
 

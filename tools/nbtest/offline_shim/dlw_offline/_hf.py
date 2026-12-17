@@ -96,7 +96,7 @@ def _build_tokenizer(family: str):
             model_max_length=2048, model_input_names=["input_ids", "attention_mask"])
         # Instruct/chat checkpoints (SmolLM2-*-Instruct, Qwen*-Instruct, ...) ship a chat
         # template; give the fake one a ChatML-style template so apply_chat_template works.
-        # (Added for labs/02_day-2/08_llms-in-practice.ipynb; additive, harmless for base models.)
+        # (Added for labs/labs-workshop-proposed/08_llms-in-practice.ipynb; additive, harmless for base models.)
         fast.chat_template = _CHATML_TEMPLATE
         return fast
 

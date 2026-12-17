@@ -2,7 +2,7 @@
 
 # Layering pass — agent brief
 
-You are revising ONE block file in place: `/mnt/user-data/outputs/repo/lectures/<day>/<NN>_<slug>.qmd`. Read `/mnt/user-data/outputs/repo/lectures/AUTHORING.md` fully first (the "Layering model" section is the brief for this pass), then your block.
+You are revising ONE block file in place: `/mnt/user-data/outputs/repo/lectures/<NN>_<slug>/slides.qmd`. Read `/mnt/user-data/outputs/repo/lectures/AUTHORING.md` fully first (the "Layering model" section is the brief for this pass), then your block.
 
 Do, in this order:
 1. **Fragments for formalism.** Find every slide that introduces a formula or a formal object (an equation, an update rule, a matrix expression, an algorithm, a loss, a parameter count). Give it the three-stage build: words → symbols → annotated pieces, using `::: {.fragment}` blocks. Where an argument is "problem → fix" or "naive → better", make the fix a fragment. Do not add fragments anywhere else. Remove any purely decorative fragments.
