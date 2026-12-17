@@ -27,12 +27,13 @@ import re
 import shutil
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DEST = HERE.parents[2] / "assets" / "figures" / "doc"
 CACHE = DEST / ".build-cache.json"
+BLOCK, MAX_SHIFT = 8, 6  # a picture keeps its full colours if any 8 px block shifts by more than 6 of 255
 HELPERS = {"nn_style.py", "plot_style.py", "s1_common.py", "s34_common.py", "s4_web_common.py", "d2_common.py",
            "s4_arch_minis.py", "build.py", "d2_s5_attn_common.py", "d2_s6_common.py", "d2_s7_llm_common.py"}
 
@@ -75,15 +76,43 @@ def stage(scripts: list[Path]) -> list[str]:
     return errors
 
 
+def shrink(src: Path, out: Path) -> None:
+    """Copy a PNG as a 256-colour picture: the diagrams are flat colour, so this is about a third of the size.
+    A picture the palette cannot hold (photographs, smooth gradients, transparency) is copied as it is."""
+    from PIL import Image, ImageChops
+
+    im = Image.open(src)
+    if im.mode == "P" or (im.mode in {"RGBA", "LA"} and im.getextrema()[-1][0] < 255):
+        shutil.copy2(src, out)
+        return
+    rgb = im.convert("RGB")
+    small = rgb.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    diff = ImageChops.difference(rgb, small.convert("RGB")).convert("L")
+    blocks = diff.resize((max(1, diff.width // BLOCK), max(1, diff.height // BLOCK)), Image.Resampling.BOX)
+    if blocks.getextrema()[1] > MAX_SHIFT:
+        shutil.copy2(src, out)
+        return
+    small.save(out, "PNG", optimize=True)
+    if out.stat().st_size >= src.stat().st_size:
+        shutil.copy2(src, out)
+
+
+def copy_one(p: Path) -> None:
+    out = DEST / p.relative_to(HERE)
+    if out.exists() and out.stat().st_mtime >= p.stat().st_mtime:
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if p.suffix.lower() == ".png":
+        shrink(p, out)
+    else:
+        shutil.copy2(p, out)
+
+
 def copy_outputs() -> int:
-    n = 0
-    for p in HERE.rglob("*"):
-        if p.suffix.lower() in {".png", ".gif"} and p.is_file():
-            out = DEST / p.relative_to(HERE)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(p, out)
-            n += 1
-    return n
+    pics = [p for p in HERE.rglob("*") if p.suffix.lower() in {".png", ".gif"} and p.is_file()]
+    with ProcessPoolExecutor() as pool:
+        list(pool.map(copy_one, pics, chunksize=16))
+    return len(pics)
 
 
 def main() -> int:
