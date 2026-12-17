@@ -114,7 +114,7 @@ def draw(k):
         middle(c, YR[1], H_IMG, T("one of $K$ classes"))
         c.text(XY, YR[1], W("highway"), fs=FS)
         c.text(XS, YR[1], W("an annotator"), fs=27, ha="left")
-        day_tag(c, YR[0] - 70, YR[1] + 70, "Day 1")
+        day_tag(c, YR[0] - 70, YR[1] + 70, "S1-S4")
     if k >= 3:
         y = YR[2]
         c.ax.add_patch(FancyBboxPatch((X_ROW - 26, y - 128), CW - 18 - (X_ROW - 26), 268,
@@ -126,7 +126,7 @@ def draw(k):
         c.text(XY, y, W("ban"), fs=FS)
         c.text(XS, y - 29, Tc("the text itself:").replace("mathrm", "mathbf"), fs=27, ha="left")
         c.text(XS, y + 31, W("its next word"), fs=27, ha="left")
-        day_tag(c, y - 70, y + 70, "Day 2")
+        day_tag(c, y - 70, y + 70, "S5")
     return c
 
 

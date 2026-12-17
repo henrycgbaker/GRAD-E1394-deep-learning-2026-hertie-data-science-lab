@@ -69,14 +69,14 @@ def draw(k, llm=True):
     for x, lab in ((XD, "data"), (XE, "example")):
         c.text(x, 50, W(lab), fs=26, color=MUTED)
     # (no concept / architecture key at the top: the slide's text says which is which)
-    for y0, y1, day in ((Y1C, Y1A, "Day 1"), (Y2C, Y2A, "Day 2")):
+    for y0, y1, day in ((Y1C, Y1A, "S4"), (Y2C, Y2A, "S5-S8")):
         ym = (y0 + y1) / 2
         c.text(30, ym, W(day, bf=True), fs=30, ha="left")
-        rbox(c, XD, ym, WD, BH, W("spatial data" if day == "Day 1" else "sequence data"), ec="#8a8a8a", lw=2.4,
+        rbox(c, XD, ym, WD, BH, W("spatial data" if day == "S4" else "sequence data"), ec="#8a8a8a", lw=2.4,
              fs=FS, r=14)
         rbox(c, XE, ym, WEX, BH, None, ec="#8a8a8a", lw=2.4, r=14)
-        (an.img_icon if day == "Day 1" else an.text_icon)(c, XE - WEX / 2 + 26, ym)
-        c.text(XE - WEX / 2 + 136, ym, W("images" if day == "Day 1" else "text"), fs=FS, ha="left")
+        (an.img_icon if day == "S4" else an.text_icon)(c, XE - WEX / 2 + 26, ym)
+        c.text(XE - WEX / 2 + 136, ym, W("images" if day == "S4" else "text"), fs=FS, ha="left")
         c.text(XD + WD / 2 + 40, ym, r"$:$", fs=38, color=DARK)
         c.text(XE + WEX / 2 + 40, ym, r"$:$", fs=38, color=DARK)
     concept(c, XM, Y1C, WM, "convolution", OCHRE); arch(c, XM, Y1A, WM, "CNN"); link(c, XM, Y1C, Y1A)

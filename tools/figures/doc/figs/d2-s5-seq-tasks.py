@@ -49,7 +49,7 @@ def draw(k):
     if k == 6 and not OLD:                      # the overbrace over the boxed next-step panel
         xa, xb = st.X_LEFT[4], st.X_LEFT[4] + st.WIDTHS[4]
         c.ax.plot([xa + 20, xa + 20, xb - 20, xb - 20], [112, 92, 92, 112], color=st.BLUE, lw=3.5)
-        c.text(xb, 52, r"$\mathbf{where\ Day\ 2\ is\ heading}$", fs=26, color=st.BLUE, ha="right")  # wider than one panel: end at its edge
+        c.text(xb, 52, r"$\mathbf{where\ S5\ to\ S8\ are\ heading}$", fs=26, color=st.BLUE, ha="right")  # wider than one panel: end at its edge
     return c
 
 

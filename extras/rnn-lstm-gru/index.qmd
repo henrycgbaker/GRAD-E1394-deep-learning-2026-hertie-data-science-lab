@@ -1,6 +1,6 @@
 ---
 title: "Recurrent networks: RNN, LSTM and GRU"
-subtitle: "Deep Learning Workshop 2026 · extras"
+subtitle: "Deep Learning E1394 · Hertie Data Science Lab 2026"
 author: "Henry Baker · Hertie School Data Science Lab"
 format:
   html:
@@ -15,11 +15,11 @@ format:
 ---
 
 ::: {.callout-note title="About this handout"}
-**Why this is an extra.** In the workshop, S6 (*Recurrence: RNNs*) gives recurrence one slide, shows why a long sequence behaves like a very deep network, and then moves on to attention. The slide "We're skipping this: LSTM and GRU internals, and BPTT by hand" points here. This handout is the full version: the gate equations, the argument for why gating keeps gradients alive, backprop through time with numbers, a character-level language model, and from-scratch implementations of all three cells.
+**Why this is an extra.** In the course, S6 (*Recurrence: RNNs*) introduces recurrence, backprop through time and the vanishing gradient, names LSTM and GRU as the fix, and S7 moves on to attention. This handout is the full version: the gate equations, the argument for why gating keeps gradients alive, backprop through time with numbers, a character-level language model, and from-scratch implementations of all three cells.
 
-**Who needs it.** You need this if your thesis (a) forecasts or classifies a *small* time series (a few thousand observations of one or a few series), where a one-layer GRU is still a sensible, cheap baseline once the simple benchmarks are in place (see `extras/time-series-forecasting/`); (b) reproduces or extends a 2015–2019 paper in your field built on LSTMs, of which the applied literature has many; or (c) works with streaming or on-device data, where a model that carries a fixed-size state forward is an advantage.
+**Who needs it.** You need this if your research (a) forecasts or classifies a *small* time series (a few thousand observations of one or a few series), where a one-layer GRU is still a sensible, cheap baseline once the simple benchmarks are in place (see `extras/time-series-forecasting/`); (b) reproduces or extends a 2015–2019 paper in your field built on LSTMs, of which the applied literature has many; or (c) works with streaming or on-device data, where a model that carries a fixed-size state forward is an advantage.
 
-**Prerequisites.** S3 (the training loop and backprop as the chain rule on a graph) and the Making it work notebook (vanishing and exploding gradients, clipping, initialisation). The Machine Learning course introduced the recurrent idea and a GRU in Keras; we assume that and go deeper.
+**Prerequisites.** S3 (the training loop and backprop as the chain rule on a graph) and lab 03 (`labs/lab-03_training-diagnostics.ipynb`) (vanishing and exploding gradients, clipping, initialisation). The Machine Learning course introduced the recurrent idea and a GRU in Keras; we assume that and go deeper.
 :::
 
 **Notation.** Column vectors: input $x_t \in \mathbb{R}^{d_x}$, hidden state $h_t \in \mathbb{R}^{d_h}$, sequence length $T$. $[a; b]$ stacks two vectors. $\odot$ is element-wise multiplication, $\sigma$ the logistic sigmoid. When we write a minibatch, rows are examples: $X_t \in \mathbb{R}^{n \times d_x}$, $H_t \in \mathbb{R}^{n \times d_h}$. The loss is $\mathcal{L}$; parameters are $\theta$.
@@ -68,7 +68,7 @@ $$
 H_t = \tanh\!\left(X_t W_{xh}^{\top} + H_{t-1} W_{hh}^{\top} + b_h\right) \in \mathbb{R}^{n \times d_h}, \qquad O_t = H_t W_{hy}^{\top} + b_y .
 $$
 
-(Many texts, including the lab-series notebooks, store the transposes directly and write $H_t = \phi(X_t W_{x} + H_{t-1} W_{h} + b)$ with $W_x \in \mathbb{R}^{d_x \times d_h}$. It is the same computation.)
+(Many texts, including the lab notebooks, store the transposes directly and write $H_t = \phi(X_t W_{x} + H_{t-1} W_{h} + b)$ with $W_x \in \mathbb{R}^{d_x \times d_h}$. It is the same computation.)
 
 **The first step.** With $h_0 = 0$ the recurrence term vanishes: $h_1 = \tanh(W_{xh} x_1 + b_h)$. The first state is an ordinary one-layer network applied to $x_1$; only from $t = 2$ on does memory enter.
 
@@ -457,7 +457,7 @@ To use the library cells, replace the class by `nn.LSTM(d_x, d_h)` or `nn.GRU(d_
 
 **When a vanilla RNN is enough.** When the dependencies that matter are genuinely short (a few steps), when compute or memory is tight (microcontrollers, very long streams), or as a teaching baseline that shows what gating buys. In nearly every other case a GRU costs little more and trains far more reliably.
 
-**GRU or LSTM.** Large empirical comparisons (Chung et al., 2014; Jozefowicz et al., 2015; Greff et al., 2017) find no consistent winner. The GRU has fewer parameters and trains faster, and is a good default on small datasets. The LSTM's separate memory sometimes helps on very long dependencies and large corpora. If it matters for your thesis, treat the cell type as a hyperparameter and compare on your validation set.
+**GRU or LSTM.** Large empirical comparisons (Chung et al., 2014; Jozefowicz et al., 2015; Greff et al., 2017) find no consistent winner. The GRU has fewer parameters and trains faster, and is a good default on small datasets. The LSTM's separate memory sometimes helps on very long dependencies and large corpora. If it matters for your project, treat the cell type as a hyperparameter and compare on your validation set.
 
 **Against everything else.** For text, pretrained transformers have replaced recurrent models almost everywhere: they parallelise over positions during training, connect any two positions in one hop, and transfer across tasks, which recurrent models never did well. For time series the picture is more mixed. A one- or two-layer GRU or LSTM on a modest univariate or multivariate series is a reasonable deep baseline, but it must beat persistence, seasonal-naive, ETS/ARIMA and gradient boosting on lag features before anyone should trust it (`extras/time-series-forecasting/`). Recurrent models also remain natural where data arrive as a stream and the state must be updated online.
 

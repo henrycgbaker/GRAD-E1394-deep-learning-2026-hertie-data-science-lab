@@ -1,6 +1,6 @@
 # _theme/
 
-`henry_baker.scss` — house theme for the workshop decks (builds on the ML-26 lecture theme's structure; see header comment).
+`henry_baker.scss` — house theme for the course decks (builds on the ML-26 lecture theme's structure; see header comment).
 `include.html` — MathJax 4 config (Pagella math font, matches the ML-26 lectures), and the fit script: text stays one size; pictures grow into spare room or shrink so a slide fits (measured over every click step); no other automatic layout.
 `vscode-light.theme` — code colours (VS Code Light+); give every code block its language.
 

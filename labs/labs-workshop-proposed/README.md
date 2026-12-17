@@ -2,14 +2,14 @@
 
 These are the shorter notebooks proposed for the two-day workshop format, kept for reference; the full self-study labs are one folder up (see [`../README.md`](../README.md)).
 
-Complementary, self-paced notebooks for the Day 1 and Day 2 sessions. Not required; bring questions to the ML Clinic.
+Complementary, self-paced notebooks for sessions S1 to S10. Not required.
 
 The exceptions are the two in-class notebooks in the first rows: we run them together during the session, `in-class.ipynb` one section per slide marker in S2-S3, `transfer-learning.ipynb` as the whole second half of S4.
 
 | Session | Notebook | What it covers |
 |---|---|---|
 | In class | `in-class.ipynb` | Run during the session; §1 = S2-S3 *The engine*: one neuron, a layer as a matrix multiply, the MLP and its parameter count, loss, backward, update, the loop on digits |
-| In class | `transfer-learning.ipynb` | The second half of S4, run during the session (90 min, CPU; Henry demos the GPU path): transfer learning end to end on EuroSAT satellite tiles - pretrained backbone and new head, freeze what, augmentation, class imbalance and metrics, a confounder, thesis designs |
+| In class | `transfer-learning.ipynb` | Written as the second half of the workshop's S4 (CPU; Henry demos the GPU path): transfer learning end to end on EuroSAT satellite tiles - pretrained backbone and new head, freeze what, augmentation, class imbalance and metrics, a confounder, research designs |
 | S1 What is Deep Learning? | `02_from-ml-to-dl.ipynb` | An MLP as another estimator, in scikit-learn and PyTorch; why standardise; a gradient-boosting baseline |
 | S3 The engine II (training) | `03_training-loop-and-backprop.ipynb` | Backprop by hand and by autograd, softmax + cross-entropy, gradient checks, the loop on MNIST (and in numpy) |
 | Notebook · Making it work | `04_making-training-work.ipynb` | Fixing a broken run, gradient norms, batch size, optimisers, initialisation and batch norm, regularisation, Optuna |

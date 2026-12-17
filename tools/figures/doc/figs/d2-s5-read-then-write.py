@@ -292,7 +292,7 @@ def draw_body_head():
     c = Canvas(1160, 470)
     c.fig.canvas.draw()
     x0, y0 = 20, 10
-    c.text(580, y0 + 45, m("Day 1: big body, small head"), fs=26, color=INK)
+    c.text(580, y0 + 45, m("S2: big body, small head"), fs=26, color=INK)
     xa, xb, xs, xh, xo = x0 + 85, x0 + 310, x0 + 555, x0 + 790, x0 + 1030
     bw, bh, S = 210, 64, 26
     ya, yb = y0 + 160, y0 + 320

@@ -1,9 +1,7 @@
 ---
 title: "Session 8 · Transformers II: the architecture"
-subtitle: "Deep Learning Workshop 2026 · Day 2"
+subtitle: "Deep Learning E1394 · Hertie Data Science Lab 2026"
 author: "Henry Baker · Hertie School Data Science Lab"
-date: 2026-11-28
-date-format: "D MMMM YYYY"
 engine: markdown
 filters:
   - at: pre-ast
@@ -19,9 +17,9 @@ format:
     background-transition: none
     self-contained: true
     slide-number: c/t
-    auto-stretch: false   # as the day decks: a lone picture keeps its size
+    auto-stretch: false   # a lone picture keeps its size
     progress: true
-    footer: "Deep Learning Workshop 2026 · Day 2"
+    footer: "Deep Learning E1394 · Hertie Data Science Lab 2026"
     toc: false
     code-line-numbers: false
     highlight-style: ../../_theme/vscode-light.theme
@@ -46,12 +44,12 @@ format:
 ## Location on the map
 
 ::: {.hb-map-nav}
-[Day 1]{.hb-day} [S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
+[S1 What is Deep Learning]{.hb-badge} [S2 The engine I]{.hb-badge} [S3 The engine II]{.hb-badge} [S4 Spatial data: CNNs]{.hb-badge}
 
-[Day 2]{.hb-day} [S5 Sequence data & language modelling]{.hb-badge} → [S6 Recurrence: RNNs]{.hb-badge} → [S7 Attention]{.hb-badge} → [S8 Transformers]{.hb-badge .hb-here} → [S9 LLMs I]{.hb-badge} → [S10 LLMs II]{.hb-badge}
+[S5 Sequence data & language modelling]{.hb-badge} → [S6 Recurrence: RNNs]{.hb-badge} → [S7 Attention]{.hb-badge} → [S8 Transformers]{.hb-badge .hb-here} → [S9 LLMs I]{.hb-badge} → [S10 LLMs II]{.hb-badge}
 :::
 
-![](../../assets/figures/doc/figs/s7-map-transformers.png){fig-alt="Workshop map with the 'sequences & text' column highlighted and 'transformer' in bold in its 'RNN · attention · transformer' box"}
+![](../../assets/figures/doc/figs/s7-map-transformers.png){fig-alt="Course map with the 'sequences & text' column highlighted and 'transformer' in bold in its 'RNN · attention · transformer' box"}
 
 ::::: {.explanation}
 
@@ -83,17 +81,17 @@ By the end of this session you can:
 - **Draw the transformer block** and say what each piece is for: multi-head attention, residual stream, layer norm, feed-forward network (FFN)
 - **Trace a text through the whole model with its shapes:** subword tokens, ids, padding and mask, embedding + position, $N$ blocks, head
 - **Tell the three families apart** by who may see what and how each is pretrained (masked token vs next token)
-- **Use a pretrained encoder** for a thesis task (fine-tune a head, or take its embeddings), and name what a transformer costs ($n^2$, data)
+- **Use a pretrained encoder** for your own task (fine-tune a head, or take its embeddings), and name what a transformer costs ($n^2$, data)
 
 ::::: {.explanation}
 
-NB: what is missing from the list is deliberate: we are *not* training a transformer. The skill a thesis needs is recognising the pieces and picking the right model, then adapting it to your data.
+NB: what is missing from the list is deliberate: we are *not* training a transformer. The skill applied work needs is recognising the pieces and picking the right model, then adapting it to your data.
 
 :::::
 
 ## Contents
 
-- **Preface:** two pieces Day 1 only touched on: the residual stream and layer norm
+- **Preface:** two pieces we only touched on: the residual stream and layer norm
 - **A · The Block:** from one attention layer to a transformer block
   - Multi-head attention; attention on the copy; the feed-forward network (FFN); stacking blocks; the block in PyTorch
 - **B · The Whole Model:** text in, answer out, with shapes
@@ -108,21 +106,21 @@ NB: what is missing from the list is deliberate: we are *not* training a transfo
 
 # Preface · Residual Connections & Layer Norm
 
-- **Day 1 only touched on these two, but every transformer block needs them:** the residual stream and layer norm.
+- **We only touched on these two, but every transformer block needs them:** the residual stream and layer norm.
 
 ::::: {.explanation}
 
-The transformer block is built almost entirely from parts we already know. Two of them Day 1 only touched on: residual connections appeared only in S4's ResNet slide and the Day 1 bonus deck, and normalisation was only named. Every transformer block depends on both, so we cover them first, then build the block in part A.
+The transformer block is built almost entirely from parts we already know. Two of them we only touched on: residual connections appeared only in S4's ResNet slide and the bonus deck S4b, and normalisation was only named. Every transformer block depends on both, so we cover them first, then build the block in part A.
 
 :::::
 
-## Two pieces Day 1 only touched on
+## Two pieces we only touched on
 
 ### The residual stream: learn the change
 
 ::: {.fragment .fade-out .replaced .hb-frame fragment-index=1}
 
-![](../../assets/figures/doc/figs/d2-s7-residual-stream-1.png){.hb-nofit style="height:300px" fig-alt="Day 1: a residual block copies its input x and adds a learned correction F(x); the output F(x) + x has the same shape as x"}
+![](../../assets/figures/doc/figs/d2-s7-residual-stream-1.png){.hb-nofit style="height:300px" fig-alt="S4b: a residual block copies its input x and adds a learned correction F(x); the output F(x) + x has the same shape as x"}
 
 :::
 
@@ -210,13 +208,13 @@ $$
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: residuals came from ResNet (2015)"}
 
-- **History.** Residual connections were introduced for image classification in ResNet (He et al. 2015, published 2016), a CNN; the Day 1 bonus deck on residual connections tells that story. The transformer (Vaswani et al. 2017) wrapped both of its sub-layers in one from the start.
+- **History.** Residual connections were introduced for image classification in ResNet (He et al. 2015, published 2016), a CNN; the bonus deck S4b on residual connections tells that story. The transformer (Vaswani et al. 2017) wrapped both of its sub-layers in one from the start.
 - **The gradient through many blocks.** For a chain of $L$ residual blocks, $\partial \mathcal{L}/\partial H^{(\ell)} = \partial \mathcal{L}/\partial H^{(L)} \cdot \prod_{m=\ell}^{L-1}(I + \partial F_m/\partial H^{(m)})$. Expanding the product gives one term that is the bare identity: the upstream gradient reaches layer $\ell$ undiminished along the skip path whatever the $F_m$ do.
 - **The same trick** sits in the LSTM's cell state, which is also carried forward by addition.
 
 :::::
 
-## Two pieces Day 1 only touched on
+## Two pieces we only touched on
 
 ### The gradient highway, in numbers
 
@@ -231,7 +229,7 @@ $$
 
 :::::
 
-## Two pieces Day 1 only touched on
+## Two pieces we only touched on
 
 ### Layer norm: rescale each token's row
 
@@ -314,13 +312,13 @@ Layer norm rescales **one token's row** of $d$ numbers, on a copy off the stream
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: layer norm vs batch norm; pre-norm vs post-norm"}
 
-- **Batch norm** (named on Day 1) normalises each feature across the examples of a batch. That needs batch statistics, behaves differently at training and test time (running averages), and fits badly with texts of different lengths and padding. Layer norm takes its statistics over the $d$ features of one token instead, which removes all three problems - the reasons it replaced batch norm in sequence models.
+- **Batch norm** (named earlier) normalises each feature across the examples of a batch. That needs batch statistics, behaves differently at training and test time (running averages), and fits badly with texts of different lengths and padding. Layer norm takes its statistics over the $d$ features of one token instead, which removes all three problems - the reasons it replaced batch norm in sequence models.
 - **RMSNorm**, used by most current open LLMs (Llama, Qwen), skips the mean: it divides by the root mean square of the row and keeps only $\gamma$. Cheaper, and works as well in practice.
 - **Pre-norm vs post-norm.** The original transformer (2017) normalised *after* each residual add, $\mathrm{LN}(x + f(x))$: post-norm. GPT-2 and nearly every large decoder since normalise the copy *before* each sub-layer, $x + f(\mathrm{LN}(x))$: pre-norm (BERT is still post-norm). The stream itself then carries an un-normalised sum, the gradient has a clean identity path through every block, and training is more stable without a carefully tuned learning-rate warm-up. Pre-norm models add one final layer norm after the last block.
 
 :::::
 
-## Two pieces Day 1 only touched on
+## Two pieces we only touched on
 
 ### Why: rows drift to very different sizes
 
@@ -478,7 +476,7 @@ $$
 
 #### Two sub-layers, wrapped the same way
 
-- **The picture.** First the block drawn the classic way, top to bottom, in the style of Day 1's residual block: two skips, each around one sub-layer. Then the same block turned on its side: the two skips straighten into one stream that carries $X$ ($n \times d$) through $Z$ to $X'$, and each sub-layer becomes a branch that reads a normalised copy and adds its result back.
+- **The picture.** First the block drawn the classic way, top to bottom, in the style of S4b's residual block: two skips, each around one sub-layer. Then the same block turned on its side: the two skips straighten into one stream that carries $X$ ($n \times d$) through $Z$ to $X'$, and each sub-layer becomes a branch that reads a normalised copy and adds its result back.
 
 Read the block as two sub-layers, each wrapped in the same pattern: *normalise a copy, do something, add the result back*.
 
@@ -877,7 +875,7 @@ A two-layer FFN, $d \to 4d \to d$, applied to **each token's row on its own**, w
 
 ::::: {.explanation}
 
-- **Names.** The original paper calls it the position-wise *feed-forward network* (FFN); many papers and codebases call the same thing the MLP (a multi-layer perceptron, Day 1). We say FFN.
+- **Names.** The original paper calls it the position-wise *feed-forward network* (FFN); many papers and codebases call the same thing the MLP (a multi-layer perceptron, S2). We say FFN.
 - **What "position-wise" means.** The FFN is applied to every row of the $n \times d$ matrix separately, with the same weights $W_1, W_2$ for every position. It is the step where each token's vector is transformed on its own; no information moves between tokens.
 - **What it is for.** Attention only averages value rows, which is linear once the weights are fixed. The FFN's non-linearity is what lets a stack of blocks compute more than a reweighting, and with $8d^2$ of the block's roughly $12d^2$ parameters it holds about two thirds of the capacity.
 - **A division of labour.** Attention decides where information flows; the FFNs do most of the computation on it.
@@ -1297,7 +1295,7 @@ At the scale of transformers & LLMs, it is not possible to train our own from sc
 - **Still PyTorch underneath.** Every HF model is an ordinary PyTorch `nn.Module`:
   - its inputs and outputs are torch tensors
   - `model(**batch)` is a forward pass
-  - `loss.backward()` plus an optimizer step train it exactly as in Day 1's PyTorch
+  - `loss.backward()` plus an optimizer step train it exactly as in S3's PyTorch
 - **What HF adds:** usable LLM workflows
   - pretrained weights (downloaded from the Hub)
   - matching tokenisers
@@ -1312,8 +1310,8 @@ At the scale of transformers & LLMs, it is not possible to train our own from sc
     - `AutoModelForSeq2SeqLM`: reads one text and writes another (encoder–decoders: T5, BART; translation, summarisation)
     - the same pattern for other inputs, for example `AutoModelForImageClassification`, `AutoModelForSpeechSeq2Seq`
   - conveniences such as `pipeline()` for one-line inference and `Trainer` for a standard training loop.
-    - `pipeline("sentiment-analysis", model=name)` bundles the three steps you would otherwise write yourself: tokenise the text, run the model, turn the output scores into labels. Good for a first look or a quick baseline; for a thesis run, call the tokeniser and model yourself so you control batching, truncation and devices.
-    - `Trainer` is a ready-made version of Day 1's training loop: give it the model, the tokenised datasets and `TrainingArguments` (learning rate, batch size, epochs), and it runs the batches, `loss.backward()`, the optimiser and scheduler steps, evaluation and checkpointing for you.
+    - `pipeline("sentiment-analysis", model=name)` bundles the three steps you would otherwise write yourself: tokenise the text, run the model, turn the output scores into labels. Good for a first look or a quick baseline; for a real analysis, call the tokeniser and model yourself so you control batching, truncation and devices.
+    - `Trainer` is a ready-made version of S3's training loop: give it the model, the tokenised datasets and `TrainingArguments` (learning rate, batch size, epochs), and it runs the batches, `loss.backward()`, the optimiser and scheduler steps, evaluation and checkpointing for you.
 - **Why we need it now:** a transformer worth using has been pretrained on billions to trillions of tokens. Nobody rebuilds BERT or Qwen in raw PyTorch and retrains it; you load it with HF and fine-tune or prompt it.
 - **Where you still write PyTorch:** custom heads, custom losses, your own training loop when `Trainer` is too rigid, and anything with tensors (shapes, masks, `torch.no_grad()`).
   - HF returns plain torch tensors, so everything after the forward pass is ordinary PyTorch: checking shapes (`out.last_hidden_state.shape` is $b \times n \times d$), using the attention mask (for example to average only the real tokens, not the padding), and wrapping inference in `with torch.no_grad():` so that no gradients are stored when you only want predictions or embeddings.
@@ -1436,7 +1434,7 @@ There are two obvious ways to cut up text, and both fail.
 
 On the toy corpus of the figure (low ×5, lower ×2, newest ×6, widest ×3, each word ending in `</w>`): the most frequent pair is `e s` (9 times, in newest and widest), so `es` is merged first, then `est` and `est</w>`; then `l o` → `lo` and `lo w` → `low` (7 times each), then `ne`, `new` and `newest</w>`. Afterwards the unseen `lowest` → `[low, est</w>]`. WordPiece (BERT) uses a likelihood criterion for the merge and marks continuations with `##`; SentencePiece (T5, Gemma) runs on raw Unicode and marks spaces with `▁`.
 
-Two consequences for your thesis:
+Two practical consequences:
 
 1. **token count ≠ word count** - budget context length in tokens, and non-English text often costs more tokens, up to 15× for some languages
 2. always load the tokeniser that shipped with the checkpoint.
@@ -1800,7 +1798,7 @@ $3 \times 40$. Padding fills 28 + 0 + 33 = 61 positions, each with mask 0.
 
 - One row of the batch is one sequence of at most $n$ tokens: a short text, or one chunk of a long document.
 - A batch is $b$ such rows, run through the model side by side in one forward pass.
-- Batches go one after another: in training, each batch is one forward pass, one backward pass and one optimiser step, and one pass over all batches is an epoch, exactly as in Day 1.
+- Batches go one after another: in training, each batch is one forward pass, one backward pass and one optimiser step, and one pass over all batches is an epoch, exactly as in S3.
 
 :::::
 
@@ -2272,7 +2270,7 @@ The names appear in nearly every model card, which is the main reason to know th
 - **Sinusoidal** (the original 2017 transformer). $P$ is fixed, not learned. Each pair of its dimensions is a sine and a cosine of position at the same frequency, with a different frequency for each pair: some dimensions change quickly from one position to the next, others very slowly. Together they give every position a unique fingerprint, a smooth version of a binary counter (the lowest digit flips every step, the next every two steps, and so on). A useful property is that moving a fixed number of positions forward is a fixed linear transformation of the vector, so a head can learn "look three tokens back".
 - **Learned** (BERT, GPT-2). $P$ is a trainable matrix with one row per position, learned by backprop like the token embeddings. It is the simplest option, but it has a hard ceiling: there is no row for a position longer than the maximum length used in training (512 tokens for BERT, 1,024 for GPT-2), so the model cannot read longer inputs.
 - **Rotary, RoPE** (Llama, Qwen, DeepSeek, ModernBERT and most current large models). Instead of adding anything to $X$, it rotates each query and key vector by an angle proportional to its position, inside every attention layer. When a rotated query meets a rotated key in the dot product, the two rotations partly cancel, and the score depends on their *distance* $i - j$ rather than on where each sits. Relative distance is what language mostly cares about, and this is also why RoPE extends to longer contexts more gracefully than learned positions.
-- **For a thesis** the practical consequence is the context length. A model with learned positions cannot exceed its trained length at all; a RoPE model can sometimes be stretched, but works best within the length it was trained on. Either way, check the model card.
+- **In practice** the consequence is the context length. A model with learned positions cannot exceed its trained length at all; a RoPE model can sometimes be stretched, but works best within the length it was trained on. Either way, check the model card.
 
 :::::
 
@@ -3146,9 +3144,9 @@ for ids in loader:                         # batches of token ids, (b, T)
 - Pretraining is like years of wide reading; downstream training is a short course for one job. The reading is what makes the course short.
 - **Why two stages?** Labels are scarce and expensive, raw text is plentiful. Pretraining extracts everything it can from text alone, so the labelled data only has to teach the task, not the language.
 - **The two-stage workflow.** Someone else, usually a large lab, pretrains the model self-supervised on a huge general corpus and publishes the *checkpoint* (the file of trained weights). It already "knows the language": its vectors encode grammar, word meaning and a great deal of world knowledge. You take that checkpoint and fit it to your task and data.
-- **The same move as for images.** For images you already accepted that a thesis downloads a ResNet pretrained on ImageNet and replaces its head. This is the same decision for text.
+- **The same move as for images.** For images you already accepted that a project downloads a ResNet pretrained on ImageNet and replaces its head. This is the same decision for text.
 - **One nuance:** a decoder's pretraining task, predicting the next word, already is generation. A pretrained decoder can write text before any fine-tuning; it just does not follow instructions yet (ask it a question and it may simply continue with more questions).
-- **For your thesis** you will almost never do stage 1. You download its result, a pretrained checkpoint, and either do stage 2 yourself or just prompt a model someone else has already adapted.
+- **In your own work** you will almost never do stage 1. You download its result, a pretrained checkpoint, and either do stage 2 yourself or just prompt a model someone else has already adapted.
 
 :::::
 
@@ -3168,7 +3166,7 @@ for ids in loader:                         # batches of token ids, (b, T)
 
 ::: {.fragment fragment-index=1}
 
-For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.**
+Rule of thumb: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.**
 
 :::
 
@@ -3269,7 +3267,7 @@ Most encoders you will meet are BERT with one thing changed:
 
 *Knowledge distillation* trains a small **student** on the soft output probabilities of a large **teacher** (often with a softened softmax, $\mathrm{softmax}(z/\tau)$ with $\tau > 1$) as well as on the true labels; the soft targets carry more information per example than one-hot labels ("this is mostly law, a little economy"). It is how most small, fast checkpoints are made.
 
-*Picking one for a thesis:* the domain model if one exists for your text and language, otherwise a multilingual or general encoder of the right size; check the model card for training data, language coverage and licence.
+*Picking one:* the domain model if one exists for your text and language, otherwise a multilingual or general encoder of the right size; check the model card for training data, language coverage and licence.
 
 :::::
 
@@ -3326,7 +3324,7 @@ $768 \times 7 + 7 = 5{,}383$ of 109.5 million, about 0.005%. Everything else arr
 
 ::::: {.explanation}
 
-- **"Download a checkpoint and replace its head"** is one line in code, exactly as with the ResNet on Day 1. `AutoModelForSequenceClassification` loads BERT's pretrained body and puts a new linear layer from the 768-dimensional `[CLS]` vector to `num_labels` scores on top; only that layer starts random.
+- **"Download a checkpoint and replace its head"** is one line in code, exactly as with the ResNet in S4. `AutoModelForSequenceClassification` loads BERT's pretrained body and puts a new linear layer from the 768-dimensional `[CLS]` vector to `num_labels` scores on top; only that layer starts random.
 - **Two ways to train it:**
   - **Freeze the body** and train only the head: cheapest, like a frozen ResNet, and enough when the pretrained vectors already separate your classes.
   - **Fine-tune everything**: the body's weights move too, with a small learning rate so that the pretrained features are adjusted rather than overwritten. Usually more accurate, and still minutes on one GPU for a few thousand paragraphs of BERT-base.
@@ -3336,7 +3334,7 @@ $768 \times 7 + 7 = 5{,}383$ of 109.5 million, about 0.005%. Everything else arr
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: an encoder classifier end to end - logits, softmax, id2label"}
 
-*The task.* Classifying short policy texts by area - law, economy, health - is a typical thesis task. Before transformers this was a many-to-one RNN: read the text, classify from the last state $h_T$. With an encoder, the classifier reads the final-layer `[CLS]` vector $z_{\text{CLS}} \in \mathbb{R}^{d}$ and applies one linear layer, $\text{logits} = z_{\text{CLS}} W + b$ with $W \in \mathbb{R}^{d \times 3}$, then a softmax.
+*The task.* Classifying short policy texts by area - law, economy, health - is a typical applied task. Before transformers this was a many-to-one RNN: read the text, classify from the last state $h_T$. With an encoder, the classifier reads the final-layer `[CLS]` vector $z_{\text{CLS}} \in \mathbb{R}^{d}$ and applies one linear layer, $\text{logits} = z_{\text{CLS}} W + b$ with $W \in \mathbb{R}^{d \times 3}$, then a softmax.
 
 *Worked numbers (the head figure).* For "the court overturned the ban" suppose the logits are $(2.1,\ 0.3,\ -1.2)$. Then $e^{2.1} = 8.17$, $e^{0.3} = 1.35$, $e^{-1.2} = 0.30$, the sum is $9.82$, and the probabilities are $(0.83,\ 0.14,\ 0.03)$. The model's `config.id2label` maps index 0 to `"law"`.
 
@@ -3365,7 +3363,7 @@ The `pipeline` one-liner is the quickest way to try a checkpoint; the explicit v
 
 ::: {.column width="48%"}
 
-The Day 1 training loop, with transformer settings:
+The S3 training loop, with transformer settings:
 
 ::: {.fragment .hb-li fragment-index=1}
 
@@ -3438,7 +3436,7 @@ The Day 1 training loop, with transformer settings:
 - **Labels and a split.** Fine-tuning needs labelled examples of your task, typically hundreds to a few thousand, and a test set set aside before you start, used once at the end.
 - **A small learning rate.** Transformers are unusually sensitive to the learning rate: a value that is fine for a CNN can make the loss spike and never recover. Fine-tuning uses $10^{-5}$ to $5 \times 10^{-5}$ with AdamW, rising linearly over a short warm-up and then decaying; BERT's authors recommended $2$, $3$ or $5 \times 10^{-5}$.
 - **A few epochs.** The body already knows the language, so 2 to 4 passes over the data are typical; more mostly overfits. Fine-tuning BERT-base on a few thousand paragraphs takes minutes on one GPU.
-- **Held-out data** decides: the same evaluation as on Day 1, on texts the model never saw.
+- **Held-out data** decides: the same evaluation as in S3, on texts the model never saw.
 
 :::::
 
@@ -3587,7 +3585,7 @@ Open a trained BERT and look at its 144 heads (12 layers × 12):
 
 ::: {.fragment fragment-index=2}
 
-Attention weights look like an explanation: *the model flagged this paragraph as climate-risk disclosure because it attended to "flood".* They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis.
+Attention weights look like an explanation: *the model flagged this paragraph as climate-risk disclosure because it attended to "flood".* They are not one. Treat an attention map as a **diagnostic**, never as evidence in a paper.
 
 :::
 
@@ -3597,7 +3595,7 @@ Attention weights look like an explanation: *the model flagged this paragraph as
 
 ::: {.fragment fragment-index=3}
 
-**Try it:** Your classifier flags a paragraph as climate-risk disclosure, and one head attends strongly to "flood". What can you write in your thesis?
+**Try it:** Your classifier flags a paragraph as climate-risk disclosure, and one head attends strongly to "flood". What can you write in your paper?
 
 :::
 
@@ -3659,7 +3657,7 @@ It is tempting to read an attention map as the reason for a prediction: the clas
 - Attention weights say where information was *gathered from*, not how much it affected the output. A token can receive a large weight while its value vector contributes little.
 - Different attention patterns can produce the same prediction, and similar patterns different predictions, so the weights are not a unique account of why the model decided.
 
-So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. Claims about *why* need interventions: remove or change a part of the input or the model (an ablation) and measure the change in the prediction.
+So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a paper as evidence of why a model made its predictions. Claims about *why* need interventions: remove or change a part of the input or the model (an ablation) and measure the change in the prediction.
 
 **The try-it, in full.** That the map is a diagnostic: the model looks somewhere sensible. Not that it decided because of "flood": one head in one layer is not the reason, since the prediction depends on all 144 heads, the residuals and the FFNs, and attention weights say where information was gathered from, not how much it mattered. Averaging all heads does not fix this. Nor are maps meaningless: heads do learn positional, syntactic and coreference patterns.
 
@@ -3749,7 +3747,7 @@ A $224 \times 224$ image is cut into a grid of non-overlapping $16 \times 16$ pa
 
 ![A table as tokens: each cell of one row (one district, invented numbers) becomes a token, column embedding plus value embedding; add [CLS], run the same encoder, and a head on [CLS] predicts the missing column. The column embedding does the job position does for words.](../../assets/figures/doc/figs/d2-s7-table-tokens-3.png){fig-alt="A table of districts with jobless rate, income, urban and turnout; the Valley row becomes four tokens, column plus value, with [CLS] added, through the encoder to a head that predicts turnout"}
 
-For a remote-sensing or image-based thesis the practical advice is unchanged from CNNs: start from a pretrained backbone and fine-tune it. The only difference is that the backbone may now be a CNN or a ViT.
+For a remote-sensing or image-based project the practical advice is unchanged from CNNs: start from a pretrained backbone and fine-tune it. The only difference is that the backbone may now be a CNN or a ViT.
 
 :::::
 
@@ -3810,7 +3808,7 @@ The same block reaches beyond single modalities. **CLIP** (2021) trains an image
 
 ::::: {.callout-note .go-deeper collapse="true" title="Go deeper: using a pretrained ViT"}
 
-A ViT trained from scratch needs at least ImageNet's 1.3 million images and heavy augmentation, which no thesis has. Borrow a backbone someone else pretrained and adapt it:
+A ViT trained from scratch needs at least ImageNet's 1.3 million images and heavy augmentation, which few projects have. Borrow a backbone someone else pretrained and adapt it:
 
 ```python
 import torch.nn as nn
@@ -4062,6 +4060,6 @@ A decoder, scaled up and trained on a large share of the world's text, is a larg
 
 ## {.hb-deck-only}
 
-![](../../assets/figures/doc/figs/s7-map-transformers.png){.hb-nofit .hb-fill style="height:590px; max-height:none" fig-alt="Workshop map with the 'sequences & text' column highlighted and 'transformer' in bold"}
+![](../../assets/figures/doc/figs/s7-map-transformers.png){.hb-nofit .hb-fill style="height:590px; max-height:none" fig-alt="Course map with the 'sequences & text' column highlighted and 'transformer' in bold"}
 
 ## The End {.hb-card}

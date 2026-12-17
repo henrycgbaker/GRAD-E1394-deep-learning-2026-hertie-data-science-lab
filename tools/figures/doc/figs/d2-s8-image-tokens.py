@@ -145,7 +145,7 @@ def image_lane(c, f):
         c.ax.plot([tx + k * T / 3] * 2, [ty, ty + T], color="white", lw=4, zorder=6)
         c.ax.plot([tx, tx + T], [ty + k * T / 3] * 2, color="white", lw=4, zorder=6)
     c.ax.add_patch(Rectangle((tx, ty), T, T, fc="none", ec=INK, lw=3, zorder=7))
-    c.text(tx + T / 2, ty + T + 36, W("the Day 1 tile"), fs=22, color=MUTED)
+    c.text(tx + T / 2, ty + T + 36, W("the S4 tile"), fs=22, color=MUTED)
     arr(c, (tx + T + 16, YI), (430, YI), color="#4a4a4a", lw=4, head=26)
     xs = [450 + 74 * k for k in range(9)]
     for k, x in enumerate(xs):

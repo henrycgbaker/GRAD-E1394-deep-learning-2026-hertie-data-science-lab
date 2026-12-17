@@ -39,7 +39,7 @@ FIELDS = [
      ["tested on anything like your task?", "which errors to look for in yours"]),
     ("Files and versions",
      [f"revision {REV}  (commit hash)", "config.json, tokenizer.json, model.safetensors"],
-     ["the exact version you ran:", "pin it in the code, cite it in the thesis"]),
+     ["the exact version you ran:", "pin it in the code, cite it in the write-up"]),
 ]
 STEPS = ["card", "base model", "data", "size", "licence", "evaluation", "revision", "methods"]
 
@@ -77,7 +77,7 @@ def card(c, cur):
 
 
 def notes(c, cur):
-    txt(c, NX0, FY0 - 70, "what it decides for your thesis", fs=26, ha="left", color=MUTED)
+    txt(c, NX0, FY0 - 70, "what it decides for your project", fs=26, ha="left", color=MUTED)
     for i, (_, _, note) in enumerate(FIELDS):
         if cur is None or i > cur:
             continue
