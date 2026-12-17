@@ -64,14 +64,14 @@ def draw(k):
     for x, lab in ((XD, "data"), (XE, "example"), (XM, "model")):
         c.text(x, 52, W(lab), fs=27, color=MUTED)
     # Day 1
-    c.text(XL, Y1, W("Day 1", bf=True), fs=32, ha="left")
+    c.text(XL, Y1, W("S4", bf=True), fs=32, ha="left")
     rbox(c, XD, Y1, WD, BH, W("spatial data"), ec="#8a8a8a", lw=2.6, fs=FS, r=14)
     rbox(c, XE, Y1, WEX, BH, None, ec="#8a8a8a", lw=2.6, r=14)
     img_icon(c, XE - WEX / 2 + 26, Y1)
     c.text(XE - WEX / 2 + 136, Y1, W("images"), fs=FS, ha="left")
     rbox(c, XM, Y1, WM, BH, W("CNN"), ec=INK, lw=3.4, fs=FS + 3, r=14)
     # Day 2
-    c.text(XL, Y2, W("Day 2", bf=True), fs=32, ha="left")
+    c.text(XL, Y2, W("S5-S8", bf=True), fs=32, ha="left")
     rbox(c, XD, Y2, WD, BH, W("sequence data"), ec="#8a8a8a", lw=2.6, fs=FS, r=14)
     rbox(c, XE, Y2, WEX, BH, None, ec="#8a8a8a", lw=2.6, r=14)
     text_icon(c, XE - WEX / 2 + 26, Y2)

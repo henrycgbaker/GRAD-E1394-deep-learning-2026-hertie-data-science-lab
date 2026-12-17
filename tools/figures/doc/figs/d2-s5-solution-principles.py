@@ -121,7 +121,7 @@ def panel_reuse(c):
     for (i, j), ls in (((0, 0), "--"), ((2, 3), "-")):
         c.ax.add_patch(Rectangle((gx + j * g, gy + i * g), 3 * g, 3 * g, fc="none", ec=OCHRE, lw=5, ls=ls,
                                  zorder=5))
-    c.text(gx + n * g + 40, gy + 85, W("Day 1: one kernel,"), fs=26, color=DARK, ha="left")
+    c.text(gx + n * g + 40, gy + 85, W("S4: one kernel,"), fs=26, color=DARK, ha="left")
     c.text(gx + n * g + 40, gy + 140, W("every position"), fs=26, color=DARK, ha="left")
     # Day 2: one update, every step
     y, dx = 560, 128
@@ -133,7 +133,7 @@ def panel_reuse(c):
         arr(c, (x, y + 70), (x, y + 50), color="#9a9a9a", lw=2.4, head=16)
         if t < 4:
             arr(c, (x + 48, y), (x + dx - 50, y), color=TERRA, lw=3.2, head=20)
-    c.text(p0 + PW / 2, y - 95, W("Day 2: one update, every step"), fs=27, color=DARK)
+    c.text(p0 + PW / 2, y - 95, W("S6: one update, every step"), fs=27, color=DARK)
 
 
 def panel_remember(c):
