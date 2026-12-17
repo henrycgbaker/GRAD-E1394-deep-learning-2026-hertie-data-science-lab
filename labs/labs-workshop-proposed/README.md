@@ -2,7 +2,7 @@
 
 These are the shorter notebooks proposed for the two-day workshop format, kept for reference; the full self-study labs are one folder up (see [`../README.md`](../README.md)).
 
-Complementary, self-paced notebooks for the Day 1 and Day 2 sessions. Not required; bring questions to the ML Clinic.
+Complementary, self-paced notebooks for sessions S1 to S10. Not required; bring questions to the ML Clinic.
 
 The exceptions are the two in-class notebooks in the first rows: we run them together during the session, `in-class.ipynb` one section per slide marker in S2-S3, `transfer-learning.ipynb` as the whole second half of S4.
 

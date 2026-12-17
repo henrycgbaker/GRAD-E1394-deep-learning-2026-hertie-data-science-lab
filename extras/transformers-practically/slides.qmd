@@ -1,9 +1,7 @@
 ---
 title: "Transformers, practically"
-subtitle: "Deep Learning Workshop 2026 · Day 2"
+subtitle: "Deep Learning E1394 · Hertie Data Science Lab 2026"
 author: "Henry Baker · Hertie School Data Science Lab"
-date: 2026-11-28
-date-format: "D MMMM YYYY"
 engine: markdown
 filters:
   - at: pre-ast
@@ -19,9 +17,9 @@ format:
     background-transition: none
     self-contained: true
     slide-number: c/t
-    auto-stretch: false   # as the day decks: a lone picture keeps its size
+    auto-stretch: false   # a lone picture keeps its size
     progress: true
-    footer: "Deep Learning Workshop 2026 · Day 2"
+    footer: "Deep Learning E1394 · Hertie Data Science Lab 2026"
     toc: false
     code-line-numbers: false
     highlight-style: ../../_theme/vscode-light.theme
@@ -56,7 +54,7 @@ By the end of this session you can:
 
 ## Location on the map
 
-![Still in the 'sequences & text' column: the transformer families, and how to pick one for the job.](../../assets/figures/d2-s6-workshop-map-with-the-sequences-text.png){fig-alt="Workshop map with the 'sequences & text' column highlighted"}
+![Still in the 'sequences & text' column: the transformer families, and how to pick one for the job.](../../assets/figures/d2-s6-workshop-map-with-the-sequences-text.png){fig-alt="Course map with the 'sequences & text' column highlighted"}
 
 ## Contents
 
@@ -87,7 +85,7 @@ encoder_mask = torch.ones(n, n, dtype=torch.bool)               # every token se
 decoder_mask = torch.tril(torch.ones(n, n, dtype=torch.bool))   # token i sees tokens 1..i
 ```
 
-For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.** The second half of this session is about the second row.
+For a thesis: **labels and a fixed label set → encoder. No labels, or open-ended output → decoder.** S9 and S10 are about the second row.
 
 :::
 
@@ -174,7 +172,7 @@ T5 (Raffel et al. 2020) casts **every** task as text in, text out, with the task
 | extractive question answering (find the answer span) | encoder |
 | translation, summarisation, speech → text | encoder–decoder (or decoder) |
 | open-ended generation, dialogue, zero/few-shot anything | decoder |
-| text ↔ image: captioning, retrieval, text-to-image | a text encoder paired with a vision model (ViT slide) |
+| text ↔ image: captioning, retrieval, text-to-image | a text encoder paired with a vision model (see the *Vision transformers* extra) |
 
 :::::
 
@@ -277,7 +275,7 @@ A frontier model is trained once, on trillions of tokens, over weeks on thousand
 So the workflow for *every* applied project is two-stage:
 
 1. **Pretrain** — someone else, self-supervised, on the internet → a checkpoint that already knows the language
-2. **Adapt** — you, on your data: fine-tune, fine-tune a few parameters (LoRA), prompt, or retrieve-and-prompt (RAG) — **later in this session**
+2. **Adapt** — you, on your data: fine-tune, fine-tune a few parameters (LoRA), prompt, or retrieve-and-prompt (RAG) — **S10**
 
 ![Someone else pays for stage 1 once and publishes the checkpoint; you start from it. The four ways to adapt are ordered from most to least change to the model: fine-tuning and LoRA change weights, prompting and RAG leave them frozen and change only the input.](../../assets/figures/d2-s6a-the-two-stage-workflow-a-general.png){fig-alt="The two-stage workflow: a general corpus is pretrained once into a checkpoint, which you adapt by fine-tuning, LoRA, prompting or RAG"}
 
@@ -295,7 +293,7 @@ Training a large language model from scratch means running the loop on trillions
 
 So every applied project splits the work in two.
 
-1. **Pretrain.** Someone else, usually a large lab, trains the model self-supervised (the previous slides) on a huge general corpus. The checkpoint already "knows the language": its vectors encode grammar, word meaning and a great deal of world knowledge.
+1. **Pretrain.** Someone else, usually a large lab, trains the model self-supervised (as in S5) on a huge general corpus. The checkpoint already "knows the language": its vectors encode grammar, word meaning and a great deal of world knowledge.
 2. **Adapt.** You take that checkpoint and fit it to your task and data. The options, from most to least change to the model, are: *fine-tune* all its weights on your labelled data; fine-tune only a small number of added parameters, as LoRA does; *prompt* it, writing instructions and examples without changing any weight; or *retrieve-and-prompt* (RAG), where relevant documents are fetched and placed in the prompt.
 
 #### The same move as for images
@@ -334,7 +332,7 @@ The *Go deeper* box collects the recipe used to train these checkpoints: learnin
 
 What the pretraining runs — and any from-scratch block in the notebook — use on top of the standard training defaults:
 
-- **Warm-up, then decay.** The original paper's schedule is $\eta(s) = d^{-1/2} \min\big(s^{-1/2},\ s \cdot w^{-3/2}\big)$ for step $s$: linear increase for $w$ warm-up steps (4,000 in the paper), then decay as $1/\sqrt{s}$. Most current runs use linear warm-up then cosine decay. Warm-up matters because at the start Adam's second-moment estimates rest on very few gradients and are noisy, and post-norm transformers in particular diverge if the first updates are large; pre-norm (fold on "What each piece is for") makes them less sensitive but not immune.
+- **Warm-up, then decay.** The original paper's schedule is $\eta(s) = d^{-1/2} \min\big(s^{-1/2},\ s \cdot w^{-3/2}\big)$ for step $s$: linear increase for $w$ warm-up steps (4,000 in the paper), then decay as $1/\sqrt{s}$. Most current runs use linear warm-up then cosine decay. Warm-up matters because at the start Adam's second-moment estimates rest on very few gradients and are noisy, and post-norm transformers in particular diverge if the first updates are large; pre-norm (S8) makes them less sensitive but not immune.
 - **Dropout placement**, $p = 0.1$: on the attention weights, on the output of each sub-layer before the residual add, and on the embeddings. Many large decoders now train with no dropout at all — with one pass over trillions of tokens, there is little to overfit.
 - **Label smoothing**, $\epsilon = 0.1$: replace the one-hot target by $1 - \epsilon$ on the true token and $\epsilon/(K-1)$ spread over the others (with $K = 5$: $(0.025, 0.025, 0.9, 0.025, 0.025)$). It discourages extreme logits; it hurts perplexity a little and helped translation quality in the original paper.
 - **AdamW** with $\beta_2 = 0.95$–$0.98$, weight decay ~0.1, gradient clipping at norm 1.0, Xavier-style initialisation, mixed precision.
@@ -377,7 +375,7 @@ Open a trained BERT and look at its 144 heads (12 layers × 12):
 
 Attention weights look like an explanation: *the model flagged this paragraph as climate-risk disclosure because it attended to "flood".*
 
-They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis (S7 has the tools that are).
+They are not one. Treat an attention map as a **diagnostic**, never as evidence in a thesis (the thesis extra has tools that are).
 
 ::::: {.explanation}
 
@@ -389,7 +387,7 @@ BERT-base has 12 layers with 12 heads each, so 144 separate attention patterns. 
 
 - **positional** heads attend by position alone: to the previous or next token, or to the special `[CLS]` and `[SEP]` tokens, which often act as a "nowhere in particular" default;
 - **syntactic** heads link words by grammatical role, such as a verb to its subject or object, or a noun to its article;
-- **coreference** heads link a pronoun to the noun it refers to, as in the "it → amendment" example on the multi-head slide;
+- **coreference** heads link a pronoun to the noun it refers to, as in the "it → amendment" panel of the figure above;
 - **many heads are diffuse or redundant**: removing (pruning) about a third of them changes performance very little. So not every head has an interpretable job.
 
 To look at real heads, ask the model to return its attention weights:
@@ -423,11 +421,11 @@ It is tempting to read an attention map as the reason for a prediction: the clas
 - Attention weights say where information was *gathered from*, not how much it affected the output. A token can receive a large weight while its value vector contributes little.
 - Different attention patterns can produce the same prediction, and similar patterns different predictions, so the weights are not a unique account of why the model decided.
 
-So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. S7 covers methods that do support such claims, such as ablations, input attributions and behavioural tests.
+So treat an attention map as a **diagnostic**: a way to check that the model is doing something sensible, or to find a bug. Never present it in a thesis as evidence of why a model made its predictions. The *Deep learning for your thesis* extra covers methods that do support such claims, such as ablations, input attributions and behavioural tests.
 
 **Try it:** Your classifier flags a paragraph as climate-risk disclosure, and one head attends strongly to "flood". What can you write in your thesis?
 
-*Answer:* That the map is a diagnostic: the model looks somewhere sensible. Not that it decided because of "flood": one head in one layer is not the reason, since the prediction depends on all 144 heads, the residuals and the MLPs, and attention weights say where information was gathered from, not how much it mattered. Averaging all heads does not fix this. Nor are maps meaningless: heads do learn positional, syntactic and coreference patterns. Claims about why need S7's ablations, attributions and behavioural tests.
+*Answer:* That the map is a diagnostic: the model looks somewhere sensible. Not that it decided because of "flood": one head in one layer is not the reason, since the prediction depends on all 144 heads, the residuals and the MLPs, and attention weights say where information was gathered from, not how much it mattered. Averaging all heads does not fix this. Nor are maps meaningless: heads do learn positional, syntactic and coreference patterns. Claims about why need ablations, attributions and behavioural tests (see the *Deep learning for your thesis* extra).
 
 **Try it:** In the notebook, one head's map shows a bright line just below the diagonal and almost nothing elsewhere. What does that head do? Can you conclude that the model uses the previous word to classify the text?
 
@@ -494,7 +492,7 @@ What to show (10 minutes):
 
 The demo connects each part of the pipeline to something you can see in code; the notebook `07_transformers.ipynb` contains all of it to run yourself.
 
-1. **Tokenise.** Running BERT's tokeniser on "The minister resigned unexpectedly" shows the subword split from Step 1, the ids, and the `[CLS]` and `[SEP]` tokens it adds. Running GPT-2's tokeniser on the same sentence gives different pieces and different ids, which is the "tokeniser is part of the model" warning made concrete.
+1. **Tokenise.** Running BERT's tokeniser on "The minister resigned unexpectedly" shows the subword split (S8), the ids, and the `[CLS]` and `[SEP]` tokens it adds. Running GPT-2's tokeniser on the same sentence gives different pieces and different ids, which is the "tokeniser is part of the model" warning made concrete.
 2. **Look at a head.** `bert-base-uncased` is loaded and run on one sentence with `output_attentions=True`, which makes it return the attention weights of every head. "Layer 4, head 3" is simply one of BERT's 144 heads (12 layers × 12 heads), addressed by its layer and head index; the notebook lets you change both numbers. Picking one layer and head and plotting its $n \times n$ weight matrix as an image (`imshow`) shows the head patterns described earlier. A clean line just off the diagonal is a head that attends to the previous token; another head links verbs to their subjects.
 3. **Count parameters.** Summing the sizes of all weight tensors in GPT-2 small gives 124,439,808, matching the component-by-component count of GPT-2's parameters; printing the embedding and a single block separately shows where the parameters sit.
 4. **Compare the masks.** BERT's attention matrix on a sentence is full; GPT-2's on the same sentence is lower-triangular, the causal mask made visible.
@@ -541,7 +539,7 @@ print(torch.allclose(A, A.tril()))                               # True
 
 ::: {.fragment fragment-index=1}
 
-*Answers:* 1 encoder (labels, fixed classes, fine-tune). 2 encoder–decoder or a decoder LLM (input ≠ output sequence; both work today). 3 **not a transformer problem** — tabular, $n = 900$: gradient boosting (S7). 4 decoder (no labels; prompt, then validate a sample). 5 encoder (ClimateBERT-style fine-tune). 6 decoder (generation).
+*Answers:* 1 encoder (labels, fixed classes, fine-tune). 2 encoder–decoder or a decoder LLM (input ≠ output sequence; both work today). 3 **not a transformer problem** — tabular, $n = 900$: gradient boosting (thesis extra). 4 decoder (no labels; prompt, then validate a sample). 5 encoder (ClimateBERT-style fine-tune). 6 decoder (generation).
 
 :::
 
@@ -553,7 +551,7 @@ Why each answer is right:
 
 - **1. Bundestag speeches by topic.** 4,000 labels and a fixed set of topics: a classification problem with enough labels to fine-tune an encoder (a German or multilingual one).
 - **2. Summarising impact assessments.** The input is a long document and the output a new, different piece of text, the classic encoder–decoder setting. A decoder LLM, given the report in its prompt, does the job just as well today, so both answers are defensible, and the disagreement shows how decoder-only models have absorbed most tasks that once needed an encoder–decoder. Check that each report fits in the model's context length, or split it.
-- **3. Municipal overspending.** This is the trap and the most important item. The data are 900 rows of 15 numeric budget variables: a table, not text or a sequence. There are no tokens for attention to relate, and 900 examples are far too few for a large neural network. Gradient boosting, from the Machine Learning course, is the right tool; S7 makes the case in general.
+- **3. Municipal overspending.** This is the trap and the most important item. The data are 900 rows of 15 numeric budget variables: a table, not text or a sequence. There are no tokens for attention to relate, and 900 examples are far too few for a large neural network. Gradient boosting, from the Machine Learning course, is the right tool; the *Deep learning for your thesis* extra makes the case in general.
 - **4. Open-ended responses about AI.** No labels yet and themes still to be discovered: prompt a decoder to propose and apply themes, then validate on a hand-coded sample, as in the survey-answers example earlier.
 - **5. Climate-risk paragraphs.** 1,500 labels and a fixed yes/no category, with a domain encoder available: fine-tune it, as in the climate-disclosure example earlier.
 - **6. Synthetic complaints.** The output is new text, so this is generation: a decoder.
