@@ -10,15 +10,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 LECTURES = {
-    "L01_intro-what-is-dl": ("Lecture 1 · Intro and what is deep learning?", 1, ["00_intro-and-outline", "01_what-is-deep-learning"]),
-    "L02_engine-inference": ("Lecture 2 · The engine I: inference", 1, ["02_engine-inference"]),
-    "L03_engine-training": ("Lecture 3 · The engine II: training", 1, ["03_engine-training"]),
-    "L04_spatial-data-cnns": ("Lecture 4 · Spatial data and CNNs", 1, ["04_spatial-data-cnns"]),
-    "L04b_residual-connections": ("Lecture 4 bonus · Residual connections", 1, ["04b_residual-connections"]),
-    "L05_sequence-data-language-modelling": ("Lecture 5 · Sequence data and language modelling", 2, ["06_sequence-data-language-modelling"]),
-    "L06_recurrence-rnns": ("Lecture 6 · Recurrence: RNNs", 2, ["07_recurrence-rnns"]),
-    "L07_transformers-attention": ("Lecture 7 · Transformers I: attention", 2, ["08_attention"]),
-    "L08_transformers-architecture": ("Lecture 8 · Transformers II: the architecture", 2, ["09_transformers"]),
+    "L01_intro-what-is-dl": ("Session 1 · Intro and what is deep learning?", 1, ["00_intro-and-outline", "01_what-is-deep-learning"]),
+    "L02_engine-inference": ("Session 2 · The engine I: inference", 1, ["02_engine-inference"]),
+    "L03_engine-training": ("Session 3 · The engine II: training", 1, ["03_engine-training"]),
+    "L04_spatial-data-cnns": ("Session 4 · Spatial data and CNNs", 1, ["04_spatial-data-cnns"]),
+    "L04b_residual-connections": ("Session 4 bonus · Residual connections", 1, ["04b_residual-connections"]),
+    "L05_sequence-data-language-modelling": ("Session 5 · Sequence data and language modelling", 2, ["06_sequence-data-language-modelling"]),
+    "L06_recurrence-rnns": ("Session 6 · Recurrence: RNNs", 2, ["07_recurrence-rnns"]),
+    "L07_transformers-attention": ("Session 7 · Transformers I: attention", 2, ["08_attention"]),
+    "L08_transformers-architecture": ("Session 8 · Transformers II: the architecture", 2, ["09_transformers"]),
 }
 DAYS = {
     1: ("01_day-1-foundations", "21 November 2026", "2026-11-21"),
