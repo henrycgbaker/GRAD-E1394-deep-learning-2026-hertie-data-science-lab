@@ -70,10 +70,11 @@ format:
 
 '''
 
-for folder, (title, day, blocks) in LECTURES.items():
-    day_dir, day_long, day_iso = DAYS[day]
-    out = ROOT / "lectures" / folder / "slides.qmd"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(f"{{{{< include ../{day_dir}/{b}.qmd >}}}}\n" for b in blocks)
-    out.write_text(FRONT.format(title=title, day=day, day_long=day_long, day_iso=day_iso) + body)
-    print(out.relative_to(ROOT))
+if __name__ == "__main__":
+    for folder, (title, day, blocks) in LECTURES.items():
+        day_dir, day_long, day_iso = DAYS[day]
+        out = ROOT / "lectures" / folder / "slides.qmd"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        body = "\n".join(f"{{{{< include ../{day_dir}/{b}.qmd >}}}}\n" for b in blocks)
+        out.write_text(FRONT.format(title=title, day=day, day_long=day_long, day_iso=day_iso) + body)
+        print(out.relative_to(ROOT))

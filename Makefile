@@ -47,6 +47,7 @@ slides:
 lectures:
 	$(PY) tools/lectures/make_wrappers.py
 	for f in lectures/L*/slides.qmd; do RENDER_PDFS=0 $(QUARTO) render $$f || exit 1; done
+	$(PY) tools/lectures/student_banner.py _site/lectures/L*/handout.html
 
 figures:
 	$(PY) tools/figures/make_figures.py
