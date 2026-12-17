@@ -1,6 +1,6 @@
 # Further reading (optional)
 
-Nobody is expected to read primary texts for this course. The mathematical detail is folded into the slides; this is where to go *after* that if your thesis needs more.
+Nobody is expected to read primary texts for this course. The mathematical detail is folded into the slides; this is where to go *after* that if your own work needs more.
 
 **How to use this page.** ★ marks the one or two items to start with in each section. "D2L" is Zhang, Lipton, Li & Smola, *Dive into Deep Learning* (Cambridge University Press, 2023; free at [d2l.ai](https://d2l.ai), arXiv:2106.11342), a free, comprehensive textbook with runnable code; "Prince" is S. J. D. Prince, *Understanding Deep Learning* (MIT Press, 2023; free at [udlbook.github.io](https://udlbook.github.io/udlbook/)). Companion-note pointers are week (W) and section (§) numbers in the DL companion notes, with section titles so they survive renumbering.
 
@@ -17,7 +17,7 @@ Nobody is expected to read primary texts for this course. The mathematical detai
 - Deutscher Bundestag (2024). Antwort der Bundesregierung on the use of AI in the federal administration. Drucksache 20/11648. *(The "Deep Learning inside government" slide.)*
 - Moshe, Z., Metzger, A., Elidan, G., Kratzert, F., Nevo, S., & El-Yaniv, R. (2020). HydroNets: Leveraging river structure for hydrologic modeling. arXiv:2007.00595
 - Roberts, M., Driggs, D., Thorpe, M., et al. (2021). Common pitfalls and recommendations for using machine learning to detect and prognosticate for COVID-19 using chest radiographs and CT scans. *Nature Machine Intelligence*, 3, 199–217. doi:10.1038/s42256-021-00307-0
-- Maslej, N., Fattorini, L., Perrault, R., et al. (2024). *The AI Index 2024 Annual Report*. Stanford Institute for Human-Centered AI. arXiv:2405.19522 — for the milestones and the scale numbers (also in the thesis section below).
+- Maslej, N., Fattorini, L., Perrault, R., et al. (2024). *The AI Index 2024 Annual Report*. Stanford Institute for Human-Centered AI. arXiv:2405.19522 — for the milestones and the scale numbers (also in the section on your own research below).
 
 **Other:**
 
@@ -25,7 +25,7 @@ Nobody is expected to read primary texts for this course. The mathematical detai
 - [`extras/policy-and-society/`](../extras/policy-and-society/index.html) — the policy debates the course only names (deepfakes, surveillance, labour, oversight), with the 2024 seminar readings.
 - [`extras/python-foundations/`](../extras/python-foundations/index.html) and [`labs/lab-01_python-foundations.ipynb`](../labs/lab-01_python-foundations.ipynb) if the Python is rusty.
 
-## S1-S2 recap and what's different {#02}
+## S1-S2 from ML to DL: MLPs, depth and representations {#02}
 
 **Companion notes:** W1 §1 (§1.1–§1.2 the learning problem formally, §1.3 history); §2 *Learning Paradigms*; §3 *Machine Learning vs Deep Learning* (§3.2 why Deep Learning works, §3.3 when to use which); §4 *Universal Approximation Theorem* (§4.1–§4.4, including why depth matters); §5 *Representation Learning* (§5.2 good representations, §5.3 the manifold hypothesis); §6 *Modern Deep Learning Architectures* (architectures as inductive bias). W2 §1 *Neural Network Fundamentals* (§1.1 notation), §2 *Single-Layer Neural Networks*, §3 *Activation Functions*, §5 *Capacity and Expressiveness*.
 
@@ -94,7 +94,7 @@ Nobody is expected to read primary texts for this course. The mathematical detai
 
 ## S4 cnns and vision {#05}
 
-**Companion notes:** W4 §2 *Why Convolutional Layers?* through §15 *Feature Visualisation* — in particular §4 *The Convolution Operation*, §5–§6 output dimensions, stride and padding, §7 *Pooling Layers*, §8 *Multi-Channel Convolutions*, §9 *Translation Equivariance and Invariance*, §10 *Receptive Field*, §11 *Backpropagation Through Convolutions*, §12 *LeNet*, §13 design principles, §15 feature visualisation; §16 is a one-page summary. W5 §1 *Labelled Data and Augmentation* (incl. active learning, model-assisted labelling); §2 *Modern CNN Architectures* (VGG, GoogLeNet, ResNet, DenseNet, EfficientNet); §3 *Transfer Learning and Fine-Tuning*. Skipped in the workshop: W5 §4 *Object Detection* and §5 *Semantic Segmentation* (see `extras/detection-segmentation/`).
+**Companion notes:** W4 §2 *Why Convolutional Layers?* through §15 *Feature Visualisation* — in particular §4 *The Convolution Operation*, §5–§6 output dimensions, stride and padding, §7 *Pooling Layers*, §8 *Multi-Channel Convolutions*, §9 *Translation Equivariance and Invariance*, §10 *Receptive Field*, §11 *Backpropagation Through Convolutions*, §12 *LeNet*, §13 design principles, §15 feature visualisation; §16 is a one-page summary. W5 §1 *Labelled Data and Augmentation* (incl. active learning, model-assisted labelling); §2 *Modern CNN Architectures* (VGG, GoogLeNet, ResNet, DenseNet, EfficientNet); §3 *Transfer Learning and Fine-Tuning*. Not covered in the sessions: W5 §4 *Object Detection* and §5 *Semantic Segmentation* (see `extras/detection-segmentation/`).
 
 **Papers / chapters:**
 
@@ -102,8 +102,8 @@ Nobody is expected to read primary texts for this course. The mathematical detai
 - ★ Finer, M., Novoa, S., Weisse, M. J., Petersen, R., Mascaro, J., Souto, T., Stearns, F., & Martinez, R. G. (2018). Combating deforestation: From satellite to intervention. *Science*, 360(6395), 1303–1305. doi:10.1126/science.aat1203 *(2024 course, session 4.)*
 - Kerner, H., Tseng, G., Becker-Reshef, I., Nakalembe, C., Barker, B., Munshell, B., Paliyam, M., & Hosseini, M. (2020). Rapid response crop maps in data sparse regions. *KDD 2020 Workshop on Humanitarian Mapping*. arXiv:2006.16866 *(2024 course, session 4; the Togo row of the policy table.)*
 - Kruitwagen, L., Story, K. T., Friedrich, J., Byers, L., Skillman, S., & Hepburn, C. (2021). A global inventory of photovoltaic solar energy generating units. *Nature*, 598, 604–610. doi:10.1038/s41586-021-03957-7 *(2024 course, session 5.)*
-- Liu, W., Anguelov, D., Erhan, D., Szegedy, C., Reed, S., Fu, C.-Y., & Berg, A. C. (2016). SSD: Single shot multibox detector. *ECCV*. arXiv:1512.02325 *(2024 course, session 5; detection is skipped in the workshop.)*
-- Ronneberger, O., Fischer, P., & Brox, T. (2015). U-Net: Convolutional networks for biomedical image segmentation. *MICCAI*. arXiv:1505.04597 *(2024 course, session 5; segmentation is skipped in the workshop.)*
+- Liu, W., Anguelov, D., Erhan, D., Szegedy, C., Reed, S., Fu, C.-Y., & Berg, A. C. (2016). SSD: Single shot multibox detector. *ECCV*. arXiv:1512.02325 *(2024 course, session 5; detection is not covered in the sessions.)*
+- Ronneberger, O., Fischer, P., & Brox, T. (2015). U-Net: Convolutional networks for biomedical image segmentation. *MICCAI*. arXiv:1505.04597 *(2024 course, session 5; segmentation is not covered in the sessions.)*
 - Prince ch. 10 *Convolutional networks* and ch. 11 *Residual networks*.
 - The architecture line: LeCun et al. (1998), see S2-S3 · Krizhevsky et al. (2012), see S1-S2 · Simonyan, K., & Zisserman, A. (2015). Very deep convolutional networks for large-scale image recognition. *ICLR*. arXiv:1409.1556 · Lin, M., Chen, Q., & Yan, S. (2014). Network in network. *ICLR*. arXiv:1312.4400 · Szegedy, C., Liu, W., Jia, Y., et al. (2015). Going deeper with convolutions. *CVPR*. arXiv:1409.4842 · He et al. (2016), ResNet, see Making it work · Huang, G., Liu, Z., van der Maaten, L., & Weinberger, K. Q. (2017). Densely connected convolutional networks. *CVPR*. arXiv:1608.06993 · Tan, M., & Le, Q. V. (2019). EfficientNet: Rethinking model scaling for convolutional neural networks. *ICML*. arXiv:1905.11946
 - Transfer and what layers learn: Yosinski, J., Clune, J., Bengio, Y., & Lipson, H. (2014). How transferable are features in deep neural networks? *NeurIPS*. arXiv:1411.1792 · Zeiler, M. D., & Fergus, R. (2014). Visualizing and understanding convolutional networks. *ECCV*. arXiv:1311.2901 · Oquab, M., Darcet, T., Moutakanni, T., et al. (2024). DINOv2: Learning robust visual features without supervision. *Transactions on Machine Learning Research*. arXiv:2304.07193
@@ -116,11 +116,11 @@ Nobody is expected to read primary texts for this course. The mathematical detai
 - Stanford CS231n course notes, "Convolutional neural networks" and "Transfer learning" (cs231n.github.io).
 - 3Blue1Brown (2022). "But what is a convolution?" (YouTube).
 - PyTorch docs: "Transfer learning for computer vision" tutorial, the `torchvision.models` page (pretrained weights and their transforms), `torchvision.transforms.v2`; the Hugging Face Transformers task guide "Image classification".
-- In-class notebook [`labs/labs-workshop-proposed/transfer-learning.ipynb`](../labs/labs-workshop-proposed/transfer-learning.ipynb) (transfer learning end to end); own-time practice [`labs/labs-workshop-proposed/05_cnns-and-vision.ipynb`](../labs/labs-workshop-proposed/05_cnns-and-vision.ipynb); self-study labs [`labs/lab-04_cnns.ipynb`](../labs/lab-04_cnns.ipynb) and [`labs/lab-05_modern-cnns-transfer.ipynb`](../labs/lab-05_modern-cnns-transfer.ipynb); handouts [`extras/detection-segmentation/`](../extras/detection-segmentation/index.html) (the skipped topics) and [`extras/policy-and-society/`](../extras/policy-and-society/index.html) (surveillance).
+- In-class notebook [`labs/labs-workshop-proposed/transfer-learning.ipynb`](../labs/labs-workshop-proposed/transfer-learning.ipynb) (transfer learning end to end); own-time practice [`labs/labs-workshop-proposed/05_cnns-and-vision.ipynb`](../labs/labs-workshop-proposed/05_cnns-and-vision.ipynb); self-study labs [`labs/lab-04_cnns.ipynb`](../labs/lab-04_cnns.ipynb) and [`labs/lab-05_modern-cnns-transfer.ipynb`](../labs/lab-05_modern-cnns-transfer.ipynb); handouts [`extras/detection-segmentation/`](../extras/detection-segmentation/index.html) (the topics beyond the sessions) and [`extras/policy-and-society/`](../extras/policy-and-society/index.html) (surveillance).
 
 ## S5-S7 sequences to attention {#06}
 
-**Companion notes:** W6 §1 *Introduction to Sequence Modeling* (§1.2 time series in public policy); §2 *Sequence Modeling Tasks*; §3 *Approaches to Sequence Modeling* (bag-of-words features); §4 *Recurrent Neural Networks*; §5 *Backpropagation Through Time* (§5.3 vanishing and exploding gradients, §5.4 truncated BPTT); §8 *Convolutional Neural Networks for Sequences* (1-D, causal, dilated); §9 *Temporal Convolutional Networks*; §10 *Introduction to Attention Mechanisms*. W8 §1 *Encoder-Decoder Architecture*; §3 *The Attention Mechanism* (§3.3 queries, keys and values, §3.4 attention pooling, §3.5 scoring functions); §4 *Bahdanau Attention*. Skipped in the workshop: W6 §6 *LSTM* and §7 *GRUs* (see `extras/rnn-lstm-gru/`).
+**Companion notes:** W6 §1 *Introduction to Sequence Modeling* (§1.2 time series in public policy); §2 *Sequence Modeling Tasks*; §3 *Approaches to Sequence Modeling* (bag-of-words features); §4 *Recurrent Neural Networks*; §5 *Backpropagation Through Time* (§5.3 vanishing and exploding gradients, §5.4 truncated BPTT); §8 *Convolutional Neural Networks for Sequences* (1-D, causal, dilated); §9 *Temporal Convolutional Networks*; §10 *Introduction to Attention Mechanisms*. W8 §1 *Encoder-Decoder Architecture*; §3 *The Attention Mechanism* (§3.3 queries, keys and values, §3.4 attention pooling, §3.5 scoring functions); §4 *Bahdanau Attention*. Not covered in full in the sessions: W6 §6 *LSTM* and §7 *GRUs* (see `extras/rnn-lstm-gru/`).
 
 **Papers / chapters:**
 
@@ -201,7 +201,7 @@ Nobody is expected to read primary texts for this course. The mathematical detai
 - Docs: Hugging Face PEFT (LoRA conceptual guide; `LoraConfig`), Transformers "Chat templates" and the zero-shot-classification `pipeline`, Hugging Face Evaluate (ROUGE, BLEU, BERTScore metric cards), MLflow Tracking; the prompt-engineering guides published by the model providers.
 - Notebook [`labs/labs-workshop-proposed/08_llms-in-practice.ipynb`](../labs/labs-workshop-proposed/08_llms-in-practice.ipynb); self-study labs [`labs/lab-09_transformers.ipynb`](../labs/lab-09_transformers.ipynb) and [`labs/lab-10_finetuning-evaluation-mlops.ipynb`](../labs/lab-10_finetuning-evaluation-mlops.ipynb); handouts [`extras/text-as-data/`](../extras/text-as-data/index.html) and [`extras/mlops-deployment/`](../extras/mlops-deployment/index.html).
 
-## Not covered in a session: dl for your thesis {#09}
+## Beyond the sessions: deep learning for your own research {#09}
 
 **Companion notes:** W1 §3.3 *When to Use Which*; W1 §7 *Deep Learning in Policy Context* (§7.1 ethics and fairness, §7.2 transparency and explainability, §7.3 safety and robustness, §7.4 environmental impact); W6 §11 *Time Series Forecasting* (§11.1 when to use Deep Learning for time series); W7 §5 *Classical Document Representations* (the tf-idf baseline); W9 §1 *AI Alignment* (hallucination, bias); W9 §7 *Fine-Tuning LLMs* (the memory arithmetic, §7.3–7.4 PEFT and LoRA). From the Machine Learning course notes: (SHAP, fairness, diagnostics), L08 (leakage), L09 (conformal prediction).
 

@@ -15,9 +15,9 @@ format:
 ---
 
 ::: {.callout-note title="Why this is an extra"}
-The workshop treats a model as finished when the thesis table is written. In the live sessions (S9), the operational side appears only as hygiene: logging one run with MLflow, *pulling* a pinned model from the Hugging Face Hub, and a warning that data change over time. What happens after training — the lifecycle, versioning and registries, putting a model behind an interface, and watching it drift in production — is skipped. This handout covers that material in full depth.
+The course treats a model as finished once it is trained and evaluated. In the sessions (S10), the operational side appears only as hygiene: logging one run with MLflow, *pulling* a pinned model from the Hugging Face Hub, and a warning that data change over time. What happens after training — the lifecycle, versioning and registries, putting a model behind an interface, and watching it drift in production — is beyond the sessions. This handout covers that material in full depth.
 
-**Who needs it.** A thesis that ends in a working tool (a demo for a ministry partner, a classifier an NGO will run on new documents), a thesis that runs many experiments and needs to keep them straight, and anyone heading for a data-science job in government or industry, where training is the smallest part of the work.
+**Who needs it.** A project that ends in a working tool (a demo for a ministry partner, a classifier an NGO will run on new documents), a project that runs many experiments and needs to keep them straight, and anyone heading for a data-science job in government or industry, where training is the smallest part of the work.
 
 **Prerequisites.** The training loop (S3) and a fine-tuned model to deploy (S10); `git`, `uv` and project layout (`extras/python-foundations/` §Tooling); the idea of dataset shift. Code: `labs/lab-10_finetuning-evaluation-mlops.ipynb`, Part 1.
 :::
@@ -43,9 +43,9 @@ In a production system the model-training code is a small fraction of the whole;
 
 ## How far along is your model?
 
-Lavin et al. (2022) adapt NASA's **technology readiness levels** to ML systems: from level 0 (a first idea) through proof of principle (levels 1–3, research code on a benchmark), system development (levels 4–6, robust code, real data, integrated with a product) to deployment (levels 7–9, tested in the field, monitored, maintained). The scale is useful for a policy thesis because it makes an honest claim easy: most thesis models are at level 3 or 4 — validated on held-out real data — and a recommendation section should not imply level 7.
+Lavin et al. (2022) adapt NASA's **technology readiness levels** to ML systems: from level 0 (a first idea) through proof of principle (levels 1–3, research code on a benchmark), system development (levels 4–6, robust code, real data, integrated with a product) to deployment (levels 7–9, tested in the field, monitored, maintained). The scale is useful for a policy project because it makes an honest claim easy: most research models are at level 3 or 4 — validated on held-out real data — and a recommendation section should not imply level 7.
 
-| Thesis artefact | What it needs from this handout |
+| Research artefact | What it needs from this handout |
 |---|---|
 | a table of results | experiment tracking (§[Experiment tracking]) |
 | a model others can download | versioning and a model card (§[Versioning: code, data, models]) |
@@ -54,7 +54,7 @@ Lavin et al. (2022) adapt NASA's **technology readiness levels** to ML systems: 
 
 # Experiment tracking
 
-Without tracking, a project ends with `model_final.pt`, `model_final_v2.pt` and `model_ACTUAL_final.pt`, a results table nobody can regenerate, and no record of which learning rate produced which number. Tracking is the **lab notebook of machine learning**, and it pays off even for a solo thesis: you will forget which configuration produced Table 3, why you abandoned the larger model, and what you already tried.
+Without tracking, a project ends with `model_final.pt`, `model_final_v2.pt` and `model_ACTUAL_final.pt`, a results table nobody can regenerate, and no record of which learning rate produced which number. Tracking is the **lab notebook of machine learning**, and it pays off even for a solo project: you will forget which configuration produced Table 3, why you abandoned the larger model, and what you already tried.
 
 A tracker records, for every **run** (one training job):
 
@@ -76,7 +76,7 @@ Runs are grouped into **experiments** (one research question), and the tracker's
 | **TensorBoard** | ships with PyTorch (`torch.utils.tensorboard`); good for curves, histograms, embeddings | built for metrics and plots, weak at comparing many runs' parameters |
 | **Neptune**, **Comet**, **Aim**, ... | similar hosted or self-hosted trackers | vendor-specific; check the licence and data location |
 
-For a thesis, MLflow with a local store is the default this course uses: no account, no server, nothing leaves your laptop or the Hertie GPU machine.
+For a project, MLflow with a local store is the default this course uses: no account, no server, nothing leaves your laptop or the Hertie GPU machine.
 
 ## MLflow in practice
 
@@ -103,12 +103,12 @@ Then run `uv run mlflow ui` in the project folder and open the address it prints
 - **log real runs, not simulations** — a demo that logs randomly generated losses shows the API, but the point is the record of what you actually ran;
 - **log the data version** (a hash of the training file, §[Data]) and the **model revision** next to the hyperparameters;
 - **log the seed**, and run several, so that you can report the spread across seeds rather than one lucky number;
-- **log the git commit**, and do not run from uncommitted code for anything that goes in the thesis.
+- **log the git commit**, and do not run from uncommitted code for anything that goes in the write-up.
 
 `mlflow.autolog()` captures parameters and metrics automatically for supported libraries (scikit-learn, Hugging Face `Trainer` via its MLflow callback, PyTorch Lightning); it is a good start, but log the data version and seed yourself.
 
 ::: {.callout-note collapse="true" title="Detail: why a local store, and when to move to a server"}
-A local store (`file:./mlruns`, a folder of YAML and metric files, or `sqlite:///mlflow.db`, a single database file) needs no installation, no server and no network, and it can be committed or archived with the thesis. Its limits are concurrency and sharing: several processes writing at once, or several people looking at the same runs, call for a **tracking server** (`mlflow server` with a database backend and an artifact store such as a shared drive or object storage). The model-registry features of §[Model registries] work best with a database backend, so SQLite is the better local default. Note that a tracker records what you *told* it; it is not a substitute for a pinned environment (`uv.lock`) and committed code.
+A local store (`file:./mlruns`, a folder of YAML and metric files, or `sqlite:///mlflow.db`, a single database file) needs no installation, no server and no network, and it can be committed or archived with the project. Its limits are concurrency and sharing: several processes writing at once, or several people looking at the same runs, call for a **tracking server** (`mlflow server` with a database backend and an artifact store such as a shared drive or object storage). The model-registry features of §[Model registries] work best with a database backend, so SQLite is the better local default. Note that a tracker records what you *told* it; it is not a substitute for a pinned environment (`uv.lock`) and committed code.
 :::
 
 # Versioning: code, data, models
@@ -117,7 +117,7 @@ Reproducing a result needs three versions at once: the **code** (a git commit), 
 
 ## Data
 
-Large data do not belong in git. Two light-weight options suffice for a thesis:
+Large data do not belong in git. Two light-weight options suffice for a project:
 
 - **hash and record**: compute a checksum of each data file (`sha256sum data/processed/train.parquet`) and log it as a parameter of every run; store the raw data read-only, outside the repository or under a `.gitignore`d `data/raw/`;
 - **DVC** (Data Version Control): stores small pointer files in git and the data themselves in a remote store, so `git checkout` plus `dvc checkout` restores matching code and data.
@@ -175,9 +175,9 @@ The repository's `README.md` is the **model card**, the standard documentation o
 | **FastAPI** | a typed HTTP API that other programs call | medium |
 | **TorchServe**, **NVIDIA Triton**, **vLLM / TGI** | high-throughput production serving, batching, multiple GPUs; vLLM/TGI specifically for LLMs | high |
 
-## Gradio: a demo for a thesis classifier
+## Gradio: a demo for a research classifier
 
-A Gradio interface wraps any Python function in a web page. For a thesis this is the piece most likely to be useful: a partner organisation can paste a paragraph and see the label and probabilities.
+A Gradio interface wraps any Python function in a web page. For a project this is the piece most likely to be useful: a partner organisation can paste a paragraph and see the label and probabilities.
 
 ```python
 import gradio as gr
@@ -227,7 +227,7 @@ def classify(req: Request) -> Response:       # plain def: the model call blocks
 
 Compared with Gradio, FastAPI gives request and response validation (pydantic rejects malformed input with a clear error), automatically generated OpenAPI documentation at `/docs`, and full control over authentication, rate limits and logging. Two details matter: declare the endpoint with plain `def`, not `async def`, because the model call is blocking CPU/GPU work — inside `async def` it stalls the server's event loop for every other request, while plain `def` handlers run in a thread pool; and return the **model version** with every prediction so that downstream records say which model produced them.
 
-**Gradio or FastAPI?** Gradio for people, FastAPI for programs. A demo for an examiner, a workshop with civil servants or a Hugging Face Space: Gradio. Integration into someone else's system, authentication, high traffic or monitoring requirements: FastAPI (often in a Docker container, `extras/python-foundations/` §Docker).
+**Gradio or FastAPI?** Gradio for people, FastAPI for programs. A demo for a reviewer, a workshop with civil servants or a Hugging Face Space: Gradio. Integration into someone else's system, authentication, high traffic or monitoring requirements: FastAPI (often in a Docker container, `extras/python-foundations/` §Docker).
 
 # Monitoring and drift
 
@@ -300,21 +300,21 @@ Statistical alarms say the inputs changed, not that the model got worse. The def
 
 1. **sample** a small number of production inputs each period (stratified by predicted class);
 2. have them **labelled** by the same codebook and, ideally, the same coders;
-3. compute the same metric as in the thesis (macro-F1) with a confidence interval;
+3. compute the same metric as in the write-up (macro-F1) with a confidence interval;
 4. **retrain** when performance falls below an agreed threshold, not on a fixed calendar alone — and version the retrained model as MINOR, with a comparison report.
 
 For decisions about people (benefits, inspections, asylum, hiring) a human reviews the model's output before it takes effect; the EU AI Act makes human oversight a legal requirement for such high-risk systems (`extras/policy-and-society/` §Regulating Deep Learning).
 
-# A minimal MLOps for a thesis
+# A minimal MLOps for a project
 
 | Practice | Effort | Why |
 |---|---|---|
 | `uv` project with `uv.lock` committed | minutes | the environment is reproducible |
-| git, with a commit per result in the thesis | habit | the code is reproducible |
+| git, with a commit per result in the write-up | habit | the code is reproducible |
 | data hash logged with every run | one line | the data are pinned |
 | MLflow local tracking of every run, several seeds | an hour to set up | Table 3 can be regenerated |
 | model and tokenizer pushed (privately) to the Hub, tagged `v1.0.0`, with a model card | an afternoon | the model is citable and loadable |
-| a Gradio demo | an hour | examiners and partners can try it |
+| a Gradio demo | an hour | reviewers and partners can try it |
 | a drift check on the newest year of data (KS / PSI on length and predicted-class shares; domain classifier on embeddings) | an afternoon | turns "it may not generalise" into a measured limitation |
 
 # Exercises
@@ -361,7 +361,7 @@ where `accuracy` runs the model in `eval()` mode under `torch.no_grad()`. With A
 $(−0.10)\log(0.8) + 0 + (0.10)\log(1.5) = 0.0223 + 0.0405 = 0.063$: below 0.1, stable by the rule of thumb. A change in predicted shares is consistent with label shift (the true mix of topics moved) or with covariate shift that moves the model's errors. Only fresh labelled data can show whether accuracy fell — and only labels can reveal concept drift.
 :::
 
-5. **Gradio vs FastAPI.** For each, choose and justify: (a) a demo in your viva; (b) the Federal Statistical Office wants to classify 2 million free-text survey answers each quarter in its own pipeline; (c) an NGO's caseworkers want to paste a paragraph and see the label.
+5. **Gradio vs FastAPI.** For each, choose and justify: (a) a demo in your final presentation; (b) the Federal Statistical Office wants to classify 2 million free-text survey answers each quarter in its own pipeline; (c) an NGO's caseworkers want to paste a paragraph and see the label.
 
 ::: {.callout-note collapse="true" title="Answer"}
 (a) Gradio, run locally — people, low effort. (b) Neither as a web service: a batch job (a script or container that reads the file and writes predictions, with the model version recorded) is simpler and faster than 2 million HTTP calls; if they insist on an API, FastAPI with batching and authentication. (c) Gradio on a private, access-controlled host (not `share=True`), since caseworker inputs may contain personal data.

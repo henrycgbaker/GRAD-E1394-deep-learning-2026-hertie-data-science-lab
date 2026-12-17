@@ -2,7 +2,7 @@
 
 Ten notebooks that make up the complete lab programme of the course, written for self-study: every exercise has a collapsed worked solution, and each notebook runs top to bottom on a laptop CPU with `QUICK = True`.
 
-The session notebooks in [`labs-workshop-proposed/`](labs-workshop-proposed/README.md) are the short versions that are demonstrated in the workshop (30–60 minutes each). The labs here go further and take 1–3 hours each. Each one stands alone; the table says which session notebook it extends.
+The session notebooks in [`labs-workshop-proposed/`](labs-workshop-proposed/README.md) are the short versions written for the original two-day workshop (30–60 minutes each), kept for reference. The labs here go further and take 1–3 hours each. Each one stands alone; the table says which session notebook it extends.
 
 | Lab | Notebook | What it covers | Extends session notebook |
 |---|---|---|---|

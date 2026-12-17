@@ -15,9 +15,9 @@ format:
 ---
 
 ::: {.callout-note title="About this handout"}
-**Why this is an extra.** S6 and S7 (*Recurrence: RNNs*, *Transformers I: Attention*) use the recurrent encoder–decoder only as the setting in which attention was invented: one slide on the bottleneck, one on Bahdanau's fix, one on reading attention weights. The slide "We're skipping this: seq2seq, teacher forcing, beam search" points here. This handout covers the rest: preparing translation data, the full encoder–decoder wiring, the decoder's conditional distribution, teacher forcing and its failure mode, the remedies, greedy and beam-search decoding, the two classic attention families (Bahdanau's additive and Luong's multiplicative) with complete equations, alignment heatmaps, and BLEU with a worked example.
+**Why this is an extra.** S6 and S7 (*Recurrence: RNNs*, *Transformers I: Attention*) use the recurrent encoder–decoder mainly as the setting in which attention was invented: S6 takes a short detour through the encoder–decoder and its bottleneck, and S7 builds attention from there. This handout covers the rest: preparing translation data, the full encoder–decoder wiring, the decoder's conditional distribution, teacher forcing and its failure mode, the remedies, greedy and beam-search decoding, the two classic attention families (Bahdanau's additive and Luong's multiplicative) with complete equations, alignment heatmaps, and BLEU with a worked example.
 
-**Who needs it.** You need this if your thesis (a) reproduces or extends a 2015–2019 seq2seq system (summarising legislative text, translating survey responses, normalising historical spellings, generating codes from free text); (b) trains a small encoder–decoder from scratch for a narrow, low-resource mapping where a pretrained model is unavailable or too large; or (c) evaluates generated text with BLEU and has to explain what the number means. The training and decoding ideas here (teacher forcing, exposure bias, beam search) carry over unchanged to transformer encoder–decoders and decoder-only models.
+**Who needs it.** You need this if your research (a) reproduces or extends a 2015–2019 seq2seq system (summarising legislative text, translating survey responses, normalising historical spellings, generating codes from free text); (b) trains a small encoder–decoder from scratch for a narrow, low-resource mapping where a pretrained model is unavailable or too large; or (c) evaluates generated text with BLEU and has to explain what the number means. The training and decoding ideas here (teacher forcing, exposure bias, beam search) carry over unchanged to transformer encoder–decoders and decoder-only models.
 
 **Prerequisites.** S6 and S7 (recurrence, the bottleneck, attention as score → softmax → weighted sum) and `extras/rnn-lstm-gru/` for the GRU cell and the character-level language model, whose generation loop this handout generalises. S5's tokenisation slides help for §1.
 :::
@@ -41,14 +41,14 @@ An *autoencoder* is the special case where source and target are the same sequen
 
 ## Sources of parallel text
 
-Translation models learn from **parallel corpora**: aligned sentence pairs. Common sources are Tatoeba (short community-contributed sentences, many languages paired with English, the source of the French–English pairs in `lab-08`), Europarl (European Parliament proceedings), the WMT shared-task datasets and the OPUS collection. Most of these are policy-adjacent and usable in a thesis; check each licence.
+Translation models learn from **parallel corpora**: aligned sentence pairs. Common sources are Tatoeba (short community-contributed sentences, many languages paired with English, the source of the French–English pairs in `lab-08`), Europarl (European Parliament proceedings), the WMT shared-task datasets and the OPUS collection. Most of these are policy-adjacent and usable in a project; check each licence.
 
 ## Normalise, filter, tokenise
 
 The pipeline in `lab-08`, which is typical of small from-scratch systems:
 
 1. **Normalise.** Lowercase, strip surrounding whitespace, separate punctuation from words, and remove characters outside the alphabet. The lab also folds Unicode to ASCII (`été` → `ete`), which keeps the vocabulary small but merges distinct words (`a` "has" and `à` "to" become one token). For French, German or any language with diacritics, keep the Unicode.
-2. **Filter.** Keep pairs with at most $L$ words on each side (the lab uses 10) and, to make a toy problem learnable in minutes, only English sentences starting with a short list of prefixes ("i am", "he is", "they are", …). Report such filters in a thesis; they define what the model can do.
+2. **Filter.** Keep pairs with at most $L$ words on each side (the lab uses 10) and, to make a toy problem learnable in minutes, only English sentences starting with a short list of prefixes ("i am", "he is", "they are", …). Report such filters in the write-up; they define what the model can do.
 3. **Tokenise.** The lab splits on whitespace (word-level). Modern systems use subwords (byte-pair encoding, which builds a vocabulary by repeatedly merging the most frequent adjacent symbols), which removes most out-of-vocabulary problems. Target and source get **separate vocabularies**.
 
 ## Vocabulary and special tokens
@@ -380,7 +380,7 @@ How to read it:
 - **One-to-many and many-to-one** cells where a word has no single counterpart (articles, compounds, particles).
 - **Diffuse rows** where the model is unsure, or where the needed information is spread out; very diffuse rows everywhere suggest the attention is barely being used.
 
-A good exercise with a trained model (in `lab-08` and `labs/labs-workshop-proposed/06_sequences-to-attention.ipynb`) is to look at a handful of pairs, check whether patterns make linguistic sense ("nicht" ↔ "not"), and find one alignment that looks wrong and explain why. Keep one caveat in mind: attention weights show what the model **used**, not what was **decisive** for its output ("attention is not explanation", Jain and Wallace, 2019; Wiegreffe and Pinter, 2019). Do not write "the model translated X because it attended to Y" in a thesis on the strength of a heatmap.
+A good exercise with a trained model (in `lab-08` and `labs/labs-workshop-proposed/06_sequences-to-attention.ipynb`) is to look at a handful of pairs, check whether patterns make linguistic sense ("nicht" ↔ "not"), and find one alignment that looks wrong and explain why. Keep one caveat in mind: attention weights show what the model **used**, not what was **decisive** for its output ("attention is not explanation", Jain and Wallace, 2019; Wiegreffe and Pinter, 2019). Do not write "the model translated X because it attended to Y" in a paper on the strength of a heatmap.
 
 # Evaluating translations: BLEU
 
@@ -407,7 +407,7 @@ which is 1 when the prediction is at least as long as the reference and falls be
 **Two combination rules you will meet.**
 
 - **Standard BLEU-4** (Papineni et al.; `sacrebleu`): $\mathrm{BLEU} = \mathrm{BP} \cdot \exp\!\left(\sum_{n=1}^{4} \tfrac14 \log p_n\right)$, the geometric mean of $p_1, \dots, p_4$ with equal weights.
-- **A variant form** (from *Dive into Deep Learning*): $\mathrm{BLEU} = \mathrm{BP} \cdot \prod_{n=1}^{k} p_n^{1/2^n}$, with $k$ the longest n-gram length used. It is sometimes said to give longer n-grams more weight. In log terms it is the opposite: the exponents $\tfrac12, \tfrac14, \tfrac18, \dots$ make a poor $p_3$ cost much less than an equally poor $p_1$. Use the standard form in a thesis and report the configuration.
+- **A variant form** (from *Dive into Deep Learning*): $\mathrm{BLEU} = \mathrm{BP} \cdot \prod_{n=1}^{k} p_n^{1/2^n}$, with $k$ the longest n-gram length used. It is sometimes said to give longer n-grams more weight. In log terms it is the opposite: the exponents $\tfrac12, \tfrac14, \tfrac18, \dots$ make a poor $p_3$ cost much less than an equally poor $p_1$. Use the standard form in a paper and report the configuration.
 
 Both equal 1 exactly when the prediction equals the reference. Both are 0 if any $p_n$ used is 0, which is why sentence-level BLEU needs *smoothing* and why BLEU is normally computed at **corpus level**, summing matched and total n-gram counts over all sentences before dividing.
 
@@ -432,11 +432,11 @@ Brevity penalty: $\mathrm{BP} = \exp(1 - 6/5) = e^{-0.2} = 0.819$.
 
 ## Using BLEU responsibly
 
-Compute it with `sacrebleu`, which fixes tokenisation and reports a signature string you can quote; BLEU values computed with different tokenisers are not comparable. Report corpus-level scores on a held-out test set (sampling *training* pairs for evaluation measures memorisation). Know the limits: BLEU gives no credit for synonyms or paraphrases, says little about fluency, and is unreliable for a single sentence. Character-level chrF and learned metrics such as COMET correlate better with human judgement for translation; for summarisation, ROUGE (n-gram overlap measured as recall against reference summaries) is the recall-oriented counterpart. A small human evaluation remains the gold standard for a thesis claim about quality.
+Compute it with `sacrebleu`, which fixes tokenisation and reports a signature string you can quote; BLEU values computed with different tokenisers are not comparable. Report corpus-level scores on a held-out test set (sampling *training* pairs for evaluation measures memorisation). Know the limits: BLEU gives no credit for synonyms or paraphrases, says little about fluency, and is unreliable for a single sentence. Character-level chrF and learned metrics such as COMET correlate better with human judgement for translation; for summarisation, ROUGE (n-gram overlap measured as recall against reference summaries) is the recall-oriented counterpart. A small human evaluation remains the gold standard for a research claim about quality.
 
 # From here to the transformer
 
-Every piece of this handout survives in modern models. A T5-style transformer is an encoder–decoder; its decoder attends to the encoder through *cross-attention*, which is Luong's dot score, scaled, with learned projections and several heads. It is trained with teacher forcing, decoded with greedy, beam or sampling, and evaluated with BLEU or ROUGE. What disappears is the recurrence: the encoder and decoder become stacks of self-attention, so all positions are processed in parallel during training. If you build a seq2seq model for a thesis today, start from a pretrained encoder–decoder (T5, mT5, BART, or an NLLB/Marian translation model) and fine-tune it; build the recurrent version only to reproduce prior work or to learn.
+Every piece of this handout survives in modern models. A T5-style transformer is an encoder–decoder; its decoder attends to the encoder through *cross-attention*, which is Luong's dot score, scaled, with learned projections and several heads. It is trained with teacher forcing, decoded with greedy, beam or sampling, and evaluated with BLEU or ROUGE. What disappears is the recurrence: the encoder and decoder become stacks of self-attention, so all positions are processed in parallel during training. If you build a seq2seq model for a project today, start from a pretrained encoder–decoder (T5, mT5, BART, or an NLLB/Marian translation model) and fine-tune it; build the recurrent version only to reproduce prior work or to learn.
 
 # Exercises
 
