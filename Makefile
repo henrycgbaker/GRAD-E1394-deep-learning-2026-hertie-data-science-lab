@@ -14,6 +14,7 @@
 #   make preview    live preview while editing (re-renders on save)
 #   make slides     render only the two decks (+ handouts)
 #   make lectures   per-lecture wrapper decks (tools/lectures/make_wrappers.py) -> _site/lectures/L*/slides.html, handout.html
+#   make export     copy the built lectures into ../course-materials-f2026, named and linked for students
 #   make figures    regenerate the data-plot figures
 #   make deck       the decks from the doc exports: changed sessions' dev decks + full deck/handout (skips what is up to date)
 #   make deck-dev   dev decks only (one per session, seconds); make deck-serve to view them with live reload
@@ -27,7 +28,7 @@
 QUARTO ?= uv run quarto
 PY     ?= uv run python
 
-.PHONY: lectures all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
+.PHONY: lectures export all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
 
 all: site
 
@@ -47,7 +48,9 @@ slides:
 lectures:
 	$(PY) tools/lectures/make_wrappers.py
 	for f in lectures/L*/slides.qmd; do RENDER_PDFS=0 $(QUARTO) render $$f || exit 1; done
-	$(PY) tools/lectures/student_banner.py _site/lectures/L*/handout.html
+
+export:
+	$(PY) tools/lectures/export_student.py ../course-materials-f2026
 
 figures:
 	$(PY) tools/figures/make_figures.py
@@ -69,7 +72,7 @@ clean:
 	find . -name "*.quarto_ipynb" -delete
 
 help:
-	@sed -n '1,23p' Makefile
+	@sed -n '1,24p' Makefile
 
 DAYFLAG = $(if $(DAY),--day $(DAY))
 
