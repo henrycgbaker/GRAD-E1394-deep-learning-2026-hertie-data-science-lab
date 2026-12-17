@@ -1,6 +1,6 @@
-# DL Workshop figure scripts
+# Figure scripts
 
-Every figure script made in the Claude session that built the DL Workshop doc (Day 1 S0-S4, plus Day 2 `d2-*`).
+One script per figure (or figure family) the decks use. `build.py` runs them and copies the pictures to `assets/figures/doc/`. File prefixes are historical: `s0-` to `s4-` are the figures of S1 to S4, `d2-` those of S5 to S10.
 
 ## Layout
 

@@ -1,19 +1,21 @@
-# Deep Learning Workshop 2026 - build pipeline.
+# Deep Learning E1394 - build pipeline.
 #
 #   sources (edit these)                  build (never edit)
 #   lectures/<NN_topic>/slides.qmd    ->   _site/lectures/<NN_topic>/slides.html, handout.html (+ .pdf of each)
 #   extras/*/index.qmd, slides.qmd    ->   _site/extras/*/index.html, slides.html, handout.html
 #   labs/ (*.ipynb)                   ->   _site/labs/... (read-only pages)
+#   tools/figures/doc/**/*.py         ->   assets/figures/doc/ (built, git-ignored: the figures the decks use)
 #   tools/figures/fig_*.py            ->   assets/figures/*.svg (committed; a figure a fig_*.py writes is regenerated, the rest are hand-drawn SVGs)
 #
 # Everything rendered goes to _site/ (git-ignored). Requires Quarto (brew install quarto) and uv;
 # the PDFs (tools/render_pdfs.sh, run by Quarto after every render) also need Google Chrome.
 #
-#   make            render the whole site into _site/
+#   make            build the figures that changed, then render the whole site into _site/
 #   make open       open the rendered site in the browser
 #   make preview    live preview while editing (re-renders on save)
 #   make slides     render every lecture (slides + handout); S=02_engine-inference for one lecture folder
-#   make figures    regenerate the data-plot figures
+#   make figures-doc   build the deck figures into assets/figures/doc/ (only scripts that changed; about 3 min from a fresh clone)
+#   make figures    regenerate the committed data-plot figures
 #   make deck       changed lectures' dev decks + full slides/handout (tools/review/deck.py; skips what is up to date)
 #   make deck-dev   dev decks only (one per lecture, seconds); make deck-serve to view them with live reload
 #   make check      overflow check: every slide of the rendered decks that runs past the bottom (needs Google Chrome)
@@ -25,11 +27,11 @@
 QUARTO ?= uv run quarto
 PY     ?= uv run python
 
-.PHONY: all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
+.PHONY: all site open preview slides figures figures-doc check test test-online test-resume clean help deck deck-dev deck-serve
 
 all: site
 
-site:
+site: figures-doc
 	$(QUARTO) render
 
 open:
@@ -38,8 +40,11 @@ open:
 preview:
 	RENDER_PDFS=0 $(QUARTO) preview   # no PDF printing on every save
 
-slides:
+slides: figures-doc
 	for f in lectures/$(or $(S),*)/slides.qmd; do $(QUARTO) render $$f || exit 1; done
+
+figures-doc:
+	$(PY) tools/figures/doc/build.py
 
 figures:
 	$(PY) tools/figures/make_figures.py
@@ -61,7 +66,7 @@ clean:
 	find . -name "*.quarto_ipynb" -delete
 
 help:
-	@sed -n '1,23p' Makefile
+	@sed -n '1,25p' Makefile
 
 deck:
 	$(PY) tools/review/deck.py sync --full
