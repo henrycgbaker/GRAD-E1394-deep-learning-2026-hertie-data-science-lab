@@ -1,12 +1,12 @@
-# Lab series: the full self-study labs
+# Labs: the full self-study labs
 
-Ten notebooks that make up the complete lab programme of the workshop, written for self-study: every exercise has a collapsed worked solution, and each notebook runs top to bottom on a laptop CPU with `QUICK = True`.
+Ten notebooks that make up the complete lab programme of the course, written for self-study: every exercise has a collapsed worked solution, and each notebook runs top to bottom on a laptop CPU with `QUICK = True`.
 
-The session notebooks in [`labs-workshop-proposed/`](labs-workshop-proposed/README.md) are the short versions that are demonstrated in the workshop (30–60 minutes each). The labs here go further and take 1–3 hours each. Each one stands alone; the table says which session notebook it extends.
+The session notebooks in [`labs-workshop-proposed/`](labs-workshop-proposed/README.md) are the short versions written for the original two-day workshop (30–60 minutes each), kept for reference. The labs here go further and take 1–3 hours each. Each one stands alone; the table says which session notebook it extends.
 
 | Lab | Notebook | What it covers | Extends session notebook |
 |---|---|---|---|
-| 01 | `lab-01_python-foundations.ipynb` | The Python the workshop assumes: type hints, idioms, NumPy broadcasting and views, pandas preprocessing and merges, classes and `nn.Module`, linear regression by gradient descent, uv-based project tooling | prerequisite for `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
+| 01 | `lab-01_python-foundations.ipynb` | The Python the course assumes: type hints, idioms, NumPy broadcasting and views, pandas preprocessing and merges, classes and `nn.Module`, linear regression by gradient descent, uv-based project tooling | prerequisite for `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
 | 02 | `lab-02_feedforward-networks.ipynb` | Feed-forward networks from scikit-learn's `MLPRegressor` to a PyTorch training loop, standardisation and initialisation; optional appendix on TensorFlow/Keras and JAX | `02_from-ml-to-dl`, `03_training-loop-and-backprop` |
 | 03 | `lab-03_training-diagnostics.ipynb` | TensorBoard, online vs mini-batch vs full-batch training, vanishing gradients and their fixes, weight heat maps, hyperparameter search with Optuna | `04_making-training-work` |
 | 04 | `lab-04_cnns.ipynb` | Why convolutions suit images; output sizes and parameter counts; a convolutional layer and pooling from scratch, checked against PyTorch; a small CNN trained on CIFAR-10, on CPU and GPU; pretrained models from torchvision and Hugging Face. §11–15 are a complete camera-trap pipeline: annotations, long-tailed classes, per-class / micro / macro accuracy, ResNet-18 written by hand, a best-checkpoint trainer, from scratch vs pretrained (overlapping lab 05 by design, so each lab stands alone) | `05_cnns-and-vision` |
@@ -21,7 +21,7 @@ The slides point to these labs from their **Go deeper** slides; the `extras/` ha
 
 ## Running them
 
-Use the workshop environment (a uv project with the packages in `requirements.txt`; see `lab-01`, Part 1, or `extras/python-foundations/`), open a notebook in VS Code, select the project's `.venv` kernel and run all cells.
+Use the course environment (a uv project with the packages in `requirements.txt`; see `lab-01`, Part 1, or `extras/python-foundations/`), open a notebook in VS Code, select the project's `.venv` kernel and run all cells.
 
 - `QUICK = True` (the default, in each notebook's setup cell) uses small subsets and few epochs so that the notebook finishes on a laptop CPU in the time stated in its first cell. Set `QUICK = False` on the Hertie GPU machine for full runs.
 - Datasets and pretrained models are downloaded by code from public sources and cached in a `data/` folder next to the notebook (git-ignored). Where an original dataset is not public, the notebook says so and runs on a public fallback.
