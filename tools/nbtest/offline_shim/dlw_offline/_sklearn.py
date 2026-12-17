@@ -7,8 +7,8 @@ that "raw vs standardised" comparisons still exercise the same code paths)
 and the real return types (Bunch, or (X, y) with `return_X_y=True`,
 DataFrames with `as_frame=True`).
 
-Added for labs/01_day-1/02_from-ml-to-dl.ipynb and
-lab-series/lab-02_feedforward-networks.ipynb.
+Added for labs/labs-workshop-proposed/02_from-ml-to-dl.ipynb and
+labs/lab-02_feedforward-networks.ipynb.
 """
 from __future__ import annotations
 

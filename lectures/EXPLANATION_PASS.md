@@ -1,6 +1,6 @@
 # Explanation pass — agent brief (agreed with Henry, 2026-10-13)
 
-You are rewriting ONE lecture block, `NN_slug.qmd`, so that its **handout reads as a self-contained textbook chapter**. The slides are the reduced, presentation version of the same material. The handout is the full version: a student who never attended must be able to learn the block from the handout alone.
+You are rewriting ONE lecture block, `lectures/NN_slug/slides.qmd`, so that its **handout reads as a self-contained textbook chapter**. The slides are the reduced, presentation version of the same material. The handout is the full version: a student who never attended must be able to learn the block from the handout alone.
 
 ## What changes
 
@@ -33,7 +33,7 @@ It explains the slide fully to a student reading on their own, in plain and intu
 
 ## Sources you may use
 
-The block's own notes, folds and slides; the block's notebook (`labs/…/NN_*.ipynb`); the companion notes `.tex` (grep section headings first, since they're long); `planning/01-design-brief.md`; `planning/02-ml-course-coverage.md` (what students saw in the Machine Learning course, so you know what you can assume and what to re-explain briefly); `OUTLINE.md`.
+The block's own notes, folds and slides; the block's notebook (`labs/labs-workshop-proposed/NN_*.ipynb`); the companion notes `.tex` (grep section headings first, since they're long); `planning/01-design-brief.md`; `planning/02-ml-course-coverage.md` (what students saw in the Machine Learning course, so you know what you can assume and what to re-explain briefly); `OUTLINE.md`.
 
 ## Check before you finish
 

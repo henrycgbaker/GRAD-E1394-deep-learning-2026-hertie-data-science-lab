@@ -6,7 +6,7 @@ Each rung shows what changes (a mini input box over a mini weight grid: the inpu
 rungs; embed + classical keeps a frozen encoder and trains a small classifier (LR) on its vectors; the small
 encoder trains every weight of a smaller grid; LoRA adds two thin trained matrices A (d x r) and B (r x d)
 beside the frozen grid; full fine-tuning trains every weight), what it needs (labels, compute), when to move on,
-and the macro-F1 from d2-s65-accuracy-ladder.py (illustrative values, not measurements: 0.58 zero-shot,
+and the macro-F1 of the accuracy ladder (illustrative values, not measurements: 0.58 zero-shot,
 0.71 few-shot, 0.74 few-shot with structured output, 0.86 LoRA with ~2k labels, human-human agreement 0.90 as
 the ceiling). Those values are unchanged.
 The two encoder rungs (outline S9 G1) have NO measured value in the session text, so they get no bar: a "?"

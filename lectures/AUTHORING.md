@@ -1,10 +1,10 @@
 # Authoring guide — Deep Learning Workshop 2026 slide sessions
 
-Read `planning/01-design-brief.md` and `planning/02-ml-course-coverage.md` first (staged at `/mnt/user-data/uploads/dl-workshop-workspace/planning/`). Then read the finished block `03_training-loop-and-backprop.qmd` next to this file: it is the style sample. Match it.
+Read `planning/01-design-brief.md` and `planning/02-ml-course-coverage.md` first (staged at `/mnt/user-data/uploads/dl-workshop-workspace/planning/`). Then read the finished session `03_engine-training/slides.qmd` in this folder: it is the style sample. Match it.
 
 ## What a session is
 
-One Quarto reveal.js *section* of a day-deck, in its own file `NN_slug.qmd`, included into `lectures/0D_day-D*/slides.qmd`. No YAML header. First line is the section opener:
+One Quarto reveal.js deck in its own folder, `lectures/NN_slug/slides.qmd`, with its own YAML header copied from an existing session (it renders to `slides.html` and `handout.html` beside it). The first line after the header is the section opener:
 
 ```
 # SN · Title {#sec-NN}
@@ -19,7 +19,7 @@ Every slide is `## Title`. Target **18–30 slides** including the demo, try-it 
 3. Concept slides — the substance, 10–20 slides.
 4. `## Live demo — \`NN_slug.ipynb\` [notebook]{.tier .notebook}` — a numbered list of what Henry shows in 10 minutes, with the notebook named.
 5. `## Try it [workshop]{.tier .workshop}` — one `::: {.callout-tip .try-it title="Try it — N minutes, in pairs"}` box; a short pen-and-paper or discussion exercise; answer revealed on a `::: {.fragment}`. Quarry the 2024 problem sets / midterm guide where they fit.
-6. `## Where this sits` — two bullets on how later sessions build on this one, then a **Go deeper** line listing the folds, the notebook, the companion-notes chapter(s) by week and section, and `readings/0D_day-D/READINGS.md#NN`.
+6. `## Where this sits` — two bullets on how later sessions build on this one, then a **Go deeper** line listing the folds, the notebook, the companion-notes chapter(s) by week and section, and `readings/READINGS.md#NN`.
 
 Sessions that *skip* a topic (S4 detection/segmentation; S6 RNN/LSTM/GRU internals and seq2seq) must contain one `::: {.callout-note .skipped title="We're skipping this: …"}` box saying what is skipped, why (not what a 2026 thesis needs in the workshop), and that the full handout is in `extras/<slug>/`.
 

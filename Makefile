@@ -1,9 +1,9 @@
-# Deep Learning Workshop 2026 — build pipeline.
+# Deep Learning Workshop 2026 - build pipeline.
 #
 #   sources (edit these)                  build (never edit)
-#   lectures/*/slides.qmd + NN_*.qmd  ->   _site/lectures/*/slides.html, handout.html (+ .pdf of each)
-#   extras/*/index.qmd                ->   _site/extras/*/index.html
-#   labs/, lab-series/ (*.ipynb)      ->   _site/labs/…, _site/lab-series/… (read-only pages)
+#   lectures/<NN_topic>/slides.qmd    ->   _site/lectures/<NN_topic>/slides.html, handout.html (+ .pdf of each)
+#   extras/*/index.qmd, slides.qmd    ->   _site/extras/*/index.html, slides.html, handout.html
+#   labs/ (*.ipynb)                   ->   _site/labs/... (read-only pages)
 #   tools/figures/fig_*.py            ->   assets/figures/*.svg (committed; a figure a fig_*.py writes is regenerated, the rest are hand-drawn SVGs)
 #
 # Everything rendered goes to _site/ (git-ignored). Requires Quarto (brew install quarto) and uv;
@@ -12,13 +12,10 @@
 #   make            render the whole site into _site/
 #   make open       open the rendered site in the browser
 #   make preview    live preview while editing (re-renders on save)
-#   make slides     render only the two decks (+ handouts)
-#   make lectures   per-lecture wrapper decks (tools/lectures/make_wrappers.py) -> _site/lectures/L*/slides.html, handout.html
-#   make export     copy the built lectures into ../course-materials-f2026, named and linked for students
+#   make slides     render every lecture (slides + handout); S=02_engine-inference for one lecture folder
 #   make figures    regenerate the data-plot figures
-#   make deck       the decks from the doc exports: changed sessions' dev decks + full deck/handout (skips what is up to date)
-#   make deck-dev   dev decks only (one per session, seconds); make deck-serve to view them with live reload
-#                   all three take DAY=1 or DAY=2 to do one day only
+#   make deck       changed lectures' dev decks + full slides/handout (tools/review/deck.py; skips what is up to date)
+#   make deck-dev   dev decks only (one per lecture, seconds); make deck-serve to view them with live reload
 #   make check      overflow check: every slide of the rendered decks that runs past the bottom (needs Google Chrome)
 #   make test       offline smoke test of every notebook (fake data; code paths only)
 #   make test-online   real run of every notebook, executed copies kept in _executed/
@@ -28,7 +25,7 @@
 QUARTO ?= uv run quarto
 PY     ?= uv run python
 
-.PHONY: lectures export all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
+.PHONY: all site open preview slides figures check test test-online test-resume clean help deck deck-dev deck-serve
 
 all: site
 
@@ -42,15 +39,7 @@ preview:
 	RENDER_PDFS=0 $(QUARTO) preview   # no PDF printing on every save
 
 slides:
-	$(QUARTO) render lectures/01_day-1-foundations/slides.qmd
-	$(QUARTO) render lectures/02_day-2-sequences-to-practice/slides.qmd
-
-lectures:
-	$(PY) tools/lectures/make_wrappers.py
-	for f in lectures/L*/slides.qmd; do RENDER_PDFS=0 $(QUARTO) render $$f || exit 1; done
-
-export:
-	$(PY) tools/lectures/export_student.py ../course-materials-f2026
+	for f in lectures/$(or $(S),*)/slides.qmd; do $(QUARTO) render $$f || exit 1; done
 
 figures:
 	$(PY) tools/figures/make_figures.py
@@ -72,15 +61,13 @@ clean:
 	find . -name "*.quarto_ipynb" -delete
 
 help:
-	@sed -n '1,24p' Makefile
-
-DAYFLAG = $(if $(DAY),--day $(DAY))
+	@sed -n '1,23p' Makefile
 
 deck:
-	$(PY) tools/review/deck.py $(DAYFLAG) sync --full
+	$(PY) tools/review/deck.py sync --full
 
 deck-dev:
-	$(PY) tools/review/deck.py $(DAYFLAG) sync
+	$(PY) tools/review/deck.py sync
 
 deck-serve:
-	$(PY) tools/review/deck.py $(DAYFLAG) serve
+	$(PY) tools/review/deck.py serve

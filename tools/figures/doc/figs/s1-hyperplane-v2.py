@@ -3,7 +3,7 @@ v2: no w arrow; z>0 / z<0 in small white boxes (3-D too).
 s1-hyperplane-2d / s1-hyperplane-3d: a single neuron is a linear classifier.
 2-D: the line z = x w + b = 0 splits the plane; w (layer-1 blue) is normal to it; z > 0 on one side.
 3-D: the same with three inputs: the boundary is a plane.
-Class 0 = blue circles, class 1 = red triangles (house convention). Run: python s1-hyperplane.py [outdir]
+Class 0 = blue circles, class 1 = red triangles (house convention). Run: python s1-hyperplane-v2.py [outdir]
 """
 import sys
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))

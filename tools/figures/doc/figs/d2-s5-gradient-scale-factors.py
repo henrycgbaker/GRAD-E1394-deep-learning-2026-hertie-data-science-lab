@@ -1,4 +1,4 @@
-"""S5: the gradient-scale plot (d2-s5-gradient-scale.py: 0.9 and 1.1 only) widened, then tested on real RNNs.
+"""S5: the gradient-scale plot (0.9 and 1.1 only) widened, then tested on real RNNs.
   d2-s5-gradient-scale-factors-1.png  factor^(T-k) for 0.9 and 1.1 (the slide's two cases) on the wider axes
   d2-s5-gradient-scale-factors-2.png  + 0.5, 0.8, 1.0, 1.25, 2 over 0-100 steps; band = "usable" (1/100 to 100)
   d2-s5-gradient-scale-factors.png    = frame 2;  d2-s5-gradient-scale-factors.gif plays 1 -> 2
