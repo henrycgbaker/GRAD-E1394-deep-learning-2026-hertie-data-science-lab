@@ -9,8 +9,8 @@ It is **not** a check of results. Every dataset, pretrained model, tokenizer and
 From the repo root:
 
 ```bash
-python tools/nbtest/run.py labs/01_day-1/03_*.ipynb lab-series/lab-02*.ipynb
-python tools/nbtest/run.py --all            # labs/*/*.ipynb and lab-series/*.ipynb
+python tools/nbtest/run.py labs/labs-workshop-proposed/03_*.ipynb labs/lab-02*.ipynb
+python tools/nbtest/run.py --all            # labs/*.ipynb and labs/labs-workshop-proposed/*.ipynb
 python tools/nbtest/run.py --all -j 3       # three notebooks in parallel
 python tools/nbtest/run.py --all -v         # also list the fakes each notebook used
 python tools/nbtest/run.py X.ipynb --save-executed /tmp/nbout   # keep executed copies with outputs

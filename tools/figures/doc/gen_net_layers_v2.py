@@ -395,5 +395,4 @@ def dims_fig():
 if __name__ == "__main__":
     for full in (True, False):
         two_hidden_fig(full); build_two(full)
-    # dims: see figs/s1-mlp-dims-v3.py
     print("wrote", OUT)

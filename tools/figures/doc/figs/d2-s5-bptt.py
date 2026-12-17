@@ -1,4 +1,4 @@
-"""S5: backprop through time on the unrolled RNN (same layout and colours as d2-s5-rnn-unrolled.py), T = 5.
+"""S5: backprop through time on the unrolled RNN (same layout and colours as the unrolled RNN figure), T = 5.
 Frames on one canvas (d2-s5-bptt-1..13.png) and the GIF d2-s5-bptt.gif; d2-s5-bptt.png is the last frame.
    1      the inputs x_1..x_5 and h_0; the rest of the graph is a grey ghost
    2-6    forward pass: h_t (and y_hat_t) fill in left to right

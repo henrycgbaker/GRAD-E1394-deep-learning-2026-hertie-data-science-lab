@@ -8,7 +8,7 @@ synthetic stand-in (see offline_shim/), so the numbers printed are meaningless.
 Online (--online): the real thing — real downloads and models. Downloads land in
 each notebook folder's data/ (git-ignored) and are reused by later runs.
 
-    python tools/nbtest/run.py labs/01_day-1/03_*.ipynb lab-series/lab-02*.ipynb
+    python tools/nbtest/run.py labs/labs-workshop-proposed/03_*.ipynb labs/lab-02*.ipynb
     python tools/nbtest/run.py --all -j 3
     python tools/nbtest/run.py --all --online --save-executed _executed/
     python tools/nbtest/run.py --online --failed --save-executed _executed/   # resume
@@ -33,7 +33,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 SHIM = HERE / "offline_shim"
-ALL_GLOBS = ["labs/*/*.ipynb", "lab-series/*.ipynb"]
+ALL_GLOBS = ["labs/*.ipynb", "labs/labs-workshop-proposed/*.ipynb"]
 COPY_IGNORE = shutil.ignore_patterns(".git", "_site", "_freeze", ".quarto", "data", "runs", "mlruns",
                                      "__pycache__", ".ipynb_checkpoints", "*.pt", "*.pth", "*.ckpt",
                                      ".venv", "venv")

@@ -3,7 +3,7 @@ Left: each layer's equation on one line (vectors black, W and b in the layer col
 Middle: the network, every unit drawn (so the widths are visible). Right: the same layer as matrices,
 row-aligned: the activation vector on each row, and W, b side by side between the rows, with a pale dashed
 arrow carrying g's output up to become the next layer's input.
-Run: python s1-mlp-panel.py [outdir]"""
+Run: python s1-mlp-panel-v2.py [outdir]"""
 import sys, os
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
 import numpy as np

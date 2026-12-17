@@ -5,7 +5,7 @@
   s2-map-loop-v2        only row 1, the training loop (S2); the up-arrows to row 2 greyed too
 Row 1 (the loop) TERRA, row 2 (architectures) BLUE, pretrained models TEAL, row 3 (practice) PLUM.
 The 'sequences & text' column follows the six Day 2 sessions (S5, sequence data & language modelling, lights it
-with nothing in bold): 'RNN · attention · transformer' (S6-S8) above 'large language models' (S9, S10). The Day 2 maps (d2-maps.py) and s0-map-days.py load this file for draw() and
+with nothing in bold): 'RNN · attention · transformer' (S6-S8) above 'large language models' (S9, S10). The Day 2 maps (d2-maps.py) load this file for draw() and
 seq_boxes(); its own draw(...) calls run only when it is run as a script."""
 from s1_common import Canvas, OUT, W, box, arr, tint, BLUE, TEAL, PLUM, TERRA, INK
 
