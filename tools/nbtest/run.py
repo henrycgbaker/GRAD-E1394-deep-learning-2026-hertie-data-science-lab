@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 SHIM = HERE / "offline_shim"
 ALL_GLOBS = ["labs/*.ipynb", "labs/labs-workshop-proposed/*.ipynb"]
-COPY_IGNORE = shutil.ignore_patterns(".git", "_site", "_freeze", ".quarto", "data", "runs", "mlruns",
+COPY_IGNORE = shutil.ignore_patterns(".git", "docs", "_freeze", ".quarto", "data", "runs", "mlruns",
                                      "__pycache__", ".ipynb_checkpoints", "*.pt", "*.pth", "*.ckpt",
                                      ".venv", "venv")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")

@@ -1,4 +1,4 @@
-# Deep Learning (E1394) - syllabus
+# GRAD-E1394: Deep Learning - syllabus
 
 ## 1. General information
 

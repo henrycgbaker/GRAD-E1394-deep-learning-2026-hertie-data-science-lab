@@ -18,7 +18,7 @@ python tools/nbtest/run.py X.ipynb --save-executed /tmp/nbout   # keep executed 
 
 What the runner does:
 
-- copies the repo (without `.git`, `_site`, `data/` and similar) to a temporary directory and runs each notebook there, with the notebook's own folder as the working directory. Outputs and "downloads" never reach the source tree. The copy is deleted afterwards unless you pass `--keep`;
+- copies the repo (without `.git`, `docs`, `data/` and similar) to a temporary directory and runs each notebook there, with the notebook's own folder as the working directory. Outputs and "downloads" never reach the source tree. The copy is deleted afterwards unless you pass `--keep`;
 - starts a fresh `python3` kernel per notebook with `DLW_OFFLINE=1`, `MPLBACKEND=Agg`, and the shim on `PYTHONPATH`. The per-cell timeout is 600 s (`--timeout` changes it);
 - rewrites `QUICK = False` to `QUICK = True` if it finds it, and prints a note. The style guide makes `True` the committed default, so the note points to a bug;
 - prints `PASS`/`FAIL` and wall time for each notebook. For a failure it also prints the failing cell's index, the first lines of its source, the error, and a short traceback: the frame in the notebook cell, then the last frames;
