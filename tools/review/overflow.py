@@ -3,7 +3,7 @@
     uv run --with playwright python tools/review/overflow.py [DECK.html ...] [--shots DIR] [--json FILE]
 
 Without decks: the dev decks (lectures/*/_dev.html) and every
-_site/lectures/*/slides.html that exists. Drives the installed Google Chrome (as tools/render_pdfs.sh
+docs/lectures/*/slides.html that exists. Drives the installed Google Chrome (as tools/render_pdfs.sh
 does). Each slide is measured at every click step (so each stage of a build counts) and its tallest
 state is compared with the slide height. Slides that fit but carry a wall of text, and empty slides,
 are listed as well. Exit status 1 when any slide overflows.
@@ -50,7 +50,7 @@ MEASURE = """(i) => {
 
 def default_decks() -> list[Path]:
     return [*sorted((ROOT / "lectures").glob("*/_dev.html")),
-            *sorted((ROOT / "_site" / "lectures").glob("*/slides.html"))]
+            *sorted((ROOT / "docs" / "lectures").glob("*/slides.html"))]
 
 
 def main() -> None:

@@ -4,7 +4,7 @@
                            slides.qmd changed (seconds; the browser reloads itself); --full adds
                            slides + handout
     deck.py dev [folders]  re-render the dev decks that changed, only the named lecture folders if given
-    deck.py full [--force] slides + handout of every changed lecture into _site/ (--force: all of them)
+    deck.py full [--force] slides + handout of every changed lecture into docs/ (--force: all of them)
     deck.py serve          serve the dev decks with live reload on http://localhost:8766/
     deck.py check          overflow check of the dev decks: every slide that runs past the bottom
 
@@ -112,10 +112,10 @@ def dev(folders: list[str] | None = None) -> list[str]:
 
 
 def full(force: bool = False) -> None:
-    """Slides + handout of each lecture into _site/, skipped per lecture when nothing it uses changed."""
+    """Slides + handout of each lecture into docs/, skipped per lecture when nothing it uses changed."""
     done = []
     for folder in FOLDERS:
-        qmd, out = L / folder / "slides.qmd", ROOT / "_site" / "lectures" / folder
+        qmd, out = L / folder / "slides.qmd", ROOT / "docs" / "lectures" / folder
         stamp = out / ".render-stamp"
         fp = fingerprint([qmd])
         if not force and stamp.exists() and stamp.read_text() == fp and (out / "slides.html").exists() and (out / "handout.html").exists():

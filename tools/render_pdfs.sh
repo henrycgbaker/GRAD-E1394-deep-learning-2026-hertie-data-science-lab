@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Quarto post-render hook (_quarto.yml): print a PDF next to every deck and handout just rendered,
-# so _site/lectures/*/{slides,handout}.pdf always match the latest HTML. Drives the installed Google
+# so docs/lectures/*/{slides,handout}.pdf always match the latest HTML. Drives the installed Google
 # Chrome through Playwright (no browser download); skips quietly where Chrome or uv is missing
-# (e.g. the Cowork VM). By hand: tools/render_pdfs.sh   (= every deck and handout in _site/)
+# (e.g. the Cowork VM). By hand: tools/render_pdfs.sh   (= every deck and handout in docs/)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "${RENDER_PDFS:-1}" = 0 ] && exit 0   # make preview: no PDFs on every save
 command -v uv >/dev/null || { echo "render_pdfs: no uv, skipping PDFs"; exit 0; }
 # Quarto lists this render's outputs in QUARTO_PROJECT_OUTPUT_FILES (newline-separated).
-FILES="${QUARTO_PROJECT_OUTPUT_FILES:-$(ls _site/lectures/*/slides.html _site/lectures/*/handout.html)}"
+FILES="${QUARTO_PROJECT_OUTPUT_FILES:-$(ls docs/lectures/*/slides.html docs/lectures/*/handout.html)}"
 FILES=$(echo "$FILES" | grep -E 'lectures/[^/]+/(slides|handout)\.html$' || true)
 [ -n "$FILES" ] || exit 0
 uv run -q --with playwright python - $FILES <<'PY'
