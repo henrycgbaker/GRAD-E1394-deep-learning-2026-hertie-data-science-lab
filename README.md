@@ -6,7 +6,7 @@ Teaching material for the Deep Learning course of the Master of Data Science at 
 
 ![The course map: one training loop, architectures by data type, and the practice layer around every trained model.](assets/figures/01-map-layers.svg)
 
-Everything hangs off this map. **[Open the course site](https://henrycgbaker.github.io/GRAD-E1394-deep-learning-2026-hertie-data-science-lab/)**: its front page links every session to its slides, handout, labs, extras and reading. The rendered HTML lives on the [`gh-pages`](https://github.com/henrycgbaker/GRAD-E1394-deep-learning-2026-hertie-data-science-lab/tree/gh-pages) branch, served by GitHub Pages; the sources are the `.qmd` files on `main`.
+**[Open the course site](https://henrycgbaker.github.io/GRAD-E1394-deep-learning-2026-hertie-data-science-lab/)**: its front page links every session to its slides, handout, labs, extras and reading. The rendered HTML lives on the [`gh-pages`](https://github.com/henrycgbaker/GRAD-E1394-deep-learning-2026-hertie-data-science-lab/tree/gh-pages) branch, served by GitHub Pages; the sources are the `.qmd` files on `main`.
 
 ## Lectures
 
