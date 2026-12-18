@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.19">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>03 · The Training Loop and Backprop – GRAD-E1394: Deep Learning</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-bf27225e3a48a9273f3daa8f8e829971.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-aa890aaf93fa86479e80425ccfac0bc8.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">GRAD-E1394: Deep Learning</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Map</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-slides" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Slides</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-slides">    
+        <li>
+    <a class="dropdown-item" href="../../lectures/01_intro-what-is-dl/slides.html">
+ <span class="dropdown-text">Session 1 · Intro and what is deep learning?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/02_engine-inference/slides.html">
+ <span class="dropdown-text">Session 2 · The engine I: inference</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/03_engine-training/slides.html">
+ <span class="dropdown-text">Session 3 · The engine II: training</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04_spatial-data-cnns/slides.html">
+ <span class="dropdown-text">Session 4 · Spatial data and CNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04b_residual-connections/slides.html">
+ <span class="dropdown-text">Session 4 bonus · Residual connections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/05_sequence-data-language-modelling/slides.html">
+ <span class="dropdown-text">Session 5 · Sequence data and language modelling</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/06_recurrence-rnns/slides.html">
+ <span class="dropdown-text">Session 6 · Recurrence: RNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/07_transformers-attention/slides.html">
+ <span class="dropdown-text">Session 7 · Transformers I: attention</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/08_transformers-architecture/slides.html">
+ <span class="dropdown-text">Session 8 · Transformers II: the architecture</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_09_llms-the-model/slides.html">
+ <span class="dropdown-text">Session 9 · LLMs I: the model (work in progress)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_10_llms-in-use/slides.html">
+ <span class="dropdown-text">Session 10 · LLMs II: in use (work in progress)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-handouts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Handouts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-handouts">    
+        <li>
+    <a class="dropdown-item" href="../../lectures/01_intro-what-is-dl/handout.html">
+ <span class="dropdown-text">Session 1 · Intro and what is deep learning?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/02_engine-inference/handout.html">
+ <span class="dropdown-text">Session 2 · The engine I: inference</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/03_engine-training/handout.html">
+ <span class="dropdown-text">Session 3 · The engine II: training</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04_spatial-data-cnns/handout.html">
+ <span class="dropdown-text">Session 4 · Spatial data and CNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04b_residual-connections/handout.html">
+ <span class="dropdown-text">Session 4 bonus · Residual connections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/05_sequence-data-language-modelling/handout.html">
+ <span class="dropdown-text">Session 5 · Sequence data and language modelling</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/06_recurrence-rnns/handout.html">
+ <span class="dropdown-text">Session 6 · Recurrence: RNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/07_transformers-attention/handout.html">
+ <span class="dropdown-text">Session 7 · Transformers I: attention</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/08_transformers-architecture/handout.html">
+ <span class="dropdown-text">Session 8 · Transformers II: the architecture</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_09_llms-the-model/handout.html">
+ <span class="dropdown-text">Session 9 · LLMs I: the model (work in progress)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_10_llms-in-use/handout.html">
+ <span class="dropdown-text">Session 10 · LLMs II: in use (work in progress)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../labs/README.html"> 
+<span class="menu-text">Labs</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../extras/README.html"> 
+<span class="menu-text">Extras</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../readings/READINGS.html"> 
+<span class="menu-text">Reading</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#contents" id="toc-contents" class="nav-link active" data-scroll-target="#contents">Contents</a></li>
+  <li><a href="#setup" id="toc-setup" class="nav-link" data-scroll-target="#setup">0 · Setup</a></li>
+  <li><a href="#the-smallest-network-with-a-hidden-layer-by-hand-and-by-autograd" id="toc-the-smallest-network-with-a-hidden-layer-by-hand-and-by-autograd" class="nav-link" data-scroll-target="#the-smallest-network-with-a-hidden-layer-by-hand-and-by-autograd">1 · The smallest network with a hidden layer, by hand and by autograd</a>
+  <ul class="collapse">
+  <li><a href="#the-same-numbers-from-autograd" id="toc-the-same-numbers-from-autograd" class="nav-link" data-scroll-target="#the-same-numbers-from-autograd">1.1 · The same numbers from autograd</a></li>
+  </ul></li>
+  <li><a href="#softmax-and-cross-entropy-where-the-backward-pass-starts" id="toc-softmax-and-cross-entropy-where-the-backward-pass-starts" class="nav-link" data-scroll-target="#softmax-and-cross-entropy-where-the-backward-pass-starts">2 · Softmax and cross-entropy: where the backward pass starts</a></li>
+  <li><a href="#from-one-path-to-a-whole-layer-the-backward-pass-in-matrix-form" id="toc-from-one-path-to-a-whole-layer-the-backward-pass-in-matrix-form" class="nav-link" data-scroll-target="#from-one-path-to-a-whole-layer-the-backward-pass-in-matrix-form">3 · From one path to a whole layer: the backward pass in matrix form</a>
+  <ul class="collapse">
+  <li><a href="#why-matrices-not-loops" id="toc-why-matrices-not-loops" class="nav-link" data-scroll-target="#why-matrices-not-loops">3.1 · Why matrices, not loops</a></li>
+  </ul></li>
+  <li><a href="#checking-a-hand-written-gradient-with-finite-differences" id="toc-checking-a-hand-written-gradient-with-finite-differences" class="nav-link" data-scroll-target="#checking-a-hand-written-gradient-with-finite-differences">4 · Checking a hand-written gradient with finite differences</a></li>
+  <li><a href="#the-loop-in-pytorch-on-mnist" id="toc-the-loop-in-pytorch-on-mnist" class="nav-link" data-scroll-target="#the-loop-in-pytorch-on-mnist">5 · The loop, in PyTorch, on MNIST</a>
+  <ul class="collapse">
+  <li><a href="#where-the-batches-come-from-dataset-and-dataloader" id="toc-where-the-batches-come-from-dataset-and-dataloader" class="nav-link" data-scroll-target="#where-the-batches-come-from-dataset-and-dataloader">5.1 · Where the batches come from: <code>Dataset</code> and <code>DataLoader</code></a></li>
+  <li><a href="#the-model-and-the-four-lines" id="toc-the-model-and-the-four-lines" class="nav-link" data-scroll-target="#the-model-and-the-four-lines">5.2 · The model, and the four lines</a></li>
+  <li><a href="#a-gradient-has-the-shape-of-its-parameter" id="toc-a-gradient-has-the-shape-of-its-parameter" class="nav-link" data-scroll-target="#a-gradient-has-the-shape-of-its-parameter">5.3 · A gradient has the shape of its parameter</a></li>
+  <li><a href="#forget-zero_grad-once" id="toc-forget-zero_grad-once" class="nav-link" data-scroll-target="#forget-zero_grad-once">5.4 · Forget <code>zero_grad()</code> once</a></li>
+  <li><a href="#a-silent-shape-bug-mseloss-and-broadcasting" id="toc-a-silent-shape-bug-mseloss-and-broadcasting" class="nav-link" data-scroll-target="#a-silent-shape-bug-mseloss-and-broadcasting">5.5 · A silent shape bug: <code>MSELoss</code> and broadcasting</a></li>
+  </ul></li>
+  <li><a href="#mnist-from-scratch-in-numpy" id="toc-mnist-from-scratch-in-numpy" class="nav-link" data-scroll-target="#mnist-from-scratch-in-numpy">6 · MNIST from scratch in numpy</a></li>
+  <li><a href="#summary" id="toc-summary" class="nav-link" data-scroll-target="#summary">7 · Summary</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">03 · The Training Loop and Backprop</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p>This notebook is the live demo for block 03, <em>The training loop and backprop</em>, extended for practice in your own time. It opens up the one line of a training loop that looks like magic, <code>loss.backward()</code>, and shows that it is the chain rule and nothing more: first on a network with two weights, by hand, then on whole layers in matrix form, then on a real model trained on handwritten digits. It ends with a classic exercise, a digit classifier written from scratch in <code>numpy</code>.</p>
+<p><strong>Where this fits.</strong> Block 03 slides (<code>lectures/03_engine-training/slides.html</code>, section 03) and handout: <em>The loop</em>, <em>Step 2 - loss</em>, <em>The chain rule, on the smallest network</em>, <em>From one path to a whole layer</em>, <em>Autograd</em>, <em>The loop, in PyTorch</em>. It runs the numbers promised in the folds <em>Go deeper: the same example with numbers</em>, <em>losses from maximum likelihood</em> (softmax + cross-entropy gives <span class="math inline">\(\hat y - y\)</span>) and <em>softmax by hand</em>. The companion full lab is <code>labs/lab-02_feedforward-networks.ipynb</code>; the previous block notebook is <code>02_from-ml-to-dl.ipynb</code>, the next <code>04_making-training-work.ipynb</code>.</p>
+<p><strong>You will:</strong> - compute the gradients of a tiny network by hand and get the same numbers from <code>torch.autograd</code>; - write the backward pass of an MLP in matrix form and check it two ways: against autograd and with finite differences; - read a PyTorch training loop on MNIST and say which line is which of the four steps; - recognise the most common training-loop bug (a missing <code>zero_grad()</code>) and a silent shape bug in <code>MSELoss</code>; - train a digit classifier with no framework at all.</p>
+<p><strong>Before you start.</strong> Block 02’s vocabulary (<span class="math inline">\(\theta\)</span>, <span class="math inline">\(\eta\)</span>, <span class="math inline">\(\mathcal{L}\)</span>, forward pass, epoch); derivatives and the chain rule (Machine Learning course); <code>numpy</code> arrays and matrix products (<code>extras/python-foundations/</code>). The notebook <code>02_from-ml-to-dl.ipynb</code> shows the same loop on a regression problem.</p>
+<p><strong>Time and compute.</strong> With <code>QUICK = True</code> on a laptop CPU: about 3–6 minutes to run (it downloads MNIST, about 12 MB, once), 60 minutes to work through including the from-scratch exercise. <code>QUICK = False</code> uses all 60,000 training images and more epochs: still fine on a CPU, a little faster on the Hertie GPU.</p>
+<p><strong>How to use this notebook.</strong> Run it top to bottom. Exercises are marked <strong>Exercise</strong>; each has a collapsed solution underneath. Try first, then open it. The notebook runs end to end without you filling anything in.</p>
+<section id="contents" class="level2">
+<h2 class="anchored" data-anchor-id="contents">Contents</h2>
+<ol start="0" type="1">
+<li>Setup</li>
+<li>The smallest network with a hidden layer, by hand and by autograd</li>
+<li>Softmax and cross-entropy: where the backward pass starts</li>
+<li>From one path to a whole layer: the backward pass in matrix form</li>
+<li>Checking a hand-written gradient with finite differences</li>
+<li>The loop, in PyTorch, on MNIST</li>
+<li>MNIST from scratch in numpy</li>
+<li>Summary</li>
+</ol>
+</section>
+<section id="setup" class="level2">
+<h2 class="anchored" data-anchor-id="setup">0 · Setup</h2>
+<p><strong>Reading guide - setup.</strong> Imports and configuration; run both and move on. Alongside numpy and matplotlib, the first cell imports <code>torch.nn</code>, <code>Dataset</code>/<code>DataLoader</code> (Section 5 writes its own <code>Dataset</code>) and <code>torchvision.datasets</code>, which is only used to download MNIST. The second cell picks a <code>device</code>, defines <code>set_seed</code> (Python, numpy and torch seeded together, so results repeat) and reads <code>QUICK</code>: it sets <code>N_TRAIN</code>, the size of the random MNIST subset (12,000 or all 60,000 images), and <code>EPOCHS</code>, which only the from-scratch network in Section 6 uses.</p>
+<div id="94d1aa63" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Imports: numpy and matplotlib for the from-scratch half; torch, Dataset/DataLoader and torchvision (MNIST download only) for Section 5.</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> random</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> time</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> warnings</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pathlib <span class="im">import</span> Path</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> torch</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> torch.nn <span class="im">as</span> nn</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> torch.utils.data <span class="im">import</span> DataLoader, Dataset</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> torchvision</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> torchvision <span class="im">import</span> datasets</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"numpy </span><span class="sc">{</span>np<span class="sc">.</span>__version__<span class="sc">}</span><span class="ss"> | torch </span><span class="sc">{</span>torch<span class="sc">.</span>__version__<span class="sc">}</span><span class="ss"> | torchvision </span><span class="sc">{</span>torchvision<span class="sc">.</span>__version__<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div id="51622117" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Configuration: QUICK sets the MNIST subset size and the Section 6 epoch budget; set_seed makes runs repeatable.</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>SEED <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>QUICK <span class="op">=</span> <span class="va">True</span>          <span class="co"># True: a 12,000-image subset and few epochs so this runs on a laptop CPU in minutes.</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>                      <span class="co"># False: all 60,000 training images, more epochs (fine on a CPU; faster on the Hertie GPU).</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>DATA_DIR <span class="op">=</span> Path(<span class="st">"data"</span>)      <span class="co"># downloads are cached here (git-ignored)</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>device <span class="op">=</span> (torch.device(<span class="st">"cuda"</span>) <span class="cf">if</span> torch.cuda.is_available()</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>          <span class="cf">else</span> torch.device(<span class="st">"mps"</span>) <span class="cf">if</span> torch.backends.mps.is_available()</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>          <span class="cf">else</span> torch.device(<span class="st">"cpu"</span>))</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>N_TRAIN <span class="op">=</span> <span class="dv">12_000</span> <span class="cf">if</span> QUICK <span class="cf">else</span> <span class="dv">60_000</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>EPOCHS <span class="op">=</span> <span class="dv">3</span> <span class="cf">if</span> QUICK <span class="cf">else</span> <span class="dv">10</span>      <span class="co"># epochs for the from-scratch network (Section 6)</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> set_seed(seed<span class="op">=</span>SEED):</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    random.seed(seed)</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    np.random.seed(seed)</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    torch.manual_seed(seed)</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>set_seed()</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"device:"</span>, device)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="the-smallest-network-with-a-hidden-layer-by-hand-and-by-autograd" class="level2">
+<h2 class="anchored" data-anchor-id="the-smallest-network-with-a-hidden-layer-by-hand-and-by-autograd">1 · The smallest network with a hidden layer, by hand and by autograd</h2>
+<p>Block 03’s worked example has one input, one hidden unit with a sigmoid, one output and a squared loss:</p>
+<p><span class="math display">\[z = w_1 x, \qquad h = \sigma(z), \qquad \hat y = w_2 h, \qquad \mathcal{L} = (y - \hat y)^2 .\]</span></p>
+<p>The loss reaches <span class="math inline">\(w_1\)</span> only through <span class="math inline">\(\hat y\)</span>, <span class="math inline">\(h\)</span> and <span class="math inline">\(z\)</span>, so its gradient is one local derivative per link, multiplied (the chain rule):</p>
+<p><span class="math display">\[\frac{\partial\mathcal{L}}{\partial w_1} = \underbrace{-2(y-\hat y)}_{\partial\mathcal{L}/\partial\hat y}\cdot \underbrace{w_2}_{\partial\hat y/\partial h}\cdot \underbrace{\sigma(z)(1-\sigma(z))}_{\partial h/\partial z}\cdot \underbrace{x}_{\partial z/\partial w_1}, \qquad \frac{\partial\mathcal{L}}{\partial w_2} = \frac{\partial\mathcal{L}}{\partial\hat y}\cdot h .\]</span></p>
+<p>Both gradients start with the same factor <span class="math inline">\(\partial\mathcal{L}/\partial\hat y\)</span>: compute it once and pass it backwards. That reuse is the whole of backpropagation. We use the slide’s numbers: <span class="math inline">\(x = 2\)</span>, <span class="math inline">\(w_1 = 0.5\)</span>, <span class="math inline">\(w_2 = 1\)</span>, <span class="math inline">\(y = 1\)</span>.</p>
+<div id="555b5f5e" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>x, w1, w2, y <span class="op">=</span> <span class="fl">2.0</span>, <span class="fl">0.5</span>, <span class="fl">1.0</span>, <span class="fl">1.0</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>sigmoid <span class="op">=</span> <span class="kw">lambda</span> t: <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> math.exp(<span class="op">-</span>t))</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># forward: store every intermediate, the backward pass needs them</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>z <span class="op">=</span> w1 <span class="op">*</span> x</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>h <span class="op">=</span> sigmoid(z)</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>y_hat <span class="op">=</span> w2 <span class="op">*</span> h</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>loss <span class="op">=</span> (y <span class="op">-</span> y_hat) <span class="op">**</span> <span class="dv">2</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># backward: right to left, one local derivative per line, reusing what came before</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>dL_dyhat <span class="op">=</span> <span class="op">-</span><span class="dv">2</span> <span class="op">*</span> (y <span class="op">-</span> y_hat)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>dL_dw2 <span class="op">=</span> dL_dyhat <span class="op">*</span> h                 <span class="co"># y_hat = w2 * h</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>dL_dh <span class="op">=</span> dL_dyhat <span class="op">*</span> w2</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>dL_dz <span class="op">=</span> dL_dh <span class="op">*</span> h <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> h)           <span class="co"># sigma'(z) = sigma(z)(1 - sigma(z))</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>dL_dw1 <span class="op">=</span> dL_dz <span class="op">*</span> x                    <span class="co"># z = w1 * x</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"forward : z=</span><span class="sc">{</span>z<span class="sc">:.3f}</span><span class="ss">  h=</span><span class="sc">{</span>h<span class="sc">:.3f}</span><span class="ss">  y_hat=</span><span class="sc">{</span>y_hat<span class="sc">:.3f}</span><span class="ss">  loss=</span><span class="sc">{</span>loss<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"backward: dL/dw2=</span><span class="sc">{</span>dL_dw2<span class="sc">:.4f}</span><span class="ss">  dL/dw1=</span><span class="sc">{</span>dL_dw1<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>eta <span class="op">=</span> <span class="fl">0.1</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"update (eta=</span><span class="sc">{</span>eta<span class="sc">}</span><span class="ss">): w1 -&gt; </span><span class="sc">{</span>w1 <span class="op">-</span> eta <span class="op">*</span> dL_dw1<span class="sc">:.3f}</span><span class="ss">, w2 -&gt; </span><span class="sc">{</span>w2 <span class="op">-</span> eta <span class="op">*</span> dL_dw2<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> the numbers are the slide’s: <span class="math inline">\(\mathcal{L} \approx 0.072\)</span>, <span class="math inline">\(\partial\mathcal{L}/\partial w_2 \approx -0.393\)</span>, <span class="math inline">\(\partial\mathcal{L}/\partial w_1 \approx -0.212\)</span>. Both gradients are negative, so the update <em>increases</em> both weights, which pushes <span class="math inline">\(\hat y\)</span> up towards <span class="math inline">\(y = 1\)</span>.</p>
+<section id="the-same-numbers-from-autograd" class="level3">
+<h3 class="anchored" data-anchor-id="the-same-numbers-from-autograd">1.1 · The same numbers from autograd</h3>
+<p>Now we write only the forward pass, in PyTorch, and ask for the gradient. <code>requires_grad=True</code> tells PyTorch to record every operation on these tensors; <code>loss.backward()</code> walks that record in reverse, multiplying the local derivatives it knows for each operation, and leaves <span class="math inline">\(\partial\mathcal{L}/\partial w\)</span> in <code>w.grad</code>.</p>
+<div id="1a0c4a0b" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>w1_t <span class="op">=</span> torch.tensor(<span class="fl">0.5</span>, requires_grad<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>w2_t <span class="op">=</span> torch.tensor(<span class="fl">1.0</span>, requires_grad<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>loss_t <span class="op">=</span> (<span class="fl">1.0</span> <span class="op">-</span> w2_t <span class="op">*</span> torch.sigmoid(w1_t <span class="op">*</span> <span class="fl">2.0</span>)) <span class="op">**</span> <span class="dv">2</span>     <span class="co"># the forward pass, nothing else</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>loss_t.backward()                                          <span class="co"># autograd writes the backward pass</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"autograd: dL/dw2=</span><span class="sc">{</span>w2_t<span class="sc">.</span>grad<span class="sc">.</span>item()<span class="sc">:.4f}</span><span class="ss">  dL/dw1=</span><span class="sc">{</span>w1_t<span class="sc">.</span>grad<span class="sc">.</span>item()<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"by hand : dL/dw2=</span><span class="sc">{</span>dL_dw2<span class="sc">:.4f}</span><span class="ss">  dL/dw1=</span><span class="sc">{</span>dL_dw1<span class="sc">:.4f}</span><span class="ss">"</span>)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"the recorded graph, last operation first:"</span>, loss_t.grad_fn, <span class="st">"&lt;-"</span>, loss_t.grad_fn.next_functions[<span class="dv">0</span>][<span class="dv">0</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> identical to four decimals. <code>grad_fn</code> is the start of the record autograd kept during the forward pass (a power, then a subtraction, a multiplication, a sigmoid…): the computation graph of block 03’s <em>Autograd</em> slide. Autograd is not approximating anything; it runs the same chain rule we just ran by hand.</p>
+<blockquote class="blockquote">
+<p><strong>Exercise 1.1 - The dead unit (block 03’s try-it).</strong> Replace the sigmoid with a ReLU and use <span class="math inline">\(x = 1\)</span>, <span class="math inline">\(w_1 = -0.5\)</span>, <span class="math inline">\(w_2 = 2\)</span>, <span class="math inline">\(y = 1\)</span>. Compute the loss and both gradients by hand in code, check them with autograd, and say which weight the next gradient step will change.</p>
+</blockquote>
+<div id="f407cad1" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>x, w1, w2, y <span class="op">=</span> <span class="fl">1.0</span>, <span class="op">-</span><span class="fl">0.5</span>, <span class="fl">2.0</span>, <span class="fl">1.0</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># YOUR CODE HERE: forward pass with h = max(0, z), then dL/dw1 and dL/dw2 by hand,</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># then the same with torch tensors and loss.backward()</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"Fill in the forward and backward pass for the ReLU network."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<details>
+<summary>
+<b>Show solution</b>
+</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>x, w1, w2, y <span class="op">=</span> <span class="fl">1.0</span>, <span class="op">-</span><span class="fl">0.5</span>, <span class="fl">2.0</span>, <span class="fl">1.0</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>z <span class="op">=</span> w1 <span class="op">*</span> x<span class="op">;</span> h <span class="op">=</span> <span class="bu">max</span>(<span class="fl">0.0</span>, z)<span class="op">;</span> y_hat <span class="op">=</span> w2 <span class="op">*</span> h<span class="op">;</span> loss <span class="op">=</span> (y <span class="op">-</span> y_hat) <span class="op">**</span> <span class="dv">2</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>dL_dyhat <span class="op">=</span> <span class="op">-</span><span class="dv">2</span> <span class="op">*</span> (y <span class="op">-</span> y_hat)</span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>relu_grad <span class="op">=</span> <span class="fl">1.0</span> <span class="cf">if</span> z <span class="op">&gt;</span> <span class="dv">0</span> <span class="cf">else</span> <span class="fl">0.0</span>                  <span class="co"># ReLU'(z): 1 for z &gt; 0, 0 for z &lt; 0</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>dL_dw2 <span class="op">=</span> dL_dyhat <span class="op">*</span> h</span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>dL_dw1 <span class="op">=</span> dL_dyhat <span class="op">*</span> w2 <span class="op">*</span> relu_grad <span class="op">*</span> x</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>dL_dw1, dL_dw2 <span class="op">=</span> dL_dw1 <span class="op">+</span> <span class="fl">0.0</span>, dL_dw2 <span class="op">+</span> <span class="fl">0.0</span>          <span class="co"># turn -0.0 into 0.0 for printing</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"loss=</span><span class="sc">{</span>loss<span class="sc">}</span><span class="ss">  dL/dw1=</span><span class="sc">{</span>dL_dw1<span class="sc">}</span><span class="ss">  dL/dw2=</span><span class="sc">{</span>dL_dw2<span class="sc">}</span><span class="ss">"</span>)</span>
+<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a>w1_t <span class="op">=</span> torch.tensor(w1, requires_grad<span class="op">=</span><span class="va">True</span>)<span class="op">;</span> w2_t <span class="op">=</span> torch.tensor(w2, requires_grad<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>((y <span class="op">-</span> w2_t <span class="op">*</span> torch.relu(w1_t <span class="op">*</span> x)) <span class="op">**</span> <span class="dv">2</span>).backward()</span>
+<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"autograd: dL/dw1=</span><span class="sc">{</span>w1_t<span class="sc">.</span>grad<span class="sc">.</span>item() <span class="op">+</span> <span class="fl">0.0</span><span class="sc">}</span><span class="ss">  dL/dw2=</span><span class="sc">{</span>w2_t<span class="sc">.</span>grad<span class="sc">.</span>item() <span class="op">+</span> <span class="fl">0.0</span><span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+Why: <span class="math inline">\(z = -0.5\)</span>, so <span class="math inline">\(h = 0\)</span>, <span class="math inline">\(\hat y = 0\)</span> and <span class="math inline">\(\mathcal{L} = 1\)</span>. <span class="math inline">\(\mathrm{ReLU}'(-0.5) = 0\)</span> kills the product for <span class="math inline">\(w_1\)</span>, and <span class="math inline">\(\partial\mathcal{L}/\partial w_2 = \partial\mathcal{L}/\partial\hat y \cdot h = 0\)</span> because <span class="math inline">\(h = 0\)</span>. Neither weight moves, and nothing in later steps will change that: the unit is <strong>dead</strong>. Block 04 picks this up (Leaky ReLU, initialisation).
+</details>
+</section>
+</section>
+<section id="softmax-and-cross-entropy-where-the-backward-pass-starts" class="level2">
+<h2 class="anchored" data-anchor-id="softmax-and-cross-entropy-where-the-backward-pass-starts">2 · Softmax and cross-entropy: where the backward pass starts</h2>
+<p>For <span class="math inline">\(K\)</span> classes the network outputs <span class="math inline">\(K\)</span> raw scores <span class="math inline">\(z\)</span>, the <strong>logits</strong>; softmax turns them into probabilities, <span class="math inline">\(\hat y_k = e^{z_k}/\sum_l e^{z_l}\)</span>, and cross-entropy scores them, <span class="math inline">\(\mathcal{L} = -\sum_k y_k \log \hat y_k\)</span> with <span class="math inline">\(y\)</span> one-hot. Block 03’s fold derives in four lines that the gradient with respect to the logits is simply</p>
+<p><span class="math display">\[\frac{\partial\mathcal{L}}{\partial z} = \hat y - y,\]</span></p>
+<p>prediction minus target. We check it on the fold’s numbers, <span class="math inline">\(z = (1.2, 0.3)\)</span> with class 1 correct.</p>
+<div id="7266ec24" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>z <span class="op">=</span> torch.tensor([<span class="fl">1.2</span>, <span class="fl">0.3</span>], requires_grad<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>y_onehot <span class="op">=</span> torch.tensor([<span class="fl">1.0</span>, <span class="fl">0.0</span>])</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>y_hat <span class="op">=</span> torch.softmax(z, dim<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>loss <span class="op">=</span> <span class="op">-</span>(y_onehot <span class="op">*</span> torch.log(y_hat)).<span class="bu">sum</span>()</span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>loss.backward()</span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"softmax probabilities:"</span>, y_hat.detach().numpy().<span class="bu">round</span>(<span class="dv">2</span>))</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"cross-entropy loss: </span><span class="sc">{</span>loss<span class="sc">.</span>item()<span class="sc">:.2f}</span><span class="ss">"</span>)</span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"autograd dL/dz:"</span>, z.grad.numpy().<span class="bu">round</span>(<span class="dv">4</span>), <span class="st">"| y_hat - y:"</span>, (y_hat <span class="op">-</span> y_onehot).detach().numpy().<span class="bu">round</span>(<span class="dv">4</span>))</span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a><span class="co"># PyTorch's fused loss takes the raw logits and the class index, and gives the same number</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"nn.CrossEntropyLoss on logits:"</span>, <span class="bu">round</span>(nn.CrossEntropyLoss()(z.detach().unsqueeze(<span class="dv">0</span>), torch.tensor([<span class="dv">0</span>])).item(), <span class="dv">2</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> <span class="math inline">\(\hat y \approx (0.71, 0.29)\)</span>, <span class="math inline">\(\mathcal{L} \approx 0.34\)</span>, and autograd’s gradient equals <span class="math inline">\(\hat y - y \approx (-0.29, 0.29)\)</span>: raise the right logit, lower the wrong one. <code>nn.CrossEntropyLoss</code> applies the (log-)softmax itself, in a numerically stable way, which is why the model’s last layer is a plain <code>nn.Linear</code> with <strong>no</strong> softmax.</p>
+<p>Two classic mistakes: putting an <code>nn.Softmax</code> layer before <code>nn.CrossEntropyLoss</code> (softmax applied twice: it trains, but more slowly), and pairing <code>nn.Softmax</code> with <code>nn.NLLLoss</code> (<code>NLLLoss</code> expects <em>log</em>-probabilities, so this is simply the wrong loss). The correct two-piece version is <code>nn.LogSoftmax</code> + <code>nn.NLLLoss</code>.</p>
+<div id="dbc1af4d" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>logits <span class="op">=</span> torch.tensor([[<span class="fl">1.2</span>, <span class="fl">0.3</span>]])<span class="op">;</span> target <span class="op">=</span> torch.tensor([<span class="dv">0</span>])</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"CrossEntropyLoss(logits)            = </span><span class="sc">{</span>nn<span class="sc">.</span>CrossEntropyLoss()(logits, target)<span class="sc">.</span>item()<span class="sc">:.3f}</span><span class="ss">   correct"</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"LogSoftmax + NLLLoss                = </span><span class="sc">{</span>nn<span class="sc">.</span>NLLLoss()(nn.LogSoftmax(dim<span class="op">=</span><span class="dv">1</span>)(logits), target)<span class="sc">.</span>item()<span class="sc">:.3f}</span><span class="ss">   correct, same thing"</span>)</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"CrossEntropyLoss(softmax(logits))   = </span><span class="sc">{</span>nn<span class="sc">.</span>CrossEntropyLoss()(torch.softmax(logits, <span class="dv">1</span>), target)<span class="sc">.</span>item()<span class="sc">:.3f}</span><span class="ss">   softmax twice"</span>)</span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Softmax + NLLLoss                   = </span><span class="sc">{</span>nn<span class="sc">.</span>NLLLoss()(torch.softmax(logits, <span class="dv">1</span>), target)<span class="sc">.</span>item()<span class="sc">:.3f}</span><span class="ss">  not a loss at all (negative!)"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="from-one-path-to-a-whole-layer-the-backward-pass-in-matrix-form" class="level2">
+<h2 class="anchored" data-anchor-id="from-one-path-to-a-whole-layer-the-backward-pass-in-matrix-form">3 · From one path to a whole layer: the backward pass in matrix form</h2>
+<p>For a batch of <span class="math inline">\(n\)</span> examples (rows), layer <span class="math inline">\(\ell\)</span> computes <span class="math inline">\(Z^{[\ell]} = H^{[\ell-1]} W^{[\ell]} + b^{[\ell]}\)</span> and <span class="math inline">\(H^{[\ell]} = \phi(Z^{[\ell]})\)</span>, with <span class="math inline">\(W^{[\ell]}\)</span> of shape <span class="math inline">\((d_{\ell-1}, d_\ell)\)</span>. The backward pass repeats three moves per layer (block 03, <em>From one path to a whole layer</em>):</p>
+<ol type="1">
+<li>through the activation: <span class="math inline">\(\Delta^{[\ell]} = \dfrac{\partial\mathcal{L}}{\partial H^{[\ell]}} \odot \phi'(Z^{[\ell]})\)</span>;</li>
+<li>to the parameters: <span class="math inline">\(\dfrac{\partial\mathcal{L}}{\partial W^{[\ell]}} = (H^{[\ell-1]})^\top \Delta^{[\ell]}\)</span> and <span class="math inline">\(\dfrac{\partial\mathcal{L}}{\partial b^{[\ell]}} = \textstyle\sum_{\text{rows}} \Delta^{[\ell]}\)</span>;</li>
+<li>to the previous layer: <span class="math inline">\(\dfrac{\partial\mathcal{L}}{\partial H^{[\ell-1]}} = \Delta^{[\ell]} (W^{[\ell]})^\top\)</span>.</li>
+</ol>
+<p>For softmax + cross-entropy averaged over the batch, the top layer starts from <span class="math inline">\(\Delta^{[L]} = (\hat Y - Y)/n\)</span>. Below: a two-layer network (ReLU hidden layer, softmax output) on a random batch, gradients by these formulas in numpy, then by autograd.</p>
+<div id="2d125522" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(SEED)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>n, d, k_hidden, K <span class="op">=</span> <span class="dv">5</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">2</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>X <span class="op">=</span> rng.normal(size<span class="op">=</span>(n, d))<span class="op">;</span> Y <span class="op">=</span> np.eye(K)[rng.integers(<span class="dv">0</span>, K, n)]                  <span class="co"># one-hot targets (n, K)</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>W1, b1 <span class="op">=</span> rng.normal(size<span class="op">=</span>(d, k_hidden)), np.zeros(k_hidden)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>W2, b2 <span class="op">=</span> rng.normal(size<span class="op">=</span>(k_hidden, K)), np.zeros(K)</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="co"># forward (store Z1, H1)</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>Z1 <span class="op">=</span> X <span class="op">@</span> W1 <span class="op">+</span> b1<span class="op">;</span> H1 <span class="op">=</span> np.maximum(<span class="dv">0</span>, Z1)                                          <span class="co"># (n, k_hidden)</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>Z2 <span class="op">=</span> H1 <span class="op">@</span> W2 <span class="op">+</span> b2<span class="op">;</span> Y_hat <span class="op">=</span> np.exp(Z2 <span class="op">-</span> Z2.<span class="bu">max</span>(<span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))<span class="op">;</span> Y_hat <span class="op">/=</span> Y_hat.<span class="bu">sum</span>(<span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="co"># backward: the three moves</span></span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a>D2 <span class="op">=</span> (Y_hat <span class="op">-</span> Y) <span class="op">/</span> n                          <span class="co"># error signal at the output, (n, K)</span></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a>dW2, db2 <span class="op">=</span> H1.T <span class="op">@</span> D2, D2.<span class="bu">sum</span>(<span class="dv">0</span>)               <span class="co"># to the parameters</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>dH1 <span class="op">=</span> D2 <span class="op">@</span> W2.T                               <span class="co"># to the previous layer</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a>D1 <span class="op">=</span> dH1 <span class="op">*</span> (Z1 <span class="op">&gt;</span> <span class="dv">0</span>)                           <span class="co"># through the ReLU: phi'(Z1) is 0 or 1</span></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>dW1, db1 <span class="op">=</span> X.T <span class="op">@</span> D1, D1.<span class="bu">sum</span>(<span class="dv">0</span>)</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="co"># the same with autograd</span></span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a>P <span class="op">=</span> [torch.tensor(a, requires_grad<span class="op">=</span><span class="va">True</span>) <span class="cf">for</span> a <span class="kw">in</span> (W1, b1, W2, b2)]</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>logits <span class="op">=</span> torch.relu(torch.tensor(X) <span class="op">@</span> P[<span class="dv">0</span>] <span class="op">+</span> P[<span class="dv">1</span>]) <span class="op">@</span> P[<span class="dv">2</span>] <span class="op">+</span> P[<span class="dv">3</span>]</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a>nn.functional.cross_entropy(logits, torch.tensor(Y.argmax(<span class="dv">1</span>))).backward()</span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, ours, p <span class="kw">in</span> <span class="bu">zip</span>([<span class="st">"W1"</span>, <span class="st">"b1"</span>, <span class="st">"W2"</span>, <span class="st">"b2"</span>], [dW1, db1, dW2, db2], P):</span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>name<span class="sc">}</span><span class="ss">: shape </span><span class="sc">{</span><span class="bu">str</span>(ours.shape)<span class="sc">:8s}</span><span class="ss"> same as parameter: </span><span class="sc">{</span>ours<span class="sc">.</span>shape <span class="op">==</span> p<span class="sc">.</span>shape<span class="sc">}</span><span class="ss">   max |ours - autograd| = </span><span class="sc">{</span>np<span class="sc">.</span><span class="bu">abs</span>(ours <span class="op">-</span> p.grad.numpy())<span class="sc">.</span><span class="bu">max</span>()<span class="sc">:.1e}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> every gradient has exactly the shape of the parameter it belongs to (a useful check in your own code), and our matrix formulas agree with autograd to about <span class="math inline">\(10^{-16}\)</span>, i.e.&nbsp;to floating-point precision. Where the forward pass multiplied by <span class="math inline">\(W\)</span>, the backward pass multiplies by <span class="math inline">\(W^\top\)</span>; where it applied <span class="math inline">\(\phi\)</span>, the backward pass multiplies by <span class="math inline">\(\phi'\)</span>.</p>
+<section id="why-matrices-not-loops" class="level3">
+<h3 class="anchored" data-anchor-id="why-matrices-not-loops">3.1 · Why matrices, not loops</h3>
+<p>The same layer written as three nested Python loops does <span class="math inline">\(n \cdot d_{\ell-1} \cdot d_\ell\)</span> multiply-adds one at a time; <code>H @ W</code> hands them to optimised, parallel code in a single call. That gap is why the whole field runs on matrix multiplication, and on GPUs.</p>
+<div id="2e937841" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>H, W <span class="op">=</span> rng.normal(size<span class="op">=</span>(<span class="dv">64</span>, <span class="dv">100</span>)), rng.normal(size<span class="op">=</span>(<span class="dv">100</span>, <span class="dv">50</span>))</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>t0 <span class="op">=</span> time.perf_counter()</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>Z_loop <span class="op">=</span> np.zeros((<span class="dv">64</span>, <span class="dv">50</span>))</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">64</span>):                       <span class="co"># one example</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> j <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">50</span>):                   <span class="co"># one output unit</span></span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">100</span>):              <span class="co"># one input</span></span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>            Z_loop[i, j] <span class="op">+=</span> H[i, m] <span class="op">*</span> W[m, j]</span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a>t_loop <span class="op">=</span> time.perf_counter() <span class="op">-</span> t0</span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>t0 <span class="op">=</span> time.perf_counter()<span class="op">;</span> Z_mat <span class="op">=</span> H <span class="op">@</span> W<span class="op">;</span> t_mat <span class="op">=</span> time.perf_counter() <span class="op">-</span> t0</span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"loops: </span><span class="sc">{</span>t_loop <span class="op">*</span> <span class="fl">1e3</span><span class="sc">:.1f}</span><span class="ss"> ms | matmul: </span><span class="sc">{</span>t_mat <span class="op">*</span> <span class="fl">1e3</span><span class="sc">:.3f}</span><span class="ss"> ms | same result: </span><span class="sc">{</span>np<span class="sc">.</span>allclose(Z_loop, Z_mat)<span class="sc">}</span><span class="ss"> | speed-up ~</span><span class="sc">{</span>t_loop <span class="op">/</span> <span class="bu">max</span>(t_mat, <span class="fl">1e-9</span>)<span class="sc">:,.0f}</span><span class="ss">x"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+</section>
+<section id="checking-a-hand-written-gradient-with-finite-differences" class="level2">
+<h2 class="anchored" data-anchor-id="checking-a-hand-written-gradient-with-finite-differences">4 · Checking a hand-written gradient with finite differences</h2>
+<p>When you write a backward pass yourself (for a new layer, or for the from-scratch network in Section 6), check it numerically. The <strong>central difference</strong></p>
+<p><span class="math display">\[\frac{\partial\mathcal{L}}{\partial \theta_i} \approx \frac{\mathcal{L}(\theta + \epsilon e_i) - \mathcal{L}(\theta - \epsilon e_i)}{2\epsilon}\]</span></p>
+<p>needs two forward passes per parameter, far too slow for training, but fine for checking a few hundred parameters. We compare with the <strong>relative error</strong> <span class="math inline">\(\lvert g_{\text{ours}} - g_{\text{num}}\rvert / \max(\lvert g_{\text{ours}}\rvert + \lvert g_{\text{num}}\rvert, 10^{-12})\)</span>: in float64, about <span class="math inline">\(10^{-6}\)</span> or smaller means the gradient is right; <span class="math inline">\(10^{-2}\)</span> or larger means a bug.</p>
+<p>The network has two sigmoid hidden layers and a softmax output,</p>
+<p><span class="math display">\[H^{[0]} = X,\quad H^{[1]} = \sigma(H^{[0]} W^{[1]}),\quad H^{[2]} = \sigma(H^{[1]} W^{[2]}),\quad \hat Y = \mathrm{softmax}(H^{[2]} W^{[3]}),\]</span></p>
+<p>without biases, as in the notes, and with cross-entropy loss. (The notes write examples as columns, <span class="math inline">\(w\,a\)</span>; we write them as rows, <span class="math inline">\(H W\)</span>. Block 03’s shape fold explains the switch; nothing else changes.) The notes derive the gradients layer by layer, each reusing the one above:</p>
+<p><span class="math display">\[\frac{\partial\mathcal{L}}{\partial W^{[3]}} = (H^{[2]})^\top \Delta^{[3]}, \quad \Delta^{[2]} = \big(\Delta^{[3]} (W^{[3]})^\top\big) \odot \sigma'(Z^{[2]}), \quad \frac{\partial\mathcal{L}}{\partial W^{[2]}} = (H^{[1]})^\top \Delta^{[2]}, \ \text{and so on down to } W^{[1]}.\]</span></p>
+<p>The cell below gives the forward pass, the loss and the numerical checker.</p>
+<div id="2d1cf67d" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>sig <span class="op">=</span> <span class="kw">lambda</span> t: <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> np.exp(<span class="op">-</span>t))</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> forward_lab8(Ws, X):</span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>    <span class="co"># returns the list of activations H[0..3] and pre-activations Z[1..3] (Z[0] unused)</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>    H, Z <span class="op">=</span> [X], [<span class="va">None</span>]</span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> l, W <span class="kw">in</span> <span class="bu">enumerate</span>(Ws, start<span class="op">=</span><span class="dv">1</span>):</span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>        Z.append(H[<span class="op">-</span><span class="dv">1</span>] <span class="op">@</span> W)</span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> l <span class="op">&lt;</span> <span class="bu">len</span>(Ws):</span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a>            H.append(sig(Z[<span class="op">-</span><span class="dv">1</span>]))</span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">else</span>:                                             <span class="co"># softmax output</span></span>
+<span id="cb11-11"><a href="#cb11-11" aria-hidden="true" tabindex="-1"></a>            e <span class="op">=</span> np.exp(Z[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> Z[<span class="op">-</span><span class="dv">1</span>].<span class="bu">max</span>(<span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))<span class="op">;</span> H.append(e <span class="op">/</span> e.<span class="bu">sum</span>(<span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))</span>
+<span id="cb11-12"><a href="#cb11-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> H, Z</span>
+<span id="cb11-13"><a href="#cb11-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-14"><a href="#cb11-14" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> loss_lab8(Ws, X, Y):                                  <span class="co"># mean cross-entropy, Y one-hot</span></span>
+<span id="cb11-15"><a href="#cb11-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="op">-</span>np.mean(np.<span class="bu">sum</span>(Y <span class="op">*</span> np.log(forward_lab8(Ws, X)[<span class="dv">0</span>][<span class="op">-</span><span class="dv">1</span>]), axis<span class="op">=</span><span class="dv">1</span>))</span>
+<span id="cb11-16"><a href="#cb11-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-17"><a href="#cb11-17" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> numerical_grad(f, W, eps<span class="op">=</span><span class="fl">1e-6</span>):</span>
+<span id="cb11-18"><a href="#cb11-18" aria-hidden="true" tabindex="-1"></a>    <span class="co"># central differences, one entry of W at a time (W is changed in place and restored)</span></span>
+<span id="cb11-19"><a href="#cb11-19" aria-hidden="true" tabindex="-1"></a>    g <span class="op">=</span> np.zeros_like(W)</span>
+<span id="cb11-20"><a href="#cb11-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> idx <span class="kw">in</span> np.ndindex(W.shape):</span>
+<span id="cb11-21"><a href="#cb11-21" aria-hidden="true" tabindex="-1"></a>        old <span class="op">=</span> W[idx]</span>
+<span id="cb11-22"><a href="#cb11-22" aria-hidden="true" tabindex="-1"></a>        W[idx] <span class="op">=</span> old <span class="op">+</span> eps<span class="op">;</span> f_plus <span class="op">=</span> f()</span>
+<span id="cb11-23"><a href="#cb11-23" aria-hidden="true" tabindex="-1"></a>        W[idx] <span class="op">=</span> old <span class="op">-</span> eps<span class="op">;</span> f_minus <span class="op">=</span> f()</span>
+<span id="cb11-24"><a href="#cb11-24" aria-hidden="true" tabindex="-1"></a>        W[idx] <span class="op">=</span> old<span class="op">;</span> g[idx] <span class="op">=</span> (f_plus <span class="op">-</span> f_minus) <span class="op">/</span> (<span class="dv">2</span> <span class="op">*</span> eps)</span>
+<span id="cb11-25"><a href="#cb11-25" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> g</span>
+<span id="cb11-26"><a href="#cb11-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-27"><a href="#cb11-27" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> rel_error(a, b):</span>
+<span id="cb11-28"><a href="#cb11-28" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> np.<span class="bu">max</span>(np.<span class="bu">abs</span>(a <span class="op">-</span> b) <span class="op">/</span> np.maximum(np.<span class="bu">abs</span>(a) <span class="op">+</span> np.<span class="bu">abs</span>(b), <span class="fl">1e-12</span>))</span>
+<span id="cb11-29"><a href="#cb11-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-30"><a href="#cb11-30" aria-hidden="true" tabindex="-1"></a>rng <span class="op">=</span> np.random.default_rng(<span class="dv">1</span>)</span>
+<span id="cb11-31"><a href="#cb11-31" aria-hidden="true" tabindex="-1"></a>X8, Y8 <span class="op">=</span> rng.normal(size<span class="op">=</span>(<span class="dv">6</span>, <span class="dv">4</span>)), np.eye(<span class="dv">3</span>)[rng.integers(<span class="dv">0</span>, <span class="dv">3</span>, <span class="dv">6</span>)]       <span class="co"># 6 examples, 4 inputs, 3 classes</span></span>
+<span id="cb11-32"><a href="#cb11-32" aria-hidden="true" tabindex="-1"></a>Ws8 <span class="op">=</span> [rng.normal(size<span class="op">=</span>s) <span class="cf">for</span> s <span class="kw">in</span> [(<span class="dv">4</span>, <span class="dv">5</span>), (<span class="dv">5</span>, <span class="dv">3</span>), (<span class="dv">3</span>, <span class="dv">3</span>)]]</span>
+<span id="cb11-33"><a href="#cb11-33" aria-hidden="true" tabindex="-1"></a>num_grads <span class="op">=</span> [numerical_grad(<span class="kw">lambda</span>: loss_lab8(Ws8, X8, Y8), W) <span class="cf">for</span> W <span class="kw">in</span> Ws8]</span>
+<span id="cb11-34"><a href="#cb11-34" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"numerical gradient shapes:"</span>, [g.shape <span class="cf">for</span> g <span class="kw">in</span> num_grads])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<blockquote class="blockquote">
+<p><strong>Exercise 4.1 - Code the handwritten derivation, and check it.</strong> Write <code>backward_lab8(Ws, X, Y)</code> returning the three weight gradients <span class="math inline">\(\partial\mathcal{L}/\partial W^{[1]}, \partial\mathcal{L}/\partial W^{[2]}, \partial\mathcal{L}/\partial W^{[3]}\)</span> by the formulas above (remember the loss is a mean over the batch, so <span class="math inline">\(\Delta^{[3]} = (\hat Y - Y)/n\)</span>, and <span class="math inline">\(\sigma'(Z) = \sigma(Z)(1 - \sigma(Z)) = H(1-H)\)</span>). The check prints the relative error per layer; a correct answer gets every one to about <span class="math inline">\(10^{-6}\)</span> or smaller. Then break it on purpose (drop one <span class="math inline">\(\sigma'\)</span> factor) and watch the check catch it.</p>
+</blockquote>
+<div id="62de283c" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> backward_lab8(Ws, X, Y):</span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>    H, Z <span class="op">=</span> forward_lab8(Ws, X)</span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># YOUR CODE HERE: start from D = (H[3] - Y) / n and work down to W[1]</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> [np.zeros_like(W) <span class="cf">for</span> W <span class="kw">in</span> Ws]          <span class="co"># placeholder: all-zero gradients</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> l, (ours, num) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(backward_lab8(Ws8, X8, Y8), num_grads), start<span class="op">=</span><span class="dv">1</span>):</span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"W[</span><span class="sc">{</span>l<span class="sc">}</span><span class="ss">]: relative error </span><span class="sc">{</span>rel_error(ours, num)<span class="sc">:.1e}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<details>
+<summary>
+<b>Show solution</b>
+</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> backward_lab8(Ws, X, Y):</span>
+<span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>    H, Z <span class="op">=</span> forward_lab8(Ws, X)</span>
+<span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>    n <span class="op">=</span> X.shape[<span class="dv">0</span>]</span>
+<span id="cb13-4"><a href="#cb13-4" aria-hidden="true" tabindex="-1"></a>    D <span class="op">=</span> (H[<span class="dv">3</span>] <span class="op">-</span> Y) <span class="op">/</span> n                              <span class="co"># Delta[3]: softmax + mean cross-entropy</span></span>
+<span id="cb13-5"><a href="#cb13-5" aria-hidden="true" tabindex="-1"></a>    grads <span class="op">=</span> [<span class="va">None</span>, <span class="va">None</span>, <span class="va">None</span>]</span>
+<span id="cb13-6"><a href="#cb13-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> l <span class="kw">in</span> (<span class="dv">3</span>, <span class="dv">2</span>, <span class="dv">1</span>):</span>
+<span id="cb13-7"><a href="#cb13-7" aria-hidden="true" tabindex="-1"></a>        grads[l <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> H[l <span class="op">-</span> <span class="dv">1</span>].T <span class="op">@</span> D               <span class="co"># dL/dW[l] = H[l-1]^T Delta[l]</span></span>
+<span id="cb13-8"><a href="#cb13-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> l <span class="op">&gt;</span> <span class="dv">1</span>:</span>
+<span id="cb13-9"><a href="#cb13-9" aria-hidden="true" tabindex="-1"></a>            D <span class="op">=</span> (D <span class="op">@</span> Ws[l <span class="op">-</span> <span class="dv">1</span>].T) <span class="op">*</span> H[l <span class="op">-</span> <span class="dv">1</span>] <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> H[l <span class="op">-</span> <span class="dv">1</span>])   <span class="co"># back through W[l], then sigma'(Z[l-1])</span></span>
+<span id="cb13-10"><a href="#cb13-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> grads</span>
+<span id="cb13-11"><a href="#cb13-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-12"><a href="#cb13-12" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> l, (ours, num) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(backward_lab8(Ws8, X8, Y8), num_grads), start<span class="op">=</span><span class="dv">1</span>):</span>
+<span id="cb13-13"><a href="#cb13-13" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"W[</span><span class="sc">{</span>l<span class="sc">}</span><span class="ss">]: relative error </span><span class="sc">{</span>rel_error(ours, num)<span class="sc">:.1e}</span><span class="ss">"</span>)</span>
+<span id="cb13-14"><a href="#cb13-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb13-15"><a href="#cb13-15" aria-hidden="true" tabindex="-1"></a><span class="co"># break it: forget sigma' on the way down; the check for W[1] and W[2] should now fail</span></span>
+<span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> backward_buggy(Ws, X, Y):</span>
+<span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a>    H, Z <span class="op">=</span> forward_lab8(Ws, X)<span class="op">;</span> D <span class="op">=</span> (H[<span class="dv">3</span>] <span class="op">-</span> Y) <span class="op">/</span> X.shape[<span class="dv">0</span>]<span class="op">;</span> grads <span class="op">=</span> [<span class="va">None</span>] <span class="op">*</span> <span class="dv">3</span></span>
+<span id="cb13-18"><a href="#cb13-18" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> l <span class="kw">in</span> (<span class="dv">3</span>, <span class="dv">2</span>, <span class="dv">1</span>):</span>
+<span id="cb13-19"><a href="#cb13-19" aria-hidden="true" tabindex="-1"></a>        grads[l <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> H[l <span class="op">-</span> <span class="dv">1</span>].T <span class="op">@</span> D</span>
+<span id="cb13-20"><a href="#cb13-20" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> l <span class="op">&gt;</span> <span class="dv">1</span>:</span>
+<span id="cb13-21"><a href="#cb13-21" aria-hidden="true" tabindex="-1"></a>            D <span class="op">=</span> D <span class="op">@</span> Ws[l <span class="op">-</span> <span class="dv">1</span>].T                     <span class="co"># </span><span class="al">BUG</span><span class="co">: missing * sigma'(Z)</span></span>
+<span id="cb13-22"><a href="#cb13-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> grads</span>
+<span id="cb13-23"><a href="#cb13-23" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"buggy:"</span>, [<span class="ss">f"</span><span class="sc">{</span>rel_error(o, g)<span class="sc">:.1e}</span><span class="ss">"</span> <span class="cf">for</span> o, g <span class="kw">in</span> <span class="bu">zip</span>(backward_buggy(Ws8, X8, Y8), num_grads)])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+Why: Each step of the loop is one line of the handwritten notes: the gradient for a layer’s weights is its input transposed times its error signal, and the error signal moves down by multiplying with <span class="math inline">\(W^\top\)</span> and then with <span class="math inline">\(\sigma'\)</span>. The top layer’s gradient passes the check even in the buggy version (it does not involve <span class="math inline">\(\sigma'\)</span>), while the lower two fail by orders of magnitude, which tells you <em>where</em> the bug is. This is block 04’s gradient check, and the way to trust any backward pass you write by hand.
+</details>
+<blockquote class="blockquote">
+<p><strong>Exercise 4.2 - Why not train with finite differences?.</strong> Finite differences need no calculus at all. Why does nobody train networks with them, and why is <span class="math inline">\(\epsilon = 10^{-6}\)</span> a reasonable choice in float64 but a bad one in float32?</p>
+</blockquote>
+<details>
+<summary>
+<b>Show answer</b>
+</summary>
+<strong>Cost:</strong> two forward passes <em>per parameter</em> per step. With a million parameters that is two million forward passes for one gradient; backprop gets every parameter’s gradient for roughly the cost of one extra forward pass. <strong>Accuracy:</strong> the central difference has a truncation error of order <span class="math inline">\(\epsilon^2\)</span> (too large <span class="math inline">\(\epsilon\)</span>) and a rounding error of order (machine precision)/<span class="math inline">\(\epsilon\)</span> (too small <span class="math inline">\(\epsilon\)</span>). Float64 has about 16 significant digits, so <span class="math inline">\(\epsilon = 10^{-6}\)</span> balances the two at an error near <span class="math inline">\(10^{-10}\)</span>. Float32 has about 7 digits, so the same <span class="math inline">\(\epsilon\)</span> leaves almost nothing of the difference <span class="math inline">\(f(\theta+\epsilon) - f(\theta-\epsilon)\)</span> but rounding noise; use float64 for gradient checks (block 03, <em>Go deeper: why not finite differences</em>).
+</details>
+</section>
+<section id="the-loop-in-pytorch-on-mnist" class="level2">
+<h2 class="anchored" data-anchor-id="the-loop-in-pytorch-on-mnist">5 · The loop, in PyTorch, on MNIST</h2>
+<p>MNIST is 70,000 greyscale images of handwritten digits, <span class="math inline">\(28 \times 28\)</span> pixels, labelled 0–9. We flatten each image to a vector of 784 numbers and train a two-layer MLP (784 → 128 → 10) with the four-line loop.</p>
+<section id="where-the-batches-come-from-dataset-and-dataloader" class="level3">
+<h3 class="anchored" data-anchor-id="where-the-batches-come-from-dataset-and-dataloader">5.1 · Where the batches come from: <code>Dataset</code> and <code>DataLoader</code></h3>
+<p>A <code>Dataset</code> answers two questions: how many examples (<code>__len__</code>) and what is example <span class="math inline">\(i\)</span> (<code>__getitem__</code>). A <code>DataLoader</code> asks it for <code>batch_size</code> examples at a time, in shuffled order, and stacks them into a batch (block 03, <em>Go deeper: Dataset and DataLoader</em>). torchvision’s <code>MNIST</code> is already a <code>Dataset</code>; below we write our own small one on top of its tensors, which scales pixels to <span class="math inline">\([0, 1]\)</span>, standardises them with the training set’s mean and standard deviation, and flattens each image.</p>
+<div id="5d79e0cb" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>mnist_train <span class="op">=</span> datasets.MNIST(DATA_DIR, train<span class="op">=</span><span class="va">True</span>, download<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>mnist_test <span class="op">=</span> datasets.MNIST(DATA_DIR, train<span class="op">=</span><span class="va">False</span>, download<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> FlatDigits(Dataset):</span>
+<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>    <span class="co"># images as flat, standardised float vectors (784,), labels as integer class indices</span></span>
+<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, images_uint8, labels, mean, std):</span>
+<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.X <span class="op">=</span> ((images_uint8.<span class="bu">float</span>() <span class="op">/</span> <span class="dv">255</span> <span class="op">-</span> mean) <span class="op">/</span> std).reshape(<span class="bu">len</span>(images_uint8), <span class="op">-</span><span class="dv">1</span>)</span>
+<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.y <span class="op">=</span> labels.<span class="bu">long</span>()</span>
+<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__len__</span>(<span class="va">self</span>):</span>
+<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="bu">len</span>(<span class="va">self</span>.X)</span>
+<span id="cb14-11"><a href="#cb14-11" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__getitem__</span>(<span class="va">self</span>, i):</span>
+<span id="cb14-12"><a href="#cb14-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">self</span>.X[i], <span class="va">self</span>.y[i]</span>
+<span id="cb14-13"><a href="#cb14-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-14"><a href="#cb14-14" aria-hidden="true" tabindex="-1"></a>g <span class="op">=</span> torch.Generator().manual_seed(SEED)</span>
+<span id="cb14-15"><a href="#cb14-15" aria-hidden="true" tabindex="-1"></a>idx <span class="op">=</span> torch.randperm(<span class="bu">len</span>(mnist_train), generator<span class="op">=</span>g)[:N_TRAIN]          <span class="co"># a random training subset</span></span>
+<span id="cb14-16"><a href="#cb14-16" aria-hidden="true" tabindex="-1"></a>imgs, labels <span class="op">=</span> mnist_train.data[idx], mnist_train.targets[idx]</span>
+<span id="cb14-17"><a href="#cb14-17" aria-hidden="true" tabindex="-1"></a>mean, std <span class="op">=</span> (imgs.<span class="bu">float</span>() <span class="op">/</span> <span class="dv">255</span>).mean().item(), (imgs.<span class="bu">float</span>() <span class="op">/</span> <span class="dv">255</span>).std().item()   <span class="co"># training statistics only</span></span>
+<span id="cb14-18"><a href="#cb14-18" aria-hidden="true" tabindex="-1"></a>train_ds <span class="op">=</span> FlatDigits(imgs, labels, mean, std)</span>
+<span id="cb14-19"><a href="#cb14-19" aria-hidden="true" tabindex="-1"></a>test_ds <span class="op">=</span> FlatDigits(mnist_test.data, mnist_test.targets, mean, std)</span>
+<span id="cb14-20"><a href="#cb14-20" aria-hidden="true" tabindex="-1"></a>train_loader <span class="op">=</span> DataLoader(train_ds, batch_size<span class="op">=</span><span class="dv">64</span>, shuffle<span class="op">=</span><span class="va">True</span>)        <span class="co"># shuffle for training only</span></span>
+<span id="cb14-21"><a href="#cb14-21" aria-hidden="true" tabindex="-1"></a>test_loader <span class="op">=</span> DataLoader(test_ds, batch_size<span class="op">=</span><span class="dv">1000</span>, shuffle<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb14-22"><a href="#cb14-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb14-23"><a href="#cb14-23" aria-hidden="true" tabindex="-1"></a>xb, yb <span class="op">=</span> <span class="bu">next</span>(<span class="bu">iter</span>(train_loader))</span>
+<span id="cb14-24"><a href="#cb14-24" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"train </span><span class="sc">{</span><span class="bu">len</span>(train_ds)<span class="sc">}</span><span class="ss">, test </span><span class="sc">{</span><span class="bu">len</span>(test_ds)<span class="sc">}</span><span class="ss"> | one batch: x </span><span class="sc">{</span><span class="bu">tuple</span>(xb.shape)<span class="sc">}</span><span class="ss"> </span><span class="sc">{</span>xb<span class="sc">.</span>dtype<span class="sc">}</span><span class="ss">, y </span><span class="sc">{</span><span class="bu">tuple</span>(yb.shape)<span class="sc">}</span><span class="ss"> </span><span class="sc">{</span>yb<span class="sc">.</span>dtype<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> a batch is a <code>(64, 784)</code> float tensor of inputs and a <code>(64,)</code> tensor of integer labels, which is the form <code>nn.CrossEntropyLoss</code> wants: logits of shape <code>(B, 10)</code> and class indices, not one-hot vectors.</p>
+</section>
+<section id="the-model-and-the-four-lines" class="level3">
+<h3 class="anchored" data-anchor-id="the-model-and-the-four-lines">5.2 · The model, and the four lines</h3>
+<p><strong>Reading guide - the core idea.</strong> Three cells: the model, the loop, and a plot of the loop’s losses. The first cell is one line of plumbing, <code>make_model</code>, the 784-128-10 <code>nn.Sequential</code>; its output is raw logits, because <code>nn.CrossEntropyLoss</code> applies the softmax itself. The print afterwards is worth a look: PyTorch stores a layer’s weight as <code>(out, in)</code>, the transpose of the <code>(d_in, d_out)</code> convention of Sections 3–4. Read <code>train</code> line by line. The four commented lines inside the inner loop (<code>zero_grad</code>, forward + loss, <code>backward</code>, <code>step</code>) are the block’s four steps; <code>zero_grad</code> and <code>log_every</code> are switches so that Section 5.4 can deliberately break the loop and so that <code>losses</code> can record every mini-batch. <code>accuracy</code> is plumbing: <code>model.eval()</code>, no gradient graph, a count of correct <code>argmax</code> predictions over a loader. The last three lines of that cell train for one epoch on <code>train_loader</code>, and <code>losses</code> (one value per step) is what the third cell plots against the <span class="math inline">\(\ln 10\)</span> line of a model that has learned nothing.</p>
+<div id="6b02031b" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="co"># The 784-128-10 model (logits out). The print shows PyTorch's (out, in) weight layout, the transpose of Sections 3-4.</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> make_model():</span>
+<span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> nn.Sequential(nn.Linear(<span class="dv">784</span>, <span class="dv">128</span>), nn.ReLU(), nn.Linear(<span class="dv">128</span>, <span class="dv">10</span>)).to(device)   <span class="co"># logits, no softmax</span></span>
+<span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>set_seed()</span>
+<span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>model <span class="op">=</span> make_model()</span>
+<span id="cb15-7"><a href="#cb15-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(model, <span class="ss">f"</span><span class="ch">\n</span><span class="ss">parameters: </span><span class="sc">{</span><span class="bu">sum</span>(p.numel() <span class="cf">for</span> p <span class="kw">in</span> model.parameters())<span class="sc">:,}</span><span class="ss">"</span>)</span>
+<span id="cb15-8"><a href="#cb15-8" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"model[0].weight.shape ="</span>, <span class="bu">tuple</span>(model[<span class="dv">0</span>].weight.shape),</span>
+<span id="cb15-9"><a href="#cb15-9" aria-hidden="true" tabindex="-1"></a>      <span class="st">"-&gt; PyTorch stores W as (out, in) and computes x @ W.T + b; our W[1] is its transpose, (784, 128)"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div id="4021a854" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a><span class="co"># The four-step loop, with two switches used later: zero_grad (Section 5.4) and log_every (how often a loss is recorded). `accuracy` is inference-only.</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> train(model, loader, epochs<span class="op">=</span><span class="dv">1</span>, lr<span class="op">=</span><span class="fl">0.1</span>, zero_grad<span class="op">=</span><span class="va">True</span>, log_every<span class="op">=</span><span class="dv">1</span>):</span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>    optimizer <span class="op">=</span> torch.optim.SGD(model.parameters(), lr<span class="op">=</span>lr)</span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>    loss_fn <span class="op">=</span> nn.CrossEntropyLoss()        <span class="co"># same as getattr(nn, "CrossEntropyLoss")() if you pick losses by name</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>    losses <span class="op">=</span> []</span>
+<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>    model.train()</span>
+<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> epoch <span class="kw">in</span> <span class="bu">range</span>(epochs):</span>
+<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> step, (xb, yb) <span class="kw">in</span> <span class="bu">enumerate</span>(loader):</span>
+<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>            xb, yb <span class="op">=</span> xb.to(device), yb.to(device)</span>
+<span id="cb16-10"><a href="#cb16-10" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> zero_grad:</span>
+<span id="cb16-11"><a href="#cb16-11" aria-hidden="true" tabindex="-1"></a>                optimizer.zero_grad()      <span class="co"># clear last step's gradients</span></span>
+<span id="cb16-12"><a href="#cb16-12" aria-hidden="true" tabindex="-1"></a>            loss <span class="op">=</span> loss_fn(model(xb), yb)  <span class="co"># 1. forward  2. loss</span></span>
+<span id="cb16-13"><a href="#cb16-13" aria-hidden="true" tabindex="-1"></a>            loss.backward()                <span class="co"># 3. backward (autograd runs the chain rule)</span></span>
+<span id="cb16-14"><a href="#cb16-14" aria-hidden="true" tabindex="-1"></a>            optimizer.step()               <span class="co"># 4. update: theta -= lr * grad</span></span>
+<span id="cb16-15"><a href="#cb16-15" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> step <span class="op">%</span> log_every <span class="op">==</span> <span class="dv">0</span>:</span>
+<span id="cb16-16"><a href="#cb16-16" aria-hidden="true" tabindex="-1"></a>                losses.append(loss.item())</span>
+<span id="cb16-17"><a href="#cb16-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> losses</span>
+<span id="cb16-18"><a href="#cb16-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-19"><a href="#cb16-19" aria-hidden="true" tabindex="-1"></a><span class="at">@torch.no_grad</span>()</span>
+<span id="cb16-20"><a href="#cb16-20" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> accuracy(model, loader):</span>
+<span id="cb16-21"><a href="#cb16-21" aria-hidden="true" tabindex="-1"></a>    model.<span class="bu">eval</span>()                           <span class="co"># inference behaviour (matters for dropout / batch norm)</span></span>
+<span id="cb16-22"><a href="#cb16-22" aria-hidden="true" tabindex="-1"></a>    correct <span class="op">=</span> <span class="bu">sum</span>((model(xb.to(device)).argmax(<span class="dv">1</span>) <span class="op">==</span> yb.to(device)).<span class="bu">sum</span>().item() <span class="cf">for</span> xb, yb <span class="kw">in</span> loader)</span>
+<span id="cb16-23"><a href="#cb16-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> correct <span class="op">/</span> <span class="bu">len</span>(loader.dataset)</span>
+<span id="cb16-24"><a href="#cb16-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb16-25"><a href="#cb16-25" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"before training: test accuracy </span><span class="sc">{</span>accuracy(model, test_loader)<span class="sc">:.3f}</span><span class="ss"> (chance is 0.1)"</span>)</span>
+<span id="cb16-26"><a href="#cb16-26" aria-hidden="true" tabindex="-1"></a>losses <span class="op">=</span> train(model, train_loader, epochs<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb16-27"><a href="#cb16-27" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"after one epoch: test accuracy </span><span class="sc">{</span>accuracy(model, test_loader)<span class="sc">:.3f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div id="63553d87" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Loss per mini-batch over the epoch just trained, against the ln 10 of a model that has learned nothing.</span></span>
+<span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a>plt.figure(figsize<span class="op">=</span>(<span class="dv">7</span>, <span class="fl">3.5</span>))</span>
+<span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a>plt.plot(losses, lw<span class="op">=</span><span class="fl">0.8</span>)</span>
+<span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>plt.axhline(math.log(<span class="dv">10</span>), color<span class="op">=</span><span class="st">"0.5"</span>, ls<span class="op">=</span><span class="st">"--"</span>, label<span class="op">=</span><span class="st">"ln 10: a model that has learned nothing"</span>)</span>
+<span id="cb17-5"><a href="#cb17-5" aria-hidden="true" tabindex="-1"></a>plt.xlabel(<span class="st">"step (mini-batch of 64)"</span>)<span class="op">;</span> plt.ylabel(<span class="st">"training loss (cross-entropy)"</span>)</span>
+<span id="cb17-6"><a href="#cb17-6" aria-hidden="true" tabindex="-1"></a>plt.title(<span class="st">"The loss falls within the first epoch"</span>)<span class="op">;</span> plt.legend()<span class="op">;</span> plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> the loss starts near <span class="math inline">\(\ln 10 \approx 2.30\)</span>, the cross-entropy of a model that spreads its probability evenly over ten classes, and falls steeply within the first few hundred steps. It is noisy because each point is one mini-batch. On the real MNIST, one epoch of this small network typically reaches a test accuracy of about 0.9 or better.</p>
+</section>
+<section id="a-gradient-has-the-shape-of-its-parameter" class="level3">
+<h3 class="anchored" data-anchor-id="a-gradient-has-the-shape-of-its-parameter">5.3 · A gradient has the shape of its parameter</h3>
+<p>After <code>loss.backward()</code>, every parameter’s <code>.grad</code> holds <span class="math inline">\(\partial\mathcal{L}/\partial\theta\)</span> for that parameter: one number per weight, laid out exactly like the weight.</p>
+<div id="857d6e64" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>model.zero_grad()</span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>loss <span class="op">=</span> nn.CrossEntropyLoss()(model(xb.to(device)), yb.to(device))</span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>loss.backward()</span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> name, p <span class="kw">in</span> model.named_parameters():</span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="ss">f"</span><span class="sc">{</span>name<span class="sc">:10s}</span><span class="ss"> parameter </span><span class="sc">{</span><span class="bu">str</span>(<span class="bu">tuple</span>(p.shape))<span class="sc">:12s}</span><span class="ss"> gradient </span><span class="sc">{</span><span class="bu">tuple</span>(p.grad.shape)<span class="sc">}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="forget-zero_grad-once" class="level3">
+<h3 class="anchored" data-anchor-id="forget-zero_grad-once">5.4 · Forget <code>zero_grad()</code> once</h3>
+<p>PyTorch <strong>adds</strong> each new gradient to whatever is already in <code>.grad</code> (useful on purpose for gradient accumulation, block 09). Forget to clear it and every step uses the sum of all gradients so far: the effective step grows and points ever more towards the past. We train two identical fresh models for the same steps, one without <code>zero_grad()</code>.</p>
+<div id="dee7d1bf" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Two fresh models, same seed and data, trained with and without zero_grad(); `ok` and `bad` are the per-step losses that the plot compares.</span></span>
+<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>short_loader <span class="op">=</span> DataLoader(torch.utils.data.Subset(train_ds, <span class="bu">range</span>(<span class="bu">min</span>(<span class="bu">len</span>(train_ds), <span class="dv">300</span> <span class="op">*</span> <span class="dv">64</span>))), batch_size<span class="op">=</span><span class="dv">64</span>, shuffle<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>set_seed()<span class="op">;</span> ok <span class="op">=</span> train(make_model(), short_loader, lr<span class="op">=</span><span class="fl">0.05</span>)</span>
+<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>set_seed()<span class="op">;</span> bad <span class="op">=</span> train(make_model(), short_loader, lr<span class="op">=</span><span class="fl">0.05</span>, zero_grad<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>plt.figure(figsize<span class="op">=</span>(<span class="dv">7</span>, <span class="fl">3.5</span>))</span>
+<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>plt.plot(ok, lw<span class="op">=</span><span class="fl">0.8</span>, label<span class="op">=</span><span class="st">"with zero_grad()"</span>)<span class="op">;</span> plt.plot(bad, lw<span class="op">=</span><span class="fl">0.8</span>, label<span class="op">=</span><span class="st">"without zero_grad()"</span>)</span>
+<span id="cb19-8"><a href="#cb19-8" aria-hidden="true" tabindex="-1"></a>plt.yscale(<span class="st">"log"</span>)<span class="op">;</span> plt.xlabel(<span class="st">"step"</span>)<span class="op">;</span> plt.ylabel(<span class="st">"training loss (log scale)"</span>)</span>
+<span id="cb19-9"><a href="#cb19-9" aria-hidden="true" tabindex="-1"></a>plt.title(<span class="st">"Without zero_grad() the loss swings instead of settling"</span>)<span class="op">;</span> plt.legend()<span class="op">;</span> plt.show()</span>
+<span id="cb19-10"><a href="#cb19-10" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"mean loss over the last 50 steps, with: </span><span class="sc">{</span>np<span class="sc">.</span>mean(ok[<span class="op">-</span><span class="dv">50</span>:])<span class="sc">:.2f}</span><span class="ss"> | without: </span><span class="sc">{</span>np<span class="sc">.</span>mean(bad[<span class="op">-</span><span class="dv">50</span>:])<span class="sc">:.2f}</span><span class="ss">"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice:</strong> with <code>zero_grad()</code> the loss falls steadily. Without it the loss often falls <em>faster</em> for the first few dozen steps (the summed gradients act like an oversized step), then swings up and down by large amounts instead of settling, because after <span class="math inline">\(t\)</span> steps each update is the sum of all <span class="math inline">\(t\)</span> gradients so far, old ones included. Nothing crashes and no error is raised: that is what makes it the most common bug in hand-written loops. The fix is the one line at the top of every step.</p>
+</section>
+<section id="a-silent-shape-bug-mseloss-and-broadcasting" class="level3">
+<h3 class="anchored" data-anchor-id="a-silent-shape-bug-mseloss-and-broadcasting">5.5 · A silent shape bug: <code>MSELoss</code> and broadcasting</h3>
+<p>For a regression target, the model’s output has shape <code>(B, 1)</code>. If the target has shape <code>(B,)</code>, the subtraction inside <code>MSELoss</code> <strong>broadcasts</strong> to a <code>(B, B)</code> matrix, comparing every prediction with every target. Guard against this by reshaping the target with <code>Y.unsqueeze(-1)</code>.</p>
+<div id="db0981b9" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>pred <span class="op">=</span> torch.tensor([[<span class="fl">1.0</span>], [<span class="fl">2.0</span>], [<span class="fl">3.0</span>], [<span class="fl">4.0</span>]])        <span class="co"># (4, 1): what a model with one output returns</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>target <span class="op">=</span> torch.tensor([<span class="fl">1.0</span>, <span class="fl">2.0</span>, <span class="fl">3.0</span>, <span class="fl">4.0</span>])              <span class="co"># (4,): a perfect prediction, wrong shape</span></span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> warnings.catch_warnings(record<span class="op">=</span><span class="va">True</span>) <span class="im">as</span> caught:</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>    warnings.simplefilter(<span class="st">"always"</span>)</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>    wrong <span class="op">=</span> nn.MSELoss()(pred, target)</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"pred - target has shape"</span>, <span class="bu">tuple</span>((pred <span class="op">-</span> target).shape), <span class="st">"| loss ="</span>, wrong.item(), <span class="st">"(should be 0)"</span>)</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"warning raised:"</span>, <span class="bu">bool</span>(caught), <span class="st">"| with target.unsqueeze(-1):"</span>, nn.MSELoss()(pred, target.unsqueeze(<span class="op">-</span><span class="dv">1</span>)).item())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+</section>
+<section id="mnist-from-scratch-in-numpy" class="level2">
+<h2 class="anchored" data-anchor-id="mnist-from-scratch-in-numpy">6 · MNIST from scratch in numpy</h2>
+<p>This is a classic implementation exercise, written for self-study: a digit classifier with no framework, so that every one of the four steps is code you wrote. The network has layer sizes <code>[784, 128, 64, 10]</code>, sigmoid hidden layers, a softmax output, and is trained by mini-batch stochastic gradient descent. Two deliberate choices: we use <strong>cross-entropy</strong> rather than squared error (squared error is sometimes chosen “to simplify the implementation”, but with softmax it actually needs the full softmax Jacobian, and its gradient vanishes when the model is confidently wrong, block 03’s loss fold), and we include <strong>biases</strong>.</p>
+<p>Conventions, as in Section 3: examples are rows, <code>W[l]</code> has shape <code>(d_in, d_out)</code>, the loss is the mean over the batch, so the top error signal is <span class="math inline">\(\Delta = (\hat Y - Y)/n\)</span>. Store the activations in the forward pass; the backward pass needs them.</p>
+<div id="b76d3fc1" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="co"># numpy copies of the data (the same subset and standardisation as Section 5), one-hot targets</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>Xtr_np, ytr_np <span class="op">=</span> train_ds.X.numpy().astype(np.float64), train_ds.y.numpy()</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>Xte_np, yte_np <span class="op">=</span> test_ds.X.numpy().astype(np.float64), test_ds.y.numpy()</span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>n_val <span class="op">=</span> <span class="bu">len</span>(Xtr_np) <span class="op">//</span> <span class="dv">6</span></span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>Xval_np, yval_np, Xtr_np, ytr_np <span class="op">=</span> Xtr_np[:n_val], ytr_np[:n_val], Xtr_np[n_val:], ytr_np[n_val:]   <span class="co"># hold out a validation set</span></span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a>one_hot <span class="op">=</span> <span class="kw">lambda</span> y, K<span class="op">=</span><span class="dv">10</span>: np.eye(K)[y]</span>
+<span id="cb21-7"><a href="#cb21-7" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"train"</span>, Xtr_np.shape, <span class="st">"| validation"</span>, Xval_np.shape, <span class="st">"| test"</span>, Xte_np.shape)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<blockquote class="blockquote">
+<p><strong>Exercise 6.1 - A neural network from scratch.</strong> Complete <code>forward</code>, <code>backward</code> and <code>step</code> in <code>ScratchMLP</code>. <code>forward(X)</code> returns the softmax probabilities <code>(n, 10)</code> and stores what <code>backward</code> needs; <code>backward(Y)</code> returns lists of gradients for every <code>W</code> and <code>b</code>; <code>step(grads, lr)</code> applies <span class="math inline">\(\theta \leftarrow \theta - \eta\,\nabla_\theta\mathcal{L}\)</span>. The cell after this one trains it if it is complete and plots training and validation accuracy per epoch. A working answer clearly beats chance (0.1) after one epoch.</p>
+</blockquote>
+<div id="22736d71" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ScratchMLP:</span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, sizes, seed<span class="op">=</span>SEED):</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>        rng <span class="op">=</span> np.random.default_rng(seed)</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>        <span class="co"># W[l]: (d_in, d_out), scaled so that pre-activations start at a sensible size (block 04, initialisation)</span></span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.W <span class="op">=</span> [rng.normal(<span class="dv">0</span>, <span class="dv">1</span> <span class="op">/</span> np.sqrt(m), (m, k)) <span class="cf">for</span> m, k <span class="kw">in</span> <span class="bu">zip</span>(sizes[:<span class="op">-</span><span class="dv">1</span>], sizes[<span class="dv">1</span>:])]</span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.b <span class="op">=</span> [np.zeros(k) <span class="cf">for</span> k <span class="kw">in</span> sizes[<span class="dv">1</span>:]]</span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> forward(<span class="va">self</span>, X):</span>
+<span id="cb22-9"><a href="#cb22-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">raise</span> <span class="pp">NotImplementedError</span>   <span class="co"># YOUR CODE HERE: sigmoid hidden layers, softmax output; store activations</span></span>
+<span id="cb22-10"><a href="#cb22-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-11"><a href="#cb22-11" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> backward(<span class="va">self</span>, Y):</span>
+<span id="cb22-12"><a href="#cb22-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">raise</span> <span class="pp">NotImplementedError</span>   <span class="co"># YOUR CODE HERE: return dW (list), db (list), same shapes as W, b</span></span>
+<span id="cb22-13"><a href="#cb22-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-14"><a href="#cb22-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> step(<span class="va">self</span>, grads, lr):</span>
+<span id="cb22-15"><a href="#cb22-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">raise</span> <span class="pp">NotImplementedError</span>   <span class="co"># YOUR CODE HERE: gradient descent update</span></span>
+<span id="cb22-16"><a href="#cb22-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-17"><a href="#cb22-17" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> predict(<span class="va">self</span>, X):</span>
+<span id="cb22-18"><a href="#cb22-18" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">self</span>.forward(X).argmax(axis<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<details>
+<summary>
+<b>Show solution</b>
+</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb23"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb23-1"><a href="#cb23-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ScratchMLP:</span>
+<span id="cb23-2"><a href="#cb23-2" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> <span class="fu">__init__</span>(<span class="va">self</span>, sizes, seed<span class="op">=</span>SEED):</span>
+<span id="cb23-3"><a href="#cb23-3" aria-hidden="true" tabindex="-1"></a>        rng <span class="op">=</span> np.random.default_rng(seed)</span>
+<span id="cb23-4"><a href="#cb23-4" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.W <span class="op">=</span> [rng.normal(<span class="dv">0</span>, <span class="dv">1</span> <span class="op">/</span> np.sqrt(m), (m, k)) <span class="cf">for</span> m, k <span class="kw">in</span> <span class="bu">zip</span>(sizes[:<span class="op">-</span><span class="dv">1</span>], sizes[<span class="dv">1</span>:])]</span>
+<span id="cb23-5"><a href="#cb23-5" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.b <span class="op">=</span> [np.zeros(k) <span class="cf">for</span> k <span class="kw">in</span> sizes[<span class="dv">1</span>:]]</span>
+<span id="cb23-6"><a href="#cb23-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-7"><a href="#cb23-7" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> forward(<span class="va">self</span>, X):</span>
+<span id="cb23-8"><a href="#cb23-8" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.H <span class="op">=</span> [X]                                   <span class="co"># H[0] = X; H[l] = activation of layer l</span></span>
+<span id="cb23-9"><a href="#cb23-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> l, (W, b) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(<span class="va">self</span>.W, <span class="va">self</span>.b)):</span>
+<span id="cb23-10"><a href="#cb23-10" aria-hidden="true" tabindex="-1"></a>            Z <span class="op">=</span> <span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>] <span class="op">@</span> W <span class="op">+</span> b</span>
+<span id="cb23-11"><a href="#cb23-11" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> l <span class="op">&lt;</span> <span class="bu">len</span>(<span class="va">self</span>.W) <span class="op">-</span> <span class="dv">1</span>:</span>
+<span id="cb23-12"><a href="#cb23-12" aria-hidden="true" tabindex="-1"></a>                <span class="va">self</span>.H.append(<span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> np.exp(<span class="op">-</span>Z)))    <span class="co"># sigmoid hidden layer</span></span>
+<span id="cb23-13"><a href="#cb23-13" aria-hidden="true" tabindex="-1"></a>            <span class="cf">else</span>:</span>
+<span id="cb23-14"><a href="#cb23-14" aria-hidden="true" tabindex="-1"></a>                E <span class="op">=</span> np.exp(Z <span class="op">-</span> Z.<span class="bu">max</span>(axis<span class="op">=</span><span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))      <span class="co"># stable softmax</span></span>
+<span id="cb23-15"><a href="#cb23-15" aria-hidden="true" tabindex="-1"></a>                <span class="va">self</span>.H.append(E <span class="op">/</span> E.<span class="bu">sum</span>(axis<span class="op">=</span><span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))</span>
+<span id="cb23-16"><a href="#cb23-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb23-17"><a href="#cb23-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-18"><a href="#cb23-18" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> backward(<span class="va">self</span>, Y):</span>
+<span id="cb23-19"><a href="#cb23-19" aria-hidden="true" tabindex="-1"></a>        n <span class="op">=</span> Y.shape[<span class="dv">0</span>]</span>
+<span id="cb23-20"><a href="#cb23-20" aria-hidden="true" tabindex="-1"></a>        D <span class="op">=</span> (<span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> Y) <span class="op">/</span> n                       <span class="co"># softmax + mean cross-entropy</span></span>
+<span id="cb23-21"><a href="#cb23-21" aria-hidden="true" tabindex="-1"></a>        dW, db <span class="op">=</span> [<span class="va">None</span>] <span class="op">*</span> <span class="bu">len</span>(<span class="va">self</span>.W), [<span class="va">None</span>] <span class="op">*</span> <span class="bu">len</span>(<span class="va">self</span>.W)</span>
+<span id="cb23-22"><a href="#cb23-22" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> l <span class="kw">in</span> <span class="bu">reversed</span>(<span class="bu">range</span>(<span class="bu">len</span>(<span class="va">self</span>.W))):</span>
+<span id="cb23-23"><a href="#cb23-23" aria-hidden="true" tabindex="-1"></a>            dW[l] <span class="op">=</span> <span class="va">self</span>.H[l].T <span class="op">@</span> D                    <span class="co"># input of this layer, transposed, times its error</span></span>
+<span id="cb23-24"><a href="#cb23-24" aria-hidden="true" tabindex="-1"></a>            db[l] <span class="op">=</span> D.<span class="bu">sum</span>(axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb23-25"><a href="#cb23-25" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> l <span class="op">&gt;</span> <span class="dv">0</span>:</span>
+<span id="cb23-26"><a href="#cb23-26" aria-hidden="true" tabindex="-1"></a>                D <span class="op">=</span> (D <span class="op">@</span> <span class="va">self</span>.W[l].T) <span class="op">*</span> <span class="va">self</span>.H[l] <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> <span class="va">self</span>.H[l])   <span class="co"># back through W, then sigma'</span></span>
+<span id="cb23-27"><a href="#cb23-27" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> dW, db</span>
+<span id="cb23-28"><a href="#cb23-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-29"><a href="#cb23-29" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> step(<span class="va">self</span>, grads, lr):</span>
+<span id="cb23-30"><a href="#cb23-30" aria-hidden="true" tabindex="-1"></a>        dW, db <span class="op">=</span> grads</span>
+<span id="cb23-31"><a href="#cb23-31" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> l <span class="kw">in</span> <span class="bu">range</span>(<span class="bu">len</span>(<span class="va">self</span>.W)):</span>
+<span id="cb23-32"><a href="#cb23-32" aria-hidden="true" tabindex="-1"></a>            <span class="va">self</span>.W[l] <span class="op">-=</span> lr <span class="op">*</span> dW[l]</span>
+<span id="cb23-33"><a href="#cb23-33" aria-hidden="true" tabindex="-1"></a>            <span class="va">self</span>.b[l] <span class="op">-=</span> lr <span class="op">*</span> db[l]</span>
+<span id="cb23-34"><a href="#cb23-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb23-35"><a href="#cb23-35" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> predict(<span class="va">self</span>, X):</span>
+<span id="cb23-36"><a href="#cb23-36" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">self</span>.forward(X).argmax(axis<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+Why: The forward pass stores every activation; the backward pass walks the layers in reverse with exactly the three moves of Section 3 (here <span class="math inline">\(\sigma'(Z) = H(1-H)\)</span>, so we never need <span class="math inline">\(Z\)</span> itself). Starting from <span class="math inline">\((\hat Y - Y)/n\)</span> is the softmax + cross-entropy simplification from Section 2. If your version trains but slowly, check the learning rate first; if it does not train at all, run the gradient check in the next cell.
+</details>
+<div id="397a1cb6" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> ready(cls):</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">try</span>:</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>        cls([<span class="dv">4</span>, <span class="dv">3</span>, <span class="dv">2</span>]).forward(np.zeros((<span class="dv">1</span>, <span class="dv">4</span>)))<span class="op">;</span> <span class="cf">return</span> <span class="va">True</span></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">except</span> <span class="pp">NotImplementedError</span>:</span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">False</span></span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> ready(ScratchMLP):</span>
+<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>    <span class="co"># first, a numerical gradient check on a tiny network (Section 4's checker)</span></span>
+<span id="cb24-9"><a href="#cb24-9" aria-hidden="true" tabindex="-1"></a>    tiny, Xs, Ys <span class="op">=</span> ScratchMLP([<span class="dv">6</span>, <span class="dv">5</span>, <span class="dv">4</span>, <span class="dv">3</span>], seed<span class="op">=</span><span class="dv">1</span>), np.random.default_rng(<span class="dv">2</span>).normal(size<span class="op">=</span>(<span class="dv">5</span>, <span class="dv">6</span>)), one_hot(np.arange(<span class="dv">5</span>) <span class="op">%</span> <span class="dv">3</span>, <span class="dv">3</span>)</span>
+<span id="cb24-10"><a href="#cb24-10" aria-hidden="true" tabindex="-1"></a>    loss_fn <span class="op">=</span> <span class="kw">lambda</span>: <span class="op">-</span>np.mean(np.<span class="bu">sum</span>(Ys <span class="op">*</span> np.log(tiny.forward(Xs)), axis<span class="op">=</span><span class="dv">1</span>))</span>
+<span id="cb24-11"><a href="#cb24-11" aria-hidden="true" tabindex="-1"></a>    tiny.forward(Xs)<span class="op">;</span> dW, _ <span class="op">=</span> tiny.backward(Ys)</span>
+<span id="cb24-12"><a href="#cb24-12" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">"gradient check, relative error per layer:"</span>, [<span class="ss">f"</span><span class="sc">{</span>rel_error(g, numerical_grad(loss_fn, W))<span class="sc">:.0e}</span><span class="ss">"</span> <span class="cf">for</span> g, W <span class="kw">in</span> <span class="bu">zip</span>(dW, tiny.W)])</span>
+<span id="cb24-13"><a href="#cb24-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-14"><a href="#cb24-14" aria-hidden="true" tabindex="-1"></a>    net, lr, history <span class="op">=</span> ScratchMLP([<span class="dv">784</span>, <span class="dv">128</span>, <span class="dv">64</span>, <span class="dv">10</span>]), <span class="fl">0.5</span>, {<span class="st">"train"</span>: [], <span class="st">"val"</span>: []}</span>
+<span id="cb24-15"><a href="#cb24-15" aria-hidden="true" tabindex="-1"></a>    rng <span class="op">=</span> np.random.default_rng(SEED)</span>
+<span id="cb24-16"><a href="#cb24-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> epoch <span class="kw">in</span> <span class="bu">range</span>(EPOCHS):</span>
+<span id="cb24-17"><a href="#cb24-17" aria-hidden="true" tabindex="-1"></a>        order <span class="op">=</span> rng.permutation(<span class="bu">len</span>(Xtr_np))</span>
+<span id="cb24-18"><a href="#cb24-18" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> start <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">0</span>, <span class="bu">len</span>(order), <span class="dv">64</span>):                  <span class="co"># mini-batches of 64</span></span>
+<span id="cb24-19"><a href="#cb24-19" aria-hidden="true" tabindex="-1"></a>            b <span class="op">=</span> order[start:start <span class="op">+</span> <span class="dv">64</span>]</span>
+<span id="cb24-20"><a href="#cb24-20" aria-hidden="true" tabindex="-1"></a>            net.forward(Xtr_np[b])<span class="op">;</span> net.step(net.backward(one_hot(ytr_np[b])), lr)</span>
+<span id="cb24-21"><a href="#cb24-21" aria-hidden="true" tabindex="-1"></a>        history[<span class="st">"train"</span>].append((net.predict(Xtr_np) <span class="op">==</span> ytr_np).mean())</span>
+<span id="cb24-22"><a href="#cb24-22" aria-hidden="true" tabindex="-1"></a>        history[<span class="st">"val"</span>].append((net.predict(Xval_np) <span class="op">==</span> yval_np).mean())</span>
+<span id="cb24-23"><a href="#cb24-23" aria-hidden="true" tabindex="-1"></a>        <span class="bu">print</span>(<span class="ss">f"epoch </span><span class="sc">{</span>epoch <span class="op">+</span> <span class="dv">1</span><span class="sc">}</span><span class="ss">: train accuracy </span><span class="sc">{</span>history[<span class="st">'train'</span>][<span class="op">-</span><span class="dv">1</span>]<span class="sc">:.3f}</span><span class="ss">, validation accuracy </span><span class="sc">{</span>history[<span class="st">'val'</span>][<span class="op">-</span><span class="dv">1</span>]<span class="sc">:.3f}</span><span class="ss">"</span>)</span>
+<span id="cb24-24"><a href="#cb24-24" aria-hidden="true" tabindex="-1"></a>    plt.figure(figsize<span class="op">=</span>(<span class="dv">6</span>, <span class="fl">3.5</span>))</span>
+<span id="cb24-25"><a href="#cb24-25" aria-hidden="true" tabindex="-1"></a>    plt.plot(<span class="bu">range</span>(<span class="dv">1</span>, <span class="bu">len</span>(history[<span class="st">"train"</span>]) <span class="op">+</span> <span class="dv">1</span>), history[<span class="st">"train"</span>], <span class="st">"o-"</span>, label<span class="op">=</span><span class="st">"training"</span>)</span>
+<span id="cb24-26"><a href="#cb24-26" aria-hidden="true" tabindex="-1"></a>    plt.plot(<span class="bu">range</span>(<span class="dv">1</span>, <span class="bu">len</span>(history[<span class="st">"val"</span>]) <span class="op">+</span> <span class="dv">1</span>), history[<span class="st">"val"</span>], <span class="st">"o-"</span>, label<span class="op">=</span><span class="st">"validation"</span>)</span>
+<span id="cb24-27"><a href="#cb24-27" aria-hidden="true" tabindex="-1"></a>    plt.xlabel(<span class="st">"epoch"</span>)<span class="op">;</span> plt.ylabel(<span class="st">"accuracy"</span>)<span class="op">;</span> plt.title(<span class="st">"A from-scratch network learns the digits"</span>)<span class="op">;</span> plt.legend()<span class="op">;</span> plt.show()</span>
+<span id="cb24-28"><a href="#cb24-28" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:</span>
+<span id="cb24-29"><a href="#cb24-29" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">"ScratchMLP is not complete yet: fill in Exercise 6.1 (or open its solution) and re-run this cell."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<p><strong>What to notice</strong> (once your network runs): the gradient check prints relative errors around <span class="math inline">\(10^{-7}\)</span> or smaller, and accuracy climbs well above chance within the first epoch; on the real data, both training and validation accuracy typically pass 0.9 within a few epochs. The two curves stay close: a network this small, trained this briefly, has not started to overfit.</p>
+<blockquote class="blockquote">
+<p><strong>Exercise 6.2 - A cosine learning-rate schedule (extension).</strong> Instead of a fixed <span class="math inline">\(\eta\)</span>, decay it from <span class="math inline">\(\eta_0\)</span> to <span class="math inline">\(\eta_T\)</span> over <span class="math inline">\(T\)</span> steps along half a cosine: <span class="math inline">\(\eta_t = \eta_T + \tfrac12(\eta_0 - \eta_T)\big(1 + \cos(\pi t / T)\big)\)</span>. Write <code>cosine_lr(t, T, lr0, lrT)</code>, plot it, and check it against PyTorch’s <code>CosineAnnealingLR</code>. (To use it, call <code>net.step(grads, cosine_lr(step, total_steps, 0.5, 0.01))</code> in the training loop.)</p>
+</blockquote>
+<div id="65743008" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> cosine_lr(t, T, lr0, lrT):</span>
+<span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lr0                     <span class="co"># YOUR CODE HERE: replace this constant schedule</span></span>
+<span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb25-4"><a href="#cb25-4" aria-hidden="true" tabindex="-1"></a>T <span class="op">=</span> <span class="dv">100</span></span>
+<span id="cb25-5"><a href="#cb25-5" aria-hidden="true" tabindex="-1"></a>plt.figure(figsize<span class="op">=</span>(<span class="dv">6</span>, <span class="dv">3</span>))<span class="op">;</span> plt.plot([cosine_lr(t, T, <span class="fl">0.5</span>, <span class="fl">0.01</span>) <span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(T <span class="op">+</span> <span class="dv">1</span>)])</span>
+<span id="cb25-6"><a href="#cb25-6" aria-hidden="true" tabindex="-1"></a>plt.xlabel(<span class="st">"step t"</span>)<span class="op">;</span> plt.ylabel(<span class="st">"learning rate"</span>)<span class="op">;</span> plt.title(<span class="st">"Your schedule (flat until you implement it)"</span>)<span class="op">;</span> plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<details>
+<summary>
+<b>Show solution</b>
+</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb26"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> cosine_lr(t, T, lr0, lrT):</span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lrT <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> (lr0 <span class="op">-</span> lrT) <span class="op">*</span> (<span class="dv">1</span> <span class="op">+</span> math.cos(math.pi <span class="op">*</span> t <span class="op">/</span> T))</span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>T <span class="op">=</span> <span class="dv">100</span></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>ours <span class="op">=</span> [cosine_lr(t, T, <span class="fl">0.5</span>, <span class="fl">0.01</span>) <span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(T <span class="op">+</span> <span class="dv">1</span>)]</span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>opt <span class="op">=</span> torch.optim.SGD([torch.zeros(<span class="dv">1</span>, requires_grad<span class="op">=</span><span class="va">True</span>)], lr<span class="op">=</span><span class="fl">0.5</span>)</span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>sched <span class="op">=</span> torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max<span class="op">=</span>T, eta_min<span class="op">=</span><span class="fl">0.01</span>)</span>
+<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a>theirs <span class="op">=</span> []</span>
+<span id="cb26-9"><a href="#cb26-9" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(T <span class="op">+</span> <span class="dv">1</span>):</span>
+<span id="cb26-10"><a href="#cb26-10" aria-hidden="true" tabindex="-1"></a>    theirs.append(opt.param_groups[<span class="dv">0</span>][<span class="st">"lr"</span>])<span class="op">;</span> opt.step()<span class="op">;</span> sched.step()</span>
+<span id="cb26-11"><a href="#cb26-11" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"matches PyTorch:"</span>, np.allclose(ours, theirs))</span>
+<span id="cb26-12"><a href="#cb26-12" aria-hidden="true" tabindex="-1"></a>plt.figure(figsize<span class="op">=</span>(<span class="dv">6</span>, <span class="dv">3</span>))<span class="op">;</span> plt.plot(ours, label<span class="op">=</span><span class="st">"ours"</span>)<span class="op">;</span> plt.plot(theirs, <span class="st">"--"</span>, label<span class="op">=</span><span class="st">"CosineAnnealingLR"</span>)</span>
+<span id="cb26-13"><a href="#cb26-13" aria-hidden="true" tabindex="-1"></a>plt.xlabel(<span class="st">"step t"</span>)<span class="op">;</span> plt.ylabel(<span class="st">"learning rate"</span>)<span class="op">;</span> plt.title(<span class="st">"Cosine annealing: large steps early, small steps late"</span>)<span class="op">;</span> plt.legend()<span class="op">;</span> plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+Why: At <span class="math inline">\(t = 0\)</span> the cosine is 1 and <span class="math inline">\(\eta = \eta_0\)</span>; at <span class="math inline">\(t = T\)</span> it is <span class="math inline">\(-1\)</span> and <span class="math inline">\(\eta = \eta_T\)</span>; in between the rate falls slowly, then fast, then slowly again. Large early steps make quick progress; small late steps let the parameters settle instead of bouncing around a minimum. Schedules (with warm-up) are part of block 04’s default recipe.
+</details>
+<blockquote class="blockquote">
+<p><strong>Exercise 6.3 - A residual connection (stretch).</strong> Give the network a <strong>residual</strong> hidden layer: where a hidden layer’s input and output widths match, output <span class="math inline">\(H^{[\ell]} = \sigma(Z^{[\ell]}) + H^{[\ell-1]}\)</span> instead of <span class="math inline">\(\sigma(Z^{[\ell]})\)</span>. Subclass your <code>ScratchMLP</code> as <code>ResidualMLP</code> with sizes <code>[784, 64, 64, 10]</code> (layer 2 is residual), work out how the backward pass changes, and confirm it with the gradient checker. This needs a working Exercise 6.1.</p>
+</blockquote>
+<div id="4a8839fa" class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> ready(ScratchMLP):</span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">pass</span>    <span class="co"># YOUR CODE HERE: class ResidualMLP(ScratchMLP) with its own forward and backward, then a gradient check</span></span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">print</span>(<span class="st">"Complete Exercise 6.1 first."</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<details>
+<summary>
+<b>Show solution</b>
+</summary>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">class</span> ResidualMLP(ScratchMLP):</span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># hidden layers whose input and output widths match get a skip: H = sigma(Z) + H_prev</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> forward(<span class="va">self</span>, X):</span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>        <span class="va">self</span>.H, <span class="va">self</span>.S <span class="op">=</span> [X], []                       <span class="co"># S[l] = sigma(Z) of hidden layer l, for sigma'</span></span>
+<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> l, (W, b) <span class="kw">in</span> <span class="bu">enumerate</span>(<span class="bu">zip</span>(<span class="va">self</span>.W, <span class="va">self</span>.b)):</span>
+<span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>            Z <span class="op">=</span> <span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>] <span class="op">@</span> W <span class="op">+</span> b</span>
+<span id="cb28-7"><a href="#cb28-7" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> l <span class="op">&lt;</span> <span class="bu">len</span>(<span class="va">self</span>.W) <span class="op">-</span> <span class="dv">1</span>:</span>
+<span id="cb28-8"><a href="#cb28-8" aria-hidden="true" tabindex="-1"></a>                S <span class="op">=</span> <span class="dv">1</span> <span class="op">/</span> (<span class="dv">1</span> <span class="op">+</span> np.exp(<span class="op">-</span>Z))<span class="op">;</span> <span class="va">self</span>.S.append(S)</span>
+<span id="cb28-9"><a href="#cb28-9" aria-hidden="true" tabindex="-1"></a>                <span class="va">self</span>.H.append(S <span class="op">+</span> <span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>] <span class="cf">if</span> W.shape[<span class="dv">0</span>] <span class="op">==</span> W.shape[<span class="dv">1</span>] <span class="cf">else</span> S)   <span class="co"># residual if widths match</span></span>
+<span id="cb28-10"><a href="#cb28-10" aria-hidden="true" tabindex="-1"></a>            <span class="cf">else</span>:</span>
+<span id="cb28-11"><a href="#cb28-11" aria-hidden="true" tabindex="-1"></a>                E <span class="op">=</span> np.exp(Z <span class="op">-</span> Z.<span class="bu">max</span>(axis<span class="op">=</span><span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))<span class="op">;</span> <span class="va">self</span>.H.append(E <span class="op">/</span> E.<span class="bu">sum</span>(axis<span class="op">=</span><span class="dv">1</span>, keepdims<span class="op">=</span><span class="va">True</span>))</span>
+<span id="cb28-12"><a href="#cb28-12" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>]</span>
+<span id="cb28-13"><a href="#cb28-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb28-14"><a href="#cb28-14" aria-hidden="true" tabindex="-1"></a>    <span class="kw">def</span> backward(<span class="va">self</span>, Y):</span>
+<span id="cb28-15"><a href="#cb28-15" aria-hidden="true" tabindex="-1"></a>        L <span class="op">=</span> <span class="bu">len</span>(<span class="va">self</span>.W)</span>
+<span id="cb28-16"><a href="#cb28-16" aria-hidden="true" tabindex="-1"></a>        dW, db <span class="op">=</span> [<span class="va">None</span>] <span class="op">*</span> L, [<span class="va">None</span>] <span class="op">*</span> L</span>
+<span id="cb28-17"><a href="#cb28-17" aria-hidden="true" tabindex="-1"></a>        D <span class="op">=</span> (<span class="va">self</span>.H[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> Y) <span class="op">/</span> Y.shape[<span class="dv">0</span>]                    <span class="co"># error at the output layer's pre-activation</span></span>
+<span id="cb28-18"><a href="#cb28-18" aria-hidden="true" tabindex="-1"></a>        dW[L <span class="op">-</span> <span class="dv">1</span>], db[L <span class="op">-</span> <span class="dv">1</span>] <span class="op">=</span> <span class="va">self</span>.H[L <span class="op">-</span> <span class="dv">1</span>].T <span class="op">@</span> D, D.<span class="bu">sum</span>(axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb28-19"><a href="#cb28-19" aria-hidden="true" tabindex="-1"></a>        dH <span class="op">=</span> D <span class="op">@</span> <span class="va">self</span>.W[L <span class="op">-</span> <span class="dv">1</span>].T                              <span class="co"># dL/dH[L-1]</span></span>
+<span id="cb28-20"><a href="#cb28-20" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> l <span class="kw">in</span> <span class="bu">reversed</span>(<span class="bu">range</span>(L <span class="op">-</span> <span class="dv">1</span>)):                      <span class="co"># hidden layers, top down</span></span>
+<span id="cb28-21"><a href="#cb28-21" aria-hidden="true" tabindex="-1"></a>            S <span class="op">=</span> <span class="va">self</span>.S[l]</span>
+<span id="cb28-22"><a href="#cb28-22" aria-hidden="true" tabindex="-1"></a>            D <span class="op">=</span> dH <span class="op">*</span> S <span class="op">*</span> (<span class="dv">1</span> <span class="op">-</span> S)                              <span class="co"># through the sigmoid</span></span>
+<span id="cb28-23"><a href="#cb28-23" aria-hidden="true" tabindex="-1"></a>            dW[l], db[l] <span class="op">=</span> <span class="va">self</span>.H[l].T <span class="op">@</span> D, D.<span class="bu">sum</span>(axis<span class="op">=</span><span class="dv">0</span>)</span>
+<span id="cb28-24"><a href="#cb28-24" aria-hidden="true" tabindex="-1"></a>            <span class="cf">if</span> l <span class="op">&gt;</span> <span class="dv">0</span>:</span>
+<span id="cb28-25"><a href="#cb28-25" aria-hidden="true" tabindex="-1"></a>                dH_new <span class="op">=</span> D <span class="op">@</span> <span class="va">self</span>.W[l].T                      <span class="co"># the usual path</span></span>
+<span id="cb28-26"><a href="#cb28-26" aria-hidden="true" tabindex="-1"></a>                <span class="cf">if</span> <span class="va">self</span>.W[l].shape[<span class="dv">0</span>] <span class="op">==</span> <span class="va">self</span>.W[l].shape[<span class="dv">1</span>]:</span>
+<span id="cb28-27"><a href="#cb28-27" aria-hidden="true" tabindex="-1"></a>                    dH_new <span class="op">=</span> dH_new <span class="op">+</span> dH                      <span class="co"># the skip path: identity, so dH passes straight through</span></span>
+<span id="cb28-28"><a href="#cb28-28" aria-hidden="true" tabindex="-1"></a>                dH <span class="op">=</span> dH_new</span>
+<span id="cb28-29"><a href="#cb28-29" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> dW, db</span>
+<span id="cb28-30"><a href="#cb28-30" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb28-31"><a href="#cb28-31" aria-hidden="true" tabindex="-1"></a>res <span class="op">=</span> ResidualMLP([<span class="dv">6</span>, <span class="dv">5</span>, <span class="dv">5</span>, <span class="dv">3</span>], seed<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb28-32"><a href="#cb28-32" aria-hidden="true" tabindex="-1"></a>Xs, Ys <span class="op">=</span> np.random.default_rng(<span class="dv">2</span>).normal(size<span class="op">=</span>(<span class="dv">5</span>, <span class="dv">6</span>)), one_hot(np.arange(<span class="dv">5</span>) <span class="op">%</span> <span class="dv">3</span>, <span class="dv">3</span>)</span>
+<span id="cb28-33"><a href="#cb28-33" aria-hidden="true" tabindex="-1"></a>res.forward(Xs)<span class="op">;</span> dW, _ <span class="op">=</span> res.backward(Ys)</span>
+<span id="cb28-34"><a href="#cb28-34" aria-hidden="true" tabindex="-1"></a>loss_fn <span class="op">=</span> <span class="kw">lambda</span>: <span class="op">-</span>np.mean(np.<span class="bu">sum</span>(Ys <span class="op">*</span> np.log(res.forward(Xs)), axis<span class="op">=</span><span class="dv">1</span>))</span>
+<span id="cb28-35"><a href="#cb28-35" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="st">"residual gradient check:"</span>, [<span class="ss">f"</span><span class="sc">{</span>rel_error(g, numerical_grad(loss_fn, W))<span class="sc">:.0e}</span><span class="ss">"</span> <span class="cf">for</span> g, W <span class="kw">in</span> <span class="bu">zip</span>(dW, res.W)])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+Why: The skip adds the layer’s input to its output, so in the backward pass the gradient arriving at <span class="math inline">\(H^{[\ell]}\)</span> flows down two routes and the two contributions <strong>add</strong> (the multivariate chain rule): through the layer as usual, <span class="math inline">\(\Delta^{[\ell]}(W^{[\ell]})^\top\)</span>, and straight through the identity, unchanged. That unchanged route is why residual connections let gradients reach early layers in very deep networks (block 05, ResNets). Carrying <span class="math inline">\(\partial\mathcal{L}/\partial H\)</span> explicitly, as the solution does, is the easiest way to get the two routes right; the gradient check confirms it.
+</details>
+</section>
+<section id="summary" class="level2">
+<h2 class="anchored" data-anchor-id="summary">7 · Summary</h2>
+<ul>
+<li>Every model is trained by the same loop: <strong>forward, loss, backward, update</strong>. In PyTorch: <code>model(xb)</code>, <code>loss_fn(...)</code>, <code>loss.backward()</code>, <code>optimizer.step()</code>, with <code>optimizer.zero_grad()</code> first.</li>
+<li>Backpropagation is the chain rule run right to left, reusing shared factors. By hand, in matrix form, and by <code>torch.autograd</code>, the numbers agree to floating-point precision.</li>
+<li>For softmax with cross-entropy the backward pass starts from <span class="math inline">\(\hat y - y\)</span>. <code>nn.CrossEntropyLoss</code> wants raw logits: no softmax layer in the model.</li>
+<li>A gradient has the shape of its parameter. A hand-written gradient is checked with central differences in float64.</li>
+<li>Two silent bugs: forgetting <code>zero_grad()</code> (gradients accumulate) and a <code>(B,)</code> target against a <code>(B, 1)</code> output in <code>MSELoss</code> (broadcasting).</li>
+</ul>
+<p><strong>Check your understanding</strong></p>
+<details>
+<summary>
+<b>1. In the tiny network, why do the gradients for w1 and w2 share a factor, and why does that matter for a network with millions of weights?</b>
+</summary>
+Both reach the loss through <span class="math inline">\(\hat y\)</span>, so both contain <span class="math inline">\(\partial\mathcal{L}/\partial\hat y\)</span>. Backprop computes each shared factor once and passes it down, so the cost of all gradients together is about one extra forward pass instead of one pass per weight.
+</details>
+<details>
+<summary>
+<b>2. What does <code>loss.backward()</code> compute, and what does <code>optimizer.step()</code> do with it?</b>
+</summary>
+<code>backward()</code> walks the recorded computation graph in reverse and stores <span class="math inline">\(\partial\mathcal{L}/\partial\theta\)</span> in each parameter’s <code>.grad</code> (adding to what is there). <code>step()</code> uses those gradients to update the parameters, for plain SGD <span class="math inline">\(\theta \leftarrow \theta - \eta\,\theta.\text{grad}\)</span>; it does not compute any gradient itself.
+</details>
+<details>
+<summary>
+<b>3. The first layer of the MNIST model is <code>nn.Linear(784, 128)</code>. What shape is its weight’s gradient, and why does PyTorch say (128, 784)?</b>
+</summary>
+The gradient has the parameter’s shape, <code>(128, 784)</code>, because PyTorch stores <span class="math inline">\(W\)</span> as (out, in) and computes <span class="math inline">\(x W^\top + b\)</span>. In the slides’ row convention the same matrix is <span class="math inline">\(W^{[1]}\)</span> of shape (784, 128).
+</details>
+<details>
+<summary>
+<b>4. Your hand-written backward pass passes the gradient check for the last layer but fails for the earlier ones. Where do you look?</b>
+</summary>
+At the step that moves the error signal down a layer: the multiplication by <span class="math inline">\(W^\top\)</span> and the elementwise <span class="math inline">\(\phi'(Z)\)</span>. The last layer’s gradient does not use them, the earlier ones all do.
+</details>
+<p><strong>Go further</strong> - Block 03 folds: the numeric example, the full backward pass and its cost, the multivariate chain rule, why not finite differences, gradient descent on a bowl, <code>Dataset</code>/<code>DataLoader</code>, GPU and <code>nn.Module</code>. - The companion full lab <code>labs/lab-02_feedforward-networks.ipynb</code> (PyTorch training function, initialisation, the TensorFlow and JAX versions, where <code>jax.grad</code> makes “autograd is a function transform” literal). - Next: <code>04_making-training-work.ipynb</code> (what goes wrong inside this loop, and the fixes). - Further reading: <code>readings/READINGS.md#03</code>; companion notes W2 §6–§7 (gradient descent, backpropagation), W3 §2–§6 (multivariate chain rule, vectorisation).</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

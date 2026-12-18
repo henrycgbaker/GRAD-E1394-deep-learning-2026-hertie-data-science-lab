@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.19">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Henry Baker · Hertie School Data Science Lab">
+
+<title>Time-series forecasting: from baselines to deep models – GRAD-E1394: Deep Learning</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-bf27225e3a48a9273f3daa8f8e829971.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-aa890aaf93fa86479e80425ccfac0bc8.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+MathJax = {
+  tex: {
+    inlineMath: {'[+]': [['$', '$']]}
+  },
+  chtml: {
+    font: 'mathjax-pagella'
+  },
+  loader: {
+    paths: {
+      font: 'https://cdn.jsdelivr.net/npm/@mathjax',
+      'mathjax-euler-extension': '[font]/mathjax-euler-font-extension',
+    },
+    load: ['input/tex-base', '[tex]/newcommand', '[tex]/action', 'output/chtml','[mathjax-euler-extension]/chtml']
+  },
+  startup: {
+    ready() {
+      MathJax.startup.defaultReady();
+      MathJax._.output.fonts.generic = {
+        chtml_ts: {GenericFont: MathJax._.output.fonts['mathjax-pagella'].chtml_ts.MathJaxPagellaFont}
+      }
+    }
+  }
+};
+</script>
+<script>
+// Animated diagrams (<video class="anim">): autoplay from the start on entering the slide; click to pause or resume.
+window.addEventListener('load', function () {
+  document.querySelectorAll('.reveal video.anim').forEach(function (v) {
+    v.addEventListener('click', function () { v.paused ? v.play() : v.pause(); });
+  });
+  if (window.Reveal) {
+    Reveal.on('slidechanged', function (e) {
+      e.currentSlide.querySelectorAll('video.anim').forEach(function (v) { v.currentTime = 0; v.play(); });
+    });
+  }
+});
+</script>
+<script>
+// Animated GIFs in the deck: click to stop on the current frame, click again to play on.
+// (A GIF cannot be paused, so the stopped frame is drawn onto a canvas that stands in for it.)
+window.addEventListener('load', function () {
+  document.querySelectorAll('.reveal img').forEach(function (img) {
+    var src = img.getAttribute('src') || '';
+    if (!/^data:image\/gif|\.gif($|\?)/i.test(src)) return;
+    img.style.cursor = 'pointer';
+    img.title = 'Click to stop or play';
+    img.addEventListener('click', function () {
+      var cv = document.createElement('canvas');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      cv.getContext('2d').drawImage(img, 0, 0);
+      cv.className = img.className; cv.style.cssText = img.style.cssText;
+      cv.style.width = img.getBoundingClientRect().width / (Reveal.getScale ? Reveal.getScale() : 1) + 'px';
+      cv.style.cursor = 'pointer'; cv.title = 'Click to play';
+      img.replaceWith(cv);
+      cv.addEventListener('click', function () { cv.replaceWith(img); });
+    });
+  });
+});
+</script>
+<script>
+// Wayfinding. Level-1 headings are a session opener ("S2 · ...", "06 · ...") or a part inside it ("A · ...", with sub-parts "C.1 · ...").
+// Each divider gets a kicker saying where it sits, and every slide shows session > section and its place in
+// the section at the bottom left, so a student who looks up from their notes can tell where we are.
+window.addEventListener('load', function () {
+  if (!window.Reveal || /print-pdf/.test(location.search)) return;
+  function setup() {
+    var session = '', section = '', group = [], crumb = document.createElement('div');
+    crumb.className = 'hb-crumb';
+    document.querySelector('.reveal').appendChild(crumb);
+    function close() { group.forEach(function (s, k) { s.dataset.hbN = (k + 1) + ' / ' + group.length; }); group = []; }
+    Reveal.getSlides().forEach(function (s) {
+      var h1 = s.id === 'title-slide' ? null : s.querySelector(':scope > h1');
+      if (h1) {
+        var text = h1.textContent.replace(/\s+/g, ' ').trim();
+        close();
+        if (/^S?\d+\s*[·:.]/.test(text)) { session = text; section = ''; h1.dataset.kicker = 'Session'; s.classList.add('hb-session'); }
+        else { section = text; if (session) h1.dataset.kicker = session; }
+      }
+      s.dataset.hbSession = session; s.dataset.hbSection = section;
+      if (s.id !== 'title-slide') group.push(s);
+    });
+    close();
+    // a session opener that is only a title lists the sections of its session
+    var slides = Reveal.getSlides();
+    slides.forEach(function (s, k) {
+      if (!s.classList.contains('hb-session') || s.children.length > 1) return;
+      var ul = document.createElement('ul');
+      ul.className = 'hb-agenda';
+      for (var j = k + 1; j < slides.length && !slides[j].classList.contains('hb-session'); j++) {
+        var h = slides[j].querySelector(':scope > h1');
+        if (!h) continue;
+        var m = h.textContent.replace(/\s+/g, ' ').trim().match(/^([A-Z](?:\.\d+)?)\s*[·:]\s*(.*)$/), li = document.createElement('li'), key = document.createElement('span');
+        if (!m) continue;
+        key.className = 'k'; key.textContent = m[1];
+        if (m[1].indexOf('.') > 0) li.className = 'sub';  // "C.1" is a sub-part of "C"
+        li.appendChild(key); li.appendChild(document.createTextNode(m[2].replace(/:$/, '')));
+        ul.appendChild(li);
+      }
+      if (ul.children.length > 1) s.appendChild(ul);
+    });
+    function show(s) {
+      var d = s.dataset, esc = function (x) { var e = document.createElement('span'); e.textContent = x; return e.innerHTML; };
+      crumb.innerHTML = !d.hbSession && !d.hbSection ? '' :
+        (d.hbSession ? '<span class="s">' + esc(d.hbSession) + '</span>' : '') +
+        (d.hbSession && d.hbSection ? '<span class="sep">›</span>' : '') + esc(d.hbSection || '') +
+        (d.hbN ? '<span class="n">' + d.hbN + '</span>' : '');
+    }
+    show(Reveal.getCurrentSlide());
+    Reveal.on('slidechanged', function (e) { show(e.currentSlide); });
+  }
+  Reveal.isReady() ? setup() : Reveal.on('ready', setup);
+});
+</script>
+<script>
+// Emphasis: a bold run that opens its bullet or paragraph is the lead-in term (red in the theme); bold inside a
+// sentence stays dark. A key-idea box left with Quarto's default title ("Important") shows no title.
+window.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.reveal li > strong, .reveal p > strong').forEach(function (b) {
+    var before = b.previousSibling;
+    while (before && before.nodeType === 3 && !before.textContent.trim()) before = before.previousSibling;
+    if (!before) b.classList.add('lead');
+  });
+  document.querySelectorAll('.reveal .callout-important').forEach(function (c) {
+    var title = c.querySelector('.callout-title');
+    if (!title || /^important$/i.test(title.textContent.trim())) c.classList.add('no-title');
+  });
+});
+</script>
+<script>
+// Scale to fit: no slide scrolls. A slide whose content, with every click shown, is taller than the slide gets
+// its body (everything under the title) zoomed down as one block, so the title keeps its size and nothing
+// moves between clicks. The block keeps the slide's width (a percentage width is not zoomed), so the
+// scaled text simply gets more room per line.
+window.addEventListener('load', function () {
+  if (!window.Reveal) return;
+  var PAD = 34;  // room kept free at the bottom for the footer and the breadcrumb
+  function steps(s) {
+    var idx = {};
+    s.querySelectorAll('.fragment').forEach(function (f) { idx[f.dataset.fragmentIndex || 0] = 1; });
+    return Object.keys(idx).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function tallest(s, box) {  // the bottom of the content, unscaled, over every click step
+    var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
+    var scale = Reveal.getScale() || 1;
+    function bottom() { return (box.getBoundingClientRect().bottom - s.getBoundingClientRect().top) / scale; }
+    if (!s.querySelector('.fragment.replace-in, .fragment.replaced')) {
+      // ordinary clicks only fade content in: it takes its room from the start, so one measurement does
+      frs.forEach(function (f) { f.classList.add('visible'); });
+      var all = bottom();
+      frs.forEach(function (f, k) { f.className = keep[k]; });
+      return all;
+    }
+    var h = bottom();  // before the first click: what a later click replaces is still showing
+    steps(s).forEach(function (i) {
+      frs.forEach(function (f) { f.classList.toggle('visible', +(f.dataset.fragmentIndex || 0) <= i); });
+      h = Math.max(h, bottom());
+    });
+    frs.forEach(function (f, k) { f.className = keep[k]; });
+    return h;
+  }
+  function fit(s, H) {
+    if (s.classList.contains('stack') || s.id === 'title-slide') return;
+    var box = s.querySelector(':scope > .hb-fit');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'hb-fit';
+      var lead = true;  // headings at the top (the sequence title and the slide's own title) keep their size
+      Array.prototype.slice.call(s.childNodes).forEach(function (n) {
+        if (n.nodeType === 1 && n.matches('aside.notes, .hb-agenda')) return;
+        if (n.nodeType === 1 && lead && /^H[123]$/.test(n.tagName)) return;
+        if (n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim())) lead = false;
+        box.appendChild(n);
+      });
+      s.appendChild(box);
+    }
+    box.style.minHeight = ''; box.style.paddingTop = ''; box.classList.remove('hb-spread');
+    // a slide in a vertical stack hides with its stack: show both while measuring
+    var chain = [s, s.parentNode].filter(function (n) { return n && n.tagName === 'SECTION'; });
+    var shown = chain.map(function (n) { var d = n.style.display; n.style.display = 'block'; return d; });
+    delete s.dataset.hbFit;  // read by tools/review/overflow.py: how far the slide was shrunk
+    var need = tallest(s, box), top = box.offsetTop;
+    // text never scales; pictures grow into spare room, or shrink so the slide fits (up to their column's width)
+    var imgs = Array.prototype.slice.call(box.querySelectorAll('img:not(.hb-nofit)'));
+    if (imgs.length && Math.abs(need - (H - PAD)) > 20) {  // pictures (never text) grow into spare room or shrink to make it fit
+      // each picture's width as shown, measured with every click step on and off (a replaced picture hides)
+      var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
+      var w0 = imgs.map(function () { return 0; }), sc = Reveal.getScale() || 1;
+      var states = [function () { return true; }, function () { return false; }].concat(steps(s).map(function (n) {
+        return function (f) { return +(f.dataset.fragmentIndex || 0) <= n; };  // each click step: replaced pictures show at theirs
+      }));
+      states.forEach(function (on) {
+        frs.forEach(function (f) { f.classList.toggle('visible', on(f)); });
+        imgs.forEach(function (i, k) { w0[k] = Math.max(w0[k], i.getBoundingClientRect().width / sc); });
+      });
+      frs.forEach(function (f, k) { f.className = keep[k]; });
+      imgs = imgs.filter(function (i, k) { return w0[k] > 0; }); w0 = w0.filter(function (w) { return w > 0; });
+      var set = function (g) { imgs.forEach(function (i, k) { i.style.width = (w0[k] * g) + 'px'; i.style.maxWidth = '100%'; i.style.height = 'auto'; }); };
+      var lo = need > H - PAD ? 0.3 : 1, hi = need > H - PAD ? 1 : 3;
+      if (need > H - PAD) {  // overflowing: if shrinking the pictures barely helps, the text is the problem, so leave them
+        set(0.3); var t03 = tallest(s, box);
+        if (t03 > H - PAD) { if (need - t03 < 40) lo = hi = 1; else hi = lo; }
+      }
+      for (var k = 0; k < 8 && lo < hi; k++) {
+        var g = (lo + hi) / 2;
+        set(g);
+        if (tallest(s, box) <= H - PAD) lo = g; else hi = g;
+      }
+      set(lo);
+    }
+    // a slide with gaps ("line break - evenly space" in the doc) spreads its blocks over the whole height
+    var gaps = box.querySelectorAll('.hb-gap');
+    if (gaps.length) {
+      box.classList.add('hb-spread');
+      box.style.minHeight = (H - PAD - box.offsetTop) + 'px';
+      gaps.forEach(function (g) {  // a gap inside a click step: the step stretches too, so its gap can
+        for (var n = g.parentNode; n && n !== box; n = n.parentNode) n.classList.add('hb-spread-inner');
+      });
+    }
+    chain.forEach(function (n, k) { n.style.display = shown[k]; });
+  }
+  function fitAll() {
+    var H = Reveal.getConfig().height;
+    Reveal.getSlides().forEach(function (s) { fit(s, H); });
+    Reveal.layout();
+  }
+  function ready() {
+    // load every picture first: their heights decide the fit
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('.reveal .slides img[data-src]'));
+    imgs.forEach(function (i) { i.src = i.getAttribute('data-src'); i.removeAttribute('data-src'); });
+    var waits = imgs.map(function (i) { return i.complete ? 0 : new Promise(function (r) { i.onload = i.onerror = r; }); });
+    if (window.MathJax && MathJax.startup && MathJax.startup.promise) waits.push(MathJax.startup.promise);
+    if (document.fonts) waits.push(document.fonts.ready);
+    Promise.all(waits).then(function () { setTimeout(fitAll, 50); });
+  }
+  Reveal.isReady() ? ready() : Reveal.on('ready', ready);
+  // .hb-gifpause: the animation plays when its slide opens; a click shows the finished frame, another restarts it
+  function restart(box) {
+    var g = box.querySelector('img:not(.hb-still)'), s = g.getAttribute('src');
+    box.classList.remove('hb-paused'); g.setAttribute('src', ''); g.setAttribute('src', s);
+  }
+  document.addEventListener('click', function (e) {
+    var box = e.target.closest && e.target.closest('.hb-gifpause');
+    if (!box) return;
+    e.stopPropagation();
+    if (box.classList.contains('hb-paused')) restart(box); else box.classList.add('hb-paused');
+  }, true);
+  Reveal.on('slidechanged', function (ev) {
+    ev.currentSlide.querySelectorAll('.hb-gifpause').forEach(restart);
+  });
+  Reveal.on('fragmentshown', function (ev) {  // an animation that arrives on a click starts from its first frame
+    (ev.fragments || [ev.fragment]).forEach(function (f) { f.querySelectorAll('.hb-gifpause').forEach(restart); });
+  });
+});
+</script>
+<!-- Computer Modern (the face of the map figure's labels, from matplotlib's bundled cmr10/cmb10), embedded so the
+     "Location on the map" badges can be set in the figure's own lettering in every deck, self-contained or not. -->
+<style>@font-face{font-family:"HB Computer Modern";font-weight:400;src:url(data:font/ttf;base64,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) format("truetype");}@font-face{font-family:"HB Computer Modern";font-weight:700;src:url(data:font/ttf;base64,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) format("truetype");}</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="floating nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">GRAD-E1394: Deep Learning</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Map</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-slides" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Slides</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-slides">    
+        <li>
+    <a class="dropdown-item" href="../../lectures/01_intro-what-is-dl/slides.html">
+ <span class="dropdown-text">Session 1 · Intro and what is deep learning?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/02_engine-inference/slides.html">
+ <span class="dropdown-text">Session 2 · The engine I: inference</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/03_engine-training/slides.html">
+ <span class="dropdown-text">Session 3 · The engine II: training</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04_spatial-data-cnns/slides.html">
+ <span class="dropdown-text">Session 4 · Spatial data and CNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04b_residual-connections/slides.html">
+ <span class="dropdown-text">Session 4 bonus · Residual connections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/05_sequence-data-language-modelling/slides.html">
+ <span class="dropdown-text">Session 5 · Sequence data and language modelling</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/06_recurrence-rnns/slides.html">
+ <span class="dropdown-text">Session 6 · Recurrence: RNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/07_transformers-attention/slides.html">
+ <span class="dropdown-text">Session 7 · Transformers I: attention</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/08_transformers-architecture/slides.html">
+ <span class="dropdown-text">Session 8 · Transformers II: the architecture</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_09_llms-the-model/slides.html">
+ <span class="dropdown-text">Session 9 · LLMs I: the model (work in progress)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_10_llms-in-use/slides.html">
+ <span class="dropdown-text">Session 10 · LLMs II: in use (work in progress)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-handouts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Handouts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-handouts">    
+        <li>
+    <a class="dropdown-item" href="../../lectures/01_intro-what-is-dl/handout.html">
+ <span class="dropdown-text">Session 1 · Intro and what is deep learning?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/02_engine-inference/handout.html">
+ <span class="dropdown-text">Session 2 · The engine I: inference</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/03_engine-training/handout.html">
+ <span class="dropdown-text">Session 3 · The engine II: training</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04_spatial-data-cnns/handout.html">
+ <span class="dropdown-text">Session 4 · Spatial data and CNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04b_residual-connections/handout.html">
+ <span class="dropdown-text">Session 4 bonus · Residual connections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/05_sequence-data-language-modelling/handout.html">
+ <span class="dropdown-text">Session 5 · Sequence data and language modelling</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/06_recurrence-rnns/handout.html">
+ <span class="dropdown-text">Session 6 · Recurrence: RNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/07_transformers-attention/handout.html">
+ <span class="dropdown-text">Session 7 · Transformers I: attention</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/08_transformers-architecture/handout.html">
+ <span class="dropdown-text">Session 8 · Transformers II: the architecture</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_09_llms-the-model/handout.html">
+ <span class="dropdown-text">Session 9 · LLMs I: the model (work in progress)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_10_llms-in-use/handout.html">
+ <span class="dropdown-text">Session 10 · LLMs II: in use (work in progress)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../labs/README.html"> 
+<span class="menu-text">Labs</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../extras/README.html"> 
+<span class="menu-text">Extras</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../readings/READINGS.html"> 
+<span class="menu-text">Reading</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#what-you-can-ask-of-a-sequence" id="toc-what-you-can-ask-of-a-sequence" class="nav-link active" data-scroll-target="#what-you-can-ask-of-a-sequence"><span class="header-section-number">1</span> What you can ask of a sequence</a></li>
+  <li><a href="#setting-up-a-forecasting-problem" id="toc-setting-up-a-forecasting-problem" class="nav-link" data-scroll-target="#setting-up-a-forecasting-problem"><span class="header-section-number">2</span> Setting up a forecasting problem</a></li>
+  <li><a href="#baselines-every-forecasting-project-must-report" id="toc-baselines-every-forecasting-project-must-report" class="nav-link" data-scroll-target="#baselines-every-forecasting-project-must-report"><span class="header-section-number">3</span> Baselines every forecasting project must report</a>
+  <ul class="collapse">
+  <li><a href="#a-worked-example" id="toc-a-worked-example" class="nav-link" data-scroll-target="#a-worked-example"><span class="header-section-number">3.1</span> A worked example</a></li>
+  </ul></li>
+  <li><a href="#features-lags-calendar-covariates" id="toc-features-lags-calendar-covariates" class="nav-link" data-scroll-target="#features-lags-calendar-covariates"><span class="header-section-number">4</span> Features: lags, calendar, covariates</a>
+  <ul class="collapse">
+  <li><a href="#lag-and-window-features" id="toc-lag-and-window-features" class="nav-link" data-scroll-target="#lag-and-window-features"><span class="header-section-number">4.1</span> Lag and window features</a></li>
+  <li><a href="#calendar-and-seasonality-features" id="toc-calendar-and-seasonality-features" class="nav-link" data-scroll-target="#calendar-and-seasonality-features"><span class="header-section-number">4.2</span> Calendar and seasonality features</a></li>
+  <li><a href="#external-covariates" id="toc-external-covariates" class="nav-link" data-scroll-target="#external-covariates"><span class="header-section-number">4.3</span> External covariates</a></li>
+  </ul></li>
+  <li><a href="#statistical-models-in-outline" id="toc-statistical-models-in-outline" class="nav-link" data-scroll-target="#statistical-models-in-outline"><span class="header-section-number">5</span> Statistical models in outline</a></li>
+  <li><a href="#local-and-global-models" id="toc-local-and-global-models" class="nav-link" data-scroll-target="#local-and-global-models"><span class="header-section-number">6</span> Local and global models</a></li>
+  <li><a href="#trees-on-lag-features" id="toc-trees-on-lag-features" class="nav-link" data-scroll-target="#trees-on-lag-features"><span class="header-section-number">7</span> Trees on lag features</a></li>
+  <li><a href="#deep-sequence-models-for-forecasting" id="toc-deep-sequence-models-for-forecasting" class="nav-link" data-scroll-target="#deep-sequence-models-for-forecasting"><span class="header-section-number">8</span> Deep sequence models for forecasting</a>
+  <ul class="collapse">
+  <li><a href="#recurrent-models" id="toc-recurrent-models" class="nav-link" data-scroll-target="#recurrent-models"><span class="header-section-number">8.1</span> Recurrent models</a></li>
+  <li><a href="#convolutions-over-time" id="toc-convolutions-over-time" class="nav-link" data-scroll-target="#convolutions-over-time"><span class="header-section-number">8.2</span> Convolutions over time</a></li>
+  <li><a href="#wavenet-and-temporal-convolutional-networks" id="toc-wavenet-and-temporal-convolutional-networks" class="nav-link" data-scroll-target="#wavenet-and-temporal-convolutional-networks"><span class="header-section-number">8.3</span> WaveNet and temporal convolutional networks</a></li>
+  <li><a href="#newer-architectures-briefly" id="toc-newer-architectures-briefly" class="nav-link" data-scroll-target="#newer-architectures-briefly"><span class="header-section-number">8.4</span> Newer architectures, briefly</a></li>
+  </ul></li>
+  <li><a href="#leakage-and-honest-evaluation" id="toc-leakage-and-honest-evaluation" class="nav-link" data-scroll-target="#leakage-and-honest-evaluation"><span class="header-section-number">9</span> Leakage and honest evaluation</a>
+  <ul class="collapse">
+  <li><a href="#look-ahead-leakage-the-traps-specific-to-time" id="toc-look-ahead-leakage-the-traps-specific-to-time" class="nav-link" data-scroll-target="#look-ahead-leakage-the-traps-specific-to-time"><span class="header-section-number">9.1</span> Look-ahead leakage: the traps specific to time</a></li>
+  <li><a href="#rolling-origin-evaluation" id="toc-rolling-origin-evaluation" class="nav-link" data-scroll-target="#rolling-origin-evaluation"><span class="header-section-number">9.2</span> Rolling-origin evaluation</a></li>
+  </ul></li>
+  <li><a href="#when-deep-learning-earns-its-place" id="toc-when-deep-learning-earns-its-place" class="nav-link" data-scroll-target="#when-deep-learning-earns-its-place"><span class="header-section-number">10</span> When Deep Learning earns its place</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises"><span class="header-section-number">11</span> Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading"><span class="header-section-number">12</span> Further reading</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Time-series forecasting: from baselines to deep models</h1>
+<p class="subtitle lead">Deep Learning E1394 · Hertie Data Science Lab 2026</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Henry Baker · Hertie School Data Science Lab </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-default callout-note callout-titled" title="About this handout">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>About this handout
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Why this is an extra.</strong> The course treats sequences through text: S6 and S7 build from recurrence to attention. This handout covers forecasting properly: what you can ask of a time series, the baselines any forecasting project must report, hand-made lag and calendar features, the classical statistical models in outline, local versus global models, gradient-boosted trees on lag features, convolutional sequence models (1-D, causal, dilated, WaveNet, TCN), the leakage traps specific to time, rolling-origin evaluation, and when a deep model earns its place.</p>
+<p><strong>Who needs it.</strong> You need this if your research forecasts or models a quantity over time: energy demand, prices, unemployment claims, emissions, migration flows, hospital admissions, traffic, protest counts, sensor or satellite-derived indices. It is equally relevant if you <em>classify</em> or <em>detect anomalies in</em> time series (fraud, outages, illegal logging from satellite time series), because the evaluation traps are the same.</p>
+<p><strong>Prerequisites.</strong> Lab 03 (<code>labs/lab-03_training-diagnostics.ipynb</code>) (training and validation discipline), S4 (convolution in 2-D), S6 (recurrence and the vanishing-gradient story), S1 (baseline-first workflow). For recurrent forecasters see <code>extras/rnn-lstm-gru/</code>. The Machine Learning course’s regression, tree-ensemble and cross-validation material is assumed.</p>
+</div>
+</div>
+<p><strong>Notation.</strong> A univariate series <span class="math inline">\(y_1, \dots, y_n\)</span> observed at equally spaced times; seasonal period <span class="math inline">\(m\)</span> (7 for daily data with a weekly cycle, 24 for hourly data with a daily cycle, 12 for monthly data with a yearly cycle). The <strong>forecast origin</strong> is the last observed time <span class="math inline">\(n\)</span>; <span class="math inline">\(\hat{y}_{n+h \mid n}\)</span> is the forecast <span class="math inline">\(h\)</span> steps ahead made at the origin, <span class="math inline">\(h = 1, \dots, H\)</span> (the <strong>horizon</strong>). Covariates <span class="math inline">\(x_t\)</span>. A collection of related series is indexed by <span class="math inline">\(i\)</span>: <span class="math inline">\(y_{i,t}\)</span>.</p>
+<section id="what-you-can-ask-of-a-sequence" class="level1" data-number="1">
+<h1 data-number="1"><span class="header-section-number">1</span> What you can ask of a sequence</h1>
+<p>A <strong>time series</strong> is sequential data indexed by time, usually at equally spaced intervals (hourly load, daily cases, monthly unemployment). Most of this handout is about forecasting, but it is one of several tasks, and they need different tools:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Task</th>
+<th>Question</th>
+<th>Policy example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Forecasting</td>
+<td>what comes next, <span class="math inline">\(h\)</span> steps ahead?</td>
+<td>electricity load for grid balancing; next quarter’s asylum applications</td>
+</tr>
+<tr class="even">
+<td>Classification</td>
+<td>which class does this whole series belong to?</td>
+<td>non-intrusive load monitoring (which appliance is running, from a household’s meter signal); classifying crop type from a season of satellite reflectances</td>
+</tr>
+<tr class="odd">
+<td>Clustering</td>
+<td>which series behave alike?</td>
+<td>grouping industrial or household load profiles to design tariffs</td>
+</tr>
+<tr class="even">
+<td>Pattern matching / querying</td>
+<td>where else does this shape occur?</td>
+<td>finding past periods that resemble the current price pattern</td>
+</tr>
+<tr class="odd">
+<td>Anomaly detection</td>
+<td>which subsequence is unlike the rest (a <em>discord</em>)?</td>
+<td>detecting meter tampering, outages, sudden forest loss</td>
+</tr>
+<tr class="even">
+<td>Motif detection</td>
+<td>which subsequence recurs?</td>
+<td>recurring daily routines in mobility data</td>
+</tr>
+</tbody>
+</table>
+<p>Search-query completion is forecasting on text: predict the next token. That is the setting of language models, and much of what follows (no peeking at the future, strong naive baselines) applies there too.</p>
+<p><strong>Three ways to model a sequence.</strong> (1) Hand-made <strong>features</strong> from domain knowledge (lags, calendar effects, weather) fed to a tabular model. (2) <strong>Automated feature extraction</strong> (libraries such as <code>tsfresh</code> compute hundreds of summary statistics per window) followed by a tabular model. (3) <strong>End-to-end</strong> models that take the raw sequence and learn their own representation, which is what Deep Learning does in vision. For forecasting, (1) is often as good as (3), and it is always the comparison (3) must win.</p>
+</section>
+<section id="setting-up-a-forecasting-problem" class="level1" data-number="2">
+<h1 data-number="2"><span class="header-section-number">2</span> Setting up a forecasting problem</h1>
+<p>Decide these before touching a model, and write them in the write-up:</p>
+<ul>
+<li><strong>Horizon <span class="math inline">\(H\)</span> and resolution.</strong> Day-ahead hourly load (<span class="math inline">\(H = 24\)</span> at hourly resolution) is a different problem from next-year monthly totals.</li>
+<li><strong>Point or probabilistic.</strong> A point forecast gives one number; a probabilistic forecast gives quantiles or a distribution, which is what a decision under uncertainty (reserve capacity, stockpiles) actually needs. Quantile forecasts are trained and scored with the <strong>pinball loss</strong>, <span class="math inline">\(\rho_\tau(y, q) = \max\{\tau (y - q),\ (\tau - 1)(y - q)\}\)</span>, whose minimiser is the <span class="math inline">\(\tau\)</span>-quantile.</li>
+<li><strong>Multi-step strategy.</strong> <em>Recursive</em>: train a one-step model and feed its own forecasts back as inputs for <span class="math inline">\(h &gt; 1\)</span> (errors compound, as in the free-running decoder of <code>extras/seq2seq-attention/</code>). <em>Direct</em>: train a separate model (or output head) for each <span class="math inline">\(h\)</span>. <em>Multi-output</em>: one model emits all <span class="math inline">\(H\)</span> values at once. Deep models usually use multi-output; tree models often use direct.</li>
+<li><strong>What is known at the origin.</strong> Calendar variables are known for the whole horizon; tomorrow’s temperature is known only as a <em>forecast</em>; tomorrow’s price is not known at all. Every feature must be available, in the form you use it, at forecast time (§9).</li>
+</ul>
+</section>
+<section id="baselines-every-forecasting-project-must-report" class="level1" data-number="3">
+<h1 data-number="3"><span class="header-section-number">3</span> Baselines every forecasting project must report</h1>
+<p>The strongest single piece of advice in forecasting is to compare against simple benchmarks, because they are surprisingly hard to beat and because a deep model that loses to them is not a result.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Method</th>
+<th>Forecast <span class="math inline">\(\hat{y}_{n+h \mid n}\)</span></th>
+<th>When it is strong</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mean</td>
+<td><span class="math inline">\(\bar{y} = \frac{1}{n}\sum_t y_t\)</span></td>
+<td>stationary noise around a level</td>
+</tr>
+<tr class="even">
+<td>Naive (persistence)</td>
+<td><span class="math inline">\(y_n\)</span></td>
+<td>random-walk-like series; one-step-ahead in smooth processes</td>
+</tr>
+<tr class="odd">
+<td>Seasonal naive</td>
+<td><span class="math inline">\(y_{n+h-m\lceil h/m \rceil}\)</span> (the value one season ago)</td>
+<td>strong, stable seasonality</td>
+</tr>
+<tr class="even">
+<td>Drift</td>
+<td><span class="math inline">\(y_n + h\,\frac{y_n - y_1}{n - 1}\)</span></td>
+<td>steady trend, no seasonality</td>
+</tr>
+</tbody>
+</table>
+<p>Next come simpler regression models (linear regression on trend, season dummies and covariates) and, for one-step-ahead problems, trend and persistence; the classical statistical models of §5 form the next rung.</p>
+<section id="a-worked-example" class="level2" data-number="3.1">
+<h2 data-number="3.1" class="anchored" data-anchor-id="a-worked-example"><span class="header-section-number">3.1</span> A worked example</h2>
+<p>Daily electricity demand (GWh) for two weeks, Monday to Sunday, with a clear weekend dip; forecast the third week.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Mon</th>
+<th>Tue</th>
+<th>Wed</th>
+<th>Thu</th>
+<th>Fri</th>
+<th>Sat</th>
+<th>Sun</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>week 1</td>
+<td>52</td>
+<td>54</td>
+<td>53</td>
+<td>55</td>
+<td>50</td>
+<td>40</td>
+<td>38</td>
+</tr>
+<tr class="even">
+<td>week 2</td>
+<td>53</td>
+<td>55</td>
+<td>54</td>
+<td>56</td>
+<td>51</td>
+<td>41</td>
+<td>39</td>
+</tr>
+<tr class="odd">
+<td>week 3 (actual)</td>
+<td>54</td>
+<td>56</td>
+<td>55</td>
+<td>57</td>
+<td>52</td>
+<td>41</td>
+<td>40</td>
+</tr>
+</tbody>
+</table>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Method</th>
+<th>Forecast for week 3</th>
+<th>MAE (GWh)</th>
+<th>MASE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mean</td>
+<td>49.4 every day</td>
+<td>6.42</td>
+<td>6.42</td>
+</tr>
+<tr class="even">
+<td>Naive</td>
+<td>39 every day (last Sunday)</td>
+<td>11.71</td>
+<td>11.71</td>
+</tr>
+<tr class="odd">
+<td>Drift</td>
+<td>38, 37, …, 32 (line from day 1 to day 14)</td>
+<td>15.71</td>
+<td>15.71</td>
+</tr>
+<tr class="even">
+<td>Seasonal naive, <span class="math inline">\(m = 7\)</span></td>
+<td>week 2 repeated</td>
+<td>0.86</td>
+<td>0.86</td>
+</tr>
+</tbody>
+</table>
+<p>MAE is the mean absolute error over the seven days. <strong>MASE</strong> (mean absolute scaled error; Hyndman and Koehler, 2006) divides it by the in-sample MAE of the seasonal naive method, <span class="math inline">\(\frac{1}{n - m}\sum_{t=m+1}^{n} |y_t - y_{t-m}|\)</span>, which here is exactly 1 GWh (every week-2 value is one above week 1), so MASE equals MAE. MASE below 1 means “better than a seasonal naive forecast was in-sample”; it is scale-free, so it can be averaged across series of different sizes, and it is defined when the series contains zeros, unlike MAPE.</p>
+<div id="f7c5ae3f" class="cell" data-fig-height="3" data-fig-width="6.5" data-execution_count="1">
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="index_files/figure-html/cell-2-output-1.png" width="663" height="470" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The lesson generalises: on a strongly seasonal series the seasonal naive forecast is the bar to clear, and methods that ignore seasonality (naive, drift) can be worse than the mean. Drift fails here because its two anchor points sit at different phases of the week (a Monday and a Sunday).</p>
+</section>
+</section>
+<section id="features-lags-calendar-covariates" class="level1" data-number="4">
+<h1 data-number="4"><span class="header-section-number">4</span> Features: lags, calendar, covariates</h1>
+<section id="lag-and-window-features" class="level2" data-number="4.1">
+<h2 data-number="4.1" class="anchored" data-anchor-id="lag-and-window-features"><span class="header-section-number">4.1</span> Lag and window features</h2>
+<p>Turning a series into a tabular regression problem means building, for each time <span class="math inline">\(t\)</span>, a row of predictors available at <span class="math inline">\(t-1\)</span> (for one-step forecasts) and the target <span class="math inline">\(y_t\)</span>:</p>
+<ul>
+<li><strong>Lags:</strong> <span class="math inline">\(y_{t-1}, y_{t-2}, \dots\)</span> and, crucially, the seasonal lags <span class="math inline">\(y_{t-m}\)</span>, <span class="math inline">\(y_{t-2m}\)</span> (for hourly load: <span class="math inline">\(y_{t-24}\)</span> and <span class="math inline">\(y_{t-168}\)</span>, the same hour yesterday and last week).</li>
+<li><strong>Rolling statistics</strong> over <em>past</em> windows: the mean, minimum, maximum or standard deviation of <span class="math inline">\(y_{t-w}, \dots, y_{t-1}\)</span>.</li>
+<li><strong>Differences:</strong> <span class="math inline">\(y_{t-1} - y_{t-1-m}\)</span> (this year versus last year).</li>
+</ul>
+</section>
+<section id="calendar-and-seasonality-features" class="level2" data-number="4.2">
+<h2 data-number="4.2" class="anchored" data-anchor-id="calendar-and-seasonality-features"><span class="header-section-number">4.2</span> Calendar and seasonality features</h2>
+<ul>
+<li>Hour of day, day of week, month, as categorical dummies (or as integers for tree models).</li>
+<li>Public holidays and bridge days, school holidays, daylight-saving switches, special events.</li>
+<li><strong>Fourier terms</strong> for smooth or long seasonal cycles, <span class="math inline">\(\sin(2\pi k t / m)\)</span> and <span class="math inline">\(\cos(2\pi k t / m)\)</span> for <span class="math inline">\(k = 1, \dots, K\)</span>, which represent a yearly pattern in daily data (<span class="math inline">\(m = 365.25\)</span>) with <span class="math inline">\(2K\)</span> columns instead of 365 dummies.</li>
+</ul>
+</section>
+<section id="external-covariates" class="level2" data-number="4.3">
+<h2 data-number="4.3" class="anchored" data-anchor-id="external-covariates"><span class="header-section-number">4.3</span> External covariates</h2>
+<p>Take electric load forecasting, where the literature’s standard predictors are: <strong>weather</strong> (temperature, humidity, solar irradiance), <strong>daily, weekly and annual seasonality</strong>, <strong>lagged load</strong> (the last hours), and <strong>socio-economic indicators</strong> (number of residents, demographics, floor space, tariffs and other interventions, monthly consumption). The general point is that domain knowledge decides the columns, and a project should justify each one.</p>
+<p><strong>A toy design matrix</strong> for the daily series above, one-step-ahead, with a temperature <em>forecast</em> as covariate (values invented):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>day</th>
+<th>target <span class="math inline">\(y_t\)</span></th>
+<th><span class="math inline">\(y_{t-1}\)</span></th>
+<th><span class="math inline">\(y_{t-7}\)</span></th>
+<th>mean of <span class="math inline">\(y_{t-7..t-1}\)</span></th>
+<th>weekday</th>
+<th>holiday</th>
+<th>temp. forecast (°C)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>8 (Mon)</td>
+<td>53</td>
+<td>38</td>
+<td>52</td>
+<td>48.86</td>
+<td>Mon</td>
+<td>0</td>
+<td>12</td>
+</tr>
+<tr class="even">
+<td>9 (Tue)</td>
+<td>55</td>
+<td>53</td>
+<td>54</td>
+<td>49.00</td>
+<td>Tue</td>
+<td>0</td>
+<td>11</td>
+</tr>
+<tr class="odd">
+<td>10 (Wed)</td>
+<td>54</td>
+<td>55</td>
+<td>53</td>
+<td>49.14</td>
+<td>Wed</td>
+<td>0</td>
+<td>9</td>
+</tr>
+</tbody>
+</table>
+<p>The first seven days have no <span class="math inline">\(y_{t-7}\)</span> and are dropped (or the lag is left missing for a tree model). Any regression method can now be trained on these rows.</p>
+</section>
+</section>
+<section id="statistical-models-in-outline" class="level1" data-number="5">
+<h1 data-number="5"><span class="header-section-number">5</span> Statistical models in outline</h1>
+<p>These are the second rung of the baseline ladder and, for a single series at low resolution, often the right final model. Each line is the idea; Hyndman and Athanasopoulos’s free textbook (listed under Further reading) teaches them properly.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Equation (idea)</th>
+<th>Right tool when</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>AR(<span class="math inline">\(p\)</span>)</strong></td>
+<td><span class="math inline">\(y_t = c + \sum_{i=1}^{p} \phi_i y_{t-i} + \varepsilon_t\)</span></td>
+<td>the series depends linearly on its own recent past</td>
+</tr>
+<tr class="even">
+<td><strong>MA(<span class="math inline">\(q\)</span>)</strong></td>
+<td><span class="math inline">\(y_t = \mu + \varepsilon_t + \sum_{j=1}^{q} \theta_j \varepsilon_{t-j}\)</span></td>
+<td>shocks have short-lived after-effects</td>
+</tr>
+<tr class="odd">
+<td><strong>ARMA(<span class="math inline">\(p,q\)</span>)</strong></td>
+<td>AR and MA terms together</td>
+<td>a stationary series needs both, parsimoniously</td>
+</tr>
+<tr class="even">
+<td><strong>ARIMA(<span class="math inline">\(p,d,q\)</span>)</strong></td>
+<td>ARMA on the series differenced <span class="math inline">\(d\)</span> times, <span class="math inline">\(\Delta y_t = y_t - y_{t-1}\)</span></td>
+<td>trends or a wandering level (non-stationary); seasonal version SARIMA<span class="math inline">\((p,d,q)(P,D,Q)_m\)</span> adds seasonal lags and differences</td>
+</tr>
+<tr class="odd">
+<td><strong>ARIMAX</strong></td>
+<td>ARIMA plus regressors, <span class="math inline">\(y_t = \beta^{\top} x_t + \eta_t\)</span> with <span class="math inline">\(\eta_t\)</span> an ARIMA process</td>
+<td>known drivers (temperature, policy dummies, prices) plus autocorrelated residuals</td>
+</tr>
+<tr class="even">
+<td><strong>Exponential smoothing (ETS)</strong></td>
+<td>level <span class="math inline">\(\ell_t = \alpha y_t + (1-\alpha)\ell_{t-1}\)</span> (simple); add a trend <span class="math inline">\(b_t\)</span> (Holt) and a seasonal component <span class="math inline">\(s_t\)</span> (Holt–Winters, additive or multiplicative)</td>
+<td>level, trend and seasonality drift slowly; robust default for many business and administrative series</td>
+</tr>
+<tr class="odd">
+<td><strong>Theta</strong></td>
+<td>combine a damped long-run trend line with simple exponential smoothing of the series (equivalent to SES with drift)</td>
+<td>short series with trend; a famously strong benchmark (it won the M3 competition)</td>
+</tr>
+</tbody>
+</table>
+<p>Two practical notes. <strong>Stationarity</strong>: ARMA assumes it; differencing (the “I” in ARIMA) or a log transform usually gets there, and automatic order selection (<code>auto_arima</code>, <code>AutoARIMA</code>) chooses <span class="math inline">\(p, d, q\)</span> by information criteria. <strong>Software</strong>: <code>statsmodels</code> (<code>ARIMA</code>, <code>SARIMAX</code>, <code>ExponentialSmoothing</code>, <code>ETSModel</code>, <code>ThetaModel</code>), <code>statsforecast</code> (fast <code>AutoARIMA</code>, <code>AutoETS</code>, <code>AutoTheta</code> over thousands of series), <code>pmdarima</code>, and in R the <code>fable</code>/<code>forecast</code> packages, which remain the reference implementations.</p>
+<p><strong>What the competitions say.</strong> The M-competitions pit methods against each other on thousands of real series. In M3 (2000) simple methods such as Theta and exponential smoothing beat complex ones. In M4 (2018) the winner was a hybrid of exponential smoothing and a recurrent network trained across series (Smyl’s ES-RNN), and combinations of statistical methods did very well, while pure machine-learning methods did poorly. In M5 (2020, Walmart sales, many related, hierarchical, intermittent series) gradient-boosted trees (LightGBM) on lag and calendar features dominated the top of the leaderboard. Kaggle forecasting competitions show the same pattern. The common thread is §6: what wins depends on whether there are many related series to learn from.</p>
+</section>
+<section id="local-and-global-models" class="level1" data-number="6">
+<h1 data-number="6"><span class="header-section-number">6</span> Local and global models</h1>
+<p>A <strong>local</strong> model is fitted to one series: one ARIMA per region, one ETS per product. Its parameters <span class="math inline">\(\theta_i\)</span> use only that series’ history. A <strong>global</strong> model is one function with shared parameters <span class="math inline">\(\theta\)</span> fitted to windows pooled from <em>all</em> series:</p>
+<p><span class="math display">\[
+\text{local: } \hat{y}_{i,t+h} = f_{\theta_i}(y_{i, \le t}), \qquad \text{global: } \hat{y}_{i,t+h} = f_{\theta}(y_{i, \le t},\ x_{i,t},\ \text{series features}_i).
+\]</span></p>
+<p>Global models can learn patterns no single short series reveals (how a holiday affects demand, how a new product ramps up), handle new series with little history (cold start), and afford far more parameters, which is where trees and neural networks become competitive (Montero-Manso and Hyndman, 2021). Statistical methods are mostly local.</p>
+<p>The division of labour:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Statistical models are good when</th>
+<th>(Deep) Machine Learning is good when</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>one model per specific instance (one product, one location): <strong>local</strong></td>
+<td>many similar series are modelled together: <strong>global</strong></td>
+</tr>
+<tr class="even">
+<td>data are low resolution (daily, weekly, yearly)</td>
+<td>series are <strong>hierarchical</strong> (regions summing to a country) and forecasts must be coherent</td>
+</tr>
+<tr class="odd">
+<td>seasonalities and covariates are well understood</td>
+<td><strong>probabilistic</strong> forecasts with complex (e.g.&nbsp;multi-modal) densities are needed</td>
+</tr>
+<tr class="even">
+<td>the series is short</td>
+<td>external covariates, irregular seasonalities and their interactions are complex and non-linear</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hierarchical series</strong> (municipalities → regions → country; product → category → total) add a constraint: forecasts at different levels should add up. Forecast each level, then <em>reconcile</em> (Hyndman et al., 2011; the MinT method of Wickramasuriya et al., 2019); <code>hierarchicalforecast</code> implements it.</p>
+</section>
+<section id="trees-on-lag-features" class="level1" data-number="7">
+<h1 data-number="7"><span class="header-section-number">7</span> Trees on lag features</h1>
+<p>After the statistical baselines and before any deep model comes <strong>gradient boosting or random forests on the feature table of §4</strong> (Januschowski et al., 2022, “Forecasting with trees”). It is the M5-winning recipe, it handles many covariates, categorical calendar features and missing lags without fuss, it trains globally across thousands of series in minutes, and it is easy to explain.</p>
+<p>Three things to get right:</p>
+<ul>
+<li><strong>Trees cannot extrapolate.</strong> A tree predicts averages of training targets, so it can never forecast a level above anything it has seen. For trending series, model the <em>change</em> (<span class="math inline">\(y_t - y_{t-1}\)</span>, or <span class="math inline">\(y_t - y_{t-m}\)</span>) or the ratio to a recent level, and add it back.</li>
+<li><strong>Multi-step forecasts.</strong> Use the <em>direct</em> strategy (one model per horizon, with lags that are actually available at that horizon: for <span class="math inline">\(h = 7\)</span> the most recent usable lag is <span class="math inline">\(y_{t-7}\)</span>) or the recursive one with care.</li>
+<li><strong>Validate in time order</strong> (§9); random K-fold on lag features leaks badly because neighbouring rows share most of their lags.</li>
+</ul>
+<p><code>lightgbm</code>, <code>xgboost</code> and scikit-learn’s <code>HistGradientBoostingRegressor</code> all work; <code>mlforecast</code> and <code>skforecast</code> build the lag table and the direct/recursive loops for you.</p>
+</section>
+<section id="deep-sequence-models-for-forecasting" class="level1" data-number="8">
+<h1 data-number="8"><span class="header-section-number">8</span> Deep sequence models for forecasting</h1>
+<section id="recurrent-models" class="level2" data-number="8.1">
+<h2 data-number="8.1" class="anchored" data-anchor-id="recurrent-models"><span class="header-section-number">8.1</span> Recurrent models</h2>
+<p>A one- or two-layer GRU or LSTM reading the last <span class="math inline">\(w\)</span> observations (and covariates) and emitting the next <span class="math inline">\(H\)</span> values is the classic deep forecaster; <code>extras/rnn-lstm-gru/</code> has the cells. On a small single series it is a reasonable, cheap deep baseline. DeepAR (Salinas et al., 2020) is the canonical global probabilistic version: an autoregressive LSTM trained across many series that outputs the parameters of a distribution at each step. Never use a <em>bidirectional</em> recurrent layer for forecasting: its backward pass reads the future.</p>
+</section>
+<section id="convolutions-over-time" class="level2" data-number="8.2">
+<h2 data-number="8.2" class="anchored" data-anchor-id="convolutions-over-time"><span class="header-section-number">8.2</span> Convolutions over time</h2>
+<p>A CNN can process a sequence by sliding a 1-D kernel along it, the time analogue of the 2-D filters of an image CNN. For a kernel of size <span class="math inline">\(2p + 1\)</span> with weights <span class="math inline">\(w_{-p}, \dots, w_p\)</span>:</p>
+<p><span class="math display">\[
+h_j = (x * w)_j = \sum_{k=-p}^{p} x_{j+k}\, w_{-k}.
+\]</span></p>
+<p>Written out, the kernel is laid down <em>reversed</em>, <span class="math inline">\((w_p, \dots, w_0, \dots, w_{-p})\)</span>, and slid along <span class="math inline">\(x\)</span>; libraries skip the reversal and compute the cross-correlation <span class="math inline">\(\sum_k x_{j+k} w'_k\)</span> with learned weights <span class="math inline">\(w'\)</span>, which is the same family of functions.</p>
+<p><strong>Worked example.</strong> <span class="math inline">\(x = (1, 3, 3, 0, 1, 2)\)</span>, kernel laid down as <span class="math inline">\((w_1, w_0, w_{-1}) = (2, 0, 1)\)</span>, no padding:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>output</th>
+<th>window <span class="math inline">\((x_{j-1}, x_j, x_{j+1})\)</span></th>
+<th><span class="math inline">\(2 x_{j-1} + 0 \cdot x_j + 1 \cdot x_{j+1}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(h_2\)</span></td>
+<td>(1, 3, 3)</td>
+<td><span class="math inline">\(2 + 0 + 3 = 5\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(h_3\)</span></td>
+<td>(3, 3, 0)</td>
+<td><span class="math inline">\(6 + 0 + 0 = 6\)</span></td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(h_4\)</span></td>
+<td>(3, 0, 1)</td>
+<td><span class="math inline">\(6 + 0 + 1 = 7\)</span></td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(h_5\)</span></td>
+<td>(0, 1, 2)</td>
+<td><span class="math inline">\(0 + 0 + 2 = 2\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Output length is <span class="math inline">\(n - k + 1 = 6 - 3 + 1 = 4\)</span>; zero-padding <span class="math inline">\(p = 1\)</span> on each side keeps length 6.</p>
+<p><strong>Causal convolutions.</strong> The kernel above uses <span class="math inline">\(x_{j+1}\)</span> to compute <span class="math inline">\(h_j\)</span>. For forecasting that is <em>look-ahead leakage</em>: the model sees the value it is supposed to predict and validation scores become unrealistically good. A <strong>causal</strong> convolution uses only the present and the past,</p>
+<p><span class="math display">\[
+h_t = \sum_{m=0}^{k-1} w_m\, x_{t-m},
+\]</span></p>
+<p>implemented by padding <span class="math inline">\(k - 1\)</span> zeros on the <em>left</em> only (<code>nn.Conv1d</code> with <code>padding=0</code> on an input left-padded by <code>F.pad(x, (k-1, 0))</code>). Non-causal convolutions remain correct for classifying complete series.</p>
+<p><strong>Dilated convolutions.</strong> A causal kernel of size <span class="math inline">\(k\)</span> sees <span class="math inline">\(k\)</span> steps; stacking <span class="math inline">\(L\)</span> such layers sees only <span class="math inline">\(L(k-1) + 1\)</span>. A <strong>dilated</strong> convolution skips <span class="math inline">\(d - 1\)</span> inputs between taps,</p>
+<p><span class="math display">\[
+h_t = \sum_{m=0}^{k-1} w_m\, x_{t - d\,m},
+\]</span></p>
+<p>and doubling the dilation at each layer, <span class="math inline">\(d_\ell = 2^{\ell - 1}\)</span>, makes the receptive field grow exponentially with depth:</p>
+<p><span class="math display">\[
+R = 1 + (k - 1)\sum_{\ell=1}^{L} d_\ell = 1 + (k-1)\left(2^{L} - 1\right).
+\]</span></p>
+<p>With <span class="math inline">\(k = 2\)</span> and <span class="math inline">\(L = 10\)</span> layers, <span class="math inline">\(R = 1024\)</span> steps, with only 20 weights per channel pair. With <span class="math inline">\(k = 3\)</span> and dilations <span class="math inline">\(1, 2, 4, 8\)</span>: <span class="math inline">\(R = 1 + 2 \times 15 = 31\)</span>.</p>
+<div id="2ee1a84a" class="cell" data-fig-height="2.8" data-fig-width="6.5" data-execution_count="2">
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="index_files/figure-html/cell-3-output-1.png" width="661" height="470" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../../assets/figures/ts-wavenet-dilated.svg" class="img-fluid figure-img" style="width:100.0%" alt="Five rows of 16 dots over time, past on the left and now on the right: input at the bottom, hidden layers with dilation 1, 2 and 4, and the output layer with dilation 8 at the top. Faint grey lines connect every node to the node directly below and to the node d steps to its left in the row below. Red arrows highlight the tree feeding the rightmost output: it reads output-layer inputs at offsets 0 and 8, those read offsets 4 apart, then 2 apart, then 1 apart, so that all 16 input dots, from x_{t-15} to x_t, are highlighted. Label: sees all 16 inputs, none from the future."></p>
+<figcaption>Dilated causal convolutions, as in WaveNet (after van den Oord et al.&nbsp;2016): kernel size 2, dilations 1, 2, 4, 8. Every node reads itself and one node <span class="math inline">\(d\)</span> steps in the past in the layer below. The highlighted tree shows that the newest output sees exactly the last 16 inputs (<span class="math inline">\(R = 1 + 1 \times 15 = 16\)</span>) and nothing from the future.</figcaption>
+</figure>
+</div>
+<p><strong>Convolutions versus recurrence.</strong> Convolutions process all positions in parallel (fast on GPUs), have a fixed computation depth and therefore stable gradients, but a fixed receptive field: anything older than <span class="math inline">\(R\)</span> is invisible. They handle variable length only through padding. Recurrent models have no hard limit on memory, but compute step by step and suffer vanishing and exploding gradients over long sequences.</p>
+</section>
+<section id="wavenet-and-temporal-convolutional-networks" class="level2" data-number="8.3">
+<h2 data-number="8.3" class="anchored" data-anchor-id="wavenet-and-temporal-convolutional-networks"><span class="header-section-number">8.3</span> WaveNet and temporal convolutional networks</h2>
+<p><strong>WaveNet</strong> (van den Oord et al., 2016) was built for raw audio, a very high-frequency series (16,000 samples per second), to generate speech and music. It stacks dilated causal convolutions with dilations <span class="math inline">\(1, 2, 4, \dots, 512\)</span>, repeated several times; uses a <em>gated</em> activation <span class="math inline">\(\tanh(W_f * x) \odot \sigma(W_g * x)\)</span>, the same filter-and-gate idea as an LSTM; adds residual and skip connections as in ResNet; and predicts a softmax over quantised sample values.</p>
+<p><strong>Temporal convolutional networks</strong> (TCN; Bai, Kolter and Koltun, 2018) generalise the recipe to sequences and time series. A TCN residual block is: dilated causal convolution → weight normalisation → ReLU → dropout, twice, plus a residual connection <span class="math inline">\(\text{output} = \text{ReLU}(x + F(x))\)</span>, with a <span class="math inline">\(1 \times 1\)</span> convolution on <span class="math inline">\(x\)</span> when the channel counts differ. Blocks are stacked with dilations <span class="math inline">\(1, 2, 4, 8, \dots\)</span>. Bai et al.&nbsp;found TCNs matching or beating LSTMs and GRUs across a range of sequence benchmarks while training faster.</p>
+</section>
+<section id="newer-architectures-briefly" class="level2" data-number="8.4">
+<h2 data-number="8.4" class="anchored" data-anchor-id="newer-architectures-briefly"><span class="header-section-number">8.4</span> Newer architectures, briefly</h2>
+<p>N-BEATS (Oreshkin et al., 2020) is a deep stack of fully connected blocks that won against the M4 field without any time-series-specific components. The Temporal Fusion Transformer (Lim et al., 2021) combines recurrent layers, attention and variable selection for interpretable multi-horizon forecasts with known and unknown covariates. A sobering counterpoint: Zeng et al.&nbsp;(2023) showed that a single linear layer beat several published transformer forecasters on the standard long-horizon benchmarks. Since 2024, <em>pretrained</em> time-series foundation models (e.g.&nbsp;Chronos, Ansari et al., 2024; TimesFM, Das et al., 2024) forecast new series zero-shot; treat them like any other method, as a strong baseline to be checked against seasonal naive and ETS on your own data with rolling-origin evaluation. Libraries: <code>neuralforecast</code>, <code>darts</code>, <code>GluonTS</code>, <code>pytorch-forecasting</code>.</p>
+</section>
+</section>
+<section id="leakage-and-honest-evaluation" class="level1" data-number="9">
+<h1 data-number="9"><span class="header-section-number">9</span> Leakage and honest evaluation</h1>
+<section id="look-ahead-leakage-the-traps-specific-to-time" class="level2" data-number="9.1">
+<h2 data-number="9.1" class="anchored" data-anchor-id="look-ahead-leakage-the-traps-specific-to-time"><span class="header-section-number">9.1</span> Look-ahead leakage: the traps specific to time</h2>
+<p>The familiar leakage runs through the split, when test-period information reaches training. Time series add leakage through the <em>features and the model</em>. Each of these produces validation scores that will not survive contact with the future:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Trap</th>
+<th>What happens</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Random train/test split or shuffled K-fold</td>
+<td>the model is trained on days after the ones it is tested on; neighbouring rows share their lags</td>
+<td>split by time: train on the past, test on the future (§9.2)</td>
+</tr>
+<tr class="even">
+<td>Scaling or imputing with full-series statistics</td>
+<td>the mean and variance of the test period leak into training</td>
+<td>fit scalers and imputers on the training window only, at each origin</td>
+</tr>
+<tr class="odd">
+<td>Centred rolling windows or two-sided smoothing</td>
+<td>a “7-day average” centred on <span class="math inline">\(t\)</span> contains <span class="math inline">\(y_{t+1}, \dots, y_{t+3}\)</span></td>
+<td>use trailing windows that end at <span class="math inline">\(t - 1\)</span></td>
+</tr>
+<tr class="even">
+<td>Realised covariates in place of forecasts</td>
+<td>using the <em>actual</em> temperature of the forecast day, which was unknown at the origin</td>
+<td>use the forecast available at the origin (archived weather forecasts), or state that results are an upper bound</td>
+</tr>
+<tr class="odd">
+<td>Data revisions</td>
+<td>official statistics (GDP, unemployment, case counts) are revised; the latest vintage is not what was known at the time</td>
+<td>use real-time <em>vintage</em> data when evaluating a nowcast or policy forecast</td>
+</tr>
+<tr class="even">
+<td>Non-causal model components</td>
+<td>a non-causal convolution or a bidirectional RNN reads future values inside the input window</td>
+<td>causal convolutions; unidirectional recurrence</td>
+</tr>
+<tr class="odd">
+<td>Tuning on the test period</td>
+<td>hyperparameters chosen to look good on the final evaluation window</td>
+<td>tune on earlier origins; touch the final test once</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="rolling-origin-evaluation" class="level2" data-number="9.2">
+<h2 data-number="9.2" class="anchored" data-anchor-id="rolling-origin-evaluation"><span class="header-section-number">9.2</span> Rolling-origin evaluation</h2>
+<p>A single train/test split tests one origin, and one origin can be lucky. <strong>Rolling-origin evaluation</strong> (time-series cross-validation; Tashman, 2000) repeats the forecast from many origins: train on <span class="math inline">\(y_1, \dots, y_{o}\)</span>, forecast <span class="math inline">\(y_{o+1}, \dots, y_{o+H}\)</span>, score, move the origin forward by a step <span class="math inline">\(s\)</span>, repeat, and average the errors per horizon. With an <strong>expanding</strong> window each training set starts at <span class="math inline">\(t = 1\)</span>; with a <strong>sliding</strong> window it keeps a fixed length, which suits series whose behaviour drifts. If features use windows of past values, leave a <strong>gap</strong> between training end and test start at least as long as the forecast’s own feature lag, so no test row’s features overlap the training targets.</p>
+<div id="cf3bb709" class="cell" data-fig-height="2.6" data-fig-width="6.5" data-execution_count="3">
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="index_files/figure-html/cell-4-output-1.png" width="665" height="470" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Hyperparameters are chosen on the early origins; the last block of time is held out as the final test and used once. Report the error by horizon (one-step-ahead errors are always smaller than seven-step-ahead ones) and against the §3 baselines, preferably with a scale-free metric such as MASE when averaging across series. Avoid MAPE for series with values near zero (it explodes) and remember that it penalises over- and under-forecasts asymmetrically.</p>
+</section>
+</section>
+<section id="when-deep-learning-earns-its-place" class="level1" data-number="10">
+<h1 data-number="10"><span class="header-section-number">10</span> When Deep Learning earns its place</h1>
+<p>A three-step workflow is the right one for a project:</p>
+<ol type="1">
+<li><strong>Start with non-trivial benchmarks</strong>: seasonal naive (and persistence and trend for one-step-ahead problems), a simple regression on calendar and covariates, and the statistical models (ETS, ARIMA, Theta).</li>
+<li><strong>Then feature modelling with good tabular models</strong>: random forests or gradient boosting on lag, calendar and covariate features.</li>
+<li><strong>Only then a deep model</strong>, compared against all of the above with rolling-origin evaluation.</li>
+</ol>
+<p>A deep model is worth its cost when several of these hold: there are <strong>many related series</strong> to learn from jointly (a global model), each with a reasonably <strong>long, high-frequency history</strong>; there are <strong>rich covariates</strong> with non-linear interactions or irregular seasonalities; you need <strong>probabilistic</strong> forecasts with complex shapes, or <strong>coherent hierarchical</strong> ones; or the inputs are <strong>multimodal</strong> (satellite images, text, and series together), where nothing else can use them. It is unlikely to be worth it for one short, low-resolution series with clear seasonality, which is the typical research dataset of a few hundred monthly observations: there, ETS or ARIMA with good covariates is usually the honest final model, and a GRU or a pretrained foundation model is a robustness check.</p>
+</section>
+<section id="exercises" class="level1" data-number="11">
+<h1 data-number="11"><span class="header-section-number">11</span> Exercises</h1>
+<ol type="1">
+<li><strong>Seasonal naive by hand.</strong> Hourly data with a daily cycle (<span class="math inline">\(m = 24\)</span>). The origin is Tuesday 23:00. What is the seasonal naive forecast for Wednesday 08:00 (<span class="math inline">\(h = 9\)</span>)? For Thursday 08:00 (<span class="math inline">\(h = 33\)</span>)?</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><span class="math inline">\(\hat{y}_{n+h \mid n} = y_{n+h-m\lceil h/m \rceil}\)</span>. For <span class="math inline">\(h = 9\)</span>: <span class="math inline">\(\lceil 9/24 \rceil = 1\)</span>, so the forecast is <span class="math inline">\(y_{n+9-24} = y_{n-15}\)</span>, Tuesday 08:00. For <span class="math inline">\(h = 33\)</span>: <span class="math inline">\(\lceil 33/24 \rceil = 2\)</span>, so <span class="math inline">\(y_{n+33-48} = y_{n-15}\)</span> again, Tuesday 08:00: the last observed value at the same hour of day. With a weekly cycle (<span class="math inline">\(m = 168\)</span>) both would instead use last week’s Wednesday and Thursday 08:00.</p>
+</div>
+</div>
+</div>
+<ol start="2" type="1">
+<li><strong>1-D convolution.</strong> Apply the kernel laid down as <span class="math inline">\((1, -1)\)</span> to <span class="math inline">\(x = (2, 5, 4, 4, 7)\)</span> without padding. What does this kernel compute, and is it causal if output <span class="math inline">\(j\)</span> is assigned to the time of the <em>later</em> input?</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Windows <span class="math inline">\((2,5), (5,4), (4,4), (4,7)\)</span> give <span class="math inline">\(2 - 5 = -3\)</span>, <span class="math inline">\(1\)</span>, <span class="math inline">\(0\)</span>, <span class="math inline">\(-3\)</span>. The kernel computes the negative first difference <span class="math inline">\(x_{t-1} - x_t\)</span> (laid down as <span class="math inline">\((-1, 1)\)</span> it would compute <span class="math inline">\(\Delta x_t = x_t - x_{t-1}\)</span>: <span class="math inline">\(3, -1, 0, 3\)</span>). Assigned to the later time <span class="math inline">\(t\)</span>, it uses only <span class="math inline">\(x_t\)</span> and <span class="math inline">\(x_{t-1}\)</span>, so it is causal. Assigned to the earlier time it would use the future.</p>
+</div>
+</div>
+</div>
+<ol start="3" type="1">
+<li><strong>Receptive field.</strong> A TCN uses kernel size <span class="math inline">\(k = 3\)</span> and dilations <span class="math inline">\(1, 2, 4, 8, 16\)</span>, with <em>two</em> convolutions per residual block (one block per dilation). How many past steps can the output see? Is that enough for hourly data with a weekly cycle?</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Each convolution adds <span class="math inline">\((k-1) d\)</span> steps; with two per block, <span class="math inline">\(R = 1 + 2 \cdot 2 \cdot (1 + 2 + 4 + 8 + 16) = 1 + 4 \cdot 31 = 125\)</span> steps. A weekly cycle at hourly resolution is 168 steps, so the network cannot see the same hour last week. Add a block with dilation 32 (<span class="math inline">\(R = 253\)</span>), or feed <span class="math inline">\(y_{t-168}\)</span> as an explicit lag feature.</p>
+</div>
+</div>
+</div>
+<ol start="4" type="1">
+<li><strong>Spot the leak.</strong> A student forecasts next-day regional COVID-19 hospital admissions with gradient boosting. Features: admissions lagged 1–7 days, a 7-day centred moving average of admissions, the day’s actual mobility index, and a weekday dummy. The data are split 80/20 at random. List every leak.</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<ol type="1">
+<li>The random split trains on days after test days and lets near-identical neighbours fall on both sides; split by time and use rolling origins. (2) The centred 7-day average at day <span class="math inline">\(t\)</span> includes days <span class="math inline">\(t+1\)</span> to <span class="math inline">\(t+3\)</span>, and the target day itself; use a trailing average ending at <span class="math inline">\(t - 1\)</span>. (3) The actual mobility index for the forecast day is not known when the forecast is made; use the previous day’s value or a forecast of it. (4) Admissions data are revised retrospectively (late reports); evaluate on the data as available at each origin if a vintage archive exists, or at least say so. The weekday dummy is fine: the calendar is known in advance.</li>
+</ol>
+</div>
+</div>
+</div>
+<ol start="5" type="1">
+<li><strong>MASE.</strong> A model’s forecasts for week 3 of the §3.1 example are <span class="math inline">\((54, 55, 55, 56, 52, 42, 40)\)</span>. Compute its MAE and MASE and say whether it beats the seasonal naive forecast.</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Absolute errors against <span class="math inline">\((54, 56, 55, 57, 52, 41, 40)\)</span>: <span class="math inline">\(0, 1, 0, 1, 0, 1, 0\)</span>, so MAE <span class="math inline">\(= 3/7 = 0.43\)</span> GWh. The in-sample seasonal naive MAE is 1.0, so MASE <span class="math inline">\(= 0.43\)</span>. It beats the seasonal naive forecast on this week (MAE 0.86), but one week of seven points is far too little to claim anything; repeat over many origins.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level1" data-number="12">
+<h1 data-number="12"><span class="header-section-number">12</span> Further reading</h1>
+<ul>
+<li>Hyndman, R. J., &amp; Athanasopoulos, G. (2021). <em>Forecasting: Principles and Practice</em> (3rd ed.). OTexts. Free online; the standard introduction to baselines, ETS, ARIMA, evaluation and hierarchical forecasting.</li>
+<li>Box, G. E. P., Jenkins, G. M., Reinsel, G. C., &amp; Ljung, G. M. (2015). <em>Time Series Analysis: Forecasting and Control</em> (5th ed.). Wiley.</li>
+<li>Assimakopoulos, V., &amp; Nikolopoulos, K. (2000). The theta model: a decomposition approach to forecasting. <em>International Journal of Forecasting</em>, 16(4), 521–530.</li>
+<li>Tashman, L. J. (2000). Out-of-sample tests of forecasting accuracy: an analysis and review. <em>International Journal of Forecasting</em>, 16(4), 437–450.</li>
+<li>Hyndman, R. J., &amp; Koehler, A. B. (2006). Another look at measures of forecast accuracy. <em>International Journal of Forecasting</em>, 22(4), 679–688.</li>
+<li>Hyndman, R. J., Ahmed, R. A., Athanasopoulos, G., &amp; Shang, H. L. (2011). Optimal combination forecasts for hierarchical time series. <em>Computational Statistics &amp; Data Analysis</em>, 55(9), 2579–2589.</li>
+<li>Wickramasuriya, S. L., Athanasopoulos, G., &amp; Hyndman, R. J. (2019). Optimal forecast reconciliation for hierarchical and grouped time series through trace minimization. <em>Journal of the American Statistical Association</em>, 114(526), 804–819.</li>
+<li>van den Oord, A., Dieleman, S., Zen, H., Simonyan, K., Vinyals, O., Graves, A., Kalchbrenner, N., Senior, A., &amp; Kavukcuoglu, K. (2016). WaveNet: a generative model for raw audio. arXiv:1609.03499.</li>
+<li>Bai, S., Kolter, J. Z., &amp; Koltun, V. (2018). An empirical evaluation of generic convolutional and recurrent networks for sequence modeling. arXiv:1803.01271.</li>
+<li>Makridakis, S., Spiliotis, E., &amp; Assimakopoulos, V. (2020). The M4 Competition: 100,000 time series and 61 forecasting methods. <em>International Journal of Forecasting</em>, 36(1), 54–74.</li>
+<li>Makridakis, S., Spiliotis, E., &amp; Assimakopoulos, V. (2022). M5 accuracy competition: results, findings, and conclusions. <em>International Journal of Forecasting</em>, 38(4), 1346–1364.</li>
+<li>Salinas, D., Flunkert, V., Gasthaus, J., &amp; Januschowski, T. (2020). DeepAR: probabilistic forecasting with autoregressive recurrent networks. <em>International Journal of Forecasting</em>, 36(3), 1181–1191.</li>
+<li>Oreshkin, B. N., Carpov, D., Chapados, N., &amp; Bengio, Y. (2020). N-BEATS: neural basis expansion analysis for interpretable time series forecasting. <em>ICLR</em>. arXiv:1905.10437.</li>
+<li>Montero-Manso, P., &amp; Hyndman, R. J. (2021). Principles and algorithms for forecasting groups of time series: locality and globality. <em>International Journal of Forecasting</em>, 37(4), 1632–1653.</li>
+<li>Lim, B., Arık, S. Ö., Loeff, N., &amp; Pfister, T. (2021). Temporal fusion transformers for interpretable multi-horizon time series forecasting. <em>International Journal of Forecasting</em>, 37(4), 1748–1764.</li>
+<li>Januschowski, T., Wang, Y., Torkkola, K., Erkkilä, T., Hasson, H., &amp; Gasthaus, J. (2022). Forecasting with trees. <em>International Journal of Forecasting</em>, 38(4), 1473–1481.</li>
+<li>Zeng, A., Chen, M., Zhang, L., &amp; Xu, Q. (2023). Are transformers effective for time series forecasting? <em>AAAI</em>. arXiv:2205.13504.</li>
+<li>Ansari, A. F., et al.&nbsp;(2024). Chronos: learning the language of time series. arXiv:2403.07815.</li>
+<li>Das, A., Kong, W., Sen, R., &amp; Zhou, Y. (2024). A decoder-only foundation model for time-series forecasting. <em>ICML</em>. arXiv:2310.10688.</li>
+</ul>
+<p><em>Companion notes: W6 §1 (time series in public policy), §2 (sequence modelling tasks: forecasting, classification, clustering, pattern matching, anomaly and motif detection), §3 (approaches to sequence modelling, feature engineering), §8 (CNNs for sequences: 1-D, causal and dilated convolutions), §9 (temporal convolutional networks), §11 (time series forecasting: when to use Deep Learning). The notes’ 1-D convolution example (§8) prints the window sum as <span class="math inline">\(x_{j-1} w_{-1} + x_j w_0 + x_{j+1} w_1\)</span>, which with its labels would give <span class="math inline">\(7, 3, 5, 4\)</span>; this handout follows <span class="math inline">\(h_j = \sum_k x_{j+k} w_{-k}\)</span>, which gives the printed <span class="math inline">\(5, 6, 7, 2\)</span>.</em> Recurrent forecasters: <code>extras/rnn-lstm-gru/</code> and <code>labs/lab-07_lstm-gru.ipynb</code>.</p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

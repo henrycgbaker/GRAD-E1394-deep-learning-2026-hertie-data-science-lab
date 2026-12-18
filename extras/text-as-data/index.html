@@ -1,0 +1,1840 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.10.19">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Henry Baker · Hertie School Data Science Lab">
+
+<title>Text as data: from strings to a tf-idf baseline – GRAD-E1394: Deep Learning</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: 1.5em;}
+div.column{flex: auto;}
+@media screen {
+div.columns{gap: min(4vw, 1.5em);}
+div.column{overflow-x: auto;}
+}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-bf27225e3a48a9273f3daa8f8e829971.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-aa890aaf93fa86479e80425ccfac0bc8.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+MathJax = {
+  tex: {
+    inlineMath: {'[+]': [['$', '$']]}
+  },
+  chtml: {
+    font: 'mathjax-pagella'
+  },
+  loader: {
+    paths: {
+      font: 'https://cdn.jsdelivr.net/npm/@mathjax',
+      'mathjax-euler-extension': '[font]/mathjax-euler-font-extension',
+    },
+    load: ['input/tex-base', '[tex]/newcommand', '[tex]/action', 'output/chtml','[mathjax-euler-extension]/chtml']
+  },
+  startup: {
+    ready() {
+      MathJax.startup.defaultReady();
+      MathJax._.output.fonts.generic = {
+        chtml_ts: {GenericFont: MathJax._.output.fonts['mathjax-pagella'].chtml_ts.MathJaxPagellaFont}
+      }
+    }
+  }
+};
+</script>
+<script>
+// Animated diagrams (<video class="anim">): autoplay from the start on entering the slide; click to pause or resume.
+window.addEventListener('load', function () {
+  document.querySelectorAll('.reveal video.anim').forEach(function (v) {
+    v.addEventListener('click', function () { v.paused ? v.play() : v.pause(); });
+  });
+  if (window.Reveal) {
+    Reveal.on('slidechanged', function (e) {
+      e.currentSlide.querySelectorAll('video.anim').forEach(function (v) { v.currentTime = 0; v.play(); });
+    });
+  }
+});
+</script>
+<script>
+// Animated GIFs in the deck: click to stop on the current frame, click again to play on.
+// (A GIF cannot be paused, so the stopped frame is drawn onto a canvas that stands in for it.)
+window.addEventListener('load', function () {
+  document.querySelectorAll('.reveal img').forEach(function (img) {
+    var src = img.getAttribute('src') || '';
+    if (!/^data:image\/gif|\.gif($|\?)/i.test(src)) return;
+    img.style.cursor = 'pointer';
+    img.title = 'Click to stop or play';
+    img.addEventListener('click', function () {
+      var cv = document.createElement('canvas');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      cv.getContext('2d').drawImage(img, 0, 0);
+      cv.className = img.className; cv.style.cssText = img.style.cssText;
+      cv.style.width = img.getBoundingClientRect().width / (Reveal.getScale ? Reveal.getScale() : 1) + 'px';
+      cv.style.cursor = 'pointer'; cv.title = 'Click to play';
+      img.replaceWith(cv);
+      cv.addEventListener('click', function () { cv.replaceWith(img); });
+    });
+  });
+});
+</script>
+<script>
+// Wayfinding. Level-1 headings are a session opener ("S2 · ...", "06 · ...") or a part inside it ("A · ...", with sub-parts "C.1 · ...").
+// Each divider gets a kicker saying where it sits, and every slide shows session > section and its place in
+// the section at the bottom left, so a student who looks up from their notes can tell where we are.
+window.addEventListener('load', function () {
+  if (!window.Reveal || /print-pdf/.test(location.search)) return;
+  function setup() {
+    var session = '', section = '', group = [], crumb = document.createElement('div');
+    crumb.className = 'hb-crumb';
+    document.querySelector('.reveal').appendChild(crumb);
+    function close() { group.forEach(function (s, k) { s.dataset.hbN = (k + 1) + ' / ' + group.length; }); group = []; }
+    Reveal.getSlides().forEach(function (s) {
+      var h1 = s.id === 'title-slide' ? null : s.querySelector(':scope > h1');
+      if (h1) {
+        var text = h1.textContent.replace(/\s+/g, ' ').trim();
+        close();
+        if (/^S?\d+\s*[·:.]/.test(text)) { session = text; section = ''; h1.dataset.kicker = 'Session'; s.classList.add('hb-session'); }
+        else { section = text; if (session) h1.dataset.kicker = session; }
+      }
+      s.dataset.hbSession = session; s.dataset.hbSection = section;
+      if (s.id !== 'title-slide') group.push(s);
+    });
+    close();
+    // a session opener that is only a title lists the sections of its session
+    var slides = Reveal.getSlides();
+    slides.forEach(function (s, k) {
+      if (!s.classList.contains('hb-session') || s.children.length > 1) return;
+      var ul = document.createElement('ul');
+      ul.className = 'hb-agenda';
+      for (var j = k + 1; j < slides.length && !slides[j].classList.contains('hb-session'); j++) {
+        var h = slides[j].querySelector(':scope > h1');
+        if (!h) continue;
+        var m = h.textContent.replace(/\s+/g, ' ').trim().match(/^([A-Z](?:\.\d+)?)\s*[·:]\s*(.*)$/), li = document.createElement('li'), key = document.createElement('span');
+        if (!m) continue;
+        key.className = 'k'; key.textContent = m[1];
+        if (m[1].indexOf('.') > 0) li.className = 'sub';  // "C.1" is a sub-part of "C"
+        li.appendChild(key); li.appendChild(document.createTextNode(m[2].replace(/:$/, '')));
+        ul.appendChild(li);
+      }
+      if (ul.children.length > 1) s.appendChild(ul);
+    });
+    function show(s) {
+      var d = s.dataset, esc = function (x) { var e = document.createElement('span'); e.textContent = x; return e.innerHTML; };
+      crumb.innerHTML = !d.hbSession && !d.hbSection ? '' :
+        (d.hbSession ? '<span class="s">' + esc(d.hbSession) + '</span>' : '') +
+        (d.hbSession && d.hbSection ? '<span class="sep">›</span>' : '') + esc(d.hbSection || '') +
+        (d.hbN ? '<span class="n">' + d.hbN + '</span>' : '');
+    }
+    show(Reveal.getCurrentSlide());
+    Reveal.on('slidechanged', function (e) { show(e.currentSlide); });
+  }
+  Reveal.isReady() ? setup() : Reveal.on('ready', setup);
+});
+</script>
+<script>
+// Emphasis: a bold run that opens its bullet or paragraph is the lead-in term (red in the theme); bold inside a
+// sentence stays dark. A key-idea box left with Quarto's default title ("Important") shows no title.
+window.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.reveal li > strong, .reveal p > strong').forEach(function (b) {
+    var before = b.previousSibling;
+    while (before && before.nodeType === 3 && !before.textContent.trim()) before = before.previousSibling;
+    if (!before) b.classList.add('lead');
+  });
+  document.querySelectorAll('.reveal .callout-important').forEach(function (c) {
+    var title = c.querySelector('.callout-title');
+    if (!title || /^important$/i.test(title.textContent.trim())) c.classList.add('no-title');
+  });
+});
+</script>
+<script>
+// Scale to fit: no slide scrolls. A slide whose content, with every click shown, is taller than the slide gets
+// its body (everything under the title) zoomed down as one block, so the title keeps its size and nothing
+// moves between clicks. The block keeps the slide's width (a percentage width is not zoomed), so the
+// scaled text simply gets more room per line.
+window.addEventListener('load', function () {
+  if (!window.Reveal) return;
+  var PAD = 34;  // room kept free at the bottom for the footer and the breadcrumb
+  function steps(s) {
+    var idx = {};
+    s.querySelectorAll('.fragment').forEach(function (f) { idx[f.dataset.fragmentIndex || 0] = 1; });
+    return Object.keys(idx).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function tallest(s, box) {  // the bottom of the content, unscaled, over every click step
+    var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
+    var scale = Reveal.getScale() || 1;
+    function bottom() { return (box.getBoundingClientRect().bottom - s.getBoundingClientRect().top) / scale; }
+    if (!s.querySelector('.fragment.replace-in, .fragment.replaced')) {
+      // ordinary clicks only fade content in: it takes its room from the start, so one measurement does
+      frs.forEach(function (f) { f.classList.add('visible'); });
+      var all = bottom();
+      frs.forEach(function (f, k) { f.className = keep[k]; });
+      return all;
+    }
+    var h = bottom();  // before the first click: what a later click replaces is still showing
+    steps(s).forEach(function (i) {
+      frs.forEach(function (f) { f.classList.toggle('visible', +(f.dataset.fragmentIndex || 0) <= i); });
+      h = Math.max(h, bottom());
+    });
+    frs.forEach(function (f, k) { f.className = keep[k]; });
+    return h;
+  }
+  function fit(s, H) {
+    if (s.classList.contains('stack') || s.id === 'title-slide') return;
+    var box = s.querySelector(':scope > .hb-fit');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'hb-fit';
+      var lead = true;  // headings at the top (the sequence title and the slide's own title) keep their size
+      Array.prototype.slice.call(s.childNodes).forEach(function (n) {
+        if (n.nodeType === 1 && n.matches('aside.notes, .hb-agenda')) return;
+        if (n.nodeType === 1 && lead && /^H[123]$/.test(n.tagName)) return;
+        if (n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim())) lead = false;
+        box.appendChild(n);
+      });
+      s.appendChild(box);
+    }
+    box.style.minHeight = ''; box.style.paddingTop = ''; box.classList.remove('hb-spread');
+    // a slide in a vertical stack hides with its stack: show both while measuring
+    var chain = [s, s.parentNode].filter(function (n) { return n && n.tagName === 'SECTION'; });
+    var shown = chain.map(function (n) { var d = n.style.display; n.style.display = 'block'; return d; });
+    delete s.dataset.hbFit;  // read by tools/review/overflow.py: how far the slide was shrunk
+    var need = tallest(s, box), top = box.offsetTop;
+    // text never scales; pictures grow into spare room, or shrink so the slide fits (up to their column's width)
+    var imgs = Array.prototype.slice.call(box.querySelectorAll('img:not(.hb-nofit)'));
+    if (imgs.length && Math.abs(need - (H - PAD)) > 20) {  // pictures (never text) grow into spare room or shrink to make it fit
+      // each picture's width as shown, measured with every click step on and off (a replaced picture hides)
+      var frs = Array.prototype.slice.call(s.querySelectorAll('.fragment')), keep = frs.map(function (f) { return f.className; });
+      var w0 = imgs.map(function () { return 0; }), sc = Reveal.getScale() || 1;
+      var states = [function () { return true; }, function () { return false; }].concat(steps(s).map(function (n) {
+        return function (f) { return +(f.dataset.fragmentIndex || 0) <= n; };  // each click step: replaced pictures show at theirs
+      }));
+      states.forEach(function (on) {
+        frs.forEach(function (f) { f.classList.toggle('visible', on(f)); });
+        imgs.forEach(function (i, k) { w0[k] = Math.max(w0[k], i.getBoundingClientRect().width / sc); });
+      });
+      frs.forEach(function (f, k) { f.className = keep[k]; });
+      imgs = imgs.filter(function (i, k) { return w0[k] > 0; }); w0 = w0.filter(function (w) { return w > 0; });
+      var set = function (g) { imgs.forEach(function (i, k) { i.style.width = (w0[k] * g) + 'px'; i.style.maxWidth = '100%'; i.style.height = 'auto'; }); };
+      var lo = need > H - PAD ? 0.3 : 1, hi = need > H - PAD ? 1 : 3;
+      if (need > H - PAD) {  // overflowing: if shrinking the pictures barely helps, the text is the problem, so leave them
+        set(0.3); var t03 = tallest(s, box);
+        if (t03 > H - PAD) { if (need - t03 < 40) lo = hi = 1; else hi = lo; }
+      }
+      for (var k = 0; k < 8 && lo < hi; k++) {
+        var g = (lo + hi) / 2;
+        set(g);
+        if (tallest(s, box) <= H - PAD) lo = g; else hi = g;
+      }
+      set(lo);
+    }
+    // a slide with gaps ("line break - evenly space" in the doc) spreads its blocks over the whole height
+    var gaps = box.querySelectorAll('.hb-gap');
+    if (gaps.length) {
+      box.classList.add('hb-spread');
+      box.style.minHeight = (H - PAD - box.offsetTop) + 'px';
+      gaps.forEach(function (g) {  // a gap inside a click step: the step stretches too, so its gap can
+        for (var n = g.parentNode; n && n !== box; n = n.parentNode) n.classList.add('hb-spread-inner');
+      });
+    }
+    chain.forEach(function (n, k) { n.style.display = shown[k]; });
+  }
+  function fitAll() {
+    var H = Reveal.getConfig().height;
+    Reveal.getSlides().forEach(function (s) { fit(s, H); });
+    Reveal.layout();
+  }
+  function ready() {
+    // load every picture first: their heights decide the fit
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('.reveal .slides img[data-src]'));
+    imgs.forEach(function (i) { i.src = i.getAttribute('data-src'); i.removeAttribute('data-src'); });
+    var waits = imgs.map(function (i) { return i.complete ? 0 : new Promise(function (r) { i.onload = i.onerror = r; }); });
+    if (window.MathJax && MathJax.startup && MathJax.startup.promise) waits.push(MathJax.startup.promise);
+    if (document.fonts) waits.push(document.fonts.ready);
+    Promise.all(waits).then(function () { setTimeout(fitAll, 50); });
+  }
+  Reveal.isReady() ? ready() : Reveal.on('ready', ready);
+  // .hb-gifpause: the animation plays when its slide opens; a click shows the finished frame, another restarts it
+  function restart(box) {
+    var g = box.querySelector('img:not(.hb-still)'), s = g.getAttribute('src');
+    box.classList.remove('hb-paused'); g.setAttribute('src', ''); g.setAttribute('src', s);
+  }
+  document.addEventListener('click', function (e) {
+    var box = e.target.closest && e.target.closest('.hb-gifpause');
+    if (!box) return;
+    e.stopPropagation();
+    if (box.classList.contains('hb-paused')) restart(box); else box.classList.add('hb-paused');
+  }, true);
+  Reveal.on('slidechanged', function (ev) {
+    ev.currentSlide.querySelectorAll('.hb-gifpause').forEach(restart);
+  });
+  Reveal.on('fragmentshown', function (ev) {  // an animation that arrives on a click starts from its first frame
+    (ev.fragments || [ev.fragment]).forEach(function (f) { f.querySelectorAll('.hb-gifpause').forEach(restart); });
+  });
+});
+</script>
+<!-- Computer Modern (the face of the map figure's labels, from matplotlib's bundled cmr10/cmb10), embedded so the
+     "Location on the map" badges can be set in the figure's own lettering in every deck, self-contained or not. -->
+<style>@font-face{font-family:"HB Computer Modern";font-weight:400;src:url(data:font/ttf;base64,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) format("truetype");}@font-face{font-family:"HB Computer Modern";font-weight:700;src:url(data:font/ttf;base64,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) format("truetype");}</style>
+
+  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
+  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js" type="text/javascript"></script>
+
+<script type="text/javascript">
+const typesetMath = (el) => {
+  if (window.MathJax) {
+    // MathJax Typeset
+    window.MathJax.typeset([el]);
+  } else if (window.katex) {
+    // KaTeX Render
+    var mathElements = el.getElementsByClassName("math");
+    var macros = [];
+    for (var i = 0; i < mathElements.length; i++) {
+      var texText = mathElements[i].firstChild;
+      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
+        window.katex.render(texText.data, mathElements[i], {
+          displayMode: mathElements[i].classList.contains('display'),
+          throwOnError: false,
+          macros: macros,
+          fleqn: false
+        });
+      }
+    }
+  }
+}
+window.Quarto = {
+  typesetMath
+};
+</script>
+
+</head>
+
+<body class="floating nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">GRAD-E1394: Deep Learning</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../index.html"> 
+<span class="menu-text">Map</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-slides" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Slides</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-slides">    
+        <li>
+    <a class="dropdown-item" href="../../lectures/01_intro-what-is-dl/slides.html">
+ <span class="dropdown-text">Session 1 · Intro and what is deep learning?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/02_engine-inference/slides.html">
+ <span class="dropdown-text">Session 2 · The engine I: inference</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/03_engine-training/slides.html">
+ <span class="dropdown-text">Session 3 · The engine II: training</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04_spatial-data-cnns/slides.html">
+ <span class="dropdown-text">Session 4 · Spatial data and CNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04b_residual-connections/slides.html">
+ <span class="dropdown-text">Session 4 bonus · Residual connections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/05_sequence-data-language-modelling/slides.html">
+ <span class="dropdown-text">Session 5 · Sequence data and language modelling</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/06_recurrence-rnns/slides.html">
+ <span class="dropdown-text">Session 6 · Recurrence: RNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/07_transformers-attention/slides.html">
+ <span class="dropdown-text">Session 7 · Transformers I: attention</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/08_transformers-architecture/slides.html">
+ <span class="dropdown-text">Session 8 · Transformers II: the architecture</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_09_llms-the-model/slides.html">
+ <span class="dropdown-text">Session 9 · LLMs I: the model (work in progress)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_10_llms-in-use/slides.html">
+ <span class="dropdown-text">Session 10 · LLMs II: in use (work in progress)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-handouts" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Handouts</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-handouts">    
+        <li>
+    <a class="dropdown-item" href="../../lectures/01_intro-what-is-dl/handout.html">
+ <span class="dropdown-text">Session 1 · Intro and what is deep learning?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/02_engine-inference/handout.html">
+ <span class="dropdown-text">Session 2 · The engine I: inference</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/03_engine-training/handout.html">
+ <span class="dropdown-text">Session 3 · The engine II: training</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04_spatial-data-cnns/handout.html">
+ <span class="dropdown-text">Session 4 · Spatial data and CNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/04b_residual-connections/handout.html">
+ <span class="dropdown-text">Session 4 bonus · Residual connections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/05_sequence-data-language-modelling/handout.html">
+ <span class="dropdown-text">Session 5 · Sequence data and language modelling</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/06_recurrence-rnns/handout.html">
+ <span class="dropdown-text">Session 6 · Recurrence: RNNs</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/07_transformers-attention/handout.html">
+ <span class="dropdown-text">Session 7 · Transformers I: attention</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/08_transformers-architecture/handout.html">
+ <span class="dropdown-text">Session 8 · Transformers II: the architecture</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_09_llms-the-model/handout.html">
+ <span class="dropdown-text">Session 9 · LLMs I: the model (work in progress)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../../lectures/WIP_10_llms-in-use/handout.html">
+ <span class="dropdown-text">Session 10 · LLMs II: in use (work in progress)</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link" href="../../labs/README.html"> 
+<span class="menu-text">Labs</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../extras/README.html"> 
+<span class="menu-text">Extras</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../../readings/READINGS.html"> 
+<span class="menu-text">Reading</span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#text-and-public-policy" id="toc-text-and-public-policy" class="nav-link active" data-scroll-target="#text-and-public-policy"><span class="header-section-number">1</span> Text and public policy</a>
+  <ul class="collapse">
+  <li><a href="#the-task-zoo" id="toc-the-task-zoo" class="nav-link" data-scroll-target="#the-task-zoo"><span class="header-section-number">1.1</span> The task zoo</a></li>
+  </ul></li>
+  <li><a href="#the-vocabulary-of-text-as-data" id="toc-the-vocabulary-of-text-as-data" class="nav-link" data-scroll-target="#the-vocabulary-of-text-as-data"><span class="header-section-number">2</span> The vocabulary of text as data</a>
+  <ul class="collapse">
+  <li><a href="#from-strings-to-integers" id="toc-from-strings-to-integers" class="nav-link" data-scroll-target="#from-strings-to-integers"><span class="header-section-number">2.1</span> From strings to integers</a></li>
+  </ul></li>
+  <li><a href="#classical-preprocessing" id="toc-classical-preprocessing" class="nav-link" data-scroll-target="#classical-preprocessing"><span class="header-section-number">3</span> Classical preprocessing</a></li>
+  <li><a href="#bag-of-words" id="toc-bag-of-words" class="nav-link" data-scroll-target="#bag-of-words"><span class="header-section-number">4</span> Bag of words</a>
+  <ul class="collapse">
+  <li><a href="#n-grams-and-the-vocabulary-explosion" id="toc-n-grams-and-the-vocabulary-explosion" class="nav-link" data-scroll-target="#n-grams-and-the-vocabulary-explosion"><span class="header-section-number">4.1</span> <span class="math inline">\(n\)</span>-grams, and the vocabulary explosion</a></li>
+  </ul></li>
+  <li><a href="#tf-idf" id="toc-tf-idf" class="nav-link" data-scroll-target="#tf-idf"><span class="header-section-number">5</span> tf-idf</a>
+  <ul class="collapse">
+  <li><a href="#the-variants-you-will-meet" id="toc-the-variants-you-will-meet" class="nav-link" data-scroll-target="#the-variants-you-will-meet"><span class="header-section-number">5.1</span> The variants you will meet</a></li>
+  <li><a href="#a-worked-example" id="toc-a-worked-example" class="nav-link" data-scroll-target="#a-worked-example"><span class="header-section-number">5.2</span> A worked example</a></li>
+  </ul></li>
+  <li><a href="#a-classical-classifier-baseline" id="toc-a-classical-classifier-baseline" class="nav-link" data-scroll-target="#a-classical-classifier-baseline"><span class="header-section-number">6</span> A classical classifier baseline</a>
+  <ul class="collapse">
+  <li><a href="#the-upgrade-path" id="toc-the-upgrade-path" class="nav-link" data-scroll-target="#the-upgrade-path"><span class="header-section-number">6.1</span> The upgrade path</a></li>
+  </ul></li>
+  <li><a href="#where-this-leads-word-embeddings" id="toc-where-this-leads-word-embeddings" class="nav-link" data-scroll-target="#where-this-leads-word-embeddings"><span class="header-section-number">7</span> Where this leads: word embeddings</a></li>
+  <li><a href="#exercises" id="toc-exercises" class="nav-link" data-scroll-target="#exercises"><span class="header-section-number">8</span> Exercises</a></li>
+  <li><a href="#further-reading" id="toc-further-reading" class="nav-link" data-scroll-target="#further-reading"><span class="header-section-number">9</span> Further reading</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Text as data: from strings to a tf-idf baseline</h1>
+<p class="subtitle lead">Deep Learning E1394 · Hertie Data Science Lab 2026</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Henry Baker · Hertie School Data Science Lab </p>
+          </div>
+  </div>
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="callout callout-style-default callout-note callout-titled" title="Why this is an extra">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Why this is an extra
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>In the live sessions, text enters the course already tokenised: S5 goes straight to subword tokenisers and learned embeddings, yet every text project should start with a <strong>tf-idf + logistic regression</strong> baseline. The Machine Learning course did not cover text features, so nothing in the course defines that baseline. This handout does: the vocabulary of text as data, classical preprocessing, bag of words, <span class="math inline">\(n\)</span>-grams, tf-idf with a worked example, and the linear classifier that sits on top. It ends where S5 begins, with word embeddings.</p>
+<p><strong>Who needs it.</strong> Anyone whose research classifies, scales or searches documents — manifestos, speeches, laws, court rulings, consultation responses, annual reports, social-media posts — and therefore owes the reviewer a classical baseline before any transformer result. Also anyone with fewer than a few hundred labelled documents, for whom the classical pipeline may simply be the answer.</p>
+<p><strong>Prerequisites.</strong> Logistic regression and cross-entropy (Machine Learning course; S2-S3); train/validation/test splits and leakage (lab 03, <code>labs/lab-03_training-diagnostics.ipynb</code>); basic <code>pandas</code> and <code>scikit-learn</code> (see <code>extras/python-foundations/</code>).</p>
+</div>
+</div>
+<section id="text-and-public-policy" class="level1" data-number="1">
+<h1 data-number="1"><span class="header-section-number">1</span> Text and public policy</h1>
+<p>Most of what governments, parties and courts produce is text: laws and regulations, parliamentary debates, party manifestos, court rulings, press releases, consultation responses. Social media adds a continuous flood of politically relevant text. Political science and public policy have a long tradition of reading and <strong>coding</strong> such texts by hand — assigning each sentence or document to a category from a codebook. “Text as data” methods automate parts of that coding so that it scales from hundreds of documents to millions, and Deep Learning is currently the strongest tool for doing so.</p>
+<p>Two studies show the range.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Study</th>
+<th>Corpus and labels</th>
+<th>Model</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Manifesto classification</strong> (Bilbao-Jayo &amp; Almeida, 2018)</td>
+<td>Election manifestos annotated by the Manifesto Project: 56 fine-grained categories grouped into <strong>7 policy domains</strong> (external relations; freedom and democracy; political system; economy; welfare and quality of life; fabric of society; social groups)</td>
+<td>sentence-level CNN classifier, trained in 7 languages (Spanish, Finnish, Danish, English, German, French, Italian)</td>
+<td>scaling hand-coding to new manifestos and new countries</td>
+</tr>
+<tr class="even">
+<td><strong>Climate-risk disclosure</strong> (Friederich et al., 2021)</td>
+<td>more than 5,000 corporate annual reports; paragraphs annotated for disclosure of climate-related financial risk</td>
+<td>transformer (BERT) document/paragraph classifier</td>
+<td>investment decisions; <em>ex-post</em> evaluation of disclosure policy</td>
+</tr>
+</tbody>
+</table>
+<p>Both are <strong>supervised text classification</strong>: a human codebook defines the labels, a sample is hand-coded, a model learns the mapping, and the model codes the rest. That is the shape of most text projects in this programme, and it is the shape assumed throughout this handout.</p>
+<div class="callout callout-style-default callout-important callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Important
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p><strong>Language is an equity issue.</strong> Most of the world’s languages are barely represented in the corpora that pretrained models learn from. A method validated on English manifestos can quietly fail on Danish ones, and a tokeniser trained mostly on English spends several times more tokens per sentence on other languages. Validate per language, and report it.</p>
+</div>
+</div>
+<section id="the-task-zoo" class="level2" data-number="1.1">
+<h2 data-number="1.1" class="anchored" data-anchor-id="the-task-zoo"><span class="header-section-number">1.1</span> The task zoo</h2>
+<p>Text classification is one task among many. The common ones, with the model family that usually handles them today:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Task</th>
+<th>Input → output</th>
+<th>Typical family</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>sentence / document classification, <strong>sentiment</strong></td>
+<td>text → one label</td>
+<td>encoder (or the classical pipeline below)</td>
+</tr>
+<tr class="even">
+<td>natural language inference (NLI)</td>
+<td>(premise, hypothesis) → entail / neutral / contradict</td>
+<td>encoder</td>
+</tr>
+<tr class="odd">
+<td>named-entity recognition, part-of-speech tagging</td>
+<td>text → one label <em>per token</em></td>
+<td>encoder</td>
+</tr>
+<tr class="even">
+<td>question answering (extractive)</td>
+<td>(question, passage) → span</td>
+<td>encoder</td>
+</tr>
+<tr class="odd">
+<td>summarisation, translation</td>
+<td>text → text</td>
+<td>encoder–decoder or decoder</td>
+</tr>
+<tr class="even">
+<td>text completion, dialogue</td>
+<td>text → continuation</td>
+<td>decoder</td>
+</tr>
+<tr class="odd">
+<td>image captioning, text-to-image</td>
+<td>image ↔︎ text</td>
+<td>multimodal</td>
+</tr>
+</tbody>
+</table>
+<p><em>Sentiment analysis</em> is the textbook classification task: short documents labelled negative / neutral / positive. A neutral example is a post that announces something without expressing an opinion (“Conference returns to Berlin for its 20th year — details at the link”). Policy versions of the task are stance (for/against a bill), tone in parliamentary speech, and trust in institutions.</p>
+</section>
+</section>
+<section id="the-vocabulary-of-text-as-data" class="level1" data-number="2">
+<h1 data-number="2"><span class="header-section-number">2</span> The vocabulary of text as data</h1>
+<div class="callout callout-style-default callout-note callout-titled" title="Definitions">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Definitions
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<ul>
+<li><strong>String</strong> — a document as a sequence of characters.</li>
+<li><strong>Token</strong> — the unit the string is split into: a word, a punctuation mark, a number, a subword piece or a character, depending on the tokeniser.</li>
+<li><strong>Sequence</strong> — the ordered list of tokens; order carries meaning.</li>
+<li><strong>Document</strong> — one unit of analysis (a sentence, a paragraph, a speech, a report); its length varies.</li>
+<li><strong>Corpus</strong> — the collection of documents, <span class="math inline">\(\mathcal{D} = \{d_1, \dots, d_N\}\)</span>.</li>
+<li><strong>Vocabulary</strong> — the set of distinct tokens in the corpus, <span class="math inline">\(\mathcal{V}\)</span>, of size <span class="math inline">\(|\mathcal{V}|\)</span>.</li>
+<li><strong><span class="math inline">\(n\)</span>-gram</strong> — a run of <span class="math inline">\(n\)</span> consecutive tokens: “climate” (unigram), “climate risk” (bigram), “net zero target” (trigram).</li>
+<li><strong>Embedding</strong> — any map from text to numbers. <em>Document</em> embeddings (bag of words, tf-idf, sentence encoders) give one vector per document; <em>word</em> embeddings (word2vec, a transformer’s embedding matrix) give one vector per token.</li>
+</ul>
+</div>
+</div>
+<p>Word frequencies are extremely skewed. <strong>Zipf’s law</strong> says that the frequency of the <span class="math inline">\(r\)</span>-th most common word falls roughly as</p>
+<p><span class="math display">\[
+f(r) \propto \frac{1}{r^{\alpha}}, \qquad \alpha \approx 1 .
+\]</span></p>
+<p>A handful of words (“the”, “of”, “and”) account for a large share of all tokens, while most of the vocabulary appears once or twice. This one fact explains most of the design choices below: why raw counts are dominated by function words (§<a href="#bag-of-words">Bag of words</a>), why tf-idf down-weights them (§<a href="#tf-idf">tf-idf</a>), why vocabularies are pruned, and why modern tokenisers split rare words into frequent subword pieces.</p>
+<section id="from-strings-to-integers" class="level2" data-number="2.1">
+<h2 data-number="2.1" class="anchored" data-anchor-id="from-strings-to-integers"><span class="header-section-number">2.1</span> From strings to integers</h2>
+<p>Every pipeline, classical or deep, begins the same way:</p>
+<ol type="1">
+<li>load the documents as strings;</li>
+<li><strong>tokenise</strong> each string into tokens;</li>
+<li>build a <strong>vocabulary</strong> that maps each token to an integer index; rare tokens are usually dropped and replaced by a special unknown token <code>&lt;unk&gt;</code>;</li>
+<li>convert each document into a sequence of indices (for a neural model) or a vector of counts (for a classical one).</li>
+</ol>
+<p>For a pretrained model, steps 2–4 are not yours to choose: the tokenizer is part of the model and must be the one it was trained with. For the classical pipeline, they are design decisions, and the next section is about them.</p>
+</section>
+</section>
+<section id="classical-preprocessing" class="level1" data-number="3">
+<h1 data-number="3"><span class="header-section-number">3</span> Classical preprocessing</h1>
+<p>Before counting, classical pipelines usually normalise the text to shrink the vocabulary, so that counts for the same idea are pooled.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>What it does</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>lowercasing</strong></td>
+<td>case-insensitive tokens</td>
+<td>“Climate”, “CLIMATE” → “climate”</td>
+</tr>
+<tr class="even">
+<td><strong>stop-word removal</strong></td>
+<td>drops very frequent function words from a fixed list</td>
+<td>“the”, “and”, “are”, “of” removed</td>
+</tr>
+<tr class="odd">
+<td><strong>stemming</strong></td>
+<td>chops inflections off by rule; the result need not be a word</td>
+<td>develop, developing, development → <em>develop</em>; easily → <em>easili</em></td>
+</tr>
+<tr class="even">
+<td><strong>lemmatisation</strong></td>
+<td>maps each word to its dictionary form (lemma), using a dictionary and the part of speech</td>
+<td>drive, drove, driven → <em>drive</em>; better → <em>good</em>; easily → <em>easily</em></td>
+</tr>
+<tr class="odd">
+<td>pruning</td>
+<td>drops tokens seen in fewer than <span class="math inline">\(k\)</span> documents or in more than a fraction <span class="math inline">\(p\)</span> of them</td>
+<td><code>min_df=5</code>, <code>max_df=0.9</code></td>
+</tr>
+</tbody>
+</table>
+<p>Note the difference between the last two text-changing steps. A stemmer (Porter’s is the classic) applies suffix-stripping rules, so “easily” becomes the non-word “easili” and “drove” is left alone. A lemmatiser looks words up, so “drove” becomes “drive” but needs to know the word is a verb. (“easily → easili” is sometimes given as an example of lemmatisation; it is the output of a stemmer.)</p>
+<div class="callout callout-style-default callout-warning callout-titled" title="Do not do this before a transformer">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Warning</span>Do not do this before a transformer
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Classical preprocessing is for count-based models. A pretrained transformer was trained on raw, cased, punctuated text with its own subword tokeniser; feeding it lowercased, stop-word-stripped, stemmed text puts it out of distribution and removes exactly the cues it uses (“not”, “no”, “must”, capitalised names). Give transformers the text as written. Even for tf-idf, test whether stop-word removal helps: for stance and sentiment, words like “not” and “against” are stop words in many lists and carry the label.</p>
+</div>
+</div>
+</section>
+<section id="bag-of-words" class="level1" data-number="4">
+<h1 data-number="4"><span class="header-section-number">4</span> Bag of words</h1>
+<p>The simplest document embedding ignores order and <strong>counts</strong>. For a vocabulary <span class="math inline">\(\mathcal{V}\)</span> the bag-of-words vector of document <span class="math inline">\(d\)</span> is</p>
+<p><span class="math display">\[
+\mathbf{x}_d = \big(c_{1,d},\, c_{2,d},\, \dots,\, c_{|\mathcal{V}|,d}\big) \in \mathbb{N}^{|\mathcal{V}|},
+\qquad c_{t,d} = \text{number of times token } t \text{ occurs in } d .
+\]</span></p>
+<p>Stacking the <span class="math inline">\(N\)</span> document vectors as rows gives the <strong>document-term matrix</strong> <span class="math inline">\(X \in \mathbb{N}^{N \times |\mathcal{V}|}\)</span>.</p>
+<p>A worked example with three sentences and the vocabulary (the, cat, sat, in, hat, with):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Document</th>
+<th>the</th>
+<th>cat</th>
+<th>sat</th>
+<th>in</th>
+<th>hat</th>
+<th>with</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>“The cat sat.”</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td>“The cat sat in the hat.”</td>
+<td>2</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td>“The cat with the hat.”</td>
+<td>2</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="../../assets/figures/text-bag-of-words.svg" class="img-fluid figure-img" style="width:90.0%" alt="Left — the three sentences The cat sat; The cat sat in the hat; The cat with the hat. Middle — each sentence becomes a bag holding its lower-cased tokens in no particular order, with the appearing twice in the second and third bags. Right — a document-term matrix with columns the, cat, sat, in, hat, with and rows d1 = 1 1 1 0 0 0, d2 = 2 1 1 1 1 0, d3 = 2 1 0 0 1 1; non-zero cells are shaded, darker for 2."></p>
+<figcaption>The three sentences of the table become bags of tokens, which lose word order, and the bags are counted into the rows of the document-term matrix.</figcaption>
+</figure>
+</div>
+<p>Four properties follow directly from the definition:</p>
+<ul>
+<li><strong>sparse</strong> — a document uses a tiny fraction of the vocabulary, so almost every entry is zero (store it as a sparse matrix);</li>
+<li><strong>high-dimensional</strong> — <span class="math inline">\(|\mathcal{V}|\)</span> is easily <span class="math inline">\(10^4\)</span>–<span class="math inline">\(10^5\)</span>;</li>
+<li><strong>order-blind</strong> — “the court overturned the ban” and “the ban overturned the court” have identical vectors;</li>
+<li><strong>no notion of similarity between words</strong> — “happy” and “joyful” are different coordinates, as unrelated as “happy” and “tax”.</li>
+</ul>
+<p>Documents are compared with <strong>cosine similarity</strong>, the cosine of the angle between their vectors:</p>
+<p><span class="math display">\[
+\cos(\mathbf{x}_a, \mathbf{x}_b) = \frac{\mathbf{x}_a^\top \mathbf{x}_b}{\lVert \mathbf{x}_a\rVert_2\, \lVert \mathbf{x}_b \rVert_2} \in [0, 1] \text{ for count vectors.}
+\]</span></p>
+<p>Dividing by the norms removes document length, so a long speech and a short one on the same topic can still be close.</p>
+<section id="n-grams-and-the-vocabulary-explosion" class="level2" data-number="4.1">
+<h2 data-number="4.1" class="anchored" data-anchor-id="n-grams-and-the-vocabulary-explosion"><span class="header-section-number">4.1</span> <span class="math inline">\(n\)</span>-grams, and the vocabulary explosion</h2>
+<p>Order can be partly recovered by counting <span class="math inline">\(n\)</span>-grams as well as single words. With bigrams, “overturned the ban” contributes the features <em>overturned the</em> and <em>the ban</em>, and the two court sentences above are no longer identical. Bigrams also capture phrases whose meaning is not the sum of the words: “climate risk”, “net zero”, “not support”.</p>
+<p>The price is size. With a vocabulary of <span class="math inline">\(|\mathcal{V}|\)</span> unigrams there are up to <span class="math inline">\(|\mathcal{V}|^n\)</span> possible <span class="math inline">\(n\)</span>-grams. In practice only a small fraction ever occurs, but the observed count still grows fast: a corpus with 20,000 distinct words routinely has several hundred thousand distinct bigrams, most of them seen once. Each one is a parameter the classifier must estimate from few examples. Three standard controls:</p>
+<ul>
+<li>keep <span class="math inline">\(n \le 2\)</span> (occasionally 3) — <code>ngram_range=(1, 2)</code>;</li>
+<li>drop rare <span class="math inline">\(n\)</span>-grams — <code>min_df=3</code> or <code>5</code>;</li>
+<li>cap the feature count — <code>max_features=50_000</code>, or hash features into a fixed number of buckets (<code>HashingVectorizer</code>).</li>
+</ul>
+<p>Beyond trigrams the counts are too sparse to learn from; capturing long-range order is the job of sequence models.</p>
+</section>
+</section>
+<section id="tf-idf" class="level1" data-number="5">
+<h1 data-number="5"><span class="header-section-number">5</span> tf-idf</h1>
+<p>Raw counts are dominated by the words that are frequent everywhere — exactly the Zipf head — and those words say nothing about what distinguishes one document from another. <strong>tf-idf</strong> (term frequency – inverse document frequency) re-weights each count by how <em>rare</em> the token is across the corpus.</p>
+<p>For token <span class="math inline">\(t\)</span>, document <span class="math inline">\(d\)</span> and a corpus of <span class="math inline">\(N\)</span> documents:</p>
+<p><span class="math display">\[
+\text{tf-idf}(t, d) \;=\; \underbrace{\mathrm{tf}(t, d)}_{\text{how much } d \text{ uses } t}\;\times\;\underbrace{\log \frac{N}{\mathrm{df}(t)}}_{\text{how rare } t \text{ is}},
+\]</span></p>
+<p>where <span class="math inline">\(\mathrm{tf}(t,d)\)</span> is the count <span class="math inline">\(c_{t,d}\)</span> (or a variant of it) and the <strong>document frequency</strong> <span class="math inline">\(\mathrm{df}(t) = |\{d \in \mathcal{D} : t \in d\}|\)</span> is the number of documents containing <span class="math inline">\(t\)</span>. A word in every document gets weight <span class="math inline">\(\log 1 = 0\)</span>; a word in one document in a thousand gets <span class="math inline">\(\log 1000 \approx 6.9\)</span>. Each document is then usually rescaled to unit length, <span class="math inline">\(\mathbf{x}_d \leftarrow \mathbf{x}_d / \lVert \mathbf{x}_d \rVert_2\)</span>, so that dot products are cosine similarities.</p>
+<div class="callout callout-style-default callout-note callout-titled" title="Derivation: why the logarithm of N / df — idf as information">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Derivation: why the logarithm of N / df — idf as information
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Pick a document at random from the corpus. The probability that it contains <span class="math inline">\(t\)</span> is <span class="math inline">\(P(t) = \mathrm{df}(t)/N\)</span>. The <strong>self-information</strong> (surprisal) of the event “<span class="math inline">\(t\)</span> occurs” is</p>
+<p><span class="math display">\[
+I(t) = -\log P(t) = -\log \frac{\mathrm{df}(t)}{N} = \log \frac{N}{\mathrm{df}(t)} = \mathrm{idf}(t).
+\]</span></p>
+<p>So idf is the number of nats (or bits, with <span class="math inline">\(\log_2\)</span>) you learn about <em>which</em> document you are looking at when you see the word. Observing “the” tells you nothing — every document has it; observing “anthropocene” narrows the field to a handful. tf-idf multiplies this information per occurrence by the number of occurrences, giving a rough measure of how much identifying information token <span class="math inline">\(t\)</span> contributes to document <span class="math inline">\(d\)</span>. The argument is a heuristic justification, not a derivation from a probabilistic model of text (Robertson, 2004, discusses what it does and does not justify); its value is that it explains the logarithm and the zero weight for ubiquitous words.</p>
+</div>
+</div>
+</div>
+<section id="the-variants-you-will-meet" class="level2" data-number="5.1">
+<h2 data-number="5.1" class="anchored" data-anchor-id="the-variants-you-will-meet"><span class="header-section-number">5.1</span> The variants you will meet</h2>
+<p>The formula has several conventional variants, and libraries differ in their defaults. Always state which one you used.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Component</th>
+<th>Plain</th>
+<th>Common variants</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>term frequency <span class="math inline">\(\mathrm{tf}(t,d)\)</span></td>
+<td>raw count <span class="math inline">\(c_{t,d}\)</span></td>
+<td>relative: <span class="math inline">\(c_{t,d}/\sum_{t'} c_{t',d}\)</span>; binary: <span class="math inline">\(\mathbb{1}[c_{t,d}&gt;0]\)</span>; <strong>sublinear</strong>: <span class="math inline">\(1 + \log c_{t,d}\)</span> for <span class="math inline">\(c_{t,d}&gt;0\)</span></td>
+</tr>
+<tr class="even">
+<td>inverse document frequency</td>
+<td><span class="math inline">\(\log \dfrac{N}{\mathrm{df}(t)}\)</span></td>
+<td><strong>smoothed</strong> (scikit-learn default): <span class="math inline">\(\log \dfrac{1+N}{1+\mathrm{df}(t)} + 1\)</span></td>
+</tr>
+<tr class="odd">
+<td>normalisation</td>
+<td>none</td>
+<td><strong>L2</strong> per document (scikit-learn default)</td>
+</tr>
+</tbody>
+</table>
+<p>The smoothed idf behaves as if one extra document contained every word, which avoids division by zero for a token unseen in training, and the <span class="math inline">\(+1\)</span> keeps words that appear in every document from being zeroed out entirely. Sublinear tf stops one document that repeats “migration” forty times from dominating; it often helps on long documents such as speeches and reports.</p>
+</section>
+<section id="a-worked-example" class="level2" data-number="5.2">
+<h2 data-number="5.2" class="anchored" data-anchor-id="a-worked-example"><span class="header-section-number">5.2</span> A worked example</h2>
+<p>Three manifesto-style sentences, after lowercasing, no stop-word removal:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th></th>
+<th>Document</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(d_1\)</span></td>
+<td>“we will cut emissions and cut taxes”</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(d_2\)</span></td>
+<td>“we will protect jobs and cut taxes”</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(d_3\)</span></td>
+<td>“we will protect the climate”</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Step 1 — counts and document frequencies</strong> (<span class="math inline">\(N = 3\)</span>):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>we</th>
+<th>will</th>
+<th>cut</th>
+<th>emissions</th>
+<th>and</th>
+<th>taxes</th>
+<th>protect</th>
+<th>jobs</th>
+<th>the</th>
+<th>climate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(d_1\)</span></td>
+<td>1</td>
+<td>1</td>
+<td>2</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(d_2\)</span></td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(d_3\)</span></td>
+<td>1</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr class="even">
+<td>df</td>
+<td>3</td>
+<td>3</td>
+<td>2</td>
+<td>1</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>1</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(\log(N/\mathrm{df})\)</span></td>
+<td>0</td>
+<td>0</td>
+<td>0.405</td>
+<td>1.099</td>
+<td>0.405</td>
+<td>0.405</td>
+<td>0.405</td>
+<td>1.099</td>
+<td>1.099</td>
+<td>1.099</td>
+</tr>
+</tbody>
+</table>
+<p>(Natural logarithms: <span class="math inline">\(\log(3/2) = 0.405\)</span>, <span class="math inline">\(\log 3 = 1.099\)</span>.)</p>
+<p><strong>Step 2 — multiply</strong> (raw tf × plain idf):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+<col style="width: 9%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th>we</th>
+<th>will</th>
+<th>cut</th>
+<th>emissions</th>
+<th>and</th>
+<th>taxes</th>
+<th>protect</th>
+<th>jobs</th>
+<th>the</th>
+<th>climate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(d_1\)</span></td>
+<td>0</td>
+<td>0</td>
+<td><strong>0.811</strong></td>
+<td><strong>1.099</strong></td>
+<td>0.405</td>
+<td>0.405</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(d_2\)</span></td>
+<td>0</td>
+<td>0</td>
+<td>0.405</td>
+<td>0</td>
+<td>0.405</td>
+<td>0.405</td>
+<td>0.405</td>
+<td><strong>1.099</strong></td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(d_3\)</span></td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0.405</td>
+<td>0</td>
+<td><strong>1.099</strong></td>
+<td><strong>1.099</strong></td>
+</tr>
+</tbody>
+</table>
+<p>“we” and “will” occur everywhere and vanish. The heaviest weight in each document goes to the word that is used there and nowhere else: <em>emissions</em>, <em>jobs</em>, <em>the/climate</em>. <em>cut</em> in <span class="math inline">\(d_1\)</span> gets twice the weight of <em>cut</em> in <span class="math inline">\(d_2\)</span> because it occurs twice.</p>
+<p><strong>Step 3 — compare documents.</strong> Cosine similarity on raw counts versus on L2-normalised tf-idf:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Pair</th>
+<th>Raw counts</th>
+<th>tf-idf (plain)</th>
+<th>tf-idf (scikit-learn defaults)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><span class="math inline">\(d_1, d_2\)</span></td>
+<td>0.76</td>
+<td>0.33</td>
+<td>0.66</td>
+</tr>
+<tr class="even">
+<td><span class="math inline">\(d_1, d_3\)</span></td>
+<td>0.33</td>
+<td><strong>0.00</strong></td>
+<td>0.17</td>
+</tr>
+<tr class="odd">
+<td><span class="math inline">\(d_2, d_3\)</span></td>
+<td>0.57</td>
+<td>0.08</td>
+<td>0.35</td>
+</tr>
+</tbody>
+</table>
+<p>On raw counts, <span class="math inline">\(d_1\)</span> and <span class="math inline">\(d_3\)</span> look one-third similar purely because both say “we will”. Plain tf-idf removes that entirely: the two documents share no informative word. The smoothed scikit-learn idf gives ubiquitous words a weight of 1 rather than 0, so some of the “we will” similarity returns — one reason to inspect <code>max_df</code> or a stop-word list on real data.</p>
+<div id="26e0da94" class="cell" data-fig-height="3.2" data-fig-width="5.5" data-execution_count="1">
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="index_files/figure-html/cell-2-output-1.png" width="662" height="469" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="a-classical-classifier-baseline" class="level1" data-number="6">
+<h1 data-number="6"><span class="header-section-number">6</span> A classical classifier baseline</h1>
+<p>The recipe the course prescribes as step 1 of every text project:</p>
+<ol type="1">
+<li>tokenise and (optionally) preprocess;</li>
+<li>build bag-of-words counts, unigrams and bigrams;</li>
+<li>apply tf-idf weighting and L2 normalisation;</li>
+<li>fit a linear classifier — <strong>logistic regression</strong> or a linear support-vector machine — on the resulting sparse vectors. (Random forests and gradient boosting also work but are slower on <span class="math inline">\(10^5\)</span> sparse features and rarely better here.)</li>
+</ol>
+<p>Why linear? With <span class="math inline">\(|\mathcal{V}| \gg N\)</span> the classes are usually close to linearly separable already, the model trains in seconds, it has one hyperparameter worth tuning (the regularisation strength), and every coefficient is attached to a word you can read.</p>
+<p>For <span class="math inline">\(K\)</span> classes, multinomial logistic regression on the tf-idf vector <span class="math inline">\(\mathbf{x}_d\)</span> is the softmax model from the Machine Learning course,</p>
+<p><span class="math display">\[
+P(y = k \mid \mathbf{x}_d) = \frac{\exp(\mathbf{w}_k^\top \mathbf{x}_d + b_k)}{\sum_{j=1}^{K} \exp(\mathbf{w}_j^\top \mathbf{x}_d + b_j)},
+\]</span></p>
+<p>fitted by minimising cross-entropy plus an L2 penalty <span class="math inline">\(\frac{1}{2C}\sum_k \lVert \mathbf{w}_k \rVert_2^2\)</span> (in scikit-learn, larger <span class="math inline">\(C\)</span> means <em>less</em> regularisation). It is exactly a one-layer neural network with a softmax head whose input happens to be tf-idf rather than learned features — the head you will later put on top of a transformer.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.pipeline <span class="im">import</span> make_pipeline</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.feature_extraction.text <span class="im">import</span> TfidfVectorizer</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.linear_model <span class="im">import</span> LogisticRegression</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> sklearn.model_selection <span class="im">import</span> GridSearchCV, GroupKFold</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>pipe <span class="op">=</span> make_pipeline(</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    TfidfVectorizer(ngram_range<span class="op">=</span>(<span class="dv">1</span>, <span class="dv">2</span>), min_df<span class="op">=</span><span class="dv">3</span>, sublinear_tf<span class="op">=</span><span class="va">True</span>),  <span class="co"># fitted inside each fold</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    LogisticRegression(max_iter<span class="op">=</span><span class="dv">2000</span>, class_weight<span class="op">=</span><span class="st">"balanced"</span>),</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>search <span class="op">=</span> GridSearchCV(pipe, {<span class="st">"logisticregression__C"</span>: [<span class="fl">0.1</span>, <span class="dv">1</span>, <span class="dv">10</span>]},</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>                      cv<span class="op">=</span>GroupKFold(<span class="dv">5</span>), scoring<span class="op">=</span><span class="st">"f1_macro"</span>)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>search.fit(train_texts, train_labels, groups<span class="op">=</span>train_party)  <span class="co"># split by party/speaker, not by sentence</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(search.score(test_texts, test_labels))                <span class="co"># touch the test set once</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Four details in those lines matter more than the model:</p>
+<ul>
+<li><strong>The vectoriser is inside the pipeline</strong>, so vocabulary and idf are learned from the training folds only. Fitting <code>TfidfVectorizer</code> on all documents before splitting leaks test-set vocabulary and document frequencies into training.</li>
+<li><strong>Group the split</strong> by the unit that generates correlated documents — party, speaker, company, year. Sentences from the same manifesto in train and test inflate every score.</li>
+<li><strong>Macro-F1</strong> weights every class equally; with 7 or 56 unbalanced categories, accuracy is dominated by the largest.</li>
+<li><strong><code>class_weight="balanced"</code></strong> reweights the loss by inverse class frequency, a cheap first answer to imbalance.</li>
+</ul>
+<p>Reading the model: the largest positive coefficients in <span class="math inline">\(\mathbf{w}_k\)</span> are the <span class="math inline">\(n\)</span>-grams that most push a document towards class <span class="math inline">\(k\)</span>. Printing the top twenty per class is the fastest sanity check that exists: if the top words for “environment” are party names or the year, the model has learned the split, not the concept.</p>
+<section id="the-upgrade-path" class="level2" data-number="6.1">
+<h2 data-number="6.1" class="anchored" data-anchor-id="the-upgrade-path"><span class="header-section-number">6.1</span> The upgrade path</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Rung</th>
+<th>Representation</th>
+<th>Classifier</th>
+<th>When it is worth it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0</td>
+<td>tf-idf <span class="math inline">\(n\)</span>-grams</td>
+<td>logistic regression / linear SVM</td>
+<td>always, as the baseline</td>
+</tr>
+<tr class="even">
+<td>1</td>
+<td>averaged static word embeddings (word2vec, GloVe, fastText)</td>
+<td>logistic regression</td>
+<td>small <span class="math inline">\(n\)</span>, many rare words; a cheap bit of similarity</td>
+</tr>
+<tr class="odd">
+<td>2</td>
+<td><strong>sentence embeddings</strong> from a frozen pretrained encoder</td>
+<td>logistic regression</td>
+<td>100–1,000 labels; the best value per hour in 2026</td>
+</tr>
+<tr class="even">
+<td>3</td>
+<td>zero-/few-shot LLM with a fixed prompt</td>
+<td>none (validate on a labelled set)</td>
+<td>very few labels; must be measured, not trusted</td>
+</tr>
+<tr class="odd">
+<td>4</td>
+<td>fine-tuned encoder (BERT family) or LoRA on a small LLM</td>
+<td>trained head</td>
+<td>1,000+ labels, or when rungs 0–3 plateau</td>
+</tr>
+</tbody>
+</table>
+<p>Recurrent networks (LSTM) were long the next rung after tf-idf; for a 2026 project they are skipped in favour of pretrained transformers (<code>extras/rnn-lstm-gru/</code> has the history). S10 turns this ladder into a decision by label count.</p>
+</section>
+</section>
+<section id="where-this-leads-word-embeddings" class="level1" data-number="7">
+<h1 data-number="7"><span class="header-section-number">7</span> Where this leads: word embeddings</h1>
+<p>Bag of words and tf-idf represent each word as its own axis. In vector terms, each token is a <strong>one-hot</strong> vector <span class="math inline">\(\mathbf{o}_t \in \{0,1\}^{|\mathcal{V}|}\)</span>, and any two different one-hot vectors are orthogonal: <span class="math inline">\(\cos(\mathbf{o}_{\text{happy}}, \mathbf{o}_{\text{joyful}}) = 0 = \cos(\mathbf{o}_{\text{happy}}, \mathbf{o}_{\text{tax}})\)</span>. The representation has no notion that some words are alike.</p>
+<p>Word embeddings replace the one-hot axis by a dense vector <span class="math inline">\(\mathbf{v}_t \in \mathbb{R}^{m}\)</span>, <span class="math inline">\(m\)</span> in the hundreds, learned so that words used in similar contexts get nearby vectors (the <em>distributional hypothesis</em>: “you shall know a word by the company it keeps”). Cosine similarity between these vectors then measures relatedness, and directions in the space can carry meaning: the famous analogy <span class="math inline">\(\mathbf{v}_{\text{king}} - \mathbf{v}_{\text{man}} + \mathbf{v}_{\text{woman}} \approx \mathbf{v}_{\text{queen}}\)</span>.</p>
+<p>The full story — word2vec’s skip-gram and CBOW objectives, the softmax over the vocabulary and its gradient, negative sampling, GloVe’s co-occurrence loss, and why <em>contextual</em> embeddings from transformers superseded static ones — is in S5’s <em>Go deeper</em> fold on word2vec and GloVe, with the complete derivations in the companion notes listed at the end. A transformer’s first layer is the same object: its embedding matrix is a linear layer applied to one-hot inputs, trained jointly with the rest of the model.</p>
+</section>
+<section id="exercises" class="level1" data-number="8">
+<h1 data-number="8"><span class="header-section-number">8</span> Exercises</h1>
+<ol type="1">
+<li><strong>Counts by hand.</strong> Using the vocabulary (the, cat, sat, in, hat, with), write the bag-of-words vector for “The hat sat in the cat.” Which document in the cat table is it identical to, and what does that tell you?</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Counts: the 2, cat 1, sat 1, in 1, hat 1, with 0 → <span class="math inline">\((2,1,1,1,1,0)\)</span>, identical to “The cat sat in the hat.” Bag of words cannot tell who sat in what: order is discarded. Bigrams (<em>hat sat</em> vs <em>cat sat</em>) would separate them.</p>
+</div>
+</div>
+</div>
+<ol start="2" type="1">
+<li><strong>idf.</strong> In a corpus of 10,000 parliamentary speeches, “the” occurs in all of them, “climate” in 100, and “anthropocene” in 5. Compute the plain idf of each (natural log). Then compute the scikit-learn smoothed idf of “the”.</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p><span class="math inline">\(\log(10000/10000) = 0\)</span>; <span class="math inline">\(\log(100) = 4.61\)</span>; <span class="math inline">\(\log(2000) = 7.60\)</span>. Smoothed for “the”: <span class="math inline">\(\log(10001/10001) + 1 = 1\)</span>. The plain version deletes “the”; the smoothed version keeps it with the smallest possible weight.</p>
+</div>
+</div>
+</div>
+<ol start="3" type="1">
+<li><strong>Stemmer or lemmatiser?</strong> For each output, say which tool produced it: (a) studies → studi; (b) were → be; (c) policies → polici; (d) mice → mouse.</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<ol type="a">
+<li>and (c) are stemmer outputs (rule-based suffix stripping, non-words allowed). (b) and (d) need a dictionary of irregular forms, so a lemmatiser.</li>
+</ol>
+</div>
+</div>
+</div>
+<ol start="4" type="1">
+<li><strong>Leakage.</strong> A student fits <code>TfidfVectorizer</code> on all 2,000 speeches, then splits 80/20 by speech and reports macro-F1 0.91. Name two separate leaks and the fix for each.</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-9" class="callout-9-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<ol type="i">
+<li>The vocabulary and idf weights were estimated using the test speeches — fit the vectoriser inside the pipeline on training data only. (ii) Speeches by the same speaker (or party, or debate) appear on both sides of the split, so the model can learn speaker style rather than the concept — split with <code>GroupKFold</code>/<code>GroupShuffleSplit</code> by speaker or by time. Expect the honest score to be lower.</li>
+</ol>
+</div>
+</div>
+</div>
+<ol start="5" type="1">
+<li><strong>Small coding.</strong> Load any labelled policy text dataset you have (or the 20 Newsgroups data in scikit-learn), fit the pipeline above, and print the ten highest-weighted <span class="math inline">\(n\)</span>-grams per class. Then refit with <code>stop_words="english"</code> and compare macro-F1. Did stop-word removal help?</li>
+</ol>
+<div class="callout callout-style-default callout-note callout-titled" title="Answer">
+<div class="callout-header d-flex align-content-center collapsed" data-bs-toggle="collapse" data-bs-target=".callout-10-contents" aria-controls="callout-10" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+<span class="screen-reader-only">Note</span>Answer
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-10" class="callout-10-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>Use <code>search.best_estimator_.named_steps["tfidfvectorizer"].get_feature_names_out()</code> and <code>...["logisticregression"].coef_</code>, and take <code>np.argsort(coef[k])[-10:]</code> for each class <span class="math inline">\(k\)</span>. On topic tasks, stop-word removal usually changes macro-F1 by less than a point because idf has already down-weighted those words; on stance or sentiment it can hurt, because “not”, “no” and “against” are in the stop list.</p>
+</div>
+</div>
+</div>
+</section>
+<section id="further-reading" class="level1" data-number="9">
+<h1 data-number="9"><span class="header-section-number">9</span> Further reading</h1>
+<ul>
+<li>Grimmer, J., Roberts, M. E., &amp; Stewart, B. M. (2022). <em>Text as Data: A New Framework for Machine Learning and the Social Sciences</em>. Princeton University Press.</li>
+<li>Grimmer, J., &amp; Stewart, B. M. (2013). Text as data: The promise and pitfalls of automatic content analysis methods for political texts. <em>Political Analysis</em>, 21(3), 267–297. doi:10.1093/pan/mps028</li>
+<li>Bilbao-Jayo, A., &amp; Almeida, A. (2018). Automatic political discourse analysis with multi-scale convolutional neural networks and contextual data. <em>International Journal of Distributed Sensor Networks</em>, 14(11). doi:10.1177/1550147718811827</li>
+<li>Friederich, D., Kaack, L. H., Luccioni, A., &amp; Steffen, B. (2021). Automated identification of climate risk disclosures in annual corporate reports. ICML 2021 Workshop on Tackling Climate Change with Machine Learning. arXiv:2108.01415</li>
+<li>Salton, G., &amp; Buckley, C. (1988). Term-weighting approaches in automatic text retrieval. <em>Information Processing &amp; Management</em>, 24(5), 513–523. doi:10.1016/0306-4573(88)90021-0</li>
+<li>Robertson, S. (2004). Understanding inverse document frequency: On theoretical arguments for IDF. <em>Journal of Documentation</em>, 60(5), 503–520. doi:10.1108/00220410410560582</li>
+<li>Porter, M. F. (1980). An algorithm for suffix stripping. <em>Program</em>, 14(3), 130–137.</li>
+<li>Mikolov, T., Chen, K., Corrado, G., &amp; Dean, J. (2013). Efficient estimation of word representations in vector space. arXiv:1301.3781</li>
+<li>Zhang, A., Lipton, Z. C., Li, M., &amp; Smola, A. J. <em>Dive into Deep Learning</em>, ch.&nbsp;15 (NLP pretraining) — d2l.ai.</li>
+</ul>
+<p><em>Companion notes: W7 §Text and Public Policy, §Common NLP Tasks, §Text as Data, §Text Preprocessing (incl.&nbsp;§Further Preprocessing Techniques), §Classical Document Representations (§Bag of Words, §TF-IDF, §Simple NLP Pipeline for Document Classification), §Word Embeddings I–III (one-hot encoding, word2vec, GloVe), §Contextual Embeddings.</em></p>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
